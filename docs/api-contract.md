@@ -40,6 +40,8 @@ GET /api/users在取得该实际API权限后查询全组织。departmentId、rol
 
 资源维护、角色定义写入及日志要求共同根和具体API；部门角色定义/选权另限有效五级管理员。拥有相应读取API的主体可查询全组织角色列表或指定角色的已选权限。列表的type、ownerDepartmentId等条件在数据库分页前应用。单操作不要求整组权限或完整K。即使误授日志API，非共同根仍拒绝。
 
+部门节点的自定义角色入口通过GET /api/roles组合筛选type=DEPARTMENT_CUSTOM和ownerDepartmentId=当前节点ID。新建沿用POST /api/roles，提交相同的类型和节点ID。改名、启停和选权使用既有角色ID端点。该入口按所属部门读取角色定义，人员的候选和授撤留在独立的人员授权接口。
+
 ### 2.3 精确目录与管理员保护 K
 
 RBAC目录包含34个独立操作权限/API资源及7个菜单。原17项K仍为维护恢复集合；独立登录、应用新增/分页/维护/移除、日志、停人、调动、总览及部门四项操作不在K。K不是登录或每个操作的准入条件。精确方法/路径以OpenAPI的x-maintenance-member标记核对。
@@ -155,18 +157,18 @@ GET /api/users/{id}/roles的lockedRoleIds表示按当前管理范围、人员保
 | 部门管理 | `POST /api/departments` | 新增合法下级 | DepartmentCreateDTO | DepartmentVO |
 | 部门管理 | `PATCH /api/departments/{id}` | 仅改名 | DepartmentRenameDTO | DepartmentVO |
 | 部门管理 | `DELETE /api/departments/{id}` | 删除空且非根节点 | 无body | null |
-| 部门与人员 | `GET /api/departments/tree` | 可管理部门树 | 路径/query/无body，见规范 | 数组 |
+| 部门与人员 | `GET /api/departments/tree` | 全组织部门树 | 路径/query/无body，见规范 | 数组 |
 | 部门与人员、部门员工/角色成员弹窗 | `GET /api/users` | departmentScope直属/子树、roleId关联与搜索状态组合分页 | 路径/query/无body，见规范 | UserPageVO |
 | 人员授权 | `GET /api/users/{id}/roles` | 当前完整角色 | 路径/query/无body，见规范 | UserRolesVO |
 | 人员授权 | `GET /api/users/{id}/assignable-roles` | 受限候选角色分页 | 路径/query/无body，见规范 | AssignableRolePageVO |
 | 人员授权 | `PUT /api/users/{id}/roles` | 整体替换人员角色 | IdsDTO | UserWithRolesVO |
 | 人员授权 | `PATCH /api/users/{id}/status` | 停用人员 | UserDisableDTO | UserWithRolesVO |
 | 人员授权 | `PUT /api/users/{id}/department` | 跨部门调动 | UserDepartmentDTO | UserWithRolesVO |
-| 角色与权限 | `GET /api/roles` | 角色组合查询 | 路径/query/无body，见规范 | RolePageVO |
-| 角色与权限 | `POST /api/roles` | 新建空权限角色 | RoleCreateDTO | RoleVO |
-| 角色与权限 | `PATCH /api/roles/{id}` | 改名或启停角色 | RolePatchDTO | RoleVO |
-| 角色与权限 | `GET /api/roles/{id}/permissions` | 完整直接权限集合 | 路径/query/无body，见规范 | RolePermissionsVO |
-| 角色与权限 | `PUT /api/roles/{id}/permissions` | 整体替换角色权限 | IdsDTO | RolePermissionsVO |
+| 角色与权限、部门节点 | `GET /api/roles` | 全组织目录或按当前节点精确筛选部门自定义角色 | 路径/query/无body，见规范 | RolePageVO |
+| 角色与权限、部门节点 | `POST /api/roles` | 新建全局或本节点部门自定义角色 | RoleCreateDTO | RoleVO |
+| 角色与权限、部门节点 | `PATCH /api/roles/{id}` | 改名或启停角色 | RolePatchDTO | RoleVO |
+| 角色与权限、部门节点 | `GET /api/roles/{id}/permissions` | 完整直接权限集合 | 路径/query/无body，见规范 | RolePermissionsVO |
+| 角色与权限、部门节点 | `PUT /api/roles/{id}/permissions` | 整体替换角色权限 | IdsDTO | RolePermissionsVO |
 | 应用管理 | `GET /api/systems/page` | 维护列表分页搜索和状态筛选 | SystemQueryDTO | SystemPageVO |
 | 应用管理 | `POST /api/systems` | 登记待接入系统 | SystemCreateDTO | SystemVO |
 | 应用管理 | `PATCH /api/systems/{id}` | 名称、接入与启停状态 | SystemPatchDTO | SystemVO |

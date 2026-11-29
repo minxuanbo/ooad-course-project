@@ -25,8 +25,13 @@ const permission = { id: 9, parentId: null, name: '测试菜单', code: 'fixture
   type: 'MENU', enabled: true, children: [] }
 
 /** 执行正式Vue页面，HTTP仅用虚构夹具；未授予的请求直接记为越权测试失败。 */
-async function fixture(page, grants, { revokeStatus = false, localScope = false } = {}) {
-  const state = { calls: [], denied: [], errors: [], revoked: false, people: structuredClone(people) }
+async function fixture(page, grants, {
+  revokeStatus = false, localScope = false, roleCatalog = [role], revokeRoleDefinition = false,
+} = {}) {
+  const state = {
+    calls: [], denied: [], errors: [], revoked: false, roleDefinitionRevoked: false,
+    people: structuredClone(people),
+  }
   if (localScope) {
     Object.assign(state.people[1], {
       name: '测试范围外人员', username: 'fixture-outside', departmentId: 2, departmentName: '其他部门',
@@ -46,7 +51,9 @@ async function fixture(page, grants, { revokeStatus = false, localScope = false 
     let data
     if (path === '/api/auth/login') {
       data = { token: 'permission-render-fixture', user: { ...user, routes: routes() }, expiresIn: 3600 }
-    } else if (path === '/api/me') data = { user: { ...user, routes: routes() } }
+    } else if (path === '/api/me') data = { user: {
+      ...user, routes: routes(), managementLevel: state.roleDefinitionRevoked ? 4 : user.managementLevel,
+    } }
     else {
       const template = path.replace(/\/(users|roles|permissions)\/\d+/g, '/$1/{id}')
       if (!grants.includes(method + ' ' + template)) {
@@ -64,6 +71,12 @@ async function fixture(page, grants, { revokeStatus = false, localScope = false 
         expect(body).toEqual({ enabled: false })
         state.people.find((item) => path === `/api/users/${item.id}/status`).enabled = false
         data = null
+      } else if (revokeRoleDefinition && method === 'PATCH' && template === '/api/roles/{id}') {
+        state.roleDefinitionRevoked = true
+        await route.fulfill({
+          status: 403, json: { code: 'MANAGEMENT_SCOPE_DENIED', message: '测试中的定义资格已撤销' },
+        })
+        return
       } else if (path === '/api/users') {
         const departmentId = query.get('departmentId')
         const items = state.people.filter((item) => !departmentId || item.departmentId === Number(departmentId))
@@ -94,7 +107,14 @@ async function fixture(page, grants, { revokeStatus = false, localScope = false 
           ...department, canCreate: false, canEdit: false, canDelete: false,
         }))
       }
-      else if (path === '/api/roles') data = { items: [role], total: 1 }
+      else if (path === '/api/roles') {
+        const type = query.get('type')
+        const owner = query.get('ownerDepartmentId')
+        const items = roleCatalog.filter((item) =>
+          (!type || item.type === type) && (!owner || item.ownerDepartmentId === Number(owner)),
+        )
+        data = { items, total: items.length }
+      }
       else if (/\/roles\/\d+\/permissions$/.test(path)) data = { ids: [9], items: [permission] }
       else if (path === '/api/permissions/tree') data = [permission]
       else if (/\/permissions\/\d+\/apis$/.test(path))

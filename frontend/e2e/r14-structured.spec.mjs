@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { run, login, nav, search } from './structured.fixture.mjs'
+import { run, login, api, nav, search } from './structured.fixture.mjs'
 
 test.skip(process.env.UI_ACCEPTANCE !== '1', '仅在独立的虚构验收库显式执行')
 
@@ -22,8 +22,6 @@ test('TC-R14 角色键盘流程、焦点约束及共享修改取消/持久化', 
   await page.keyboard.press('Tab')
   await expect(dialog.getByLabel('角色名称')).toBeFocused()
   await page.keyboard.insertText('验收角色' + run)
-  await page.keyboard.press('Tab')
-  await expect(dialog.getByLabel('角色类型')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(dialog.getByRole('button', { name: '取消', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
@@ -50,4 +48,64 @@ test('TC-R14 角色键盘流程、焦点约束及共享修改取消/持久化', 
   await search(page, '搜索角色', 'ui-e2e-' + run)
   await expect(page.locator('tbody')).toContainText('已更新' + run)
   await expect(page.locator('tbody')).toContainText('停用')
+})
+
+/** 部门节点固定角色归属，真实查询读回定义、权限和启停状态。 */
+test('TC-R14 在工程部节点新建并维护所属部门角色', async ({ page }) => {
+  await login(page)
+  await nav(page, '部门管理')
+  await page.getByRole('list', { name: '部门目录节点' }).getByText('工程部', { exact: true }).click()
+  await page.getByRole('region', { name: '工程部', exact: true })
+    .getByRole('button', { name: '部门角色', exact: true }).click()
+  const drawer = page.getByRole('dialog', { name: '工程部 · 部门自定义角色', exact: true })
+  await drawer.getByRole('button', { name: '新建部门角色', exact: true }).click()
+  const form = page.getByRole('dialog', { name: '新建部门角色', exact: true })
+  const code = 'ui-node-role-' + run
+  const name = '工程部节点角色' + run
+  await expect(form).toContainText('工程部')
+  await expect(form.getByRole('combobox')).toHaveCount(0)
+  await form.getByLabel('角色编码', { exact: true }).fill(code)
+  await form.getByLabel('角色名称', { exact: true }).fill(name)
+  await form.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(form).toBeHidden()
+  const row = drawer.getByRole('row').filter({ hasText: code })
+  await expect(row).toContainText(name)
+  const findRole = async () => (
+    await api(page, '/roles?' + new URLSearchParams({
+      q: code, type: 'DEPARTMENT_CUSTOM', ownerDepartmentId: '2',
+    }))
+  ).items[0]
+  const role = await findRole()
+  expect(role).toMatchObject({ code, type: 'DEPARTMENT_CUSTOM', ownerDepartmentId: 2, enabled: true })
+  expect((await api(page, `/roles/${role.id}/permissions`)).ids).toEqual([])
+
+  await row.getByRole('button', { name: '配置权限', exact: true }).click()
+  const permissions = page.getByRole('dialog', { name: name + ' · 权限配置', exact: true })
+  const selected = (await api(page, '/permissions/tree')).find((item) => item.code === 'rbac.users.read')
+  expect(selected).toBeDefined()
+  await permissions.getByRole('checkbox', { name: new RegExp(selected.name) }).setChecked(true)
+  await permissions.getByRole('button', { name: '保存完整集合', exact: true }).click()
+  await permissions.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
+  await expect(permissions).toBeHidden()
+  expect((await api(page, `/roles/${role.id}/permissions`)).ids).toEqual([selected.id])
+
+  await row.getByRole('button', { name: '编辑', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: '编辑角色定义', exact: true })
+  await editor.getByLabel('角色名称', { exact: true }).fill('改名后的' + name)
+  await editor.getByRole('button', { name: '保存', exact: true }).click()
+  await editor.getByRole('button', { name: '确认保存共享配置', exact: true }).click()
+  await expect(editor).toBeHidden()
+  await expect(row).toContainText('改名后的' + name)
+  await row.getByRole('button', { name: '停用', exact: true }).click()
+  await page.getByRole('dialog', { name: '停用这个角色？', exact: true })
+    .getByRole('button', { name: '确认停用', exact: true }).click()
+  await expect(row.getByRole('button', { name: '启用', exact: true })).toBeVisible()
+  expect(await findRole()).toMatchObject({ ownerDepartmentId: 2, name: '改名后的' + name, enabled: false })
+  await row.getByRole('button', { name: '启用', exact: true }).click()
+  await page.getByRole('dialog', { name: '启用这个角色？', exact: true })
+    .getByRole('button', { name: '确认启用', exact: true }).click()
+  await expect(row.getByRole('button', { name: '停用', exact: true })).toBeVisible()
+  expect(await findRole()).toMatchObject({ ownerDepartmentId: 2, name: '改名后的' + name, enabled: true })
+  const global = await api(page, '/roles?' + new URLSearchParams({q: code}))
+  expect(global.items).toEqual([await findRole()])
 })

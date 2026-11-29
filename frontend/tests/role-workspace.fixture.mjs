@@ -1,13 +1,13 @@
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
-import { RequestGeneration, errorText, organizationRows } from '../src/lib/presentation.js'
+import { RequestGeneration, errorText } from '../src/lib/presentation.js'
 
-/** 运行真实角色页，独立启停只修改状态且继续经过确认、拒绝和刷新处理。 */
-function workspace(api) {
+/** 执行共享角色页脚本，分别提供全局入口和固定所属部门的入口。 */
+function workspace(api, department = undefined) {
   const context = vm.createContext({
     ref: (value) => ({ value }),
-    session: { me: { user: { globalScope: true, managementLevel: 5 } } },
-    organizationRows,
+    defineProps: () => ({ department }),
+    defineEmits: () => {},
     onMounted() {},
     onUnmounted() {},
     api,
@@ -16,12 +16,11 @@ function workspace(api) {
     refreshSession: async () => {},
     RequestGeneration,
     errorText,
-    organizationRows,
     session: { me: { user: { globalScope: true, managementLevel: 5 } } },
     URLSearchParams,
   })
   vm.runInContext(
-    readFileSync(new URL('../src/pages/Roles.vue', import.meta.url), 'utf8')
+    readFileSync(new URL('../src/components/RoleWorkspace.vue', import.meta.url), 'utf8')
       .match(/<script setup>([\s\S]*?)<\/script>/)[1]
       .replace(/^import .*$/gm, ''),
     context,

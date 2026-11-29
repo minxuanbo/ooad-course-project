@@ -4,9 +4,11 @@ import { api, canRoute, notify, session } from '../api.js'
 import { errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
 import Modal from '../components/Modal.vue'
 import MemberList from '../components/MemberList.vue'
+import RoleWorkspace from '../components/RoleWorkspace.vue'
 import AppIcon from '../components/AppIcon.vue'
 import PageActions from '../components/PageActions.vue'
 const members = ref(null)
+const roleDepartment = ref(null)
 const nodes = ref([]),
   q = ref(''),
   busy = ref(false),
@@ -204,6 +206,9 @@ function openDelete(node) {
   actionError.value = ''
   actionDenied.value = false
 }
+function canReadDepartmentRoles() {
+  return canRoute('GET', '/departments') && canRoute('GET', '/roles')
+}
 /** 身份或目录能力变化时清除旧目录与成员弹窗，重新读取组织。 */
 watch(identityKey, () => {
   generation.cancel()
@@ -214,6 +219,12 @@ watch(identityKey, () => {
   members.value = null
   if (session.me && canRoute('GET', '/departments')) load()
   else busy.value = false
+})
+/** 角色目录失去读权限时关闭抽屉，写资格变化由当前表单处理。 */
+watch([() => session.token, canReadDepartmentRoles], ([token, readable], [previousToken]) => {
+  if (!roleDepartment.value || (token === previousToken && readable)) return
+  roleDepartment.value = null
+  if (token && token === previousToken) notify('部门或角色目录读取权限已变化，请刷新后重试。')
 })
 onMounted(load)
 onUnmounted(() => generation.cancel())
@@ -313,6 +324,13 @@ onUnmounted(() => generation.cancel())
               @click="members = selected"
             >
               <AppIcon name="users" />查看员工</button
+            ><button
+              class="secondary icon-label"
+              :disabled="saving || !canReadDepartmentRoles()"
+              :title="!canReadDepartmentRoles() ? '没有查看角色的权限' : ''"
+              @click="roleDepartment = selected"
+            >
+              <AppIcon name="shield" />部门角色</button
             ><button
               class="primary icon-label"
               :disabled="saving || !selected.canCreate"
@@ -509,6 +527,12 @@ onUnmounted(() => generation.cancel())
     </footer>
   </Modal>
   <MemberList v-if="members" :key="members.id" :department="members" @close="members = null" />
+  <RoleWorkspace
+    v-if="roleDepartment"
+    :key="roleDepartment.id"
+    :department="roleDepartment"
+    @close="roleDepartment = null"
+  />
 </template>
 <style scoped>
 .department-toolbar {

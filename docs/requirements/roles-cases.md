@@ -10,9 +10,12 @@
 
 ## TC-R14 · 读取及维护角色
 
-- 前置与等价类。准备不同部门、只读、无权限及根有效五级主体，合法和重复编码、非法分类、未知角色、未知或停用权限。
-- 操作。查询目录和详情，创建、修改、停用、恢复及替换。
-- 预期。有对应读取权可以按条件浏览其他部门、全局及应用角色，并读取已选权限。未知详情 404，无权 403。合法修改保留稳定编码和关联；无效整体替换不产生部分更新。
+| 用例 | 数据与操作 | 可核对结果 |
+| --- | --- | --- |
+| TC-R14-A | 在两个兄弟部门及其中一个下级部门分别建立部门自定义角色，另备全局自定义及应用预置角色。具有角色读取权的主体分别查全组织目录、逐个打开部门节点角色列表，读取获准角色的已选权限。 | 全组织目录可按条件查看各类型角色和已选权限。部门角色的定义操作在所属节点提供。部门节点只列其直接拥有的部门自定义角色，下级角色在各自所属节点显示。 |
+| TC-R14-B | 可信根有效五级主体具相应读写权限。从指定部门节点创建、改名、停用、启用及配置权限，随后在该部门节点和全组织目录读回。 | 新角色的归属自动取该节点，初始启用、权限为空。改名和启停后保留编码、归属和人员关联；重新读取可见更新后的权限。 |
+| TC-R14-C | 分别用只读、缺对应写API、局部管理者和可信根有效五级主体检查节点操作。另尝试重复编码、无效分类、未知角色或提交未知、停用权限。 | 按各入口鉴权。缺操作权限时拒绝，未知角色详情 404。重复编码和不合规配置按契约拒绝，整体替换失败保留原关系。 |
+| TC-R14-D | 在“角色与权限”创建全局自定义角色，再查看部门节点。 | 全局自定义角色创建后显示在全组织角色目录，所属部门为空。部门节点列表按自身归属过滤。 |
 
 ## TC-R15 · 按授予级别及权限子集筛选
 
@@ -28,6 +31,6 @@
 
 ## 已有覆盖与缺口
 
-测试分别检查全组织角色读取、共享角色、管理范围与权限子集、最后维护者以及根锁并发。
+测试分别检查全组织角色读取、部门节点定义、共享角色、管理范围与权限子集、最后维护者以及根锁并发。
 
-[R13 共享角色 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r13/R13SharedRoleHttpTest.java) · [R14 角色维护 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceHttpTest.java) · [R15 可授候选与范围](../../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [R16 角色维护者保护](../../backend/src/test/java/com/municipal/rbaccore/r16/R16RoleMaintenanceProtectionTest.java)
+[R13 共享角色 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r13/R13SharedRoleHttpTest.java) · [R14 角色维护 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceHttpTest.java) · [R14 部门角色界面](../../frontend/render-tests/r14-department-roles.spec.mjs) · [R14 真实浏览器部门角色配置](../../frontend/e2e/r14-structured.spec.mjs) · [R15 可授候选与范围](../../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [R16 角色维护者保护](../../backend/src/test/java/com/municipal/rbaccore/r16/R16RoleMaintenanceProtectionTest.java)
