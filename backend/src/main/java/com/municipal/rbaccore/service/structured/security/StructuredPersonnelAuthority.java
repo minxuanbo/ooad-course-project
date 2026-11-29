@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 人员级别与可授角色上限共用稳定元数据，不根据名称、职位或直属根推断管理员。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class StructuredPersonnelAuthority {
   private final UserJpaRepository users;
   private final StructuredDepartmentScopeService scope;

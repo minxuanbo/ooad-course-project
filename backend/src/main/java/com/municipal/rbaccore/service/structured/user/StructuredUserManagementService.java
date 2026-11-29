@@ -52,7 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** T11人员在部门范围内的角色分配、停用与调动，复用共同根锁及完整K保护。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class StructuredUserManagementService implements UserManagementUseCase {
   private final ManagedApplications applications;
   private final StructuredAuthenticationService auth;
@@ -73,7 +73,7 @@ public class StructuredUserManagementService implements UserManagementUseCase {
   }
 
   /** 候选只包含启用角色，且其有效权限ID集合为本人有效权限ID集合的子集。 */
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public AssignableRolePageResult assignableRoles(
       String header, Long id, AssignableRoleQuery query) {
     CurrentIdentity actor = auth.require(header);
@@ -103,7 +103,6 @@ public class StructuredUserManagementService implements UserManagementUseCase {
   }
 
   /** 整组校验后在同一写事务内整体替换，失败回滚全部关联。 */
-  @Transactional
   public UserWithRolesResult replaceRoles(String header, Long id, ReplaceUserRolesCommand command) {
     return write(
         header,
@@ -149,7 +148,6 @@ public class StructuredUserManagementService implements UserManagementUseCase {
   }
 
   /** 停用立即生效，保留部门及角色关系；本票不提供人员恢复。 */
-  @Transactional
   public UserWithRolesResult disable(String header, Long id) {
     return write(
         header,
@@ -171,7 +169,6 @@ public class StructuredUserManagementService implements UserManagementUseCase {
   }
 
   /** 原部门与目标部门都必须在本部门及下级范围，失败保留原归属与授权。 */
-  @Transactional
   public UserWithRolesResult move(String header, Long id, TransferUserCommand command) {
     return write(
         header,

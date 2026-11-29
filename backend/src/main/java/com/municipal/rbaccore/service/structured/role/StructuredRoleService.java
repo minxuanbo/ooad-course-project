@@ -44,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** T09角色定义和直接权限维护，复用统一授权、共同根锁及完整K保护。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class StructuredRoleService implements RoleUseCase {
   private final ManagedApplications applications;
   private final RoleJpaRepository roles;
@@ -85,7 +85,7 @@ public class StructuredRoleService implements RoleUseCase {
   }
 
   /** 计数和取页共用快照，避免并发写入造成条目与总数不一致。 */
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public RolePageResult list(String header, RoleQuery query) {
     CurrentIdentity actor = reader(header);
     boolean global = scope.isGlobal(actor);
@@ -135,7 +135,6 @@ public class StructuredRoleService implements RoleUseCase {
   }
 
   /** 创建空权限启用角色；编码判重与数据库唯一约束均不按角色名授权。 */
-  @Transactional
   public RoleResult create(String header, CreateRoleCommand command) {
     return write(
         header,
@@ -159,7 +158,6 @@ public class StructuredRoleService implements RoleUseCase {
   }
 
   /** 更名及启停在同一事务提交，保护失败时所有字段一起回滚。 */
-  @Transactional
   public RoleResult patch(String header, Long id, UpdateRoleCommand command) {
     return write(
         header,
@@ -174,7 +172,6 @@ public class StructuredRoleService implements RoleUseCase {
   }
 
   /** 先校验完整集合及既有系统边界，再整体替换；不静默清理外系统授权。 */
-  @Transactional
   public RolePermissionsResult replacePermissions(
       String header, Long id, ReplaceRolePermissionsCommand command) {
     return write(

@@ -231,19 +231,35 @@ StructuredUserManagementService在事务内组织根锁、锁后重验、人员�
 
 ### 9.1 事务边界
 
-| 场景         | 事务与保护                                                      |
-| ------------ | --------------------------------------------------------------- |
-| 普通查询     | Service只读事务，数据库范围/筛选/计数/分页                      |
-| 相关管理写   | 同一Service事务、同一可信根悲观锁、锁后身份/API/范围重验、写后K |
-| 多表整体替换 | 关联删除与新增及状态共同提交；拒绝/故障恢复全部原值             |
-| 初始化       | 资料导入与首次授权各自整批事务；预览只读；回执与授权同时提交    |
-| 最小日志记录 | 独立事务，失败不改变原允许/拒绝结论；日志查询失败安全报错       |
+产品和离线导入在 Hikari 配置中明确使用 `TRANSACTION_READ_COMMITTED`，六个回归专库的配置也相同。表中隔离级别适用于从对应入口新建的事务。普通 `@Transactional` 入口使用数据源默认隔离。应用接入的 `complete` 写方法明确使用 `READ_COMMITTED`，覆盖同类查询的 `REPEATABLE_READ`。其他管理写和首次导入、授权沿用池默认隔离。
+
+| 场景及两策略对应入口 | 新建事务 | 一致性要求 |
+| --- | --- | --- |
+| `UserQueryService.list/tree`、`UserManagementService.assignableRoles`、`RoleService.list`、`ResourceService.searchSystems/apis` | `REQUIRED`，`REPEATABLE_READ` | 同一次查询中的范围、筛选、总数、条目及已装配的角色信息使用同一快照。 |
+| `DepartmentService.list`、`OverviewService.overview` | `REQUIRED`，`REPEATABLE_READ` | 范围、部门树和参与聚合的人数来自同一快照。 |
+| `ApplicationIdentityService` 的登录、本人、权限与操作鉴权、用户查询和目录 | `REQUIRED`，`REPEATABLE_READ` | 应用状态、账号、角色、权限及操作目录共同参与判定，使用同一请求的数据库快照。目录计数与条目保持一致。退出只撤销进程内会话。 |
+| `OnboardingService` 的快照、导入预览与检查 | `REQUIRED`，`REPEATABLE_READ` | 配置、引用和指纹读取保持一致。可选探测调用独立的 HTTP 身份入口，由该入口重新读取授权。 |
+| `InitialAuthorizationService.preview` | `REQUIRED`，`REPEATABLE_READ` | 核对来源、目录和回执；预检路径只生成清单。随后单独调用的 `initialAdminUsername` 使用池默认隔离。 |
+| 管理认证、常规详情、权限与范围守卫、日志查询 | `REQUIRED`，`READ_COMMITTED` | 管理预检和切面中的独立服务调用各自读已提交事实。日志分页靠稳定 ID 上界，应用筛选目录按当前数据读。 |
+| 人员、角色、部门、资源及应用管理写，首次角色发布 | `REQUIRED`，`READ_COMMITTED` | 取共同根锁后重读身份、API、范围和目标，写后在原事务中检查 K。根锁与维护者保护的 `MANDATORY` 加入该事务。 |
+| 首次资料导入 | `REQUIRED`，`READ_COMMITTED` | 来源、组织与账号在同一个导入事务中保存。 |
+| `JpaAuditWriter.record` | `REQUIRES_NEW`，`READ_COMMITTED` | 日志独立提交，故障以运维事件记录。 |
+
+Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加入既有事务时继承其连接与隔离，内部声明的隔离仅在该入口新建事务时生效。同实例调用沿用外层事务，例如 Structured 的 `removeSystem → patchSystem` 和 `rename → list` 均在已开启的写事务中执行。锁后调用的各身份、范围和权限 Bean 加入同一写事务。外部身份的 `allowed → current` 使用外部入口已经建立的快照。每次新请求重新建立自己的事务。
+
+#### 显式只读标记的处理
+
+本项目的生产源码去除了显式 `readOnly = true`。原有事务边界按上表保留，查询路径继续执行查询和结果组装。Spring Data 自带的仓储事务默认值仍由框架管理。
+
+根据本地依赖的字节码，Spring ORM 6.2.11 的 `HibernateJpaDialect` 在只读事务中可将 Hibernate 6.6.29.Final 的 flush 模式设为 `MANUAL`。本地事务创建自己的 EntityManager 时，还会设置 Session 默认只读，减少该 Session 中加载实体的脏检查。方言允许准备连接、且连接释放模式满足条件时，Spring 可通过 JDBC 设置连接只读和事务隔离。Connector/J 9.4.0 在 MySQL 5.6.5 及以上并启用 `readOnlyPropagatesToServer` 时，可发送 `SET SESSION TRANSACTION READ ONLY`。驱动在 `useLocalSessionState=false` 时发送，启用本地会话状态优化后只在只读状态变化时发送。驱动默认启用传播、关闭本地会话状态优化。
+
+因此，移除显式标记会去掉应用层对上述只读优化的请求。业务写入仍由保存入口、授权、锁及事务回滚控制。连接归还时由 Spring 和连接池恢复相应连接状态。实际 JDBC 往返、MySQL 会话隔离和性能影响本次只做静态分析，留待隔离环境验证。
 
 日志追加统一经 `JpaAuditWriter`。每个 `REQUIRES_NEW` 事务先对 `systems` 中稳定的 `rbac` 目录行加悲观写锁，再保存日志，锁随事务提交或回滚释放。目录行仅作为技术协调点，不根据其启用状态作授权，不取得部门维护根锁。这样所有应用实例的日志取号、提交顺序一致，已提交最大 ID 之前不会再出现晚提交记录；回滚造成的 ID 空洞不影响快照。该临界区只包含短日志写入，日志查询不取此锁，也不将整份日志装入内存。协调行缺失或日志存储失败仍沿既有安全运维事件降级，不改变业务鉴权结果。
 
 ### 9.2 根锁、即时生效与完整维护者
 
-所有相关写仍为同一MySQL事务，READ_COMMITTED；需要分页计数一致性的查询采用现有REPEATABLE_READ契约。装配完成后，两套策略均使用同一根行锁，不能锁不同资源造成跨入口竞态。
+两策略在同一 `READ_COMMITTED` 写事务中锁定同一可信根。锁前需要读取根 ID。若整个写入口改用 `REPEATABLE_READ`，锁前一致性读可能已经建立快照，等待根锁结束后普通查询仍可能沿用旧权限视图。现行隔离使锁后的普通查询读取在等待期间已提交的撤权和调动。现有悲观锁固定锁根行，扩大到范围锁定读会增加锁竞争和死锁风险。
 
 写步骤：开始应用事务→DDD由DddMaintenanceGuard通过领域仓储、structured由StructuredMaintenanceGuard通过JPA仓储，锁定同一来源证据核实的根→重新读取身份/启用状态、当前实际API、范围和必要级别→加载目标及所需领域事实→调用模型/策略→适配器保存→按修改后的状态重算K→提交。发生拒绝、唯一/FK冲突、死锁或保存故障，全事务回滚。取锁前的MVC预检不替代锁后检查。
 

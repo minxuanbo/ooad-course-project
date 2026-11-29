@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 先应用人员组织范围，再分页返回职位、状态和当前角色。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+@Transactional(isolation = Isolation.REPEATABLE_READ)
 public class DddUserQueryService implements UserQueryUseCase {
   private final AuthenticationUseCase authentication;
   private final UserRepository users;

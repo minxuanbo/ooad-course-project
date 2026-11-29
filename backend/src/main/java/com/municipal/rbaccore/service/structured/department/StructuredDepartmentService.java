@@ -18,12 +18,13 @@ import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 结构化组织用例：根锁保护树、范围、人数和来源墓碑的一致性。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class StructuredDepartmentService implements DepartmentUseCase {
   private final DepartmentJpaRepository departments;
   private final UserJpaRepository users;
@@ -46,6 +47,7 @@ public class StructuredDepartmentService implements DepartmentUseCase {
   }
 
   /** 先限定范围，再一次聚合直属人数，递归累加直接子树，避免重复计数。 */
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public List<DepartmentResult> list(String header) {
     CurrentIdentity actor = auth.require(header);
     List<Long> ids = scope.allowedIds(actor);
@@ -72,7 +74,6 @@ public class StructuredDepartmentService implements DepartmentUseCase {
   }
 
   /** 本人或后代可作为父级，类型及可信总公司身份在锁内独立验证。 */
-  @Transactional
   public DepartmentResult create(String header, CreateDepartmentCommand command) {
     return write(
         header,
@@ -107,7 +108,6 @@ public class StructuredDepartmentService implements DepartmentUseCase {
   }
 
   /** 局部管理者只能修改严格下级；改名不改变可信根来源或原始Excel。 */
-  @Transactional
   public DepartmentResult rename(String header, Long id, RenameDepartmentCommand command) {
     return write(
         header,
@@ -128,7 +128,6 @@ public class StructuredDepartmentService implements DepartmentUseCase {
   }
 
   /** 空节点软删除保留导入来源，不再出现在查询、候选和范围中。 */
-  @Transactional
   public void delete(String header, Long id) {
     write(
         header,

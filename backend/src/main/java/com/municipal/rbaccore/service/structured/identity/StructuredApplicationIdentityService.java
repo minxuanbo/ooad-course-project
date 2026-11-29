@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 通用应用身份事务脚本，仅处理已登记应用的账号、角色与权限事实。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(isolation = Isolation.REPEATABLE_READ)
 @ConditionalOnProperty(name = "app.identity.enabled", havingValue = "true")
 public class StructuredApplicationIdentityService implements ApplicationIdentityUseCase {
   private final AuthenticationUseCase authentication;
@@ -93,7 +93,6 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
 
   /** 组织目录的计数和列表在同一快照下，仅按一层父级及关键词查询。 */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ApplicationDirectoryPage<ApplicationDepartmentResult> departments(
       String header, Long parentId, String keyword, int page, int pageSize) {
     CurrentIdentity actor = requireRoute(header, "/auth/departments");
@@ -104,7 +103,6 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
 
   /** 部门用户不展开下级，目标范围与查询API授权分别校验。 */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ApplicationDirectoryPage<ApplicationDepartmentUserResult> departmentUsers(
       String header, Long departmentId, String keyword, int page, int pageSize) {
     CurrentIdentity actor = requireRoute(header, "/auth/departments/{departmentId}/users");

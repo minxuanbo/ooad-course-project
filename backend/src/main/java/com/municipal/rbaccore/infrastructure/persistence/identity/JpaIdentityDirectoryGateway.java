@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 共享技术适配器通过Spring Data读取最小投影，不调用任一具体应用策略。 */
 @Component
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class JpaIdentityDirectoryGateway implements IdentityDirectoryGateway {
   private final DepartmentJpaRepository departments;
   private final UserJpaRepository users;

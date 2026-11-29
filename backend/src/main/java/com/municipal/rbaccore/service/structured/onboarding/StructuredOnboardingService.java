@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.*;
 /** 结构化接入事务脚本，直接JPA读写并独立执行完整关联校验。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+@Transactional(isolation = Isolation.REPEATABLE_READ)
 public class StructuredOnboardingService implements OnboardingUseCase {
 
   private final ApplicationSystemJpaRepository systems;

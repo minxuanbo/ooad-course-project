@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 本地账号认证及本人信息查询，逐请求获取状态和动态能力。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class DddAuthenticationService implements AuthenticationUseCase {
   private final UserRepository users;
   private final AuthorizationRepository facts;

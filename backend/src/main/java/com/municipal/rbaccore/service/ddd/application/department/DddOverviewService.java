@@ -26,7 +26,7 @@ public class DddOverviewService implements OverviewUseCase {
 
   /** 人数和直接下级分布来自一份组织及人数快照。 */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public OverviewResult overview(String header) {
     User actor =
         users

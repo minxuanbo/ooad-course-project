@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 日志查询每一页重新检查实际API和可信共同根。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class DddAuditLogService implements AuditLogUseCase {
   private final ManagementAccessUseCase access;
   private final AuditQueryGateway queries;

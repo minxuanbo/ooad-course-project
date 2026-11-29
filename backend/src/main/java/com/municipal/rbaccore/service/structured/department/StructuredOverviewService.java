@@ -23,7 +23,7 @@ public class StructuredOverviewService implements OverviewUseCase {
   private final UserJpaRepository users;
 
   /** 启用数来自范围数据库聚合，总数包含启用和停用人员。 */
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public OverviewResult overview(String header) {
     CurrentIdentity actor = auth.require(header);
     List<DepartmentResult> tree = departments.list(header);

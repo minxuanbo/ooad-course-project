@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 通用身份用例仅编排领域仓储与纯领域投影，不依赖JPA或任何课程模型。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(isolation = Isolation.REPEATABLE_READ)
 @ConditionalOnProperty(name = "app.identity.enabled", havingValue = "true")
 public class DddApplicationIdentityService implements ApplicationIdentityUseCase {
   private final AuthenticationUseCase authentication;
@@ -86,7 +86,6 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
 
   /** 领域组织事实确定范围，复杂目录投影通过只读Gateway执行。 */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ApplicationDirectoryPage<ApplicationDepartmentResult> departments(
       String header, Long parentId, String keyword, int page, int pageSize) {
     User actor = requireRoute(header, "/auth/departments");
@@ -100,7 +99,6 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
 
   /** 用户目录只查目标部门直属人员，不把领域仓储改成外部协议返回类型。 */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ApplicationDirectoryPage<ApplicationDepartmentUserResult> departmentUsers(
       String header, Long departmentId, String keyword, int page, int pageSize) {
     User actor = requireRoute(header, "/auth/departments/{departmentId}/users");

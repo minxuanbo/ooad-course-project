@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 角色、资源和日志的全局根门禁。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class DddManagementAccess implements ManagementAccessUseCase {
   private final DddRequestAccess requests;
   private final DddScope scope;

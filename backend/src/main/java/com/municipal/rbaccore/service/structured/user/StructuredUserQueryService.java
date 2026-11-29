@@ -22,12 +22,13 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 数据库先限制部门范围，再应用搜索、筛选、计数与分页。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(isolation = Isolation.REPEATABLE_READ)
 public class StructuredUserQueryService implements UserQueryUseCase {
   private final StructuredAuthenticationService auth;
   private final StructuredDepartmentScopeService scope;

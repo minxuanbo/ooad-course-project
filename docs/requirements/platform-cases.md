@@ -61,11 +61,11 @@
 
 ## TC-R37 · 事务、锁和字段映射
 
-TC-R37-A 中的一致性与隔离级别为 Task 2 的核对目标，现行边界以基线后端设计为准。
+事务入口、隔离级别和角色保护按现行设计检查。 [后端事务与一致性](../backend-design.md#9-事务与一致性)
 
 | 用例 | 输入与操作 | 可核对结果 |
 | --- | --- | --- |
-| TC-R37-A | 静态追踪两策略的管理写、分页、外部身份、首次预览和日志追加入口的事务传播及隔离。 | 数据源为 `READ_COMMITTED`。需要一致快照的分页、外部身份及预览入口使用 `REPEATABLE_READ`。共同根写守卫加入外层写事务，日志追加使用 `REQUIRES_NEW`。 |
+| TC-R37-A | 静态追踪两策略的管理写、分页、外部身份、首次预览和日志追加入口的事务传播及隔离。 | 数据源为 `READ_COMMITTED`。需要一致快照的分页、外部身份及预览入口使用 `REPEATABLE_READ`。共同根写守卫加入外层写事务，日志追加使用 `REQUIRES_NEW`。生产源码没有显式 `readOnly = true`。 |
 | TC-R37-B | 使用两个会话，先占用根锁并撤销第二会话的操作权，再释放根锁让第二个写继续。另触发数据库唯一键异常和最后维护者保护。 | 等待者锁后重新读取当前权限并拒绝写入。唯一键冲突产生业务 409，最后维护者冲突为 409 `LAST_ADMIN_REQUIRED`，相关写入均回滚。 |
 | TC-R37-C | 检查构建依赖和注解处理器，并使用同名同类型普通字段、不可变对象全部构造参数、缺省及显式空值、派生值和多来源关系作映射输入。 | 依赖和处理器版本均为真实 `CloneFactory 0.0.2`。直接映射值正确，不可变映射接收返回值并完整构造。未传与明确清空保持各自语义。派生及多来源关系由业务显式组装。 |
 
@@ -79,6 +79,6 @@ TC-R37-A 中的一致性与隔离级别为 Task 2 的核对目标，现行边界
 
 ## 已有覆盖与缺口
 
-基线已有初始化、日志及工程检查。审计游标的默认批量、1 和 500 条边界及空集仍需补齐自动化断言。事务声明由 Task 2 核对，各环境的实际会话隔离仍待后续验证。
+基线已有初始化、日志及工程检查。审计游标的默认批量、1 和 500 条边界及空集仍需补齐自动化断言。Task 2 已核对源码与配置中的事务声明，实际 MySQL 会话及锁等待仍待运行验证。
 
 [R27 审计写入 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r27/R27AuditRecordingHttpTest.java) · [R34 真实 MySQL 导入](../../backend/src/test/java/com/municipal/rbaccore/r34/R34ImportJpaContractTest.java) · [R36 双策略装配](../../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [R37 事务与回滚](../../backend/src/test/java/com/municipal/rbaccore/r37/R37JpaTransactionBoundaryTest.java)

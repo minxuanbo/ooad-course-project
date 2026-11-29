@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 结构化日志查询保留实际操作门禁与可信根检查。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class StructuredAuditLogService implements AuditLogUseCase {
   private final StructuredAuthenticationService auth;
   private final StructuredDepartmentScopeService scope;

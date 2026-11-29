@@ -17,6 +17,8 @@ Task 1 按 R01–R38 建立需求、等价类用例和源码索引，并按现�
 
 ## 1. 当前状态与证据
 
+Task 2 核对了两策略的事务入口、数据源配置及依赖行为。生产源码已去除显式 `readOnly = true`，按用途对齐连续查询快照和根锁写事务。仅执行源码、文档、差异和编译核对。Task 2 未运行测试或生成 JaCoCo 报告，本页的 Task 1 成绩对应验证提交 `56437d6`。 [事务与一致性](backend-design.md#9-事务与一致性)
+
 2026-11-25 的版本已修正角色选权的当前系统摘要。54项单元、25项构建渲染通过，正式9项配套只读HTTP/10项行为检查、19次浏览器API均200，七监控目标UP，见[本轮前端发布](history/verification/release-evidence.md#permission-selection-summary-release-20261125)。仅前端镜像变化，后端及最终JaCoCo未变，本轮不重跑后端回归。
 
 2026-11-24 的版本新增六步接入向导及数据库操作元数据，并将初始受管范围调整为RBAC和课程。两策略各365项、418份class一致、合并六项100%及原门槛通过；前端54单元/22构建渲染、Python46项通过，Apifox1.8.0的45/37/94语义差异0，见[本轮源码证据](history/verification/implementation-evidence.md#application-onboarding-wizard-20261124)。该版正式104项HTTP和12组浏览器通过，39次浏览器API均200，七监控目标UP，见[发布证据](history/verification/release-evidence.md#application-onboarding-release-20261125)。最终报告仅保留[当前JaCoCo](reports/jacoco/final-rbac/README.md)。

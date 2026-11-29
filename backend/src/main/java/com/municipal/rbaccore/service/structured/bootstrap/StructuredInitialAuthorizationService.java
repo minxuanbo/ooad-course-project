@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 经确认规则的首次批量授权，预检后整批提交，回执存在时不恢复撤销或覆盖调整。 */
@@ -53,7 +54,7 @@ public class StructuredInitialAuthorizationService implements AuthorizationBoots
   private final ObjectMapper mapper;
 
   /** 预检只生成可核对清单，不改变角色、口令、状态、部门或权限。 */
-  @Transactional(readOnly = true)
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public RoleBootstrapPlan preview(Path directory) {
     RoleBootstrapPlan plan = planner.plan(directory);
     validateSources(plan);
@@ -65,7 +66,7 @@ public class StructuredInitialAuthorizationService implements AuthorizationBoots
   }
 
   /** 预检清单中的独立管理员使用T03来源账号名，支持部署时已确认的自定义名。 */
-  @Transactional(readOnly = true)
+  @Transactional
   public String initialAdminUsername() {
     return adminSource().getSourceKey();
   }
