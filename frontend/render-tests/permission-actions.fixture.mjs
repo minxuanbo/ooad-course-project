@@ -30,7 +30,7 @@ async function fixture(page, grants, {
 } = {}) {
   const state = {
     calls: [], denied: [], errors: [], revoked: false, roleDefinitionRevoked: false,
-    people: structuredClone(people),
+    people: structuredClone(people), createdRoles: [],
   }
   if (localScope) {
     Object.assign(state.people[1], {
@@ -107,10 +107,14 @@ async function fixture(page, grants, {
           ...department, canCreate: false, canEdit: false, canDelete: false,
         }))
       }
+      else if (path === '/api/roles' && method === 'POST') {
+        data = { ...request.postDataJSON(), id: 100 + state.createdRoles.length, enabled: true }
+        state.createdRoles.push(data)
+      }
       else if (path === '/api/roles') {
         const type = query.get('type')
         const owner = query.get('ownerDepartmentId')
-        const items = roleCatalog.filter((item) =>
+        const items = [...roleCatalog, ...state.createdRoles].filter((item) =>
           (!type || item.type === type) && (!owner || item.ownerDepartmentId === Number(owner)),
         )
         data = { items, total: items.length }

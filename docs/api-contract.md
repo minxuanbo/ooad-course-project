@@ -40,7 +40,7 @@ GET /api/users在取得该实际API权限后查询全组织。departmentId、rol
 
 资源维护、角色定义写入及日志要求共同根和具体API；部门角色定义/选权另限有效五级管理员。拥有相应读取API的主体可查询全组织角色列表或指定角色的已选权限。列表的type、ownerDepartmentId等条件在数据库分页前应用。单操作不要求整组权限或完整K。即使误授日志API，非共同根仍拒绝。
 
-部门节点的自定义角色入口通过GET /api/roles组合筛选type=DEPARTMENT_CUSTOM和ownerDepartmentId=当前节点ID。新建沿用POST /api/roles，提交相同的类型和节点ID。改名、启停和选权使用既有角色ID端点。该入口按所属部门读取角色定义，人员的候选和授撤留在独立的人员授权接口。
+部门节点的自定义角色入口通过GET /api/roles组合筛选type=DEPARTMENT_CUSTOM和ownerDepartmentId=当前节点ID。两个入口均用POST /api/roles创建角色，部门节点从当前节点取得ownerDepartmentId，全组织角色页从获准读取的部门目录选择ownerDepartmentId。改名、启停和选权沿用既有角色ID端点和相同授权。人员的候选和授撤沿用人员授权接口。
 
 ### 2.3 精确目录与管理员保护 K
 
@@ -165,7 +165,7 @@ GET /api/users/{id}/roles的lockedRoleIds表示按当前管理范围、人员保
 | 人员授权 | `PATCH /api/users/{id}/status` | 停用人员 | UserDisableDTO | UserWithRolesVO |
 | 人员授权 | `PUT /api/users/{id}/department` | 跨部门调动 | UserDepartmentDTO | UserWithRolesVO |
 | 角色与权限、部门节点 | `GET /api/roles` | 全组织目录或按当前节点精确筛选部门自定义角色 | 路径/query/无body，见规范 | RolePageVO |
-| 角色与权限、部门节点 | `POST /api/roles` | 新建全局或本节点部门自定义角色 | RoleCreateDTO | RoleVO |
+| 角色与权限、部门节点 | `POST /api/roles` | 在全组织页创建全局或部门自定义角色，在部门节点创建本节点部门角色 | RoleCreateDTO | RoleVO |
 | 角色与权限、部门节点 | `PATCH /api/roles/{id}` | 改名或启停角色 | RolePatchDTO | RoleVO |
 | 角色与权限、部门节点 | `GET /api/roles/{id}/permissions` | 完整直接权限集合 | 路径/query/无body，见规范 | RolePermissionsVO |
 | 角色与权限、部门节点 | `PUT /api/roles/{id}/permissions` | 整体替换角色权限 | IdsDTO | RolePermissionsVO |

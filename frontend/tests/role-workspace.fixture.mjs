@@ -1,6 +1,6 @@
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
-import { RequestGeneration, errorText } from '../src/lib/presentation.js'
+import { RequestGeneration, errorText, organizationRows } from '../src/lib/presentation.js'
 
 /** 执行共享角色页脚本，分别提供全局入口和固定所属部门的入口。 */
 function workspace(api, department = undefined) {
@@ -16,6 +16,7 @@ function workspace(api, department = undefined) {
     refreshSession: async () => {},
     RequestGeneration,
     errorText,
+    organizationRows,
     session: { me: { user: { globalScope: true, managementLevel: 5 } } },
     URLSearchParams,
   })
