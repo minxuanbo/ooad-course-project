@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 读取和修改本RBAC系统的权限、API与直接映射。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class DddResourceService implements ResourceUseCase {
   private final ApplicationSystemRepository systems;
   private final PermissionRepository permissions;
@@ -29,7 +29,7 @@ public class DddResourceService implements ResourceUseCase {
 
   /** 维护目录的分页投影由仓储返回，授权仍在应用用例独立执行。 */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public SystemPageResult searchSystems(String header, SystemQuery query) {
     access.require(header);
     DomainPage<ApplicationSystem> page =
@@ -45,7 +45,6 @@ public class DddResourceService implements ResourceUseCase {
 
   /** 新登记默认待接入，业务权限和角色不由应用登记隐式创建。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public SystemResult createSystem(String header, CreateSystemCommand command) {
     return writes.global(
         header,
@@ -62,7 +61,6 @@ public class DddResourceService implements ResourceUseCase {
 
   /** 领域值表达生命周期变更，仓储只负责保存同一目录事实。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public SystemResult patchSystem(String header, Long id, UpdateSystemCommand command) {
     return writes.global(
         header,
@@ -81,7 +79,6 @@ public class DddResourceService implements ResourceUseCase {
 
   /** 移除仅关闭应用可用性，引用、ID和日志仍保留。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public SystemResult removeSystem(String header, Long id) {
     return writes.global(
         header, () -> systemResult(systems.save(selectSystem(id).revise(null, false, null))));
@@ -132,7 +129,7 @@ public class DddResourceService implements ResourceUseCase {
 
   /** API条目及总数使用同一系统和筛选快照。 */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public ApiPageResult apis(String header, ApiQuery query) {
     access.require(header);
     DomainPage<ApiResource> page =
@@ -173,7 +170,6 @@ public class DddResourceService implements ResourceUseCase {
 
   /** 映射一次整体保存，由领域核实完整同系统API集合。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public PermissionApisResult replaceMapping(
       String header, Long id, ReplacePermissionApisCommand command) {
     return writes.global(
@@ -192,7 +188,6 @@ public class DddResourceService implements ResourceUseCase {
 
   /** 显式null父级代表移到根层；缺省保留原值。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public ResourcePermissionResult patchPermission(
       String header, Long id, UpdatePermissionCommand command) {
     return writes.global(
@@ -219,7 +214,6 @@ public class DddResourceService implements ResourceUseCase {
 
   /** API启停后同事务复核K，既有映射不变。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public ApiResult patchApi(String header, Long id, UpdateApiCommand command) {
     return writes.global(
         header, () -> result(apis.save(api(id).changeAvailability(command.getEnabled()))));

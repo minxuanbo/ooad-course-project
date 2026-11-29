@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 提供当前请求的领域授权计算，无跨请求权限缓存。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class DddAuthorizationService implements ManagementAuthorization {
   private final AuthorizationRepository authorization;
 

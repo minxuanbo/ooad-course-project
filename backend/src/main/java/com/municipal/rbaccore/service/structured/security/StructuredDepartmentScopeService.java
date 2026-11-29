@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 人员归属决定本部门及后代范围，共同根身份来自T03来源映射。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class StructuredDepartmentScopeService {
   private final DepartmentJpaRepository departments;
   private final ImportSourceJpaRepository sources;

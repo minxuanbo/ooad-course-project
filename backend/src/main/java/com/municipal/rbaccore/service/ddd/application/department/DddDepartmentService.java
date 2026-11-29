@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 部门范围查询、新增合法下级、改名及空节点墓碑。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class DddDepartmentService implements DepartmentUseCase {
   private final AuthenticationUseCase authentication;
   private final DddRequestAccess access;
@@ -44,14 +44,13 @@ public class DddDepartmentService implements DepartmentUseCase {
 
   /** 按连续子树返回范围及直接与累计人数。 */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public List<DepartmentResult> list(String header) {
     return view.build(person(authentication.require(header)), scope.facts()).tree();
   }
 
   /** 祖先范围和合法父子类型在拿到根锁后再判断。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public DepartmentResult create(String header, CreateDepartmentCommand command) {
     return writes.scoped(
         header,
@@ -75,7 +74,6 @@ public class DddDepartmentService implements DepartmentUseCase {
 
   /** 改名保留既有组织身份并返回真实人数和当前删除能力。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public DepartmentResult rename(String header, Long id, RenameDepartmentCommand command) {
     return writes.scoped(
         header,
@@ -91,7 +89,6 @@ public class DddDepartmentService implements DepartmentUseCase {
 
   /** 空且非可信根的部门才可标记删除，原来源外键保留。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public void delete(String header, Long id) {
     writes.scoped(
         header,

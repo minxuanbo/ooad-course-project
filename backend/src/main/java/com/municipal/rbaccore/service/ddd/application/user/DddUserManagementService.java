@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 编排人员角色调整、账号停用和部门调动，授权规则保持在领域。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class DddUserManagementService implements UserManagementUseCase {
   private final ManagedApplications applications;
   private final AuthenticationUseCase authentication;
@@ -70,7 +70,7 @@ public class DddUserManagementService implements UserManagementUseCase {
 
   /** 校验目标后将明确的授权子集条件传给分页仓储。 */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public AssignableRolePageResult assignableRoles(
       String header, Long id, AssignableRoleQuery query) {
     CurrentIdentity actor = authentication.require(header);
@@ -98,7 +98,6 @@ public class DddUserManagementService implements UserManagementUseCase {
 
   /** 在写锁后对目标与选中角色逐个重新执行完整领域规则。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public UserWithRolesResult replaceRoles(String header, Long id, ReplaceUserRolesCommand command) {
     return writes.scoped(
         header,
@@ -151,7 +150,6 @@ public class DddUserManagementService implements UserManagementUseCase {
 
   /** 停用只改变账号状态，保留现有角色和部门。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public UserWithRolesResult disable(String header, Long id) {
     return writes.scoped(
         header,
@@ -165,7 +163,6 @@ public class DddUserManagementService implements UserManagementUseCase {
 
   /** 调动的原部门和目标部门必须都在当前子树内。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public UserWithRolesResult move(String header, Long id, TransferUserCommand command) {
     return writes.scoped(
         header,

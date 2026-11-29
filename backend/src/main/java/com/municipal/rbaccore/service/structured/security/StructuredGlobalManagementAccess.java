@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 全局管理同时检查最新实际API和可信共同根，写操作拿根锁后再次调用。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class StructuredGlobalManagementAccess implements ManagementAccessUseCase {
   private final StructuredAuthenticationService auth;
   private final RequestContext requestContext;

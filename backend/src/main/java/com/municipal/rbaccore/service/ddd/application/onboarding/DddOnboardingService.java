@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.*;
 /** DDD用例编排领域接入聚合、领域仓储和技术端口，不了解JPA。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+@Transactional(isolation = Isolation.REPEATABLE_READ)
 public class DddOnboardingService implements OnboardingUseCase {
   private final OnboardingRepository repository;
   private final ManagementAccessUseCase access;

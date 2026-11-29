@@ -44,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 登记应用资源的查询与维护，范围、树规则和完整K在服务事务内完成。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class StructuredResourceService implements ResourceUseCase {
   private final ManagedApplications applications;
   private final ApplicationSystemJpaRepository systems;
@@ -54,7 +54,7 @@ public class StructuredResourceService implements ResourceUseCase {
 
   /** 使用同一数据库谓词完成筛选、计数和分页，越末页保留真实总数。 */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public SystemPageResult searchSystems(String header, SystemQuery query) {
     access.require(header);
     Specification<ApplicationSystemEntity> filter =
@@ -74,7 +74,6 @@ public class StructuredResourceService implements ResourceUseCase {
 
   /** 创建待接入应用，不自动授予任何已有角色。 */
   @Override
-  @Transactional
   public SystemResult createSystem(String header, CreateSystemCommand command) {
     return write(
         header,
@@ -92,7 +91,6 @@ public class StructuredResourceService implements ResourceUseCase {
 
   /** 资料及接入状态在根锁后重新鉴权，稳定编码和原有关系保留。 */
   @Override
-  @Transactional
   public SystemResult patchSystem(String header, Long id, UpdateSystemCommand command) {
     return write(
         header,
@@ -107,7 +105,6 @@ public class StructuredResourceService implements ResourceUseCase {
 
   /** 撤销受管接入不删除历史数据，恢复须另外明确启用。 */
   @Override
-  @Transactional
   public SystemResult removeSystem(String header, Long id) {
     UpdateSystemCommand command = new UpdateSystemCommand();
     command.setEnabled(false);
@@ -153,6 +150,7 @@ public class StructuredResourceService implements ResourceUseCase {
   }
 
   /** 同一个系统及搜索谓词负责范围、分页和总数，极大越末页不进入JPA偏移转换。 */
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public ApiPageResult apis(String header, ApiQuery query) {
     access.require(header);
     ApplicationSystemEntity system = selectSystem(query.getSystemId());
@@ -205,7 +203,6 @@ public class StructuredResourceService implements ResourceUseCase {
   }
 
   /** 先校验整组关联，再整体替换；无变化不重复插入，停用API允许保存但不贡献授权。 */
-  @Transactional
   public PermissionApisResult replaceMapping(
       String header, Long permissionId, ReplacePermissionApisCommand command) {
     return write(
@@ -230,7 +227,6 @@ public class StructuredResourceService implements ResourceUseCase {
   }
 
   /** 不支持系统/编码/名称编辑，显式父级null与缺省保持不同含义。 */
-  @Transactional
   public ResourcePermissionResult patchPermission(
       String header, Long id, UpdatePermissionCommand command) {
     return write(
@@ -260,7 +256,6 @@ public class StructuredResourceService implements ResourceUseCase {
   }
 
   /** API启停保留所有引用，修改后按同用户完整K验证恢复维护能力。 */
-  @Transactional
   public ApiResult patchApi(String header, Long id, UpdateApiCommand command) {
     return write(
         header,

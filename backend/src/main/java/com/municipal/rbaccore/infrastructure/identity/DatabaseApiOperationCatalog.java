@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 运行时仅从数据库读取操作及登录元数据，撤销不回退旧文件。 */
 @Component
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class DatabaseApiOperationCatalog implements ApiOperationCatalog {
   private final ApiOperationJpaRepository operations;
   private final ApplicationProfileJpaRepository profiles;

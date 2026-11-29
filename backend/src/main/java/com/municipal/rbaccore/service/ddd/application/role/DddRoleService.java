@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 全局角色用例负责门禁、事务、领域行为及公开结果。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class DddRoleService implements RoleUseCase {
   private final ManagedApplications applications;
   private final RoleRepository roles;
@@ -71,7 +71,7 @@ public class DddRoleService implements RoleUseCase {
 
   /** 在同一数据库快照查询角色条目及总数。 */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public RolePageResult list(String header, RoleQuery query) {
     checkTarget(header, null, false);
     CurrentIdentity actor = requests.require(header);
@@ -103,7 +103,6 @@ public class DddRoleService implements RoleUseCase {
 
   /** 自定义角色从空权限开始，编码唯一由数据库兜底。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public RoleResult create(String header, CreateRoleCommand command) {
     return writes.global(
         header,
@@ -124,7 +123,6 @@ public class DddRoleService implements RoleUseCase {
 
   /** 更名及启停不修改固定级别或现有权限集合。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public RoleResult patch(String header, Long id, UpdateRoleCommand command) {
     return writes.global(
         header,
@@ -138,7 +136,6 @@ public class DddRoleService implements RoleUseCase {
 
   /** 应用明确解析所选权限，领域整体校验、替换直接集合。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public RolePermissionsResult replacePermissions(
       String header, Long id, ReplaceRolePermissionsCommand command) {
     return writes.global(

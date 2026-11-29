@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 离线岗位与账号导入，整个计划按领域规则核验后一次事务提交。 */
@@ -28,7 +27,7 @@ public class DddImportService implements ImportUseCase {
 
   /** 已存在的来源只验证，新的部署为每人独立编码口令并保存。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
+  @Transactional
   public ImportReport importDirectory(Path directory, BootstrapCredentials credentials) {
     if (credentials == null) throw new ImportException("BOOTSTRAP_CONFIG_INVALID", "初始化口令配置缺失");
     ImportManifest manifest = DddImportManifest.from(source.read(directory));

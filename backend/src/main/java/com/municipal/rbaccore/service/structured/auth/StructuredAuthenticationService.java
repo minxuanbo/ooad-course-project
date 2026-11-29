@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 复用BCrypt、LOGIN_FAILED及Bearer外形，改接新账号和统一有效管理准入。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class StructuredAuthenticationService implements AuthenticationUseCase {
   private final UserJpaRepository users;
   private final StructuredPersonnelAuthority authority;

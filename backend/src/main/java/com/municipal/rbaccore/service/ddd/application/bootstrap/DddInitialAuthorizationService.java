@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 预览与首次授权使用同一领域分类和来源校验，回执保护已有调整。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class DddInitialAuthorizationService implements AuthorizationBootstrapUseCase {
   private static final Map<Integer, InitialRole> INITIAL_ROLES =
       Arrays.stream(InitialRole.values())
@@ -74,7 +74,7 @@ public class DddInitialAuthorizationService implements AuthorizationBootstrapUse
 
   /** 文件预览在只读快照核对，不写目录、角色、用户或回执。 */
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public RoleBootstrapPlan preview(Path directory) {
     ImportPlan sourcePlan = source.read(directory);
     BootstrapPlan plan = plan(sourcePlan);
@@ -97,7 +97,6 @@ public class DddInitialAuthorizationService implements AuthorizationBootstrapUse
 
   /** 加根锁后重新核验并写入；完整K检查和回执随首次发布一起提交。 */
   @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
   public BootstrapReport initialize(Path directory) {
     BootstrapPlan plan = plan(source.read(directory));
     maintenance.lock();

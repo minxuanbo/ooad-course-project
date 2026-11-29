@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 登录准入、实际API和本人权限共用的有效授权计算。 */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional
 public class StructuredEffectivePermissionService implements ManagementAuthorization {
   private final ApiResourceJpaRepository apis;
   private final UserJpaRepository users;
