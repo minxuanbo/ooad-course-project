@@ -118,13 +118,13 @@ GET /api/departments为完整范围导航，返回type、directUsers、totalUser
 
 GET /api/overview在同一快照聚合范围人数、启停人数、有效组织数及直接下级分布。总数等于根直属人数加每个直接子树人数，不重复加孙节点；总览不混入无权访问的全局日志。新增5操作按对应权限独立控制，不扩大原17项K；完整恢复资格同时增加基础级别5，防止自定义角色仅凑齐接口后冒充系统管理员。
 
-## 通用应用身份协议（R29）
+## 通用应用身份协议（R22–R24）
 
 八项可选端点为POST /auth/login、POST /auth/logout、GET /auth/me、GET /auth/permissions/{permission}、GET /auth/departments、GET /auth/departments/{departmentId}/users、GET /auth/api-permissions/{operationId}及GET /auth/users/{userId}。以APP_IDENTITY_ENABLED开启，成功响应不包装data，错误保持稳定code/message/requestId。账号本地工号/手机号规则沿用，systems只接收一个已登记外部应用；RBAC管理端仍使用原入口及准入。system响应字段为服务端受众，应用停用、账号停用或授权撤回均在下一请求生效。
 
 角色代码全局唯一，权限可跨应用；DEPARTMENT_CUSTOM仅适用于ownerDepartmentId及后代，实时授权也重验当前归属。系统目录从数据库登记事实读取，含connectionStatus=PENDING/CONNECTED及停用项供维护；enabled与接入状态独立。PENDING可选权，应用登录、短码及API路由必须CONNECTED；不维护应用代码白名单。API类型权限须非空映射且所有路由同系统启用才导出短码；菜单、按钮可以不映射API，独立控制展示和登录资格。不同应用同名短码分别计算，不混用受众；RBAC完整维护者K仍只覆盖原17项管理路由。
 
-GET /users/{id}/roles增加lockedRoleIds，表示当前不可删除的已授项。整体替换锁后重新读库计算新增/删除；原样保留无需重新授予，任何非法新增/删除整体回滚。全局自定义和应用预置只由可信根有效五级管理员增删；部门角色按R23范围授撤。局部领导仍可在范围内停用或调动较低级人员，调动撤下不适用部门角色。不存在委托授权机制。
+GET /users/{id}/roles增加lockedRoleIds，表示当前不可删除的已授项。整体替换锁后重新读库计算新增/删除；原样保留无需重新授予，任何非法新增/删除整体回滚。全局自定义和应用预置只由可信根有效五级管理员增删；部门角色按 R15 的范围和权限子集授撤。局部领导仍可在范围内停用或调动较低级人员，调动撤下不适用部门角色。不存在委托授权机制。
 
 老师课程业务端点及外部业务审计协议不属于RBAC业务OpenAPI；完整本地接入与外部依赖另见[接入说明](course-integration.md)。
 

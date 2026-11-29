@@ -1,0 +1,112 @@
+package com.municipal.rbaccore.r28;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.municipal.rbaccore.config.RuntimeConfiguration;
+import com.municipal.rbaccore.shared.ManagementHttpFixture;
+import java.util.*;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.*;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.ActiveProfiles;
+
+/** 核对日志读取资格和请求来源边界。 */
+@SpringBootTest(
+    classes = RuntimeConfiguration.class,
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
+      "spring.config.name=application-core-runtime-test",
+      "management.endpoints.web.exposure.include=health,prometheus",
+      "management.prometheus.metrics.export.enabled=true"
+    })
+@ActiveProfiles("core-http-test")
+@Import(ManagementHttpFixture.Fixtures.class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class R28AuditVisibilityHttpTest extends ManagementHttpFixture {
+  /** 真实HTTP采集连接来源，公网伪造转发头不能污染日志并且接口回读包含IP。 */
+  @Test
+  @DisplayName("TC-R28 登录和实际管理请求记录来源IP且拒绝伪造转发头")
+  void R28_RequestSourceIp() throws Exception {
+    HttpHeaders headers = new HttpHeaders();
+    headers.setContentType(MediaType.APPLICATION_JSON);
+    headers.set("X-Forwarded-For", "203.0.113.77");
+    ResponseEntity<String> login =
+        http.exchange(
+            LOGIN,
+            HttpMethod.POST,
+            new HttpEntity<>(Map.of("account", "admin", "password", ADMIN_PASSWORD), headers),
+            String.class);
+    String admin = "Bearer " + body(login).path("data").path("token").asText();
+    ResponseEntity<String> denied = request("GET", USERS, null, null);
+    ResponseEntity<String> allowed = request("GET", USERS, admin, null);
+    ResponseEntity<String> preflight =
+        request("POST", "/api/roles", token(departmentManager, PASSWORD), Map.of());
+    assertEquals(403, preflight.getStatusCode().value());
+    for (ResponseEntity<String> response : List.of(login, denied, allowed, preflight)) {
+      String ip =
+          jdbc.queryForObject(
+              "SELECT client_ip FROM authorization_logs WHERE request_id=?",
+              String.class,
+              response.getHeaders().getFirst("X-Request-Id"));
+      assertTrue(java.net.InetAddress.getByName(ip).isLoopbackAddress());
+      assertNotEquals("203.0.113.77", ip);
+    }
+    JsonNode logs =
+        body(request("GET", LOGS + "?limit=100", admin, null)).path("data").path("items");
+    assertTrue(
+        logs.findValuesAsText("clientIp").stream()
+            .anyMatch(ip -> ip.contains("127.") || ip.contains(":")));
+  }
+
+  /** 日志必须同时具备实际API与共同根，不能只凭公司领导或日志角色名称放行。 */
+  @Test
+  @DisplayName("TC-R28 日志权限和根范围独立校验，单次判定只记录一次")
+  void R28_RequiresGlobalScopeAndLogPermission() throws Exception {
+    String leader = token("SG000001", PASSWORD);
+    ResponseEntity<String> denied = request("GET", LOGS, leader, null);
+    assertEquals(403, denied.getStatusCode().value());
+    assertOneLog(denied, "AUTHORIZATION", false);
+    long logRole = createRole("t05-log-only", "rbac.logs.read");
+    jdbc.update(
+        "INSERT INTO role_permissions SELECT ?,id FROM permissions WHERE code='rbac.login'",
+        logRole);
+    try {
+      jdbc.update(
+          "INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", departmentManagerId, logRole);
+      String local = token(departmentManager, PASSWORD);
+      ResponseEntity<String> scopeDenied = request("GET", LOGS, local, null);
+      assertEquals(403, scopeDenied.getStatusCode().value());
+      assertEquals("MANAGEMENT_SCOPE_DENIED", body(scopeDenied).get("code").asText());
+      assertOneLog(scopeDenied, "AUTHORIZATION", false);
+      long rootLogOnly = fixture("t05-root-log", "00123456780", null, PASSWORD);
+      try {
+        jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", rootLogOnly, logRole);
+        String rootLogToken = token("t05-root-log", PASSWORD);
+        assertEquals(200, request("GET", LOGS, rootLogToken, null).getStatusCode().value());
+        assertEquals(403, request("GET", USERS, rootLogToken, null).getStatusCode().value());
+      } finally {
+        removeFixture(rootLogOnly);
+      }
+    } finally {
+      removeRole(logRole);
+    }
+    ResponseEntity<String> anonymous = request("GET", USERS, null, null);
+    assertEquals(401, anonymous.getStatusCode().value());
+    assertOneLog(anonymous, "UNAUTHENTICATED", false);
+    ResponseEntity<String> allowed =
+        request("GET", USERS + "?q=do-not-store-this-query", token("admin", ADMIN_PASSWORD), null);
+    assertEquals(200, allowed.getStatusCode().value());
+    assertOneLog(allowed, "AUTHORIZATION", true);
+    assertEquals(
+        USERS,
+        jdbc.queryForObject(
+            "SELECT request_path FROM authorization_logs WHERE request_id=?",
+            String.class,
+            allowed.getHeaders().getFirst("X-Request-Id")));
+  }
+}

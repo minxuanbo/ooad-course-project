@@ -272,7 +272,7 @@ npm test
 npm run build
 ```
 
-未设置`UI_ACCEPTANCE=1`时用例跳过，不能视为通过。[测试代码](../../../frontend/e2e/structured.spec.mjs)不保存storageState、令牌或网络trace；结果与截图在`.local/ui-browser-results`。断言与视口配置参考[Playwright断言](https://playwright.dev/docs/test-assertions)和[视口配置](https://playwright.dev/docs/emulation)。
+未设置`UI_ACCEPTANCE=1`时用例跳过，不能视为通过。[测试代码](https://github.com/minxuanbo/ooad-course-project/blob/cc44c39/frontend/e2e/structured.spec.mjs)不保存storageState、令牌或网络trace；结果与截图在`.local/ui-browser-results`。断言与视口配置参考[Playwright断言](https://playwright.dev/docs/test-assertions)和[视口配置](https://playwright.dev/docs/emulation)。
 
 <a id="stage6-ddd"></a>
 

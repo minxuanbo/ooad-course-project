@@ -1,0 +1,32 @@
+import { test, expect } from '@playwright/test'
+import { login, api, nav, search } from './structured.fixture.mjs'
+
+test.skip(process.env.UI_ACCEPTANCE !== '1', '仅在独立的虚构验收库显式执行')
+
+test('TC-R09 调动和停用分别可取消，确认后重载保留部门及状态', async ({ page }) => {
+  await login(page)
+  await api(page, '/users/32/department', 'PUT', { departmentId: 2 })
+  await nav(page, '人员管理')
+  await search(page, '搜索人员', 'ui-user-32')
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: '调动归属' }).click()
+  await dialog.getByLabel('目标部门').selectOption('4')
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(page.locator('tbody')).toContainText('工程部')
+  await page.getByRole('button', { name: '调动归属' }).click()
+  await dialog.getByLabel('目标部门').selectOption('4')
+  await dialog.getByRole('button', { name: '确认调动' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('tbody')).toContainText('财务部')
+  await page.getByRole('button', { name: '停用', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: '停用', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '停用', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认停用', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await page.reload()
+  await search(page, '搜索人员', 'ui-user-32')
+  await expect(page.locator('tbody')).toContainText('财务部')
+  await expect(page.locator('tbody')).toContainText('停用')
+  await expect(page.locator('tbody')).toContainText('虚构验收岗位')
+})

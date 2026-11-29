@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test'
 /** 隔离浏览器使用虚构HTTP夹具检查布局与交互；真实MySQL契约由后端测试独立验证。 */
 export default defineConfig({
   testDir: './e2e',
-  testMatch: 'prototype-alignment.spec.mjs',
+  testMatch: '**/r[0-9][0-9]-prototype-alignment.spec.mjs',
   workers: 1,
   timeout: 30000,
   retries: 0,

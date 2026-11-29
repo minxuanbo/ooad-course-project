@@ -1,0 +1,122 @@
+package com.municipal.rbaccore.r05;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+import com.municipal.rbaccore.infrastructure.web.ManagementPreflight;
+import com.municipal.rbaccore.api.resource.ResourceController;
+import com.municipal.rbaccore.api.resource.dto.ResourceSystemQueryDTO;
+import com.municipal.rbaccore.api.role.RoleController;
+import com.municipal.rbaccore.api.role.dto.RoleQueryDTO;
+import com.municipal.rbaccore.service.port.audit.AuditWriter;
+import com.municipal.rbaccore.service.port.department.DepartmentUseCase;
+import com.municipal.rbaccore.service.port.onboarding.OnboardingUseCase;
+import com.municipal.rbaccore.service.port.resource.ResourceUseCase;
+import com.municipal.rbaccore.service.port.role.RoleUseCase;
+import com.municipal.rbaccore.service.port.security.ManagementAccessUseCase;
+import com.municipal.rbaccore.service.port.user.UserManagementUseCase;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerMapping;
+
+/** 核对管理请求在参数绑定前的授权边界。 */
+class R05ManagementPreflightTest {
+  private static final String ICON = "/favicon.ico";
+
+  private static final String ROLES = "/api/roles";
+
+  /** 已匹配资源路由却没有合法对象变量时，只执行入口检查，不伪造目标。 */
+  @Test
+  @DisplayName("TC-R05 API资源缺少路径变量保持入口鉴权")
+  void apiResourceWithoutPathVariablesKeepsGate() throws Exception {
+    ManagementAccessUseCase access = mock(ManagementAccessUseCase.class);
+    ResourceUseCase resources = mock(ResourceUseCase.class);
+    ManagementPreflight preflight =
+        new ManagementPreflight(
+            access,
+            mock(OnboardingUseCase.class),
+            resources,
+            mock(UserManagementUseCase.class),
+            mock(DepartmentUseCase.class),
+            mock(RoleUseCase.class),
+            mock(AuditWriter.class));
+    MockHttpServletRequest request =
+        new MockHttpServletRequest("PATCH", "/api/api-resources/not-an-id");
+    request.addHeader("Authorization", "Bearer test");
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/api-resources/{id}");
+    HandlerMethod handler =
+        new HandlerMethod(
+            new ResourceController(resources),
+            ResourceController.class.getMethod("tree", String.class, ResourceSystemQueryDTO.class));
+    assertTrue(preflight.preHandle(request, new MockHttpServletResponse(), handler));
+    verify(access).require("Bearer test");
+    verifyNoInteractions(resources);
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/permissions/tree");
+    request.setAttribute(
+        HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, java.util.Map.of("id", "9"));
+    assertTrue(preflight.preHandle(request, new MockHttpServletResponse(), handler));
+    verify(access, times(2)).require("Bearer test");
+    verifyNoInteractions(resources);
+  }
+
+  /** 静态资源与非管理方法不应触发后台权限检查。 */
+  @Test
+  @DisplayName("TC-R05 预鉴权不干预静态资源和未纳入管理的处理器")
+  void ignoresUnmanagedHandlers() throws Exception {
+    ManagementAccessUseCase access = mock(ManagementAccessUseCase.class);
+    ResourceUseCase resources = mock(ResourceUseCase.class);
+    UserManagementUseCase users = mock(UserManagementUseCase.class);
+    DepartmentUseCase departments = mock(DepartmentUseCase.class);
+    AuditWriter audit = mock(AuditWriter.class);
+    ManagementPreflight preflight =
+        new ManagementPreflight(
+            access,
+            mock(OnboardingUseCase.class),
+            resources,
+            users,
+            departments,
+            mock(RoleUseCase.class),
+            audit);
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", ICON);
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    assertTrue(preflight.preHandle(request, response, new Object()));
+    assertTrue(
+        preflight.preHandle(
+            request,
+            response,
+            new HandlerMethod(new Object(), Object.class.getMethod("toString"))));
+    verifyNoInteractions(access, resources, users, departments, mock(RoleUseCase.class), audit);
+  }
+
+  /** 没有Spring路径变量时仍检查入口权限，不能从其他属性猜目标ID。 */
+  @Test
+  @DisplayName("TC-R05 缺少合法路径变量时只检查管理入口，不伪造对象目标")
+  void missingPathVariablesKeepRouteGate() throws Exception {
+    ManagementAccessUseCase access = mock(ManagementAccessUseCase.class);
+    ResourceUseCase resources = mock(ResourceUseCase.class);
+    RoleUseCase roles = mock(RoleUseCase.class);
+    ManagementPreflight preflight =
+        new ManagementPreflight(
+            access,
+            mock(OnboardingUseCase.class),
+            resources,
+            mock(UserManagementUseCase.class),
+            mock(DepartmentUseCase.class),
+            roles,
+            mock(AuditWriter.class));
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", ROLES);
+    request.addHeader("Authorization", "Bearer test");
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, ROLES);
+    HandlerMethod handler =
+        new HandlerMethod(
+            new RoleController(mock(RoleUseCase.class)),
+            RoleController.class.getMethod("list", String.class, RoleQueryDTO.class));
+    assertTrue(preflight.preHandle(request, new MockHttpServletResponse(), handler));
+    verify(roles).checkTarget("Bearer test", null, false);
+    verifyNoInteractions(access);
+    verifyNoInteractions(resources);
+  }
+}
