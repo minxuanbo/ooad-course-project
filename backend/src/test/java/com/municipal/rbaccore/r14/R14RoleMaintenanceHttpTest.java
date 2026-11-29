@@ -389,6 +389,33 @@ class R14RoleMaintenanceHttpTest extends RoleManagementHttpFixture {
     assertError(request("GET", selected(adminRoleId), reader, null), 403, "PERMISSION_DENIED");
   }
 
+  /** 被授权的普通员工可筛选其他部门的角色并读回权限。 */
+  @Test
+  @DisplayName("TC-R14 普通员工按实际读取 API 查询其他部门的角色")
+  void R14_ReadsRolesAcrossDepartments() throws Exception {
+    String admin = token("t09-admin");
+    long permission = permissionIds.get("rbac.roles.read");
+    account("t09-local-reader", childId,
+        List.of(permission, permissionIds.get("rbac.roles.permissions.read")));
+    String reader = token("t09-local-reader");
+    JsonNode role = success(request("POST", ROLES, admin, Map.of(
+        "code", "t09-root-role",
+        "name", "总部部门角色",
+        "type", "DEPARTMENT_CUSTOM",
+        "ownerDepartmentId", rootId)), 201);
+    long id = role.path("id").asLong();
+    success(request("PUT", selected(id), admin, Map.of("ids", List.of(permission))), 200);
+    JsonNode page = success(request("GET", ROLES + "?type=DEPARTMENT_CUSTOM&ownerDepartmentId="
+        + rootId, reader, null), 200);
+    assertEquals(1, page.path("total").asLong());
+    assertEquals(id, page.path("items").get(0).path("id").asLong());
+    assertEquals(permission, success(request("GET", selected(id), reader, null), 200)
+        .path("ids").get(0).asLong());
+    assertFalse(success(request("GET", selected(adminRoleId), reader, null), 200)
+        .path("ids").isEmpty());
+    assertError(request("GET", selected(99999999), reader, null), 404, "RESOURCE_NOT_FOUND");
+  }
+
   /** 唯一编码同时创建也必须保留一份定义，重复请求不能覆盖首次名称。 */
   @Test
   @DisplayName("TC-R14 并发创建同编码返回一次201与一次409")

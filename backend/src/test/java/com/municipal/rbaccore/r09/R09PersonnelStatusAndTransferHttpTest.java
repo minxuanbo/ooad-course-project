@@ -26,6 +26,8 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-user-test")
 @Import(PersonnelManagementHttpFixture.LockFixtures.class)
 class R09PersonnelStatusAndTransferHttpTest extends PersonnelManagementHttpFixture {
+  private static final String ME = "/api/me";
+
   /** 停用保留角色与部门，旧令牌401、再次登录401且不接受恢复指令。 */
   @Test
   @DisplayName("TC-R09 停用保留关联并使会话与登录失效")
@@ -96,19 +98,19 @@ class R09PersonnelStatusAndTransferHttpTest extends PersonnelManagementHttpFixtu
         "INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE"
             + " code='t11-dept-higher'",
         deptUserId);
-    assertEquals(1, success(request("GET", USERS, employee, null), 200).get("total").asInt());
+    assertEquals(grandchildId, currentDepartment(employee));
     JsonNode moved =
         success(
             request("PUT", department(employeeUserId), dept, Map.of("departmentId", childId)), 200);
     assertEquals(childId, moved.get("departmentId").asLong());
     assertStoredUser(moved, employeeUserId);
     assertEquals(List.of(personnelRoleId), longs(moved.get("roleIds")));
-    assertEquals(3, success(request("GET", USERS, employee, null), 200).get("total").asInt());
+    assertEquals(childId, currentDepartment(employee));
 
     success(
         request("PUT", department(employeeUserId), dept, Map.of("departmentId", grandchildId)),
         200);
-    assertEquals(1, success(request("GET", USERS, employee, null), 200).get("total").asInt());
+    assertEquals(grandchildId, currentDepartment(employee));
     assertEquals(
         grandchildId,
         jdbc.queryForObject(
@@ -141,6 +143,12 @@ class R09PersonnelStatusAndTransferHttpTest extends PersonnelManagementHttpFixtu
         siblingId,
         jdbc.queryForObject(
             "SELECT department_id FROM users WHERE id=?", Long.class, siblingUserId));
+  }
+
+  /** 使用原登录会话读取调动后的部门。 */
+  private long currentDepartment(String token) throws Exception {
+    return success(request("GET", ME, token, null), 200)
+        .path("user").path("departmentId").asLong();
   }
 
   /** 部门管理员不能改自己或有效全局管理员，共同根自改仍受完整K约束。 */

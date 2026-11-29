@@ -69,10 +69,17 @@ const childTypes = computed(
 )
 /** 组织响应只用于发起请求的身份与部门范围，不回填已卸载或较旧的请求。 */
 function identityKey() {
+  const user = session.me?.user
   return JSON.stringify([
     session.token,
-    session.me?.user.departmentId,
+    user?.departmentId,
+    user?.managementLevel,
+    user?.globalScope,
     canRoute('GET', '/departments'),
+    canRoute('GET', '/users'),
+    canRoute('POST', '/departments'),
+    canRoute('PATCH', '/departments/{id}'),
+    canRoute('DELETE', '/departments/{id}'),
   ])
 }
 async function load() {
@@ -197,7 +204,7 @@ function openDelete(node) {
   actionError.value = ''
   actionDenied.value = false
 }
-/** 能力或部门范围变化时清除旧目录与成员弹窗，随后读取当前可见范围。 */
+/** 身份或目录能力变化时清除旧目录与成员弹窗，重新读取组织。 */
 watch(identityKey, () => {
   generation.cancel()
   nodes.value = []
@@ -231,7 +238,7 @@ onUnmounted(() => generation.cancel())
         />
       </div>
       <div class="directory-caption">
-        <span>{{ q.trim() ? '匹配 ' + matchCount + ' 个部门' : '当前可见范围' }}</span
+        <span>{{ q.trim() ? '匹配 ' + matchCount + ' 个部门' : '全部部门' }}</span
         ><button class="text-button" :disabled="busy" @click="expandAll">
           {{ q.trim() ? '清除搜索' : '展开全部' }}
         </button>
@@ -270,7 +277,6 @@ onUnmounted(() => generation.cancel())
           {{ busy ? '正在读取组织…' : error ? '目录读取失败' : '没有匹配部门' }}
         </li>
       </ul>
-      <div class="directory-footnote"><AppIcon name="shield" />仅展示你的可见部门范围</div>
     </section>
     <div v-if="selected" class="department-content">
       <section class="card department-summary" aria-labelledby="current-department-title">
@@ -435,7 +441,7 @@ onUnmounted(() => generation.cancel())
       </div>
     </div>
     <section v-else class="card empty">
-      {{ busy ? '正在加载部门详情…' : error ? '请重试读取部门目录' : '暂无可见部门' }}
+      {{ busy ? '正在加载部门详情…' : error ? '请重试读取部门目录' : '暂无部门' }}
     </section>
   </div>
   <Modal
@@ -661,20 +667,6 @@ onUnmounted(() => generation.cancel())
 .department-select small {
   font-size: 10px;
   color: #92a1b7;
-}
-.directory-footnote {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 15px 18px;
-  font-size: 11px;
-  color: #93a1b5;
-  background: #fafcff;
-  border-top: 1px solid #edf0f6;
-}
-.directory-footnote :deep(.ui-icon) {
-  width: 14px;
-  height: 14px;
 }
 .department-content {
   min-width: 0;

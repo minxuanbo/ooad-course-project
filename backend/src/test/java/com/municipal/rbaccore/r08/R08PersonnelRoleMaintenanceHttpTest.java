@@ -26,10 +26,10 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-user-test")
 @Import(PersonnelManagementHttpFixture.LockFixtures.class)
 class R08PersonnelRoleMaintenanceHttpTest extends PersonnelManagementHttpFixture {
-  /** 当前角色读取含停用项，越界与未知目标按契约区分403/404。 */
+  /** 当前角色读取含停用项，跨部门查看仍保留不可撤回标记。 */
   @Test
-  @DisplayName("TC-R08 现行基线允许本部门及下级读取角色，其他部门拒绝")
-  void R08_ReadsCurrentRolesInScope() throws Exception {
+  @DisplayName("TC-R08 跨范围读取当前角色并标记不可撤回")
+  void R08_ReadsCurrentRolesAcrossDepartments() throws Exception {
     String root = token(ROOT);
     String dept = token(DEPT);
     JsonNode empty = success(request("GET", userRoles(employeeUserId), root, null), 200);
@@ -55,10 +55,14 @@ class R08PersonnelRoleMaintenanceHttpTest extends PersonnelManagementHttpFixture
     assertEquals(2, retained.get("roles").size());
     assertFalse(retained.get("roles").get(1).get("enabled").asBoolean());
 
-    assertError(
-        request("GET", userRoles(siblingUserId), dept, null), 403, "MANAGEMENT_SCOPE_DENIED");
+    jdbc.update(
+        "INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", siblingUserId, disabledRole);
+    JsonNode sibling = success(request("GET", userRoles(siblingUserId), dept, null), 200);
+    assertEquals(siblingUserId, sibling.path("user").path("id").asLong());
+    assertEquals(List.of(disabledRole), longs(sibling.path("lockedRoleIds")));
+    assertEquals(disabledRole, sibling.path("roles").get(0).path("id").asLong());
     assertError(request("GET", userRoles(900000001L), root, null), 404, "RESOURCE_NOT_FOUND");
-    assertError(request("GET", userRoles(900000001L), dept, null), 403, "MANAGEMENT_SCOPE_DENIED");
+    assertError(request("GET", userRoles(900000001L), dept, null), 404, "RESOURCE_NOT_FOUND");
   }
 
   /** 当身份、权限或目标范围不满足时，不能先用非法输入返回400。 */

@@ -26,7 +26,7 @@ public class StructuredOverviewService implements OverviewUseCase {
   @Transactional(isolation = Isolation.REPEATABLE_READ)
   public OverviewResult overview(String header) {
     CurrentIdentity actor = auth.require(header);
-    List<DepartmentResult> tree = departments.list(header);
+    List<DepartmentResult> tree = departments.scopedList(actor);
     DepartmentResult root =
         tree.stream()
             .filter(item -> item.getId().equals(actor.departmentId()))

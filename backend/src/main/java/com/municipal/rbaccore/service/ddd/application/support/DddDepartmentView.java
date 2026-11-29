@@ -20,10 +20,15 @@ public class DddDepartmentView {
   private final UserRepository users;
   private final ManagementAuthorization authorization;
 
-  /** 一次查询投影完整可见树与人数，根的外部父关系不返回。 */
+  /** 总览按操作者归属聚合，该节点作为结果根。 */
   public View build(User actor, OrganizationFacts facts) {
+    return build(actor, facts, actor.department().id());
+  }
+
+  /** 目录可从真实组织根投影，操作标记仍受管理子树限制。 */
+  public View build(User actor, OrganizationFacts facts, Long rootId) {
     Long own = actor.department().id();
-    OrganizationFacts.Scope scope = OrganizationPolicy.scope(facts, own);
+    OrganizationFacts.Scope scope = OrganizationPolicy.scope(facts, rootId);
     OrganizationFacts.Statistics statistics = users.statistics(scope);
     Map<Long, Long> counts =
         statistics.directCounts().stream()
@@ -35,12 +40,14 @@ public class DddDepartmentView {
     for (Department department :
         facts.departments().stream().sorted(Comparator.comparing(Department::id)).toList()) {
       if (!scope.departmentIds().contains(department.id())) continue;
-      if (department.id().equals(own)) root = department;
+      if (department.id().equals(rootId)) root = department;
       else
         children.computeIfAbsent(department.parentId(), key -> new ArrayList<>()).add(department);
     }
     if (root == null) throw BusinessException.scopeDenied();
     Set<Route> routes = authorization.routes(actor.id());
+    Set<Long> writableDepartments =
+        own.equals(rootId) ? scope.departmentIds() : OrganizationPolicy.scope(facts, own).departmentIds();
     Capabilities capabilities =
         new Capabilities(
             actor.level() >= Role.FIRST_MANAGER_LEVEL,
@@ -49,7 +56,9 @@ public class DddDepartmentView {
             routes.contains(new Route("PATCH", "/api/departments/{id}")),
             routes.contains(new Route("DELETE", "/api/departments/{id}")),
             facts.trustedRootId(),
-            facts.roleOwnerIds());
+            facts.roleOwnerIds(),
+            own,
+            writableDepartments);
     List<DepartmentResult> tree = new ArrayList<>();
     append(root, null, children, counts, capabilities, tree);
     return new View(tree, statistics.enabled());
@@ -71,9 +80,12 @@ public class DddDepartmentView {
     node.setName(department.name());
     node.setType(DepartmentType.valueOf(department.type().name()));
     node.setDirectUsers(direct);
-    boolean editable = capabilities.manager() && (parent != null || capabilities.administrator());
+    boolean manageable = capabilities.manager()
+        && capabilities.writableDepartments().contains(department.id());
+    boolean editable = manageable
+        && (!department.id().equals(capabilities.own()) || capabilities.administrator());
     node.setCanCreate(
-        capabilities.manager()
+        manageable
             && capabilities.create()
             && department.type() != Department.Type.PROJECT
             && (department.type() != Department.Type.HEADQUARTERS
@@ -106,5 +118,7 @@ public class DddDepartmentView {
       boolean edit,
       boolean delete,
       Long root,
-      Set<Long> roleOwners) {}
+      Set<Long> roleOwners,
+      Long own,
+      Set<Long> writableDepartments) {}
 }

@@ -25,11 +25,12 @@ public class DddUserQueryService implements UserQueryUseCase {
   private final DddScope scope;
   private final DddDepartmentView departments;
 
-  /** 人员筛选树沿用相同可见范围和排序。 */
+  /** 人员筛选树显示全组织及真实父子关系。 */
   @Override
   public List<DepartmentResult> tree(String header) {
     User actor = actor(header);
-    return departments.build(actor, scope.facts()).tree();
+    OrganizationFacts facts = scope.facts();
+    return departments.build(actor, facts, facts.trustedRootId()).tree();
   }
 
   /** 相同数据库快照内计算条目和总数，目标保护使用同一主体。 */
@@ -37,20 +38,24 @@ public class DddUserQueryService implements UserQueryUseCase {
   public UserPageResult list(String header, UserQuery query) {
     User actor = actor(header);
     OrganizationFacts facts = scope.facts();
-    OrganizationFacts.Scope visible =
-        scope.filter(facts, actor.department().id(), query.getDepartmentId());
+    OrganizationFacts.Scope visible = scope.directory(facts, query.getDepartmentId());
     OrganizationFacts.Scope selected = UserQuery.DIRECT.equals(query.getDepartmentScope())
         ? new OrganizationFacts.Scope(Set.of(query.getDepartmentId())) : visible;
     DomainPage<User> page =
         users.search(
             new SearchCriteria.Users(
                 selected, query.getQ(), query.getEnabled(), query.getRoleId(), query.getPage(), query.getSize()));
-    boolean global = OrganizationPolicy.global(facts, actor.department().id());
+    Long own = actor.department().id();
+    boolean global = OrganizationPolicy.global(facts, own);
+    OrganizationFacts.Scope writable = OrganizationPolicy.scope(facts, own);
     return new UserPageResult(
         page.items().stream()
             .map(
                 user ->
-                    DddResults.person(user, RoleAssignmentPolicy.canManage(actor, global, user)))
+                    DddResults.person(
+                        user,
+                        writable.departmentIds().contains(user.department().id())
+                            && RoleAssignmentPolicy.canManage(actor, global, user)))
             .toList(),
         page.total(),
         page.page(),

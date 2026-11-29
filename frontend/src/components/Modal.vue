@@ -1,8 +1,9 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted, useId } from 'vue'
 defineProps({ title: String, busy: Boolean, drawer: Boolean })
 const emit = defineEmits(['close'])
 const dialog = ref(null)
+const titleId = useId()
 let previous
 /** 在首尾循环Tab焦点；原生模态仍负责背景不可交互和Escape事件。 */
 function containTab(event) {
@@ -40,13 +41,13 @@ onUnmounted(() => {
     ref="dialog"
     class="management-dialog"
     :class="{ drawer }"
-    aria-labelledby="dialog-title"
+    :aria-labelledby="titleId"
     tabindex="-1"
     @keydown="containTab"
     @cancel.prevent="!busy && emit('close')"
   >
     <header class="dialog-heading">
-      <h2 id="dialog-title">{{ title }}</h2>
+      <h2 :id="titleId">{{ title }}</h2>
       <button aria-label="关闭" :disabled="busy" class="text-button" @click="emit('close')">
         ×
       </button>

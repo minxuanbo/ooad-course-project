@@ -74,8 +74,6 @@ class R09RoleTransferCleanupHttpTest extends RoleManagementHttpFixture {
         "MANAGEMENT_SCOPE_DENIED");
 
     assertError(
-        request("GET", selected(adminRoleId), manager, null), 403, "MANAGEMENT_SCOPE_DENIED");
-    assertError(
         request("POST", ROLES, manager, Map.of("code", "bad", "name", "禁止")),
         403,
         "MANAGEMENT_SCOPE_DENIED");

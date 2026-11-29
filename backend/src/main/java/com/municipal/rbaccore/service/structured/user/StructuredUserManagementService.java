@@ -68,8 +68,7 @@ public class StructuredUserManagementService implements UserManagementUseCase {
   /** 当前角色读取保留全部已保存元数据，含停用或现已不可分配项。 */
   public UserRolesResult roles(String header, Long id) {
     CurrentIdentity actor = auth.require(header);
-    UserEntity target = target(actor, id);
-    return rolesView(actor, target);
+    return rolesView(actor, readableUser(id));
   }
 
   /** 候选只包含启用角色，且其有效权限ID集合为本人有效权限ID集合的子集。 */
@@ -164,8 +163,7 @@ public class StructuredUserManagementService implements UserManagementUseCase {
   public void checkTarget(String header, Long id, boolean protectSelf) {
     CurrentIdentity actor = reauthenticate(header);
     if (id == null) return;
-    UserEntity target = target(actor, id);
-    if (protectSelf) authority.requireManage(actor, target);
+    if (protectSelf) authority.requireManage(actor, target(actor, id));
   }
 
   /** 原部门与目标部门都必须在本部门及下级范围，失败保留原归属与授权。 */
@@ -224,7 +222,13 @@ public class StructuredUserManagementService implements UserManagementUseCase {
     throw BusinessException.scopeDenied();
   }
 
-  /** 人员查询先定位目标部门，未知人员对非共同根范围统一范围拒绝。 */
+  /** 已获详情读取能力时可查询全组织人员，未知目标返回404。 */
+  private UserEntity readableUser(Long id) {
+    return users.findById(id).orElseThrow(
+        () -> new BusinessException(404, "RESOURCE_NOT_FOUND", "人员不存在"));
+  }
+
+  /** 写操作先定位目标部门，未知人员对非共同根范围统一范围拒绝。 */
   private UserEntity target(CurrentIdentity actor, Long id) {
     UserEntity user =
         users
@@ -344,11 +348,13 @@ public class StructuredUserManagementService implements UserManagementUseCase {
     Set<Long> owners = Set.copyOf(scope.allowedIds(actor));
     Set<Long> ancestors = departments.ancestorIds(user.getDepartment().getId());
     Set<String> systems = applications.codes();
+    boolean manageable = owners.contains(user.getDepartment().getId())
+        && authority.canManage(operator, user);
     List<Long> locked =
         user.getRoles().stream()
             .filter(
                 role ->
-                    !authority.canManage(operator, user)
+                    !manageable
                         || !canRemove(role, operator, ownIds, owners, ancestors, systems))
             .map(RoleEntity::getId)
             .sorted()

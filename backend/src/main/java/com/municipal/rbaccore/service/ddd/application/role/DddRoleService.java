@@ -2,10 +2,8 @@ package com.municipal.rbaccore.service.ddd.application.role;
 
 import com.municipal.rbaccore.service.ddd.application.support.DddRequestAccess;
 import com.municipal.rbaccore.service.ddd.application.support.DddResults;
-import com.municipal.rbaccore.service.ddd.application.support.DddScope;
 import com.municipal.rbaccore.service.ddd.application.support.DddWrite;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
-import com.municipal.rbaccore.service.ddd.domain.model.policy.OrganizationPolicy;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.PermissionSelectionPolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.OrganizationRepository;
 import com.municipal.rbaccore.service.ddd.domain.repository.PermissionRepository;
@@ -33,31 +31,16 @@ public class DddRoleService implements RoleUseCase {
   private final ManagementAccessUseCase access;
   private final DddWrite writes;
   private final DddRequestAccess requests;
-  private final DddScope scope;
   private final UserRepository users;
   private final OrganizationRepository organizations;
 
-  /** 写定义保持共同根门禁；局部只读限定到本人子树部门角色。 */
+  /** 读取按实际 API 鉴权，角色定义继续使用可信根门禁。 */
+  @Override
   public void checkTarget(String header, Long id, boolean write) {
     if (write) {
       access.require(header);
-      return;
-    }
-    CurrentIdentity actor = requests.require(header);
-    OrganizationFacts facts = scope.facts();
-    boolean global = OrganizationPolicy.global(facts, actor.departmentId());
-    if (!global) {
-      if (users.find(new User.Key(actor.id())).orElseThrow(BusinessException::unauthorized).level()
-          < Role.FIRST_MANAGER_LEVEL) throw BusinessException.scopeDenied();
-      if (id != null) {
-        Role row = roles.find(new Role.Key(id)).orElseThrow(BusinessException::scopeDenied);
-        if (row.type() != Role.Type.DEPARTMENT_CUSTOM
-            || row.ownerDepartment() == null
-            || !scope
-                .filter(facts, actor.departmentId(), null)
-                .departmentIds()
-                .contains(row.ownerDepartment().id())) throw BusinessException.scopeDenied();
-      }
+    } else {
+      requests.require(header);
     }
   }
 
@@ -73,10 +56,7 @@ public class DddRoleService implements RoleUseCase {
   @Override
   @Transactional(isolation = Isolation.REPEATABLE_READ)
   public RolePageResult list(String header, RoleQuery query) {
-    checkTarget(header, null, false);
-    CurrentIdentity actor = requests.require(header);
-    OrganizationFacts facts = scope.facts();
-    boolean global = OrganizationPolicy.global(facts, actor.departmentId());
+    requests.require(header);
     DomainPage<Role> page =
         roles.search(
             new SearchCriteria.Roles(
@@ -85,8 +65,7 @@ public class DddRoleService implements RoleUseCase {
                 query.getPage(),
                 query.getSize(),
                 query.getType() == null ? null : Role.Type.valueOf(query.getType().name()),
-                query.getOwnerDepartmentId(),
-                global ? null : scope.filter(facts, actor.departmentId(), null).departmentIds()));
+                query.getOwnerDepartmentId()));
     return new RolePageResult(
         page.items().stream().map(DddResults::role).toList(),
         page.total(),
@@ -97,7 +76,7 @@ public class DddRoleService implements RoleUseCase {
   /** 读回已选的显式权限，停用项目也可用于识别与撤销。 */
   @Override
   public RolePermissionsResult selected(String header, Long id) {
-    checkTarget(header, id, false);
+    requests.require(header);
     return selection(role(id));
   }
 

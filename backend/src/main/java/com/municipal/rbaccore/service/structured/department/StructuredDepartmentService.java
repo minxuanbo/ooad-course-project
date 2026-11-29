@@ -46,11 +46,22 @@ public class StructuredDepartmentService implements DepartmentUseCase {
     }
   }
 
-  /** 先限定范围，再一次聚合直属人数，递归累加直接子树，避免重复计数。 */
+  /** 组织目录显示完整树，人数与操作标记在同一快照装配。 */
+  @Override
   @Transactional(isolation = Isolation.REPEATABLE_READ)
   public List<DepartmentResult> list(String header) {
     CurrentIdentity actor = auth.require(header);
-    List<Long> ids = scope.allowedIds(actor);
+    Long rootId = scope.trustedRootId();
+    return project(actor, rootId, scope.directoryIds(rootId));
+  }
+
+  /** 总览继续仅计算本部门及下级，调用方持有一致快照。 */
+  public List<DepartmentResult> scopedList(CurrentIdentity actor) {
+    return project(actor, actor.departmentId(), scope.allowedIds(actor));
+  }
+
+  /** 以请求指定根连续输出子树，一次聚合直属人数并递归累计。 */
+  private List<DepartmentResult> project(CurrentIdentity actor, Long rootId, List<Long> ids) {
     Map<Long, Long> counts = new HashMap<>();
     for (Object[] row : users.departmentCounts(ids)) {
       counts.put((Long) row[0], (Long) row[1]);
@@ -59,6 +70,7 @@ public class StructuredDepartmentService implements DepartmentUseCase {
     Map<Long, DepartmentResult> indexed = new LinkedHashMap<>();
     for (DepartmentEntity department : departments.findAllById(ids)) {
       DepartmentResult result = result(actor, department, capabilities);
+      if (rootId.equals(department.getId())) result.setParentId(null);
       result.setDirectUsers(counts.getOrDefault(department.getId(), 0L));
       indexed.put(result.getId(), result);
     }
@@ -120,7 +132,7 @@ public class StructuredDepartmentService implements DepartmentUseCase {
               id);
           CloneFactory.copyNotNull(department, command);
           departments.saveAndFlush(department);
-          return list(header).stream()
+          return scopedList(actor).stream()
               .filter(node -> id.equals(node.getId()))
               .findFirst()
               .orElseThrow(BusinessException::scopeDenied);
@@ -221,7 +233,8 @@ public class StructuredDepartmentService implements DepartmentUseCase {
         routes.contains(new RbacCatalog.Route("PATCH", "/api/departments/{id}")),
         routes.contains(new RbacCatalog.Route("DELETE", "/api/departments/{id}")),
         scope.trustedRootId(),
-        roles.ownerDepartmentIds());
+        roles.ownerDepartmentIds(),
+        Set.copyOf(scope.allowedIds(actor)));
   }
 
   /** 共同字段用CloneFactory，关系及权限派生属性显式补充。 */
@@ -229,15 +242,17 @@ public class StructuredDepartmentService implements DepartmentUseCase {
       CurrentIdentity actor, DepartmentEntity department, NodeCapabilities capabilities) {
     DepartmentResult result = CloneFactory.copy(new DepartmentResult(), department);
     result.setParentId(
-        department.getId().equals(actor.departmentId()) || department.getParent() == null
-            ? null
-            : department.getParent().getId());
+        department.getParent() == null ? null : department.getParent().getId());
+    boolean manageable = capabilities.manager()
+        && capabilities.writableDepartments().contains(department.getId());
     boolean edit =
-        capabilities.manager()
+        manageable
             && (!department.getId().equals(actor.departmentId()) || capabilities.administrator());
     result.setCanCreate(
-        capabilities.manager()
+        manageable
             && department.getType() != DepartmentType.PROJECT
+            && (department.getType() != DepartmentType.HEADQUARTERS
+                || department.getId().equals(capabilities.rootId()))
             && capabilities.create());
     result.setCanEdit(edit && capabilities.edit());
     result.setCanDelete(
@@ -256,7 +271,8 @@ public class StructuredDepartmentService implements DepartmentUseCase {
       boolean edit,
       boolean delete,
       Long rootId,
-      Set<Long> roleOwners) {}
+      Set<Long> roleOwners,
+      Set<Long> writableDepartments) {}
 
   /** 深度优先输出连续子树，总人数只加直属人数和直接子节点总数。 */
   private long append(

@@ -31,6 +31,25 @@ class R11DddDepartmentWriteFlagsTest extends DepartmentProjectionFixture {
     }
   }
 
+  /** 目录显示可读的外部节点，局部总览只投影本部门及其下级。 */
+  @Test
+  @DisplayName("TC-R11 DDD 全组织目录保留父链并禁用范围外写入")
+  void R11_directoryKeepsParentAndReadOnlyNodes() {
+    Department sibling =
+        new Department(4L, "sibling", "同级", 1L, Department.Type.DEPARTMENT, false);
+    DddDepartmentView departmentView = view(2L, Set.of(CREATE, EDIT, DELETE));
+    OrganizationFacts facts = new OrganizationFacts(1L, List.of(root, child, project, sibling));
+    DddDepartmentView.View result = departmentView.build(person(child, 3), facts, 1L);
+    assertEquals(List.of(1L, 2L, 3L, 4L), result.tree().stream().map(row -> row.getId()).toList());
+    assertEquals(1L, result.tree().get(1).getParentId());
+    assertTrue(result.tree().get(1).getCanCreate());
+    assertFalse(result.tree().get(1).getCanEdit());
+    assertTrue(result.tree().get(2).getCanEdit());
+    assertFalse(result.tree().get(3).getCanCreate());
+    assertFalse(result.tree().get(3).getCanEdit());
+    assertFalse(result.tree().get(3).getCanDelete());
+  }
+
   /** 异常总公司类型保留原节点资料，不能获得可信根的新增与编辑能力。 */
   @Test
   @DisplayName("TC-R11 非可信根的总公司类型受局部节点操作限制")

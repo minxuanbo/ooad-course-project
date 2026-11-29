@@ -1,6 +1,6 @@
 # 角色授权用例
 
-多个输入类别各自执行，记录实际响应和数据状态。本轮用例仅作设计和静态追溯。
+多个输入类别各自执行，记录实际响应和数据状态。 [回归结果](../testing-acceptance.md)
 
 ## TC-R13 · 共享角色与多重授权
 
@@ -10,11 +10,9 @@
 
 ## TC-R14 · 读取及维护角色
 
-跨部门查询为 Task 4 的目标。基线的局部领导只能读取本人部门子树内的部门角色。
-
 - 前置与等价类。准备不同部门、只读、无权限及根有效五级主体，合法和重复编码、非法分类、未知角色、未知或停用权限。
 - 操作。查询目录和详情，创建、修改、停用、恢复及替换。
-- 预期。跨部门查询成功；未知详情 404，无权 403。合法修改保留稳定编码和关联；无效整体替换不产生部分更新。
+- 预期。有对应读取权可以按条件浏览其他部门、全局及应用角色，并读取已选权限。未知详情 404，无权 403。合法修改保留稳定编码和关联；无效整体替换不产生部分更新。
 
 ## TC-R15 · 按授予级别及权限子集筛选
 
@@ -30,6 +28,6 @@
 
 ## 已有覆盖与缺口
 
-基线涵盖共享角色、管理范围与权限子集、最后维护者以及根锁并发。全组织角色读取随 Task 4 交付。
+测试分别检查全组织角色读取、共享角色、管理范围与权限子集、最后维护者以及根锁并发。
 
 [R13 共享角色 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r13/R13SharedRoleHttpTest.java) · [R14 角色维护 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceHttpTest.java) · [R15 可授候选与范围](../../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [R16 角色维护者保护](../../backend/src/test/java/com/municipal/rbaccore/r16/R16RoleMaintenanceProtectionTest.java)

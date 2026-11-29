@@ -1,6 +1,6 @@
 # 组织与人员用例
 
-多个输入类别各自执行，记录实际响应和数据状态。本次静态核对以 `cc44c39` 为基线。基线按操作者子树读取。R06、R08、R11 描述 Task 4 的全组织读取及从部门节点维护角色的目标，总览及写入在两阶段均受管理范围保护。
+多个输入类别各自执行，记录实际响应和数据状态。目录读取由各入口的实际读取权控制。总览、可授候选与管理写入继续使用任职部门及下级的管理范围。
 
 ## TC-R06 · 查全部人员及部门
 
@@ -16,9 +16,9 @@
 
 ## TC-R08 · 从部门节点调整角色
 
-- 前置与等价类。直属、下级、兄弟、上级、本人、同级和未知人员；操作者分别只有读权、有写权限且可维护、缺候选权。
+- 前置与等价类。直属、下级、兄弟、上级、本人、同级和未知人员。操作者分别具备详情读取、详情和候选读取、详情和候选及替换权限，以及具详情和替换但缺候选权。
 - 操作。在部门名单打开角色详情，再读取候选、增加和撤销。
-- 预期。有读权可跨部门看详情，只有可维护目标可进入候选及写操作；越界和受保护目标拒绝，原关系保留。
+- 预期。有读权可跨部门查看完整已保存角色，未知人员详情返回 404。目标可维护且具候选读取权时可以查看候选，同时具替换权时才能在界面完成授撤。越界、缺权及受保护目标的提交返回拒绝，原关系保留。
 
 ## TC-R09 · 停用和调动人员
 
@@ -40,7 +40,7 @@
 | --- | --- |
 | 管理范围外的人员和部门 | 查询中可见。人员 `writable=false`，部门 `canCreate`、`canEdit`、`canDelete` 均为 false。直接请求写入返回 403，数据保持原值。 |
 | 管理范围内的本人、同级或上级人员 | 人员 `writable=false`。查看角色仍按详情读取权限判断，写入受人员保护。 |
-| 管理范围内可维护的较低级别人员，分别授予或撤销角色详情、候选、替换 API 权限 | 人员 `writable=true` 表达部门范围和人员级别满足条件。角色详情由读取 API 控制，界面还需具备候选和替换权限才可调整角色。直接调用未授予的写 API 返回 403。 |
+| 管理范围内可维护的较低级别人员，分别授予或撤销角色详情、候选、替换 API 权限 | 人员 `writable=true` 表达部门范围和人员级别满足条件。详情和候选按各自读取 API 控制，只有同时有替换权时才可提交。直接调用未授予的写 API 返回 403。 |
 | 本部门、下级空节点、项目、已有员工或下级的部门、已有所属角色的部门 | 部门标记按可管理范围、节点条件和对应 API 计算。本部门可新增合法下级，局部管理者不能改名或删除本部门，项目不可新增下级。有所属角色时禁删。直接删除有员工或有效下级的节点，按 TC-R10 拒绝。 |
 
 ## TC-R12 · 列表分页契约
@@ -53,6 +53,6 @@
 
 ## 已有覆盖与缺口
 
-基线覆盖子树目录、总览范围、管理写保护和管理分页。全组织读取及部门名单入口由 Task 4 交付。 [基线回归结果](../testing-acceptance.md)
+测试分别检查全组织目录、总览范围、部门名单入口、管理写保护和分页。 [回归结果](../testing-acceptance.md)
 
-[R06 基线人员目录和筛选](../../backend/src/test/java/com/municipal/rbaccore/r06/R06PersonnelDirectoryHttpTest.java) · [R08 人员角色维护 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r08/R08PersonnelRoleMaintenanceHttpTest.java) · [R12 分页矩阵](../../backend/src/test/java/com/municipal/rbaccore/r12/R12ManagementPaginationContractTest.java)
+[R06 人员目录和筛选](../../backend/src/test/java/com/municipal/rbaccore/r06/R06PersonnelDirectoryHttpTest.java) · [R06 部门目录 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java) · [R08 人员角色维护 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r08/R08PersonnelRoleMaintenanceHttpTest.java) · [R08 部门节点浏览器](../../frontend/e2e/r08-structured.spec.mjs) · [R11 越界写入浏览器](../../frontend/e2e/r11-structured.spec.mjs) · [R12 分页矩阵](../../backend/src/test/java/com/municipal/rbaccore/r12/R12ManagementPaginationContractTest.java)

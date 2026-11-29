@@ -2,7 +2,7 @@
 
 本文按使用者要完成的事情组织。需求按 R01–R38 连续编号。表内每条给出可观察结果，同时列出主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。各项执行状态和覆盖缺口见[测试与验收](testing-acceptance.md)。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
 
-Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，当前接口按 1.8.0 契约解释。任务及依赖关系见[整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)。
+Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.9.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
 
 ## 1. 认证与会话
 
@@ -18,12 +18,12 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
-| R06 | 查全部人员及部门 | 具备相应读取权限时可查询全组织人员及部门树。部门过滤按操作者所选节点，支持直属或含下级，并可叠加姓名、工号、状态及角色。全组织读取由 Task 4 交付。 | [组织与人员用例](requirements/organization-cases.md) | [基线子树查询和筛选 HTTP](../backend/src/test/java/com/municipal/rbaccore/r06/R06PersonnelDirectoryHttpTest.java) · [人员列表](../frontend/tests/r06-member-list.test.mjs) |
+| R06 | 查全部人员及部门 | 具备相应读取权限时可查询全组织人员及部门树。按所选节点查直属或含下级人员，也可叠加姓名、工号、状态及角色条件。 | [组织与人员用例](requirements/organization-cases.md) | [人员目录和组合筛选 HTTP](../backend/src/test/java/com/municipal/rbaccore/r06/R06PersonnelDirectoryHttpTest.java) · [部门目录 HTTP](../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java) · [人员列表](../frontend/tests/r06-member-list.test.mjs) |
 | R07 | 总览按管理范围 | 总览只统计本人部门及下级；直属与累计人数明确区分，启用数加停用数等于总人数。 | [组织与人员用例](requirements/organization-cases.md) | [总览 HTTP](../backend/src/test/java/com/municipal/rbaccore/r07/R07ScopedOverviewHttpTest.java) · [部门人数投影](../backend/src/test/java/com/municipal/rbaccore/r07/R07DepartmentProjectionScopeTest.java) |
-| R08 | 从部门节点调整角色 | 从任一可读部门节点可查看直属或下级员工并打开角色详情。可授候选、实际授予及撤回逐次校验权限、部门范围和人员保护。部门节点入口和跨部门详情读取由 Task 4 交付。 | [组织与人员用例](requirements/organization-cases.md) | [人员角色 HTTP](../backend/src/test/java/com/municipal/rbaccore/r08/R08PersonnelRoleMaintenanceHttpTest.java) |
-| R09 | 停用和调动人员 | 有权者可停用或调动管理范围内可维护的人员；调动同时检查源、目标部门；仅撤去不再适用的部门角色。 | [组织与人员用例](requirements/organization-cases.md) | [停用与调动 HTTP](../backend/src/test/java/com/municipal/rbaccore/r09/R09PersonnelStatusAndTransferHttpTest.java) · [部门角色归属 HTTP](../backend/src/test/java/com/municipal/rbaccore/r09/R09RoleTransferCleanupHttpTest.java) |
+| R08 | 从部门节点调整角色 | 从任一可读部门节点可查看直属或下级员工并按权限打开角色详情。可授候选、实际授予及撤回分别校验权限、管理范围和人员保护。 | [组织与人员用例](requirements/organization-cases.md) | [人员角色 HTTP](../backend/src/test/java/com/municipal/rbaccore/r08/R08PersonnelRoleMaintenanceHttpTest.java) · [部门名单角色操作](../frontend/render-tests/r08-permission-actions.spec.mjs) · [真实浏览器授撤](../frontend/e2e/r08-structured.spec.mjs) |
+| R09 | 停用和调动人员 | 有权者可停用或调动管理范围内可维护的人员；调动同时检查源、目标部门；仅撤去不再适用的部门角色。 | [组织与人员用例](requirements/organization-cases.md) | [停用与调动 HTTP](../backend/src/test/java/com/municipal/rbaccore/r09/R09PersonnelStatusAndTransferHttpTest.java) · [部门角色归属 HTTP](../backend/src/test/java/com/municipal/rbaccore/r09/R09RoleTransferCleanupHttpTest.java) · [调动目标选项](../frontend/render-tests/r09-permission-actions.spec.mjs) |
 | R10 | 新增、改名和删除部门 | 有操作权的管理者可新增合法下级、改名或删除可管理的空节点。局部管理者可在本人节点新增，只能改删严格下级。 | [组织与人员用例](requirements/organization-cases.md) | [部门维护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r10/R10DepartmentMaintenanceHttpTest.java) · [部门领域规则](../backend/src/test/java/com/municipal/rbaccore/r10/R10DepartmentDomainPolicyTest.java) |
-| R11 | 全量读取与写入标记 | 可读取的范围外人员和部门显示为只读。服务端仍校验管理范围、本人与同级上级保护及实际 API。范围外条目的只读展示由 Task 4 交付。 | [组织与人员用例](requirements/organization-cases.md) | [基线人员写入保护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r11/R11ProtectedPersonnelWritesHttpTest.java) · [部门写入标记](../backend/src/test/java/com/municipal/rbaccore/r11/R11StructuredDepartmentWriteFlagsTest.java) |
+| R11 | 全量读取与写入标记 | 可读取的范围外人员和部门显示为只读。服务端仍校验管理范围、本人与同级上级保护及实际 API。 | [组织与人员用例](requirements/organization-cases.md) | [人员写入保护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r11/R11ProtectedPersonnelWritesHttpTest.java) · [人员写入标记 HTTP](../backend/src/test/java/com/municipal/rbaccore/r11/R11PersonnelWriteFlagsHttpTest.java) · [DDD 部门标记](../backend/src/test/java/com/municipal/rbaccore/r11/R11DddDepartmentWriteFlagsTest.java) · [Structured 部门标记](../backend/src/test/java/com/municipal/rbaccore/r11/R11StructuredDepartmentWriteFlagsTest.java) · [部门标记刷新](../frontend/tests/r11-department-workspace.test.mjs) · [越界写入浏览器](../frontend/e2e/r11-structured.spec.mjs) |
 | R12 | 列表分页契约 | 人员、角色、可授角色、API 和应用列表从第 0 页开始，默认大小 20、上限 100。列表与总数使用同一筛选条件。 | [组织与人员用例](requirements/organization-cases.md) | [五个入口的分页等价类](../backend/src/test/java/com/municipal/rbaccore/r12/R12ManagementPaginationContractTest.java) · [候选分页](../backend/src/test/java/com/municipal/rbaccore/r12/R12AssignableRolesPaginationHttpTest.java) · [角色分页快照](../backend/src/test/java/com/municipal/rbaccore/r12/R12RolePaginationHttpTest.java) |
 
 ## 3. 角色与维护者保护
@@ -31,7 +31,7 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
 | R13 | 共享角色与多重授权 | 同一用户可持有多个角色，同一角色可分给多个用户，角色可含多个权限。撤销指定关联后，其他有效来源仍生效。 | [角色授权用例](requirements/roles-cases.md) | [共享角色 HTTP](../backend/src/test/java/com/municipal/rbaccore/r13/R13SharedRoleHttpTest.java) · [关联落库与唯一性](../backend/src/test/java/com/municipal/rbaccore/r13/R13JpaRoleRelationshipTest.java) |
-| R14 | 读取及维护角色 | 获得角色读取权时可查看全组织角色和已选权限；有可信根及对应写权限才可新建、改名、启停和替换权限。部门角色定义另需有效五级。全组织角色读取由 Task 4 交付。 | [角色授权用例](requirements/roles-cases.md) | [基线角色维护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceHttpTest.java) · [角色查询边界](../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceBoundaryTest.java) |
+| R14 | 读取及维护角色 | 获得角色读取权时可查看全组织角色列表和已选权限。新建、改名、启停和替换权限分别要求可信根与对应写权限。部门角色定义还需有效五级。 | [角色授权用例](requirements/roles-cases.md) | [角色读取与维护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceHttpTest.java) · [角色查询边界](../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceBoundaryTest.java) |
 | R15 | 按授予级别及权限子集筛选 | 可授候选与实际新增满足同一规则。锁后增删校验角色分类、级别、有效权限子集以及角色归属。不可更改项可原样保留。 | [角色授权用例](requirements/roles-cases.md) | [可授候选与范围 HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [角色归属与授权边界](../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentRoleAssignmentBoundaryTest.java) |
 | R16 | 根锁与最后维护者 | 写事务取得共同根锁后检查当前授权。写后至少一名启用、可信根直属、有效五级的用户同时拥有 RBAC 登录及完整 K17。 | [角色授权用例](requirements/roles-cases.md) | [人员写并发](../backend/src/test/java/com/municipal/rbaccore/r16/R16PersonnelMaintenanceProtectionTest.java) · [角色写并发](../backend/src/test/java/com/municipal/rbaccore/r16/R16RoleMaintenanceProtectionTest.java) · [资源写并发](../backend/src/test/java/com/municipal/rbaccore/r16/R16ResourceContractTest.java) |
 
@@ -51,7 +51,7 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | --- | --- | --- | --- | --- |
 | R22 | 返回同应用的有效角色和权限 | 外部会话的本人查询返回主体、当前应用、实际有效角色编码、权限短码和映射。角色改名不改变外部编码，停用或不适用角色不参与。 | [外部身份用例](requirements/external-cases.md) | [本人身份 HTTP](../backend/src/test/java/com/municipal/rbaccore/r22/R22ExternalIdentityContractTest.java) · [外部身份读取边界](../backend/src/test/java/com/municipal/rbaccore/r22/R22IdentityBoundaryTest.java) |
 | R23 | 按实际 API 和操作标识鉴权 | operationId 定位当前应用方法和模板，门禁按当前真实映射及配置判断；未知标识 404，业务对象仍由接入应用判断。 | [外部身份用例](requirements/external-cases.md) | [操作标识和鉴权 HTTP](../backend/src/test/java/com/municipal/rbaccore/r23/R23ExternalIdentityContractTest.java) · [操作目录边界](../backend/src/test/java/com/municipal/rbaccore/r23/R23OperationCatalogBoundaryTest.java) |
-| R24 | 外部目录分页 | 有本应用对应 API 权限时，从可信组织根逐层查看部门，并可查询指定部门的直属员工。查询不按操作者子树裁剪。全组织目录及范围外目标状态由 Task 4 交付。 | [外部身份用例](requirements/external-cases.md) | [基线子树目录 HTTP](../backend/src/test/java/com/municipal/rbaccore/r24/R24ExternalIdentityContractTest.java) · [外部目录读取边界](../backend/src/test/java/com/municipal/rbaccore/r24/R24IdentityBoundaryTest.java) |
+| R24 | 外部目录分页 | 有本应用对应 API 权限时，从可信组织根逐层查看各部门，并可分页查询指定有效部门的直属员工。指定未知或已删除部门返回 404。 | [外部身份用例](requirements/external-cases.md) | [外部全组织目录 HTTP](../backend/src/test/java/com/municipal/rbaccore/r24/R24ExternalIdentityContractTest.java) · [外部目录读取边界](../backend/src/test/java/com/municipal/rbaccore/r24/R24IdentityBoundaryTest.java) |
 | R25 | 教师和学生分别登录 | 课程入口先查本地对应名单，再校验 RBAC 应用准入及对应角色编码。课程系统按各入口的规则处理 user_id 绑定，学生拒绝与其他主体冲突的绑定。课程入口与绑定的补充验证由 Task 5 交付。 | [课程教师和学生登录用例](requirements/course-login-cases.md) | [RBAC 课程准入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r25/R25ExternalIdentityContractTest.java) · [课程接入测试夹具](../scripts/tests/test_r25_course_integration_fixture.py) |
 | R26 | 首次课程身份分配 | 首次接入分配本部教师、分公司子树学生，合格 RBAC 根五级管理员同时为课程管理员及教师。首次匹配回执可重跑且保留后续人工变更。 | [外部身份用例](requirements/external-cases.md) | [课程首次接入](../scripts/tests/test_r26_course_initialization.py) |
 

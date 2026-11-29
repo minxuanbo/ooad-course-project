@@ -62,8 +62,6 @@ public abstract class IdentityReadFixture {
       ApplicationSystemJpaRepository systemRows = mock(ApplicationSystemJpaRepository.class);
       when(systemRows.findByCode(SYSTEM)).thenReturn(Optional.of(entitySystem));
       StructuredDepartmentScopeService scope = mock(StructuredDepartmentScopeService.class);
-      when(scope.allowedIds(actor)).thenReturn(List.of(1L));
-      when(scope.isGlobal(actor)).thenReturn(true);
       StructuredEffectivePermissionService effective =
           mock(StructuredEffectivePermissionService.class);
       when(effective.applicableRoleIds(1L)).thenReturn(Set.of(1L));
@@ -102,7 +100,6 @@ public abstract class IdentityReadFixture {
       when(authorization.facts(new User.Key(1L)))
           .thenReturn(Optional.of(new AuthorizationFacts(user)));
       OrganizationRepository organizations = mock(OrganizationRepository.class);
-      when(organizations.load()).thenReturn(new OrganizationFacts(1L, List.of(root)));
       ApplicationSystemRepository systems = mock(ApplicationSystemRepository.class);
       when(systems.catalog()).thenReturn(List.of(system));
       ddd =

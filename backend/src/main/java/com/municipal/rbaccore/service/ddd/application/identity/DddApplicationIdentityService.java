@@ -2,7 +2,6 @@ package com.municipal.rbaccore.service.ddd.application.identity;
 
 import com.municipal.rbaccore.service.ddd.domain.model.*;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.ApplicationAuthorizationPolicy;
-import com.municipal.rbaccore.service.ddd.domain.model.policy.OrganizationPolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.*;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.auth.LoginCommand;
@@ -84,28 +83,30 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
     tokens.revoke(header);
   }
 
-  /** 领域组织事实确定范围，复杂目录投影通过只读Gateway执行。 */
+  /** 本应用通过目录鉴权后，可从可信组织根或任一有效父节点逐层查询。 */
   @Override
   public ApplicationDirectoryPage<ApplicationDepartmentResult> departments(
       String header, Long parentId, String keyword, int page, int pageSize) {
-    User actor = requireRoute(header, "/auth/departments");
-    OrganizationFacts organization = organizations.load();
-    Set<Long> visible =
-        OrganizationPolicy.scope(organization, actor.department().id()).departmentIds();
-    if (parentId != null) requireDepartment(actor, organization, parentId, visible);
-    return directory.departments(
-        actor.department().id(), parentId, visible, keyword, page, pageSize);
+    requireRoute(header, "/auth/departments");
+    Long rootId = null;
+    if (parentId == null) {
+      rootId = organizations.trustedRoot().map(Department.Key::value)
+          .orElseThrow(BusinessException::scopeDenied);
+      if (directory.department(rootId).filter(department -> department.parentId() == null).isEmpty()) {
+        throw BusinessException.scopeDenied();
+      }
+    } else {
+      requireDepartment(parentId);
+    }
+    return directory.departments(rootId, parentId, keyword, page, pageSize);
   }
 
   /** 用户目录只查目标部门直属人员，不把领域仓储改成外部协议返回类型。 */
   @Override
   public ApplicationDirectoryPage<ApplicationDepartmentUserResult> departmentUsers(
       String header, Long departmentId, String keyword, int page, int pageSize) {
-    User actor = requireRoute(header, "/auth/departments/{departmentId}/users");
-    OrganizationFacts organization = organizations.load();
-    Set<Long> visible =
-        OrganizationPolicy.scope(organization, actor.department().id()).departmentIds();
-    requireDepartment(actor, organization, departmentId, visible);
+    requireRoute(header, "/auth/departments/{departmentId}/users");
+    requireDepartment(departmentId);
     return directory.users(departmentId, keyword, page, pageSize);
   }
 
@@ -134,14 +135,13 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
   }
 
   /** 真实目录和用户读取进入统一鉴权日志，授权来自当前领域投影。 */
-  private User requireRoute(String header, String path) {
+  private void requireRoute(String header, String path) {
     ApplicationIdentityResult identity = current(header);
     AuthorizationFacts authorizationFacts =
         facts(tokens.requireForSystem(header, identity.system()));
     boolean allowed = hasRoute(authorizationFacts, identity.system(), "GET", path);
     requests.authorizationDecision(allowed);
     if (!allowed) throw BusinessException.forbidden();
-    return authorizationFacts.user();
   }
 
   /** 单应用的API路由只从完整有效权限导出，拒绝跨应用混用。 */
@@ -151,17 +151,8 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
         .anyMatch(api -> api.route().equals(new ApiResource.Route(method, path)));
   }
 
-  /** 范围外目标不泄漏存在性，可信全局根可区分未知或删除部门。 */
-  private void requireDepartment(
-      User actor, OrganizationFacts organization, Long id, Set<Long> visible) {
-    if (!visible.contains(id)) {
-      if (!OrganizationPolicy.global(organization, actor.department().id())
-          || directory.department(id).isPresent()) {
-        requests.authorizationDecision(false);
-        throw BusinessException.scopeDenied();
-      }
-      throw new BusinessException(404, "IDENTITY_DEPARTMENT_NOT_FOUND", "统一身份部门不存在");
-    }
+  /** 已通过本应用目录鉴权后，未知和删除部门均按不存在处理。 */
+  private void requireDepartment(Long id) {
     if (directory.department(id).isEmpty()) {
       throw new BusinessException(404, "IDENTITY_DEPARTMENT_NOT_FOUND", "统一身份部门不存在");
     }

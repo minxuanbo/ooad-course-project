@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -25,7 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 数据库先限制部门范围，再应用搜索、筛选、计数与分页。 */
+/** 读取全组织人员，按明确筛选分页并独立标记可写人员。 */
 @Service
 @RequiredArgsConstructor
 @Transactional(isolation = Isolation.REPEATABLE_READ)
@@ -38,15 +39,15 @@ public class StructuredUserQueryService implements UserQueryUseCase {
   private final com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority
       authority;
 
-  /** 导航只投影可管理节点，范围根parentId为null而不修改实体。 */
+  /** 截取用户选择的部门仅影响筛选，目录按真实父子关系返回。 */
   public List<DepartmentResult> tree(String header) {
     return organization.list(header);
   }
 
-  /** 同一谓词负责列表与总数，用户不能用查询条件扩张授权范围。 */
+  /** 同一谓词用于条目和总数，能读取人员不意味着能修改。 */
   public UserPageResult list(String header, UserQuery query) {
     CurrentIdentity actor = auth.require(header);
-    List<Long> departmentIds = scope.filteredIds(actor, query.getDepartmentId());
+    List<Long> departmentIds = scope.directoryIds(query.getDepartmentId());
     List<Long> selectedDepartments = UserQuery.DIRECT.equals(query.getDepartmentScope())
         ? List.of(query.getDepartmentId()) : departmentIds;
     String search = query.getQ() == null ? "" : query.getQ().toLowerCase(Locale.ROOT);
@@ -87,6 +88,7 @@ public class StructuredUserQueryService implements UserQueryUseCase {
     com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority
             .AuthoritySnapshot
         actorAuthority = authority.snapshot(actor);
+    Set<Long> writableDepartments = Set.copyOf(scope.allowedIds(actor));
     List<UserResult> items =
         page.getContent().stream()
             .map(
@@ -96,7 +98,8 @@ public class StructuredUserQueryService implements UserQueryUseCase {
                   result.setDepartmentId(user.getDepartment().getId());
                   result.setDepartmentName(user.getDepartment().getName());
                   UserEntity assigned = pageUsers.get(user.getId());
-                  result.setWritable(authority.canManage(actorAuthority, assigned));
+                  result.setWritable(writableDepartments.contains(user.getDepartment().getId())
+                      && authority.canManage(actorAuthority, assigned));
                   result.setRoles(
                       assigned.getRoles().stream()
                           .sorted(

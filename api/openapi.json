@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "市政公司统一权限管理系统 API",
-    "version": "1.8.0",
-    "description": "structured/ddd共享契约：37项RBAC管理操作及8项可选通用应用身份鉴权操作。两类登录统一使用HS256身份JWT，不包含角色或权限快照，管理端与外部应用受众隔离。应用目录来自登记数据及状态，APP_IDENTITY_ENABLED只控制外部8项入口。角色可跨应用拥有权限，Permission—API映射必须同系统。统一身份审计2项不在本契约，K仍为17项RBAC路由。 应用接入向导支持只读OpenAPI3导入、独立登录资格、同应用映射、角色子集及锁后原子发布。 初始受管范围仅RBAC与课程；不导入其他18项模拟业务目录。保留动态新增应用，新登记PENDING在完成接入前不通行。"
+    "version": "1.9.0",
+    "description": "structured/ddd共享契约：37项RBAC管理操作及8项可选通用应用身份鉴权操作。两类登录统一使用HS256身份JWT，不包含角色或权限快照，管理端与外部应用受众隔离。应用目录来自登记数据及状态，APP_IDENTITY_ENABLED只控制外部8项入口。角色可跨应用拥有权限，Permission—API映射必须同系统。统一身份审计2项不在本契约，K仍为17项RBAC路由。获准的人员、部门、角色和外部目录读取覆盖全组织；总览、可授候选和管理写入使用管理范围。应用接入向导支持只读OpenAPI3导入、独立登录资格、同应用映射、角色子集及锁后原子发布。初始受管范围仅RBAC与课程；不导入其他18项模拟业务目录。保留动态新增应用，新登记PENDING在完成接入前不通行。"
   },
   "servers": [
     {
@@ -274,8 +274,8 @@
         "tags": [
           "部门与人员"
         ],
-        "summary": "可管理部门树",
-        "description": "扁平节点按parentId构树，只本人部门/后代；可见根parentId投影null。",
+        "summary": "全组织部门树",
+        "description": "获准后返回可信组织树的有效节点和真实父子关系。操作标记按管理范围、实际API及节点条件计算。",
         "responses": {
           "200": {
             "description": "成功",
@@ -298,7 +298,7 @@
             }
           },
           "403": {
-            "description": "实际API权限/部门范围/管理准入拒绝",
+            "description": "当前管理准入或实际读取授权不足",
             "content": {
               "application/json": {
                 "schema": {
@@ -318,7 +318,7 @@
             }
           }
         },
-        "x-management-scope": "subtree",
+        "x-management-scope": "organization-read",
         "x-initial-permission-code": "rbac.departments.tree.read",
         "x-maintenance-member": true
       }
@@ -330,7 +330,7 @@
           "部门与人员"
         ],
         "summary": "人员组合查询与分页",
-        "description": "q匹配姓名或工号；departmentScope默认SUBTREE（含下级），DIRECT仅查指定departmentId的直属员工且必须同时提供departmentId。roleId按已保存角色关联筛选，包含停用角色的成员；未知角色返回空页。数据库先范围再AND组合过滤、同条件计数、id升序分页，角色与部门条件不能扩张操作者范围。越末页items=[]，total保持。",
+        "description": "获准后查询全组织。q匹配姓名或工号。departmentScope默认SUBTREE（含下级），DIRECT仅查指定departmentId的直属员工且必须同时提供departmentId。未知或已删除部门404。roleId按已保存角色关联筛选，包含停用角色的成员，未知角色返回空页。数据库以AND组合条件计数并按id升序分页。越末页items=[]，total保持。",
         "responses": {
           "200": {
             "description": "成功",
@@ -363,7 +363,7 @@
             }
           },
           "403": {
-            "description": "实际API权限/部门范围/管理准入拒绝",
+            "description": "当前管理准入或实际读取授权不足",
             "content": {
               "application/json": {
                 "schema": {
@@ -373,7 +373,7 @@
             }
           },
           "404": {
-            "description": "已获可见范围内目标不存在",
+            "description": "指定部门不存在或已删除",
             "content": {
               "application/json": {
                 "schema": {
@@ -416,7 +416,7 @@
             "$ref": "#/components/parameters/Size"
           }
         ],
-        "x-management-scope": "subtree",
+        "x-management-scope": "organization-read",
         "x-initial-permission-code": "rbac.users.read",
         "x-maintenance-member": true
       }
@@ -428,7 +428,7 @@
           "人员授权"
         ],
         "summary": "当前完整角色",
-        "description": "包含停用及当前不可再分配的已保存角色；非根未知人员统一范围403。",
+        "description": "获准后可查看全组织的指定人员，返回完整已保存角色、停用项和不可改项。未知人员404。候选和授撤继续校验管理范围和人员保护。",
         "responses": {
           "200": {
             "description": "成功",
@@ -461,7 +461,7 @@
             }
           },
           "403": {
-            "description": "实际API权限/部门范围/管理准入拒绝",
+            "description": "当前管理准入或实际读取授权不足",
             "content": {
               "application/json": {
                 "schema": {
@@ -471,7 +471,7 @@
             }
           },
           "404": {
-            "description": "已获可见范围内目标不存在",
+            "description": "指定人员不存在",
             "content": {
               "application/json": {
                 "schema": {
@@ -496,7 +496,7 @@
             "$ref": "#/components/parameters/Id"
           }
         ],
-        "x-management-scope": "subtree",
+        "x-management-scope": "organization-read",
         "x-initial-permission-code": "rbac.users.roles.read",
         "x-maintenance-member": true
       },
@@ -895,7 +895,7 @@
           "角色与权限"
         ],
         "summary": "角色组合查询",
-        "description": "共同根按条件查询全部角色；局部领导仅查询所属部门位于本人子树的部门角色。数据库先过滤再分页计数。",
+        "description": "获准后查询全组织角色。按类型、所属部门、状态及名称或编码组合过滤，在数据库计数与分页。",
         "responses": {
           "200": {
             "description": "成功",
@@ -928,7 +928,7 @@
             }
           },
           "403": {
-            "description": "实际API权限/部门范围/管理准入拒绝",
+            "description": "当前管理准入或实际读取授权不足",
             "content": {
               "application/json": {
                 "schema": {
@@ -978,7 +978,7 @@
             }
           }
         ],
-        "x-management-scope": "department",
+        "x-management-scope": "organization-read",
         "x-initial-permission-code": "rbac.roles.read",
         "x-maintenance-member": true
       },
@@ -1173,7 +1173,7 @@
           "角色与权限"
         ],
         "summary": "完整直接权限集合",
-        "description": "共同根可读取全部角色；局部领导仅可读取本人部门子树的部门角色。保存集合不补入祖先菜单。",
+        "description": "获准后可查看任意角色的已保存权限集合，未知角色404。权限选择为直接关系。",
         "responses": {
           "200": {
             "description": "成功",
@@ -1206,7 +1206,7 @@
             }
           },
           "403": {
-            "description": "实际API权限/部门范围/管理准入拒绝",
+            "description": "当前管理准入或实际读取授权不足",
             "content": {
               "application/json": {
                 "schema": {
@@ -1241,7 +1241,7 @@
             "$ref": "#/components/parameters/Id"
           }
         ],
-        "x-management-scope": "department",
+        "x-management-scope": "organization-read",
         "x-initial-permission-code": "rbac.roles.permissions.read",
         "x-maintenance-member": true
       },
@@ -2109,8 +2109,8 @@
         "tags": [
           "部门与人员"
         ],
-        "summary": "范围内部门目录",
-        "description": "返回完整层级导航及聚合人数，不加载员工明细；只投影授权范围根parentId为null，树按父节点及整棵子树连续排列。组织树为导航集合，不使用人员分页。",
+        "summary": "全组织部门目录",
+        "description": "获准后返回可信组织树的有效节点、真实父子关系以及直属和累计人数。树按父节点及整棵子树连续排列。操作标记按管理范围、实际API及节点条件计算。",
         "responses": {
           "200": {
             "description": "成功",
@@ -2143,7 +2143,7 @@
             }
           },
           "403": {
-            "description": "实际API权限/部门范围/管理准入拒绝",
+            "description": "当前管理准入或实际读取授权不足",
             "content": {
               "application/json": {
                 "schema": {
@@ -2183,7 +2183,7 @@
             }
           }
         },
-        "x-management-scope": "subtree",
+        "x-management-scope": "organization-read",
         "x-initial-permission-code": "rbac.departments.read",
         "x-maintenance-member": false
       },
@@ -2942,7 +2942,7 @@
         ],
         "operationId": "listApplicationDepartments",
         "summary": "逐层查询统一身份部门",
-        "description": "需要本应用对此API的有效映射授权；范围为当前人员部门及其下级。不传parentId返回范围根，传入时只返回直接子部门，keyword按名称或编码模糊查询。墓碑不返回。",
+        "description": "需要当前应用对此API的有效映射授权。省略parentId返回可信组织根，未建立有效可信组织根时返回403。指定有效parentId仅查询该节点的直接子部门，未知或已删除父节点返回404。keyword按名称或编码搜索。",
         "parameters": [
           {
             "name": "parentId",
@@ -3013,7 +3013,7 @@
             }
           },
           "403": {
-            "description": "当前应用准入、API授权或部门范围不足",
+            "description": "当前应用准入或API授权不足；根列表要求有效可信组织根",
             "content": {
               "application/json": {
                 "schema": {
@@ -3047,7 +3047,7 @@
         ],
         "operationId": "listApplicationDepartmentUsers",
         "summary": "查询统一身份部门直属用户",
-        "description": "需要本应用对此API的有效映射及组织范围授权。只查询指定部门直属人员，keyword按工号或姓名匹配，不返回电话或角色。",
+        "description": "需要当前应用对此API的有效映射授权。查询全组织中指定有效部门的直属人员，未知或已删除部门返回404。keyword按工号或姓名匹配。每条返回userId、no、name、departmentId和departmentName。",
         "parameters": [
           {
             "name": "departmentId",
@@ -3119,7 +3119,7 @@
             }
           },
           "403": {
-            "description": "当前应用准入、API授权或部门范围不足",
+            "description": "当前应用准入或API授权不足",
             "content": {
               "application/json": {
                 "schema": {
@@ -3890,7 +3890,7 @@
       "DepartmentScope": {
         "name": "departmentScope",
         "in": "query",
-        "description": "SUBTREE含指定部门及下级；DIRECT只含直属且必须同时传departmentId。不传departmentId时默认本人可见子树。",
+        "description": "SUBTREE包含指定部门及下级，DIRECT仅含直属且必须同时传departmentId。省略departmentId时默认查询全组织。",
         "schema": {
           "type": "string",
           "enum": [
@@ -3903,7 +3903,7 @@
       "RoleId": {
         "name": "roleId",
         "in": "query",
-        "description": "按已保存角色关联筛选，含停用角色；未知ID返回空页，始终与本人组织范围相交。",
+        "description": "按已保存角色关联筛选，包含停用角色，未知ID返回空页。",
         "schema": {
           "type": "integer",
           "minimum": 1,
@@ -3965,7 +3965,7 @@
       "DepartmentId": {
         "name": "departmentId",
         "in": "query",
-        "description": "省略表示本人范围；选择部门包含其后代，不能扩展操作者范围",
+        "description": "省略时查询全组织，指定有效部门时按departmentScope选择直属或子树员工",
         "schema": {
           "type": "integer",
           "minimum": 1,
@@ -4311,7 +4311,7 @@
           },
           "writable": {
             "type": "boolean",
-            "description": "满足目标人员级别保护；具体按钮仍须对应实际API权限"
+            "description": "目标是否在管理范围内且符合人员保护规则。各写操作另验对应实际API权限。"
           }
         },
         "required": [
@@ -4341,12 +4341,12 @@
               "null"
             ],
             "minimum": 1,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "组织目录保留真实父节点ID，根节点为null。"
           },
           "name": {
             "type": "string",
-            "maxLength": 100,
-            "description": "范围外父节点不披露，可见根parentId投影null"
+            "maxLength": 100
           },
           "type": {
             "type": "string",
@@ -4751,7 +4751,7 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "当前已授且操作者不能删除的角色ID；可原样保留，不能增删伪造，保存时锁后重新校验。"
+            "description": "当前已授角色中，因管理范围、人员保护或角色撤销资格而锁定的ID。替换API权限独立判断。保存时在根锁后重新校验。"
           }
         },
         "required": [

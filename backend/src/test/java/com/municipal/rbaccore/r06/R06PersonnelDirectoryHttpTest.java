@@ -29,9 +29,9 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R06PersonnelDirectoryHttpTest extends ManagementHttpFixture {
-  /** 部门入口默认直属，角色筛选与组织范围在数据库内相交且不重复计数。 */
+  /** 选择部门限制筛选结果，各分支的可见性由同一读取权限决定。 */
   @Test
-  @DisplayName("TC-R06 现行基线按部门与角色组合查询直属或范围内成员")
+  @DisplayName("TC-R06 部门直属与角色成员组合查询保持范围、状态和分页一致")
   void R06_DepartmentAndRoleMembers() throws Exception {
     String admin = token("admin", ADMIN_PASSWORD);
     long role = jdbc.queryForObject("SELECT id FROM roles WHERE management_level=3", Long.class);
@@ -80,11 +80,12 @@ class R06PersonnelDirectoryHttpTest extends ManagementHttpFixture {
             .path("data");
     assertEquals(localCount, localMembers.path("total").asLong());
     assertTrue(localCount < all);
-    assertEquals(
-        403,
-        request("GET", USERS + "?departmentId=" + rootId + "&departmentScope=DIRECT", local, null)
-            .getStatusCode()
-            .value());
+    ResponseEntity<String> outside =
+        request("GET", USERS + "?departmentId=" + rootId + "&departmentScope=DIRECT", local, null);
+    assertEquals(200, outside.getStatusCode().value());
+    JsonNode outsideData = body(outside).path("data");
+    assertEquals(direct, outsideData.path("total").asLong());
+    assertEquals(root.path("items").findValues("id"), outsideData.path("items").findValues("id"));
     assertEquals(
         404,
         request("GET", USERS + "?departmentId=999999999&departmentScope=DIRECT", admin, null)
@@ -134,24 +135,32 @@ class R06PersonnelDirectoryHttpTest extends ManagementHttpFixture {
     }
   }
 
-  /** 后端按部门树裁剪SQL范围，总数与分页不会泄漏兄弟部门。 */
+  /** 查询权限覆盖整棵组织，返回真实父链及全组织的分页总数。 */
   @Test
-  @DisplayName("TC-R06 现行基线按管理范围读取部门与人员")
-  void R06_ReadsScopedTreeAndPersonDirectory() throws Exception {
+  @DisplayName("TC-R06 全组织读取支持筛选和分页边界")
+  void R06_ReadsFullTreeAndPersonDirectory() throws Exception {
     String token = token(departmentManager, PASSWORD);
     long departmentId =
         jdbc.queryForObject(
             "SELECT department_id FROM users WHERE id=?", Long.class, departmentManagerId);
-    long expected =
+    long parentId =
         jdbc.queryForObject(
-            "SELECT count(*) FROM users WHERE department_id=?", Long.class, departmentId);
+            "SELECT parent_id FROM departments WHERE id=?", Long.class, departmentId);
+    long expected = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
+    long expectedSearch =
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM users WHERE LOWER(username) LIKE '%sg%' OR LOWER(name) LIKE '%sg%'",
+            Long.class);
     JsonNode tree = body(request("GET", TREE, token, null)).get("data");
-    assertEquals(1, tree.size());
-    assertEquals(departmentId, tree.get(0).get("id").asLong());
+    assertEquals(110, tree.size());
+    assertEquals(rootId, tree.get(0).get("id").asLong());
     assertTrue(tree.get(0).get("parentId").isNull());
-    assertNotNull(
-        jdbc.queryForObject(
-            "SELECT parent_id FROM departments WHERE id=?", Long.class, departmentId));
+    JsonNode own =
+        StreamSupport.stream(tree.spliterator(), false)
+            .filter(node -> departmentId == node.path("id").asLong())
+            .findFirst()
+            .orElseThrow();
+    assertEquals(parentId, own.path("parentId").asLong());
     JsonNode first = body(request("GET", USERS + "?size=1", token, null)).get("data");
     JsonNode second = body(request("GET", USERS + "?size=1&page=1", token, null)).get("data");
     assertEquals(expected, first.get("total").asLong());
@@ -161,7 +170,7 @@ class R06PersonnelDirectoryHttpTest extends ManagementHttpFixture {
             < second.get("items").get(0).get("id").asLong());
     assertFalse(first.get("items").get(0).has("phone"));
     assertEquals(
-        expected,
+        expectedSearch,
         body(request("GET", USERS + "?q=sg", token, null)).get("data").get("total").asLong());
     JsonNode beyond =
         body(request("GET", USERS + "?page=100000&size=100", token, null)).get("data");
@@ -180,10 +189,10 @@ class R06PersonnelDirectoryHttpTest extends ManagementHttpFixture {
             .get("total")
             .asLong());
     assertEquals(
-        403,
+        200,
         request("GET", USERS + "?departmentId=" + rootId, token, null).getStatusCode().value());
     assertEquals(
-        403,
+        404,
         request("GET", USERS + "?departmentId=999999999", token, null).getStatusCode().value());
     String rootToken = token("admin", ADMIN_PASSWORD);
     assertEquals(

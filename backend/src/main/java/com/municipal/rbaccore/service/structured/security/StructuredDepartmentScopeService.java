@@ -43,18 +43,12 @@ public class StructuredDepartmentScopeService {
         .getId();
   }
 
-  /** 范围外部门与未知部门对部门账号统一403；共同根可见范围中未知部门404。 */
-  public List<Long> filteredIds(CurrentIdentity actor, Long requested) {
-    List<Long> allowed = allowedIds(actor);
-    if (requested == null) {
-      return allowed;
+  /** 目录独立于操作者子树，仅按请求指定的有效部门过滤。 */
+  public List<Long> directoryIds(Long requested) {
+    List<Long> ids = departments.subtreeIds(requested == null ? trustedRootId() : requested);
+    if (ids.isEmpty()) {
+      throw new BusinessException(404, "RESOURCE_NOT_FOUND", "部门不存在");
     }
-    if (!allowed.contains(requested)) {
-      if (isGlobal(actor) && !departments.existsById(requested)) {
-        throw new BusinessException(404, "RESOURCE_NOT_FOUND", "部门不存在");
-      }
-      throw BusinessException.scopeDenied();
-    }
-    return departments.subtreeIds(requested);
+    return ids;
   }
 }

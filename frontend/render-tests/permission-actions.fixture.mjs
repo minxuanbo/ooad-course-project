@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { expect } from '@playwright/test'
 
 const people = [
   { id: 2, username: 'fixture-member', name: '测试下级', departmentId: 1,
@@ -9,21 +9,40 @@ const people = [
 ]
 
 const role = { id: 7, code: 'fixture-role', name: '测试角色', enabled: true, type: 'GLOBAL_CUSTOM' }
+const departmentRole = {
+  id: 8, code: 'fixture-department-role', name: '测试部门角色', enabled: true,
+  type: 'DEPARTMENT_CUSTOM',
+}
+
+const scopedOrganization = [
+  { id: 10, parentId: null, name: '测试总公司', type: 'HEADQUARTERS', directUsers: 0, totalUsers: 2 },
+  { id: 1, parentId: 10, name: '测试部门', type: 'DEPARTMENT', directUsers: 1, totalUsers: 1 },
+  { id: 11, parentId: 1, name: '测试下级项目', type: 'PROJECT', directUsers: 0, totalUsers: 0 },
+  { id: 2, parentId: 10, name: '其他部门', type: 'DEPARTMENT', directUsers: 1, totalUsers: 1 },
+]
 
 const permission = { id: 9, parentId: null, name: '测试菜单', code: 'fixture.menu',
   type: 'MENU', enabled: true, children: [] }
 
 /** 执行正式Vue页面，HTTP仅用虚构夹具；未授予的请求直接记为越权测试失败。 */
-async function fixture(page, grants, { revokeStatus = false } = {}) {
+async function fixture(page, grants, { revokeStatus = false, localScope = false } = {}) {
   const state = { calls: [], denied: [], errors: [], revoked: false, people: structuredClone(people) }
+  if (localScope) {
+    Object.assign(state.people[1], {
+      name: '测试范围外人员', username: 'fixture-outside', departmentId: 2, departmentName: '其他部门',
+    })
+  }
   const user = { id: 1, username: 'fixture-reader', name: '测试操作员', enabled: true,
-    departmentId: 1, departmentName: '测试部门', managementLevel: 5, globalScope: true }
+    departmentId: 1, departmentName: '测试部门', managementLevel: localScope ? 3 : 5,
+    globalScope: !localScope }
   const routes = () => grants.filter((grant) => !state.revoked || !grant.startsWith('PATCH '))
     .map((grant) => { const [method, path] = grant.split(' '); return { method, path } })
   page.on('pageerror', (error) => state.errors.push(error.message))
   await page.route('**/api/**', async (route) => {
-    const request = route.request(), path = new URL(request.url()).pathname, method = request.method()
-    state.calls.push({ method, path })
+    const request = route.request()
+    const { pathname: path, searchParams: query } = new URL(request.url())
+    const method = request.method()
+    state.calls.push({ method, path, query })
     let data
     if (path === '/api/auth/login') {
       data = { token: 'permission-render-fixture', user: { ...user, routes: routes() }, expiresIn: 3600 }
@@ -45,16 +64,36 @@ async function fixture(page, grants, { revokeStatus = false } = {}) {
         expect(body).toEqual({ enabled: false })
         state.people.find((item) => path === `/api/users/${item.id}/status`).enabled = false
         data = null
-      } else if (path === '/api/users') data = { items: state.people, total: state.people.length }
+      } else if (path === '/api/users') {
+        const departmentId = query.get('departmentId')
+        const items = state.people.filter((item) => !departmentId || item.departmentId === Number(departmentId))
+        data = { items, total: items.length }
+      }
       else if (path === '/api/overview') data = { departmentId: 1, departmentName: '测试总公司',
         totalUsers: 2, enabledUsers: 2, disabledUsers: 0, totalDepartments: 2,
         distribution: [{ id: 2, name: '测试下级部门', totalUsers: 2 }] }
-      else if (/\/users\/\d+\/roles$/.test(path))
-        data = { roles: state.people.find((item) => path === `/api/users/${item.id}/roles`).roles,
-          lockedRoleIds: [7] }
-      else if (path === '/api/departments') data = [{ id: 1, parentId: null, name: '测试部门',
-        type: 'DEPARTMENT', directUsers: 2, totalUsers: 2,
-        canCreate: false, canEdit: false, canDelete: false }]
+      else if (/\/users\/\d+\/roles$/.test(path)) {
+        const target = state.people.find((item) => path === `/api/users/${item.id}/roles`)
+        if (method === 'PUT') {
+          const { ids } = request.postDataJSON()
+          expect(target.writable).toBe(true)
+          expect(ids).toContain(role.id)
+          target.roles = [role, departmentRole].filter((item) => ids.includes(item.id))
+        }
+        data = {
+          roles: target.roles,
+          lockedRoleIds: target.roles.some((item) => item.id === role.id) ? [role.id] : [],
+        }
+      }
+      else if (path === '/api/users/2/assignable-roles') data = { items: [departmentRole], total: 1 }
+      else if (path === '/api/departments' || path === '/api/departments/tree') {
+        const departments = localScope ? scopedOrganization : [
+          { id: 1, parentId: null, name: '测试部门', type: 'DEPARTMENT', directUsers: 2, totalUsers: 2 },
+        ]
+        data = departments.map((department) => ({
+          ...department, canCreate: false, canEdit: false, canDelete: false,
+        }))
+      }
       else if (path === '/api/roles') data = { items: [role], total: 1 }
       else if (/\/roles\/\d+\/permissions$/.test(path)) data = { ids: [9], items: [permission] }
       else if (path === '/api/permissions/tree') data = [permission]
@@ -82,4 +121,12 @@ async function disabled(button) {
   await button.evaluate((element) => element.click())
 }
 
-export { role, permission, fixture, disabled }
+/** 从当前部门节点进入员工名单，保持页面和名单操作区独立。 */
+async function openDepartmentMembers(page, name) {
+  await page.getByRole('navigation').getByRole('link', { name: '部门管理', exact: true }).click()
+  await page.getByRole('list', { name: '部门目录节点' }).getByText(name, { exact: true }).click()
+  await page.getByRole('region', { name, exact: true }).getByRole('button', { name: '查看员工', exact: true }).click()
+  return page.getByRole('dialog', { name: `${name} · 员工名单`, exact: true })
+}
+
+export { role, permission, fixture, disabled, openDepartmentMembers }

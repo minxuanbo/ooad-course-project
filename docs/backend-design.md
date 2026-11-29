@@ -115,7 +115,7 @@ Command/Query/Result与HTTP DTO/VO分离，Controller及预检/AOP注入service.
 | 认证与本人   | account/password或可信身份→身份及有效权限 | 双入口唯一、有效LOGIN准入、退出幂等     |
 | 组织人员查询 | 可选部门/q/状态/page/size→可见树/分页     | 范围先于筛选与计数，不返回范围外父节点    |
 | 人员管理     | userId及roleIds/停用/目标部门→最新结果    | 子集、本人/管理员限制、调动双范围、根锁/K |
-| 角色与选权   | 角色查询/空权限新建/部分更新/整体选权     | 角色读取允许局部子树部门项；定义/选权写要求共同根与实际API、编码唯一       |
+| 角色与选权   | 角色查询/空权限新建/部分更新/整体选权     | 实际读取API可查全组织角色；定义/选权写要求共同根与实际API、编码唯一       |
 | 资源与映射   | 目录读取/允许字段更新/完整apiIds          | 同系统、树规则、映射OR、根锁/K            |
 | 最小日志     | 筛选/UTC范围/cursor/limit→快照分页        | 日志API+共同根、每批重验、脱敏            |
 | 初始化       | 原件、秘密、来源、预检清单→来源/回执      | 新项目、只读预览、重复不重置              |
@@ -138,7 +138,7 @@ StructuredPersonnelAuthority集中角色级别与目标保护；StructuredDepart
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | AuthenticationUseCase                                                   | DddAuthenticationService                                          | User、AuthenticationPolicy、授权事实；双入口唯一定位、口令/状态、准入、身份装配；JWT签发与校验使用技术端口   | identity                                        |
 | UserManagementUseCase                                                   | DddUserManagementService                                          | User、RoleAssignmentPolicy；选权候选/保存、严格目标保护、停用和调动                                   | personnel                                       |
-| UserQueryUseCase                                                        | DddUserQueryService                                               | UserCriteria、DomainPage<User>、OrganizationFacts；先范围/过滤/计数再分页，当前页批量角色摘要         | query                                           |
+| UserQueryUseCase                                                        | DddUserQueryService                                               | SearchCriteria.Users、DomainPage<User>、OrganizationFacts；全组织目录按查询条件筛选计数，管理范围单独参与写入标记 | query                                           |
 | RoleUseCase                                                             | DddRoleService                                                    | Role、PermissionSelectionPolicy；新建空角色、改名启停、直接权限整体替换                               | role                                            |
 | ResourceUseCase                                                         | DddResourceService                                                | Permission、ApiResource、ApplicationSystem、PermissionTreePolicy；树、API启停、系统只读目录及完整映射 | resource / api-resource / systems               |
 | DepartmentUseCase                                                       | DddDepartmentService                                              | Department、OrganizationPolicy；类型、范围、同级重名、根和空节点保护、墓碑                            | department                                      |
@@ -156,7 +156,9 @@ StructuredPersonnelAuthority集中角色级别与目标保护；StructuredDepart
 
 ### 6.3 领域仓储与复杂查询边界
 
-人员查询在已核实的可见范围中选择直属或子树口径，再组合roleId、搜索和状态。structured在查询Service组装JPA谓词；DDD应用把范围与roleId放入SearchCriteria.Users，由UserRepository适配器构造同条件计数与分页。角色过滤匹配保存的关联，停用角色仍可查成员，不改变分配规则或共享角色维护门禁。
+人员目录默认从可信组织根查询，指定部门时选择该节点的直属或子树口径，再组合roleId、搜索和状态。Structured在查询Service组装JPA谓词。DDD应用把筛选节点与roleId放入SearchCriteria.Users，由UserRepository适配器构造同条件计数与分页。角色过滤匹配保存的关联，停用角色仍可查成员。两策略以任职部门子树和人员级别单独计算writable；写入各验具体权限。
+
+部门目录从可信根投影完整树及人数，人员筛选与部门管理各校验实际API。Structured通过project复用树的装配；总览改由scopedList传入操作者的管理子树。DDD以DddDepartmentView的根参数区分完整目录和管理子树，后者用于总览及写入结果投影。角色详情可以读取范围外目标的实际已保存角色；候选及写入沿用管理范围、完整权限子集、人员级别和根锁等限制。
 
 领域仓储输入输出使用领域对象，容器使用 JDK 集合、Optional 或 DomainPage。仓储协议独立于 HTTP 及 JPA。
 
@@ -407,17 +409,17 @@ DDD：`DddUserManagementService`，领域仓储/模型及策略边界如下。
 
 [DDD SVG](design/class-ddd-personnel.svg)
 
-#### 范围内人员查询（query）
+#### 人员与部门读取（query）
 
 structured：`StructuredUserQueryService`，直接依赖`UserJpaRepository`及`StructuredDepartmentScopeService`。
 
-![structured 范围内人员查询](design/class-structured-query.png)
+![structured 人员与部门读取](design/class-structured-query.png)
 
 [structured SVG](design/class-structured-query.svg)
 
 DDD：`DddUserQueryService`，领域仓储/模型及策略边界如下。
 
-![DDD 范围内人员查询](design/class-ddd-query.png)
+![DDD 人员与部门读取](design/class-ddd-query.png)
 
 [DDD SVG](design/class-ddd-query.svg)
 
@@ -689,17 +691,17 @@ structured的Service校验类型/重名并移动Entity；DDD调用OrganizationPo
 
 [DDD SVG](design/sequence-department-create-ddd.svg)
 
-#### 范围内人员分页（user-query）
+#### 人员筛选与分页（user-query）
 
 structured直接count/findAll；DDD构造Users条件，由领域仓储返回DomainPage。角色/API分页复用此访问边界模式，类型在覆盖矩阵列明。
 
 源码：`service/structured/user/StructuredUserQueryService.java`的`list`；DDD：`DddUserQueryService.list`。
 
-![structured 范围内人员分页差异](design/sequence-user-query-structured.png)
+![structured 人员筛选与分页差异](design/sequence-user-query-structured.png)
 
 [structured SVG](design/sequence-user-query-structured.svg)
 
-![DDD 范围内人员分页差异](design/sequence-user-query-ddd.png)
+![DDD 人员筛选与分页差异](design/sequence-user-query-ddd.png)
 
 [DDD SVG](design/sequence-user-query-ddd.svg)
 
@@ -719,7 +721,7 @@ structured的Service检查匹配数和enabled；DDD由AuthenticationPolicy筛选
 
 #### 组织子树范围（organization-scope）
 
-structured由递归SQL取得子树；DDD用OrganizationPolicy从组织事实计算范围。外部目录复用同一差异模式。
+structured由递归SQL取得管理子树；DDD用OrganizationPolicy从组织事实计算范围。人员写入标记、可授候选和实际管理写复用该规则。
 
 源码：`service/structured/security/StructuredDepartmentScopeService.java`的`allowedIds`；DDD：`DddScope.filter`。
 
@@ -875,7 +877,7 @@ structured直接查人员/下级并设墓碑；DDD用usage事实、requireNonRoo
 
 structured在部门Service计数、排序及递归组树；DDD部门Service委托DddDepartmentView装配领域事实投影。
 
-源码：`service/structured/department/StructuredDepartmentService.java`的`list`；DDD：`DddDepartmentService.list`。
+源码：`service/structured/department/StructuredDepartmentService.java`的`project`；DDD：`DddDepartmentService.list`。
 
 ![structured 组织树及人数投影差异](design/sequence-department-view-structured.png)
 
@@ -887,7 +889,7 @@ structured在部门Service计数、排序及递归组树；DDD部门Service委�
 
 #### 总览统计的协作边界（overview）
 
-structured调用另一个具体部门Service并单查启用人数；DDD调用同层View，以同份统计投影组织树及人数。
+structured调用具体部门Service的scopedList并单查管理子树启用人数；DDD调用同层View，以同份统计投影管理子树及人数。
 
 源码：`service/structured/department/StructuredOverviewService.java`的`overview`；DDD：`DddOverviewService.overview`。
 
@@ -986,17 +988,17 @@ structured在事务脚本中校验树、映射和角色子集，由`persist`差�
 | `POST /api/auth/logout` | `AuthenticationUseCase.logout` | 共同流程，不画 | 两套均调用IdentityTokenStore.revoke；幂等管理退出完全相同。 |
 | `GET /api/me` | `AuthenticationUseCase.me` | credentials / authorization / global-scope | 账号读取和有效能力按上述差异复用；DTO/Result装配相同，不再画。 |
 | `GET /api/me/permissions` | `AuthenticationUseCase.myPermissions` | authorization | 使用同一有效授权差异，按稳定ID排序与输出为共同后置。 |
-| `GET /api/departments/tree` | `UserQueryUseCase.tree` | organization-scope / department-view | 可见树最终委托对应部门查询；无第二套相同树流程。 |
-| `GET /api/users` | `UserQueryUseCase.list` | organization-scope / user-query | UserJpaRepository.count/findAll 对 UserRepository.search(Users)。 |
-| `GET /api/users/{id}/roles` | `UserManagementUseCase.roles` | personnel / assignable-roles | 完整角色与lockedRoleIds基于同一目标保护/角色资格差异；集合读取和排序相同。 |
+| `GET /api/departments/tree` | `UserQueryUseCase.tree` | department-view | 两策略按可信组织根投影完整目录；标记依当前操作者管理范围和实际API。 |
+| `GET /api/users` | `UserQueryUseCase.list` | organization-scope / user-query | 按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable。 |
+| `GET /api/users/{id}/roles` | `UserManagementUseCase.roles` | personnel / assignable-roles | 获准读取全组织人员当前角色；lockedRoleIds保留各自的目标保护和授予资格判断。 |
 | `PUT /api/users/{id}/roles` | `UserManagementUseCase.replaceRoles` | personnel | 只检查新增/删除角色，保留无权改变的现有项。 |
-| `GET /api/users/{id}/assignable-roles` | `UserManagementUseCase.assignableRoles` | assignable-roles | 完整权限子集、有效级别、自定义资格及范围均在分页前过滤。 |
+| `GET /api/users/{id}/assignable-roles` | `UserManagementUseCase.assignableRoles` | organization-scope / assignable-roles | 完整权限子集、有效级别、自定义资格及范围均在分页前过滤。 |
 | `PATCH /api/users/{id}/status` | `UserManagementUseCase.disable` | user-disable | 目标保护后实体修改与领域行为不同，原JWT停用即时拒绝相同。 |
 | `PUT /api/users/{id}/department` | `UserManagementUseCase.move` | user-transfer | 原部门和目标部门的双范围及不可变归属修改。 |
-| `GET /api/roles` | `RoleUseCase.list` | user-query（分页模式复用） | 同一数据库过滤分页模式；共同根读取全部，局部仅本人子树的部门角色，type/owner交集后计数。 |
+| `GET /api/roles` | `RoleUseCase.list` | user-query（分页模式复用） | 按实际读取权查询全组织角色，type、ownerDepartmentId与其他查询条件组合后计数。 |
 | `POST /api/roles` | `RoleUseCase.create` | role-create | 空权限角色构造及唯一约束翻译边界。 |
 | `PATCH /api/roles/{id}` | `RoleUseCase.patch` | role-update | 字段原地拷贝对领域Role.revise。 |
-| `GET /api/roles/{id}/permissions` | `RoleUseCase.selected` | 共同集合读取，不画 | 先RoleUseCase.checkTarget按实际API及部门角色范围核实，再读完整保存集合；集合读取不重复画。 |
+| `GET /api/roles/{id}/permissions` | `RoleUseCase.selected` | 共同集合读取，不画 | 实际API读取权核实后查询指定角色的已选完整集合。仓储差异见角色类图。 |
 | `PUT /api/roles/{id}/permissions` | `RoleUseCase.replacePermissions` | role-permissions | 直接权限完整集合替换，不按API子集误判。 |
 | `GET /api/systems` | `ResourceUseCase.systems` | 共同目录读取，不画 | 均按已登记应用及状态读取；ApplicationSystemJpaRepository对领域ApplicationSystemRepository，静态边界见systems类图。 |
 | `GET /api/permissions/tree` | `ResourceUseCase.tree` | 共同只读投影，不画 | 按系统读取并转换权限树；PermissionJpaRepository对领域PermissionRepository，静态边界见resource类图。 |
@@ -1006,18 +1008,18 @@ structured在事务脚本中校验树、映射和角色子集，由`persist`差�
 | `GET /api/permissions/{id}/apis` | `ResourceUseCase.mapping` | 共同集合读取，不画 | 读取完整映射、包含停用项并排序；不重复画与getRolePermissions相同的关联读取模式。 |
 | `PUT /api/permissions/{id}/apis` | `ResourceUseCase.replaceMapping` | permission-mapping | 差集关联对完整同系统映射领域策略。 |
 | `GET /api/authorization-logs` | `AuditLogUseCase.list` | global-scope / authorization | 日志准入复用；两套都调用同一AuditQueryGateway，游标/快照/脱敏流程相同，不画双份。 |
-| `GET /api/departments` | `DepartmentUseCase.list` | organization-scope / department-view | 与部门树相同用例，复用同一图。 |
+| `GET /api/departments` | `DepartmentUseCase.list` | department-view | 与人员部门树采用相同全组织投影，管理操作标记继续单独计算。 |
 | `POST /api/departments` | `DepartmentUseCase.create` | department-create | 合法父子类型、同父重名及构造。 |
 | `PATCH /api/departments/{id}` | `DepartmentUseCase.rename` | department-rename | 保留组织身份及真实人数。 |
 | `DELETE /api/departments/{id}` | `DepartmentUseCase.delete` | department-delete | 可信根和空节点保护后软删除。 |
-| `GET /api/overview` | `OverviewUseCase.overview` | overview / department-view | 同快照人数、直接下级分布及两种协作边界。 |
+| `GET /api/overview` | `OverviewUseCase.overview` | overview / department-view | 同一管理子树快照聚合人数和直接下级分布；两策略投影边界不同。 |
 | `POST /auth/login` | `ApplicationIdentityUseCase.login` | credentials / application-projection | 登记应用检查及JWT签发相同；只画账号和有效投影差异。 |
 | `GET /auth/me` | `ApplicationIdentityUseCase.current` | application-projection | 逐请求重算本应用角色/短码/API事实。 |
 | `GET /auth/permissions/{permission}` | `ApplicationIdentityUseCase.allowed` | application-projection | current后contains(code)完全相同，不增加重复顺序图。 |
 | `GET /auth/users/{userId}` | `ApplicationIdentityUseCase.user` | application-projection | 实际查人API映射门禁复用投影；按ID读取与最小3字段响应相同，JPA/领域仓储边界见类图。 |
 | `POST /auth/logout` | `ApplicationIdentityUseCase.logout` | 共同流程，不画 | 受众核对及当前会话撤销完全相同，不绘制两张JWT退出图。 |
-| `GET /auth/departments` | `ApplicationIdentityUseCase.departments` | application-projection / organization-scope | 目录门禁和范围依上述差异；IdentityDirectoryGateway的计数/分页SQL是共用实现，不画双份。 |
-| `GET /auth/departments/{departmentId}/users` | `ApplicationIdentityUseCase.departmentUsers` | application-projection / organization-scope | 直属部门范围差异同上；五字段及page/pageSize查询共用。 |
+| `GET /auth/departments` | `ApplicationIdentityUseCase.departments` | application-projection | 实际API门禁复用身份投影；可信组织根读取依赖见身份类图，目录投影和计数分页共用IdentityDirectoryGateway。 |
+| `GET /auth/departments/{departmentId}/users` | `ApplicationIdentityUseCase.departmentUsers` | application-projection | 实际API门禁复用身份投影；指定有效部门的直属人员查询与五字段投影共用IdentityDirectoryGateway。 |
 | `GET /auth/api-permissions/{operationId}` | `ApplicationIdentityUseCase.apiAllowed` | application-projection | ApiOperationCatalog定位、permissionRoles和路由匹配算法相同，仅current投影依两套实现。 |
 | `POST /api/systems` | `ResourceUseCase.createSystem` | application-lifecycle | Entity字段修改与不可变ApplicationSystem.revise；新增构造和逻辑移除使用同一生命周期边界，公共事务不重复画。 |
 | `PATCH /api/systems/{id}` | `ResourceUseCase.patchSystem` | application-lifecycle | Entity字段修改与不可变ApplicationSystem.revise；新增构造和逻辑移除使用同一生命周期边界，公共事务不重复画。 |
@@ -1041,7 +1043,7 @@ structured在事务脚本中校验树、映射和角色子集，由`persist`差�
 
 ## 18. 通用应用身份与课程本地接入
 
-RBAC负责通用应用、角色、权限、API资源与身份协议。`ApplicationIdentityController`适配8项外部协议；shared port不承载实现，structured直接使用JPA，DDD从领域仓储装配事实并调用ApplicationAuthorizationPolicy。类图与application-projection、organization-scope差异统一收在第17章。
+RBAC负责通用应用、角色、权限、API资源与身份协议。`ApplicationIdentityController`适配8项外部协议；shared port不承载实现，structured直接使用JPA，DDD从领域仓储装配事实并调用ApplicationAuthorizationPolicy。第17章展示两策略的身份类图和application-projection差异。
 
 管理端`/api/auth/login`与外部`/auth/login`统一经`JwtIdentityStore`和`JwtIdentityCodec`签发HS256 JWT，只有sub/aud/iss/iat/exp/jti，没有角色权限快照。管理aud固定rbac；外部aud为单个已登记启用应用。两种入口保持原字段token/accessToken及响应包装，均通过Authorization: Bearer携带；相同格式不能越过受众或管理准入。
 
@@ -1049,7 +1051,7 @@ JWT签名、issuer及时间由标准JOSE/Nimbus校验，编解码器继续核对
 
 角色、账号启停、权限及部门范围逐请求读取。API类型短码须有实际映射且全部映射同应用启用；通用/auth/me返回subject、roles、permissions、system、permissionApis。角色可跨应用拥有权限，Permission与ApiResource映射必须同应用。
 
-外部目录采用page从1、pageSize默认20最多100，按人员子树逐层展开直接子部门，直属人员只返回5个最小字段。IdentityDirectoryGateway在同一数据库快照先筛选、计数、分页。operationId由api_operations按应用及操作编码逐请求读取，未知或已移除操作404；独立首次脚本显式导入operations.json，产品启动不覆盖数据库配置；permissionRoles只决定全局门禁适用角色，课程对象权限仍由课程Service判断。
+外部目录各自检查当前应用的实际API。省略parentId时从可信组织根展开，显式指定有效父节点时查询直属下级。直属人员目录按指定部门返回5个最小字段。Structured通过StructuredDepartmentScopeService读取可信根，DDD通过OrganizationRepository读取同一来源；两个目录的IdentityDirectoryGateway在同一数据库快照按page从1、pageSize默认20最多100进行筛选、计数和分页。operationId由api_operations按应用及操作编码逐请求读取，未知或已移除操作404；独立首次脚本显式导入operations.json，产品启动不覆盖数据库配置；permissionRoles决定全局门禁适用角色，课程对象权限由课程Service判断。
 
 权限查询通过RequestContext.permissionCheck把真假结果交给共享过滤器，生成独立PERMISSION_CHECK事件；两套用例仍各自计算权限，日志技术不承载业务决策。日志Gateway在已获日志权限的事务内附带登记应用目录，Controller显式映射systems元素；不扩大GET /api/systems的资源目录准入，不新增HTTP端点或数据库表。此日志步骤为共享流程，双策略差异顺序图继续省略。
 

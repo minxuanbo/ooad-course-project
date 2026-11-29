@@ -17,7 +17,7 @@ python -c "import json,pathlib,yaml; p=pathlib.Path('api'); d=yaml.safe_load((p/
 
 导出后核对YAML/JSON语义相等、45项操作、17项K、所有引用可解析，使用OpenAPI3.1校验器检查。类型/长度静态约束不能替代跨字段、归一化、状态、数据库、授权或范围验证。
 
-Apifox目标为本项目9042431，写入须在用户明确授权范围内，写后回读。当前1.8.0为45操作/37路径/94模型，含4项向导操作；JWT、独立LOGIN、K17和角色来源范围保持一致。初始只配置RBAC及课程，未来新应用PENDING在完成接入前失败关闭。实际语义核对与部署状态见[验收入口](../docs/testing-acceptance.md)。
+仓库契约1.9.0含45操作、37路径和94模型。x-management-scope为organization-read的入口按实际API查询全组织。Apifox项目9042431最近回读版本为1.8.0，写入须在用户明确授权范围内，写后回读。初始只配置RBAC及课程，未来新应用PENDING在完成接入前失败关闭。实际语义核对与部署状态见[验收入口](../docs/testing-acceptance.md)。
 
 ## Apifox真实服务器调试
 

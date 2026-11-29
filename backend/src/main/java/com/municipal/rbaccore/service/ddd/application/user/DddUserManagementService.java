@@ -38,16 +38,16 @@ public class DddUserManagementService implements UserManagementUseCase {
   public UserRolesResult roles(String header, Long id) {
     CurrentIdentity actor = authentication.require(header);
     OrganizationFacts organization = scope.facts();
-    target(actor, organization, id);
-    AuthorizationFacts targetFacts = operator(id);
+    AuthorizationFacts targetFacts = authorization.facts(new User.Key(id)).orElseThrow(
+        () -> new BusinessException(404, "RESOURCE_NOT_FOUND", "人员不存在"));
     User user = targetFacts.user();
     Set<Long> owners = scope.filter(organization, actor.departmentId(), null).departmentIds();
     Set<String> systemCodes = applications.codes();
     AuthorizationFacts operator = operator(actor.id());
     Set<Long> allowed = subset(operator);
     boolean custom = customPermitted(operator.user(), organization);
-    boolean editable =
-        RoleAssignmentPolicy.canManage(
+    boolean editable = owners.contains(user.department().id())
+        && RoleAssignmentPolicy.canManage(
             operator.user(), OrganizationPolicy.global(organization, actor.departmentId()), user);
     java.util.List<Long> locked =
         user.roles().stream()
@@ -192,9 +192,10 @@ public class DddUserManagementService implements UserManagementUseCase {
   public void checkTarget(String header, Long id, boolean protectSelf) {
     CurrentIdentity actor = requests.require(header);
     if (id == null) return;
-    OrganizationFacts organization = scope.facts();
-    User target = target(actor, organization, id);
-    if (protectSelf) requireEditable(person(actor.id()), organization, target);
+    if (protectSelf) {
+      OrganizationFacts organization = scope.facts();
+      requireEditable(person(actor.id()), organization, target(actor, organization, id));
+    }
   }
 
   /** 越界主体不区分目标不存在与不在范围。 */
