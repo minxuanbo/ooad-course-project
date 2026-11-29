@@ -17,6 +17,12 @@ Task 1 按 R01–R38 建立需求、等价类用例和源码索引，并按现�
 
 ## 1. 当前状态与证据
 
+2026-11-29 对 Task 4 提交 `24aaf92` 运行回归。JDK 21 与本机 MySQL 8.4.8 隔离专库下，使用 `mvn -B -o -f backend/pom.xml -Djacoco.skip=true -DfailIfNoTests=true test` 分别运行 Structured 和 DDD。两套各 391 项通过，失败、错误和跳过均为 0。回归检查全组织读取、独立 API 授权、总览和写入范围、根锁后重鉴权及最后维护者保护。
+
+RBAC 前端通过 55 项单元测试，Vite 构建成功。Chrome 通过 31 项构建渲染及 8 项布局测试，两组使用虚构 HTTP 夹具。连接实际 Structured 后端及本机隔离数据库的 17 项 Chrome 用例全部通过，覆盖从部门名单授撤、锁定角色保留、独立候选读取和跨范围只读。DDD 的行为由 Maven HTTP 回归验证。本轮未生成 JaCoCo 报告。
+
+定向 RED 在旧版本上复现局部账号跨部门读取失败及部门名单缺少角色调整入口。复跑前修正了调动后的会话回读、角色详情授权和浏览器权限树夹具。浏览器最终从独立编译产物启动，避免 Maven 复编译影响运行中的验证服务。
+
 Task 2 清除了生产源码中 44 处显式 `readOnly = true`，对齐了两策略的查询快照与根锁写事务。2026-11-29 对 `b330435` 使用 JDK 21 与本机 MySQL 8.4.8 隔离专库，分别为 DDD 和 Structured 执行 `mvn -B -o -f backend/pom.xml -Djacoco.skip=true -DfailIfNoTests=true test`。两套各通过 387 项，失败、错误和跳过均为 0。 [事务与一致性](backend-design.md#9-事务与一致性)
 
 回归覆盖现有的锁后重鉴权、并发最后维护者保护与事务回滚用例。逐入口 MySQL 会话隔离、并发分页的计数与条目快照、JDBC 往返及性能未做专项测量。未生成 JaCoCo 报告。
