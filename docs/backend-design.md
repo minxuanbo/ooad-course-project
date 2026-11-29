@@ -253,7 +253,7 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 根据本地依赖的字节码，Spring ORM 6.2.11 的 `HibernateJpaDialect` 在只读事务中可将 Hibernate 6.6.29.Final 的 flush 模式设为 `MANUAL`。本地事务创建自己的 EntityManager 时，还会设置 Session 默认只读，减少该 Session 中加载实体的脏检查。方言允许准备连接、且连接释放模式满足条件时，Spring 可通过 JDBC 设置连接只读和事务隔离。Connector/J 9.4.0 在 MySQL 5.6.5 及以上并启用 `readOnlyPropagatesToServer` 时，可发送 `SET SESSION TRANSACTION READ ONLY`。驱动在 `useLocalSessionState=false` 时发送，启用本地会话状态优化后只在只读状态变化时发送。驱动默认启用传播、关闭本地会话状态优化。
 
-因此，移除显式标记会去掉应用层对上述只读优化的请求。业务写入仍由保存入口、授权、锁及事务回滚控制。连接归还时由 Spring 和连接池恢复相应连接状态。实际 JDBC 往返、MySQL 会话隔离和性能影响本次只做静态分析，留待隔离环境验证。
+移除显式标记后，应用层不再请求上述只读优化。业务写入仍由保存入口、授权、锁及事务回滚控制。连接归还时由 Spring 和连接池恢复相应连接状态。JDBC 往返、逐入口 MySQL 会话隔离和性能影响仍待专项测量。 [本次回归范围](testing-acceptance.md)
 
 日志追加统一经 `JpaAuditWriter`。每个 `REQUIRES_NEW` 事务先对 `systems` 中稳定的 `rbac` 目录行加悲观写锁，再保存日志，锁随事务提交或回滚释放。目录行仅作为技术协调点，不根据其启用状态作授权，不取得部门维护根锁。这样所有应用实例的日志取号、提交顺序一致，已提交最大 ID 之前不会再出现晚提交记录；回滚造成的 ID 空洞不影响快照。该临界区只包含短日志写入，日志查询不取此锁，也不将整份日志装入内存。协调行缺失或日志存储失败仍沿既有安全运维事件降级，不改变业务鉴权结果。
 

@@ -13,7 +13,8 @@
 ## 分支与 PR 审查
 
 - 逐项完成整改。每个 Issue 单独从最新的 `origin/main` 建立一个 `codex/` 分支，提交该 Issue 范围内的改动。保留用户已有工作。
-- 获得推送授权后，推送任务分支并创建以 `main` 为目标的待审 PR。PR 描述变更、验证结果及未验证范围，并关联当前 Issue。
+- 每项整改完成后主动运行受影响的测试。数据库集成测试使用本机隔离专库。发现失败时诊断并修正，再复跑受影响的测试。
+- 相关测试和核对通过后，主动推送任务分支到 GitHub 并创建以 `main` 为目标的待审 PR。PR 描述变更、验证结果及未验证范围，并关联当前 Issue。
 - 用户审查当前 PR 并明确同意后，才合并到 `main`。需要修订时，在同一个 PR 更新。合并后确认对应 Issue 已关闭，再开始下一项。
 
 ## 业务与架构
@@ -30,7 +31,7 @@
 
 代码skill：.local/rbac-issues/skills-20261117/projectmgt-code-conventions/SKILL.md；审核skill：.local/rbac-issues/skills/code-review/SKILL.md。遵守TDD、中文Javadoc、注解独行、Service事务与锁后重鉴权；本RBAC保留本地口令，管理分页page/size，外部目录沿page/pageSize，全新库首次SQL，不交付升级脚本。
 
-需求按现行 R 编号链接整份用例文档及对应测试源码。新增或迁移的测试按现行编号命名。例如 Java 通常使用 `r01/R01ManagementLoginHttpTest.java`，包内边界测试放在被测包，类和文件仍使用现行编号。前端和脚本沿用各自运行入口，共用夹具独立存放。测试源码与运行验证按当次任务授权执行。
+需求按现行 R 编号链接整份用例文档及对应测试源码。新增或迁移的测试按现行编号命名。例如 Java 通常使用 `r01/R01ManagementLoginHttpTest.java`，包内边界测试放在被测包，类和文件仍使用现行编号。前端和脚本沿用各自运行入口，共用夹具独立存放。
 
 真实CloneFactory0.0.2固定spring-fundamentals提交40583ff94764d2e758bcb13be17f5c05ea4d6352，普通依赖和处理器统一版本。同名同类型的直接映射优先真实处理器，包含record/final目标的构造器映射；不可变copy返回新对象，必须接收返回值并核对全部构造参数。仅全部参数均来自source时允许带目标类型的null种子，否则提供有效目标或显式组装。业务工厂、派生计算、多来源/关联/类型转换及会破坏分层依赖的映射仍显式处理，不为使用处理器引入跨层依赖或无意义包装；不以空包或改名旧jar替代。
 
