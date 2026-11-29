@@ -17,3 +17,22 @@ test('TC-R09 只授予停用时仅停用可用，受保护目标仍置灰', asyn
   expect(state.denied).toEqual([])
   expect(state.errors).toEqual([])
 })
+
+/** 全量部门目录可作筛选，局部管理者的调动目标仍限本人部门及下级。 */
+test('TC-R09 调动目标下拉保留管理范围，筛选仍可选择其他部门', async ({ page }) => {
+  const state = await fixture(page, [
+    'GET /api/users', 'GET /api/departments/tree', 'PUT /api/users/{id}/department',
+  ], { localScope: true })
+  await page.getByRole('navigation').getByRole('link', { name: '人员管理', exact: true }).click()
+  await expect(page.getByLabel('部门及下级').getByRole('option', { name: '其他部门' })).toHaveCount(1)
+  const row = page.getByRole('row').filter({ hasText: 'fixture-member' })
+  await row.getByRole('button', { name: '调动归属', exact: true }).click()
+  const target = page.getByRole('dialog').getByLabel('目标部门')
+  await expect(target.getByRole('option')).toHaveCount(2)
+  await expect(target.getByRole('option', { name: '测试部门', exact: true })).toHaveCount(1)
+  await expect(target.getByRole('option', { name: '测试下级项目', exact: true })).toHaveCount(1)
+  await expect(target.getByRole('option', { name: '其他部门', exact: true })).toHaveCount(0)
+  expect(state.calls.some((call) => call.method === 'PUT')).toBe(false)
+  expect(state.denied).toEqual([])
+  expect(state.errors).toEqual([])
+})

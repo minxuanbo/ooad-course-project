@@ -21,6 +21,16 @@ public class DddScope {
     return facts;
   }
 
+  /** 读取目录时只按用户指定的有效部门筛选，不以操作者归属裁剪。 */
+  public OrganizationFacts.Scope directory(OrganizationFacts facts, Long requested) {
+    OrganizationFacts.Scope selected =
+        OrganizationPolicy.scope(facts, requested == null ? facts.trustedRootId() : requested);
+    if (selected.departmentIds().isEmpty()) {
+      throw new BusinessException(404, "RESOURCE_NOT_FOUND", "部门不存在");
+    }
+    return selected;
+  }
+
   /** 先检查所请求部门所属范围，再计算其子树。 */
   public OrganizationFacts.Scope filter(OrganizationFacts facts, Long own, Long requested) {
     OrganizationFacts.Scope allowed = OrganizationPolicy.scope(facts, own);

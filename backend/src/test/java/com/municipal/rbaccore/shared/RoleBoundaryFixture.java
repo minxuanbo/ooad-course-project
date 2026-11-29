@@ -147,7 +147,6 @@ public abstract class RoleBoundaryFixture {
               auth,
               effective,
               requests,
-              scope,
               authority,
               departments);
       personnel =
@@ -190,7 +189,6 @@ public abstract class RoleBoundaryFixture {
               mock(ManagementAccessUseCase.class),
               writes,
               requests,
-              new DddScope(organizations),
               users,
               organizations);
     }

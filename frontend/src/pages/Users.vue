@@ -1,10 +1,10 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, notify, session, refreshSession } from '../api.js'
-import { errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
+import { canEditUserRoles, errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
 import Modal from '../components/Modal.vue'
 import Pagination from '../components/Pagination.vue'
-import CollectionEditor from '../components/CollectionEditor.vue'
+import UserRoleEditor from '../components/UserRoleEditor.vue'
 import PageActions from '../components/PageActions.vue'
 const rows = ref([]),
   departments = ref([]),
@@ -23,6 +23,24 @@ const disabling = ref(null)
 const actionDenied = ref(false)
 const generation = new RequestGeneration()
 let departmentScope = null
+/** 组织筛选使用全量树，调动目标只列出当前管理子树。 */
+const moveDepartments = computed(() => {
+  const actor = session.me?.user
+  if (!actor) return []
+  if (actor.globalScope === true) return departments.value
+  const indexed = new Map(departments.value.map((department) => [department.id, department]))
+  return departments.value.filter((department) => {
+    for (let ancestor = department; ancestor; ancestor = indexed.get(ancestor.parentId)) {
+      if (ancestor.id === actor.departmentId) return true
+    }
+    return false
+  })
+})
+
+const canSelectMoveTarget = computed(() =>
+  moveDepartments.value.some((department) => String(department.id) === moveTo.value),
+)
+
 /** 缓存仅属于当前人员页；身份、范围或路由变化时必须重新读取，不缓存鉴权结论。 */
 function scopeKey() {
   const user = session.me?.user
@@ -121,7 +139,7 @@ async function disable(user) {
   }
 }
 async function move() {
-  if (actionDenied.value || saving.value) return
+  if (actionDenied.value || saving.value || !canSelectMoveTarget.value) return
   saving.value = true
   actionError.value = ''
   try {
@@ -190,7 +208,7 @@ onUnmounted(() => generation.cancel())
       <label>
         部门及下级
         <select v-model="filters.departmentId" :disabled="!canRoute('GET', '/departments/tree')">
-          <option value="">全部管理范围</option>
+          <option value="">全部部门</option>
           <option v-for="item in departments" :key="item.id" :value="String(item.id)">
             {{ '　'.repeat(item.depth) + item.name }}
           </option>
@@ -215,7 +233,7 @@ onUnmounted(() => generation.cancel())
     <button class="secondary" :disabled="busy" @click="load(page)">重试</button>
   </p>
   <p class="muted">
-    仅能维护范围内级别严格低于本人的人员；本人、同级和上级只读。职位来自员工资料。
+    具备人员读取权即可查询全部部门。局部管理者只可维护范围内级别低于本人的人员。
   </p>
   <section class="card table-scroll">
     <table>
@@ -260,13 +278,7 @@ onUnmounted(() => generation.cancel())
               :title="!canRoute('GET', '/users/{id}/roles') ? '没有查看人员角色的权限' : ''"
               @click="editRoles(user)"
             >
-              {{
-                user.writable &&
-                canRoute('PUT', '/users/{id}/roles') &&
-                canRoute('GET', '/users/{id}/assignable-roles')
-                  ? '调整角色'
-                  : '查看角色'
-              }}
+              {{ canEditUserRoles(user, canRoute) ? '调整角色' : '查看角色' }}
             </button>
             <button
               class="text-button"
@@ -299,18 +311,10 @@ onUnmounted(() => generation.cancel())
     </table>
     <Pagination :page="page" :size="size" :total="total" :busy="busy || saving" @change="load" />
   </section>
-  <CollectionEditor
+  <UserRoleEditor
     v-if="editing"
     :key="editing.id"
-    :title="editing.name + ' · 当前角色'"
-    kind="roles"
-    :read-path="`/users/${editing.id}/roles`"
-    :save-path="`/users/${editing.id}/roles`"
-    :readonly="
-      !editing.writable ||
-      !canRoute('PUT', '/users/{id}/roles') ||
-      !canRoute('GET', '/users/{id}/assignable-roles')
-    "
+    :user="editing"
     @close="editing = null"
     @saved="saved"
     @invalidated="load(page)"
@@ -322,7 +326,7 @@ onUnmounted(() => generation.cancel())
       <label>
         目标部门
         <select v-model="moveTo" required>
-          <option v-for="item in departments" :key="item.id" :value="String(item.id)">
+          <option v-for="item in moveDepartments" :key="item.id" :value="String(item.id)">
             {{ '　'.repeat(item.depth) + item.name }}
           </option>
         </select>
@@ -335,7 +339,9 @@ onUnmounted(() => generation.cancel())
         <button type="button" class="secondary" :disabled="saving" @click="moving = null">
           取消
         </button>
-        <button class="primary" :disabled="actionDenied || saving || !moveTo">确认调动</button>
+        <button class="primary" :disabled="actionDenied || saving || !canSelectMoveTarget">
+          确认调动
+        </button>
       </footer>
     </form>
   </Modal>

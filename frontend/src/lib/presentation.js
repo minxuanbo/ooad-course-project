@@ -15,6 +15,18 @@ export function authorizationResultLabel(row) {
   return row.allowed ? '允许' : '拒绝'
 }
 
+/** 角色候选查询单独授权，同时校验目标是否处于可维护范围。 */
+export function canReadUserRoleCandidates(user, canRoute) {
+  return user.writable === true &&
+    canRoute('GET', '/users/{id}/roles') &&
+    canRoute('GET', '/users/{id}/assignable-roles')
+}
+
+/** 两个人员入口共享候选读取和保存所需的能力检查。 */
+export function canEditUserRoles(user, canRoute) {
+  return canReadUserRoleCandidates(user, canRoute) && canRoute('PUT', '/users/{id}/roles')
+}
+
 /** 资源页可由任一目录读取能力进入，系统列表是独立的系统切换能力。 */
 export function resourcePageAvailable(canRoute) {
   return canRoute('GET', '/permissions/tree', true) || canRoute('GET', '/api-resources', true)

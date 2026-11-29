@@ -11,20 +11,9 @@ public final class SearchCriteria {
   public record Users(
       OrganizationFacts.Scope scope, String q, Boolean enabled, Long roleId, int page, int size) {}
 
-  /** 共享角色支持名称、编码与启停过滤。 */
+  /** 全组织角色目录按名称、编码、启停、类型及所属部门筛选。 */
   public record Roles(
-      String q,
-      Boolean enabled,
-      int page,
-      int size,
-      Role.Type type,
-      Long ownerDepartmentId,
-      java.util.Set<Long> visibleOwners) {
-    /** 全局查询兼容入口。 */
-    public Roles(String q, Boolean enabled, int page, int size) {
-      this(q, enabled, page, size, null, null, null);
-    }
-  }
+      String q, Boolean enabled, int page, int size, Role.Type type, Long ownerDepartmentId) {}
 
   /** API目录按系统、方法及模板分页。 */
   public record Apis(ApplicationSystem system, String q, int page, int size) {}

@@ -25,7 +25,7 @@
 
 ## TC-R24 · 外部目录分页
 
-基线使用操作者子树作为目录范围。下面从可信根延伸到其他分支的读取，以及局部账号查未知部门时可取得 404，均为 Task 4 的目标。分页和接口分别授权的规则已存在。
+目录从可信组织根延伸到各有效分支。各入口独立按当前应用的实际 API 映射授权。
 
 使用属于分支 A 的外部账号。目录树、部门直属员工和独立查人分别准备各自的 API 映射。分支 B 含直属员工、下级部门及下级员工各一组。
 
@@ -34,7 +34,7 @@
 | TC-R24-A | `GET /auth/departments` 省略 `parentId`，再用可信根和分支 B 的 ID 分别展开。 | 第一次只返回可信根，随后每级只返回对应父节点的直接下级。跨到 B 仍返回 200。每条含 `id`、`code`、`name`、`parentId` 和 `hasChildren`。 |
 | TC-R24-B | `GET /auth/departments/{departmentId}/users` 查询 B，分别提交命中和无结果的关键词。 | 只返回 B 的直属员工，`total` 精确反映当前关键词下的直属员工数。合法无匹配返回 200、空 `items` 和 `total=0`。人员项含 `userId`、`no`、`name`、`departmentId`、`departmentName`。 |
 | TC-R24-C | 在两个目录接口分别准备空集、1 条和多页数据。省略分页字段或使用 `page=1`、`pageSize=1`、`pageSize=100`，再查末页、末页后第一页和 `page=2147483647`。 | 省略时响应为第 1 页、大小 20。合法分页保持同一筛选的 `total`，末页返回剩余记录，超末页 `items` 为空。空集返回 200、空 `items` 和 `total=0`。 |
-| TC-R24-D | 分别传 `page=0`、负数、非整数、`page=2147483648`，`pageSize=0`、`101`、非整数或关键词超过 100 个字符。以正数但不存在或已删除的部门 ID 查询。 | 参数格式和范围错误返回 400。部门不存在或已删除时，Task 4 的局部账号查询返回 404 `IDENTITY_DEPARTMENT_NOT_FOUND`。 |
+| TC-R24-D | 分别传 `page=0`、负数、非整数、`page=2147483648`，`pageSize=0`、`101`、非整数或关键词超过 100 个字符。以正数但不存在或已删除的部门 ID 查询。 | 参数格式和范围错误返回 400。具备对应目录权限时，部门不存在或已删除返回 404 `IDENTITY_DEPARTMENT_NOT_FOUND`。 |
 | TC-R24-E | 分别仅授部门目录、直属员工和独立查人其中一个 API，逐项查询；再使用无令牌请求。 | 每个令牌仅对自己持有实际映射的接口有权，另两项返回 403。无令牌返回 401。独立查人结果只含 `userId`、`no`、`name`，未知合法 ID 返回 404。 |
 
 ## TC-R25 · 教师和学生分别登录
@@ -55,6 +55,6 @@
 
 ## 已有覆盖与缺口
 
-基线外部身份契约含受众、应用隔离、短码及子树目录断言。全组织目录由 Task 4 交付。直属员工接口的省略值、上下限、末页和空集组合仍需补齐自动化断言。课程双入口和绑定覆盖由 Task 5 补充。首次接入的实际两库提交和中断恢复仍待隔离运行验证。
+外部身份契约测试覆盖受众、应用隔离、短码和全组织目录。课程双入口和绑定覆盖由 Task 5 补充。首次接入的实际两库提交和中断恢复仍待隔离运行验证。 [回归结果](../testing-acceptance.md)
 
 [R22 本人身份 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r22/R22ExternalIdentityContractTest.java) · [R24 外部目录读取白盒](../../backend/src/test/java/com/municipal/rbaccore/r24/R24IdentityBoundaryTest.java) · [R26 课程初始化源码测试](../../scripts/tests/test_r26_course_initialization.py)

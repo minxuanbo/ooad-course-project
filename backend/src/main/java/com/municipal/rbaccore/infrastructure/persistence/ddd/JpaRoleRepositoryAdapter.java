@@ -53,11 +53,6 @@ public class JpaRoleRepositoryAdapter implements RoleRepository {
                     ? builder.conjunction()
                     : builder.equal(
                         root.get("ownerDepartment").get("id"), criteria.ownerDepartmentId()),
-                criteria.visibleOwners() == null
-                    ? builder.conjunction()
-                    : builder.and(
-                        builder.equal(root.get("type"), RoleType.DEPARTMENT_CUSTOM),
-                        root.get("ownerDepartment").get("id").in(criteria.visibleOwners())),
                 builder.or(
                     builder.like(builder.lower(root.get("name")), pattern, '\\'),
                     builder.like(builder.lower(root.get("code")), pattern, '\\')),

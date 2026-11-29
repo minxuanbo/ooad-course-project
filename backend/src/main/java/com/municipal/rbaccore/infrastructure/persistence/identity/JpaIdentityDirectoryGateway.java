@@ -5,7 +5,6 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepos
 import com.municipal.rbaccore.service.port.identity.*;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
@@ -38,17 +37,17 @@ public class JpaIdentityDirectoryGateway implements IdentityDirectoryGateway {
   /** 计数与窗口条件完全一致，越末页不将long偏移强制转为int。 */
   @Override
   public ApplicationDirectoryPage<ApplicationDepartmentResult> departments(
-      Long rootId, Long parentId, Set<Long> scope, String keyword, int page, int pageSize) {
+      Long rootId, Long parentId, String keyword, int page, int pageSize) {
     boolean rootOnly = parentId == null;
     Long selected = rootOnly ? rootId : parentId;
     String search = pattern(keyword);
-    long total = departments.countDirectory(rootOnly, selected, scope, search);
+    long total = departments.countDirectory(rootOnly, selected, search);
     long offset = (long) (page - 1) * pageSize;
     if (offset > Integer.MAX_VALUE || offset >= total)
       return new ApplicationDirectoryPage<>(List.of(), total, page, pageSize);
     List<ApplicationDepartmentResult> items =
         departments
-            .directory(rootOnly, selected, scope, search, PageRequest.of(page - 1, pageSize))
+            .directory(rootOnly, selected, search, PageRequest.of(page - 1, pageSize))
             .stream()
             .map(
                 row ->

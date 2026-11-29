@@ -382,7 +382,7 @@ async function applicationIdentityDiagram(ddd) {
       operations: ddd ? ['facts'] : ['directPermissions'], x: 20, y: 415 },
     { id: 'scope', role: ddd ? 'organizations' : 'scope',
       type: ddd ? 'OrganizationRepository' : 'StructuredDepartmentScopeService',
-      operations: ddd ? ['load'] : ['allowedIds', 'isGlobal'], x: 20, y: 670 },
+      operations: ddd ? ['trustedRoot'] : ['trustedRootId'], x: 20, y: 670 },
     { id: 'catalog', role: 'operations', type: 'ApiOperationCatalog', operations: ['find', 'loginPermission'], x: 1470, y: 415 },
     { id: 'policy', role: ddd ? null : 'effective',
       type: ddd ? 'ApplicationAuthorizationPolicy' : 'StructuredEffectivePermissionService',

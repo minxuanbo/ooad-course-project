@@ -44,7 +44,6 @@ class R15DepartmentRoleAssignmentBoundaryTest extends RoleBoundaryFixture {
         RoleAssignmentPolicy.canAssign(
             empty.revise(null, false), 5, true, Set.of(), Set.of("rbac")));
     assertFalse(RoleAssignmentPolicy.canAssign(empty, 3, false, Set.of(), Set.of("rbac")));
-    assertNull(new SearchCriteria.Roles(null, null, 0, 20).visibleOwners());
   }
 
   /** 锁定项允许原样保留，不能由错误归属或普通员工资格撤回。 */

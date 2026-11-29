@@ -42,11 +42,13 @@ public class DddDepartmentService implements DepartmentUseCase {
     }
   }
 
-  /** 按连续子树返回范围及直接与累计人数。 */
+  /** 读取全组织的真实树，写操作标记继续按目标范围计算。 */
   @Override
   @Transactional(isolation = Isolation.REPEATABLE_READ)
   public List<DepartmentResult> list(String header) {
-    return view.build(person(authentication.require(header)), scope.facts()).tree();
+    User actor = person(authentication.require(header));
+    OrganizationFacts facts = scope.facts();
+    return view.build(actor, facts, facts.trustedRootId()).tree();
   }
 
   /** 祖先范围和合法父子类型在拿到根锁后再判断。 */

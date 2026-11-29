@@ -73,7 +73,7 @@
       ],
       "model": [],
       "support": [
-        "filteredIds",
+        "directoryIds",
         "allowedIds"
       ],
       "fields": [
@@ -196,7 +196,7 @@
       ],
       "model": [],
       "support": [
-        "list"
+        "scopedList"
       ],
       "fields": [
         "id",

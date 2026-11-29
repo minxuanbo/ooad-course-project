@@ -37,10 +37,6 @@ class R15StructuredPersonnelRoleBoundaryTest extends StructuredOrganizationFixtu
     StructuredGlobalManagementAccess access =
         new StructuredGlobalManagementAccess(f.auth, f.requests, f.permissions, f.scope, f.guard);
     assertCode("SESSION_INVALID", () -> access.require(HEADER));
-    Fixture missingScope = new Fixture();
-    when(missingScope.scope.allowedIds(missingScope.actor)).thenReturn(List.of(1L));
-    when(missingScope.departments.existsById(2L)).thenReturn(true);
-    assertCode("MANAGEMENT_SCOPE_DENIED", () -> missingScope.userService.roles(HEADER, 2L));
   }
 
   /** 保存真值不可静默清掉外目录授权，停用系统权限不可新授。 */
@@ -62,7 +58,6 @@ class R15StructuredPersonnelRoleBoundaryTest extends StructuredOrganizationFixtu
             f.auth,
             f.permissions,
             f.requests,
-            f.scope,
             f.authority,
             f.departments);
     RoleEntity role = new RoleEntity("sample", "样例");

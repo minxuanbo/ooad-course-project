@@ -21,7 +21,6 @@ import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.RequestContext;
 import com.municipal.rbaccore.service.structured.auth.StructuredAuthenticationService;
-import com.municipal.rbaccore.service.structured.security.StructuredDepartmentScopeService;
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
 import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
@@ -53,54 +52,39 @@ public class StructuredRoleService implements RoleUseCase {
   private final StructuredAuthenticationService auth;
   private final StructuredEffectivePermissionService effective;
   private final RequestContext requests;
-  private final StructuredDepartmentScopeService scope;
   private final StructuredPersonnelAuthority authority;
   private final DepartmentJpaRepository departments;
 
-  /** 局部领导仅可读本人子树的部门角色；写定义仍要求共同根。 */
+  /** 读取按实际 API 鉴权，角色定义继续使用可信根门禁。 */
+  @Override
   public void checkTarget(String header, Long id, boolean write) {
     if (write) {
       access.require(header);
-      return;
-    }
-    CurrentIdentity actor = reader(header);
-    if (id != null && !scope.isGlobal(actor)) {
-      RoleEntity row = roles.findById(id).orElseThrow(BusinessException::scopeDenied);
-      if (row.getType() != RoleType.DEPARTMENT_CUSTOM
-          || row.getOwnerDepartment() == null
-          || !scope.allowedIds(actor).contains(row.getOwnerDepartment().getId()))
-        throw BusinessException.scopeDenied();
+    } else {
+      requireRead(header);
     }
   }
 
-  /** 当前请求实际API与有效领导级别分别检查，不把菜单当授权。 */
-  private CurrentIdentity reader(String header) {
+  /** 按当前请求的实际 API 检查角色读取能力。 */
+  private void requireRead(String header) {
     CurrentIdentity actor = auth.require(header);
     RequestContext.Operation operation = requests.operation();
     if (operation == null) throw BusinessException.unauthorized();
-    if (!effective.allows(actor.id(), operation.method(), operation.template()))
+    if (!effective.allows(actor.id(), operation.method(), operation.template())) {
       throw BusinessException.forbidden();
-    if (!scope.isGlobal(actor) && authority.level(actor) < 2) throw BusinessException.scopeDenied();
-    return actor;
+    }
   }
 
   /** 计数和取页共用快照，避免并发写入造成条目与总数不一致。 */
   @Transactional(isolation = Isolation.REPEATABLE_READ)
   public RolePageResult list(String header, RoleQuery query) {
-    CurrentIdentity actor = reader(header);
-    boolean global = scope.isGlobal(actor);
-    Set<Long> visible = Set.copyOf(scope.allowedIds(actor));
+    requireRead(header);
     String search = query.getQ() == null ? "" : query.getQ().toLowerCase(Locale.ROOT);
     String pattern =
         "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     Specification<RoleEntity> filter =
         (root, criteria, builder) ->
             builder.and(
-                global
-                    ? builder.conjunction()
-                    : builder.and(
-                        builder.equal(root.get("type"), RoleType.DEPARTMENT_CUSTOM),
-                        root.get("ownerDepartment").get("id").in(visible)),
                 query.getType() == null
                     ? builder.conjunction()
                     : builder.equal(root.get("type"), query.getType()),
@@ -130,7 +114,7 @@ public class StructuredRoleService implements RoleUseCase {
 
   /** 返回保存真值而非有效权限投影，停用项仍可识别和移除。 */
   public RolePermissionsResult selected(String header, Long id) {
-    checkTarget(header, id, false);
+    requireRead(header);
     return selectedResult(role(id));
   }
 

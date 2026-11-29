@@ -1,9 +1,10 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
-import { api, session } from '../api.js'
-import { RequestGeneration, errorText } from '../lib/presentation.js'
+import { api, canRoute, refreshSession, session } from '../api.js'
+import { RequestGeneration, canEditUserRoles, errorText } from '../lib/presentation.js'
 import Modal from './Modal.vue'
 import Pagination from './Pagination.vue'
+import UserRoleEditor from './UserRoleEditor.vue'
 const props = defineProps({ department: Object, role: Object, initialScope: String })
 defineEmits(['close'])
 const rows = ref([]),
@@ -16,7 +17,29 @@ const q = ref(''),
   scope = ref(props.initialScope || 'DIRECT'),
   applied = ref('')
 const generation = new RequestGeneration()
-/** 列表只读，身份变化后不回填之前请求返回的人员。 */
+const editing = ref(null)
+
+/** 保存本人角色后刷新会话能力，再用当前筛选重查员工名单。 */
+async function rolesSaved() {
+  const editingSelf = editing.value.id === session.me?.user.id
+  editing.value = null
+  if (editingSelf) {
+    const version = generation.next()
+    try {
+      await refreshSession()
+    } catch (e) {
+      if (!generation.current(version)) return
+      rows.value = []
+      total.value = 0
+      error.value = errorText(e)
+      return
+    }
+    if (!generation.current(version)) return
+  }
+  await load(page.value)
+}
+
+/** 身份变化后不回填之前请求返回的人员。 */
 function identityKey() {
   return JSON.stringify([session.token, session.me?.user?.departmentId])
 }
@@ -24,7 +47,7 @@ function identityKey() {
 function queryKey() {
   return JSON.stringify([q.value.trim(), enabled.value, scope.value])
 }
-/** 相同组件用于两种入口，数据与总数均由受限人员接口提供。 */
+/** 数据与总数均由人员接口按当前所选部门或角色筛选。 */
 async function load(next = 0) {
   const version = generation.next(),
     identity = identityKey(),
@@ -64,7 +87,7 @@ onUnmounted(() => generation.cancel())
     drawer
     @close="$emit('close')"
   >
-    <p class="muted">只读名单；仅展示当前可见部门范围内的员工。</p>
+    <p v-if="department" class="muted">角色调整按当前管理范围校验。</p>
     <p v-if="role && !role.enabled" class="pending-query">
       此角色已停用；名单保留已分配关系，角色当前不贡献权限。
     </p>
@@ -103,6 +126,7 @@ onUnmounted(() => generation.cancel())
             <th>职位</th>
             <th>当前角色</th>
             <th>账号状态</th>
+            <th v-if="department">操作</th>
           </tr>
         </thead>
         <tbody>
@@ -126,9 +150,18 @@ onUnmounted(() => generation.cancel())
                 user.enabled ? '启用' : '停用'
               }}</span>
             </td>
+            <td v-if="department">
+              <button
+                class="text-button"
+                :disabled="busy || applied !== queryKey() || !canRoute('GET', '/users/{id}/roles')"
+                @click="editing = user"
+              >
+                {{ canEditUserRoles(user, canRoute) ? '调整角色' : '查看角色' }}
+              </button>
+            </td>
           </tr>
           <tr v-if="!rows.length">
-            <td colspan="5" class="empty">
+            <td :colspan="department ? 6 : 5" class="empty">
               {{ busy ? '正在读取员工…' : error ? '名单读取失败' : '暂无匹配员工' }}
             </td>
           </tr>
@@ -146,4 +179,12 @@ onUnmounted(() => generation.cancel())
       <button class="secondary" @click="$emit('close')">关闭</button>
     </footer>
   </Modal>
+  <UserRoleEditor
+    v-if="editing"
+    :key="editing.id"
+    :user="editing"
+    @close="editing = null"
+    @saved="rolesSaved"
+    @invalidated="load(page)"
+  />
 </template>

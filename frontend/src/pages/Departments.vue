@@ -4,9 +4,11 @@ import { api, canRoute, notify, session } from '../api.js'
 import { errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
 import Modal from '../components/Modal.vue'
 import MemberList from '../components/MemberList.vue'
+import RoleWorkspace from '../components/RoleWorkspace.vue'
 import AppIcon from '../components/AppIcon.vue'
 import PageActions from '../components/PageActions.vue'
 const members = ref(null)
+const roleDepartment = ref(null)
 const nodes = ref([]),
   q = ref(''),
   busy = ref(false),
@@ -69,10 +71,17 @@ const childTypes = computed(
 )
 /** 组织响应只用于发起请求的身份与部门范围，不回填已卸载或较旧的请求。 */
 function identityKey() {
+  const user = session.me?.user
   return JSON.stringify([
     session.token,
-    session.me?.user.departmentId,
+    user?.departmentId,
+    user?.managementLevel,
+    user?.globalScope,
     canRoute('GET', '/departments'),
+    canRoute('GET', '/users'),
+    canRoute('POST', '/departments'),
+    canRoute('PATCH', '/departments/{id}'),
+    canRoute('DELETE', '/departments/{id}'),
   ])
 }
 async function load() {
@@ -197,7 +206,10 @@ function openDelete(node) {
   actionError.value = ''
   actionDenied.value = false
 }
-/** 能力或部门范围变化时清除旧目录与成员弹窗，随后读取当前可见范围。 */
+function canReadDepartmentRoles() {
+  return canRoute('GET', '/departments') && canRoute('GET', '/roles')
+}
+/** 身份或目录能力变化时清除旧目录与成员弹窗，重新读取组织。 */
 watch(identityKey, () => {
   generation.cancel()
   nodes.value = []
@@ -207,6 +219,12 @@ watch(identityKey, () => {
   members.value = null
   if (session.me && canRoute('GET', '/departments')) load()
   else busy.value = false
+})
+/** 角色目录失去读权限时关闭抽屉，写资格变化由当前表单处理。 */
+watch([() => session.token, canReadDepartmentRoles], ([token, readable], [previousToken]) => {
+  if (!roleDepartment.value || (token === previousToken && readable)) return
+  roleDepartment.value = null
+  if (token && token === previousToken) notify('部门或角色目录读取权限已变化，请刷新后重试。')
 })
 onMounted(load)
 onUnmounted(() => generation.cancel())
@@ -231,7 +249,7 @@ onUnmounted(() => generation.cancel())
         />
       </div>
       <div class="directory-caption">
-        <span>{{ q.trim() ? '匹配 ' + matchCount + ' 个部门' : '当前可见范围' }}</span
+        <span>{{ q.trim() ? '匹配 ' + matchCount + ' 个部门' : '全部部门' }}</span
         ><button class="text-button" :disabled="busy" @click="expandAll">
           {{ q.trim() ? '清除搜索' : '展开全部' }}
         </button>
@@ -270,7 +288,6 @@ onUnmounted(() => generation.cancel())
           {{ busy ? '正在读取组织…' : error ? '目录读取失败' : '没有匹配部门' }}
         </li>
       </ul>
-      <div class="directory-footnote"><AppIcon name="shield" />仅展示你的可见部门范围</div>
     </section>
     <div v-if="selected" class="department-content">
       <section class="card department-summary" aria-labelledby="current-department-title">
@@ -307,6 +324,13 @@ onUnmounted(() => generation.cancel())
               @click="members = selected"
             >
               <AppIcon name="users" />查看员工</button
+            ><button
+              class="secondary icon-label"
+              :disabled="saving || !canReadDepartmentRoles()"
+              :title="!canReadDepartmentRoles() ? '没有查看角色的权限' : ''"
+              @click="roleDepartment = selected"
+            >
+              <AppIcon name="shield" />部门角色</button
             ><button
               class="primary icon-label"
               :disabled="saving || !selected.canCreate"
@@ -435,7 +459,7 @@ onUnmounted(() => generation.cancel())
       </div>
     </div>
     <section v-else class="card empty">
-      {{ busy ? '正在加载部门详情…' : error ? '请重试读取部门目录' : '暂无可见部门' }}
+      {{ busy ? '正在加载部门详情…' : error ? '请重试读取部门目录' : '暂无部门' }}
     </section>
   </div>
   <Modal
@@ -503,6 +527,12 @@ onUnmounted(() => generation.cancel())
     </footer>
   </Modal>
   <MemberList v-if="members" :key="members.id" :department="members" @close="members = null" />
+  <RoleWorkspace
+    v-if="roleDepartment"
+    :key="roleDepartment.id"
+    :department="roleDepartment"
+    @close="roleDepartment = null"
+  />
 </template>
 <style scoped>
 .department-toolbar {
@@ -661,20 +691,6 @@ onUnmounted(() => generation.cancel())
 .department-select small {
   font-size: 10px;
   color: #92a1b7;
-}
-.directory-footnote {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 15px 18px;
-  font-size: 11px;
-  color: #93a1b5;
-  background: #fafcff;
-  border-top: 1px solid #edf0f6;
-}
-.directory-footnote :deep(.ui-icon) {
-  width: 14px;
-  height: 14px;
 }
 .department-content {
   min-width: 0;

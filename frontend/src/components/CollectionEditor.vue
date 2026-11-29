@@ -10,6 +10,7 @@ const props = defineProps({
   savePath: String,
   kind: String,
   readonly: Boolean,
+  browseReadonly: Boolean,
   systemId: Number,
 })
 const emit = defineEmits(['close', 'saved', 'invalidated'])
@@ -33,7 +34,13 @@ const confirmSave = ref(false),
   accessDenied = ref(false)
 const initialGeneration = new RequestGeneration(),
   candidateGeneration = new RequestGeneration()
-const summarizeCurrentSystem = computed(() => props.kind === 'permissions' && !props.readonly)
+const canBrowseCandidates = computed(() =>
+  (!props.readonly || props.browseReadonly) &&
+  (props.kind !== 'permissions' || canRoute('GET', '/permissions/tree', true)),
+)
+const summarizeCurrentSystem = computed(() =>
+  props.kind === 'permissions' && canBrowseCandidates.value,
+)
 /** 权限树包含当前系统全部候选；摘要不随搜索收窄，也不改变跨系统提交草稿。 */
 const displayedSelected = computed(() => {
   const ids = [...selected.value]
@@ -62,7 +69,7 @@ async function loadInitial() {
     for (const item of value.items || value.roles || [])
       labels.value.set(item.id, item.name || `${item.method} ${item.path}`)
     ready.value = true
-    if (!props.readonly) {
+    if (canBrowseCandidates.value) {
       await loadCandidates(0)
     }
   } catch (e) {
@@ -76,7 +83,7 @@ async function loadInitial() {
 }
 /** 候选分页与已选集合独立，切换系统、搜索和重试均不清空已保存或已选ID。 */
 async function loadCandidates(next = 0) {
-  if (!ready.value || props.readonly || accessDenied.value) return
+  if (!ready.value || !canBrowseCandidates.value || accessDenied.value) return
   const version = candidateGeneration.next()
   candidateBusy.value = true
   candidateError.value = ''
@@ -86,7 +93,7 @@ async function loadCandidates(next = 0) {
       const registered = canRoute('GET', '/systems', true)
         ? await api('/systems')
         : [{ id: props.systemId || '', name: props.systemId ? '当前权限所属系统' : '当前RBAC系统' }]
-      if (!candidateGeneration.current(version)) return
+      if (!candidateGeneration.current(version) || !canBrowseCandidates.value) return
       systems.value = registered
       systemId.value = String(props.systemId || registered[0]?.id || '')
       if (!systemId.value && canRoute('GET', '/systems', true))
@@ -127,7 +134,7 @@ async function loadCandidates(next = 0) {
       flatten(roots)
       count = items.length
     }
-    if (!candidateGeneration.current(version)) return
+    if (!candidateGeneration.current(version) || !canBrowseCandidates.value) return
     candidates.value = items
     total.value = count
     for (const item of items) labels.value.set(item.id, item.name || `${item.method} ${item.path}`)
@@ -193,7 +200,7 @@ onUnmounted(() => {
           <p v-if="!displayedSelected.length" class="muted">{{ summarizeCurrentSystem ? '当前系统未选择权限' : '当前未授予任何项' }}</p>
           <div class="selected-chips">
             <span v-for="id in displayedSelected" :key="id" class="selection-chip">
-              {{ labels.get(id) || `ID ${id}（不在当前候选）` }}
+              {{ labels.get(id) || (canBrowseCandidates ? `ID ${id}（不在当前候选）` : `ID ${id}`) }}
               <small v-if="locked.has(id)">（锁定，保留现有授权）</small>
               <button
                 :disabled="saving || readonly || accessDenied || locked.has(id)"
@@ -208,7 +215,12 @@ onUnmounted(() => {
         </template>
         <p v-if="summarizeCurrentSystem" class="muted">仅展示当前系统，其他系统的选择会保留；保存时提交所有系统的完整集合。</p>
       </div>
-      <p v-if="readonly" class="muted">当前仅可查看已保存集合，候选查询、移除和保存均不可用。</p>
+      <p v-if="readonly" class="muted">
+        {{ canBrowseCandidates ? '已保存角色与候选角色仅供查看。' : '当前仅可查看已保存集合。' }}
+      </p>
+      <p v-else-if="kind === 'permissions' && !canBrowseCandidates" class="muted">
+        当前可移除已选权限。新增权限需要读取权限树。
+      </p>
       <div class="candidate-workspace">
         <form class="toolbar chooser-filters" @submit.prevent="loadCandidates(0)">
           <label v-if="kind !== 'roles'">
@@ -222,16 +234,16 @@ onUnmounted(() => {
           </label>
           <label>
             搜索候选
-            <input v-model="q" :disabled="readonly || accessDenied || saving" maxlength="100" placeholder="名称或编码" />
+            <input v-model="q" :disabled="!canBrowseCandidates || accessDenied || saving" maxlength="100" placeholder="名称或编码" />
           </label>
-          <button class="secondary" :disabled="readonly || accessDenied || saving || loading || candidateBusy">查询</button>
+          <button class="secondary" :disabled="!canBrowseCandidates || accessDenied || saving || loading || candidateBusy">查询</button>
         </form>
         <p v-if="candidateError" class="error" role="alert">
           {{ candidateError }}
-          <button class="secondary" :disabled="readonly || accessDenied || saving || candidateBusy" @click="loadCandidates(page)">重试候选</button>
+          <button class="secondary" :disabled="!canBrowseCandidates || accessDenied || saving || candidateBusy" @click="loadCandidates(page)">重试候选</button>
         </p>
         <p v-if="candidateBusy" role="status">正在读取候选…</p>
-        <div v-else-if="!readonly" class="candidate-list">
+        <div v-else-if="canBrowseCandidates" class="candidate-list">
           <label
             v-for="item in visible"
             :key="item.id"
@@ -251,14 +263,14 @@ onUnmounted(() => {
           <p v-if="!visible.length && !candidateError" class="empty">没有符合条件的候选</p>
         </div>
         <Pagination
-          v-if="!readonly && kind !== 'permissions'"
+          v-if="canBrowseCandidates && kind !== 'permissions'"
           :page="page"
           :size="30"
           :total="total"
-          :busy="readonly || accessDenied || candidateBusy || saving"
+          :busy="accessDenied || candidateBusy || saving"
           @change="loadCandidates"
         />
-        <p class="muted">跨页已选项会完整保留；角色授予还受级别、人员范围和有效权限子集限制。</p>
+        <p v-if="!readonly" class="muted">跨页已选项会完整保留；角色授予还受级别、人员范围和有效权限子集限制。</p>
       </div>
     </template>
     <p v-if="accessDenied" class="error" role="alert">

@@ -22,25 +22,27 @@ import org.junit.jupiter.api.Test;
 
 /** 核对角色查询和维护资格。 */
 class R14RoleMaintenanceBoundaryTest extends RoleBoundaryFixture {
-  /** 有实际读取API仍不能越过局部领导及所属范围，缺元数据不能降级为全局读取。 */
+  private static final String SELECTED_PERMISSIONS = "/api/roles/{id}/permissions";
+
+  /** 结构化角色读取使用当前API授权，组织归属和管理级别留给写入资格判断。 */
   @Test
-  @DisplayName("TC-R14 structured局部角色读取拒绝低级别、缺失所属及范围外角色")
+  @DisplayName("TC-R14 Structured 角色读取独立判断实际授权与对象存在")
   void R14_structuredReadChecksRouteAndRole() {
     StructuredFixture f = new StructuredFixture();
     when(f.requests.operation()).thenReturn(null);
     assertCode("SESSION_INVALID", () -> f.service.checkTarget(HEADER, null, false));
-    when(f.requests.operation()).thenReturn(new RequestContext.Operation("GET", "/api/roles"));
-    when(f.scope.isGlobal(f.actor)).thenReturn(false);
-    when(f.authority.level(f.actor)).thenReturn(1);
-    assertCode("MANAGEMENT_SCOPE_DENIED", () -> f.service.checkTarget(HEADER, null, false));
-    when(f.authority.level(f.actor)).thenReturn(3);
-    for (DepartmentEntity owner : new DepartmentEntity[] {null, entityDepartment(9L, false)}) {
-      RoleEntity damaged = entityRole(owner);
-      when(f.roles.findById(9L)).thenReturn(Optional.of(damaged));
-      assertCode("MANAGEMENT_SCOPE_DENIED", () -> f.service.checkTarget(HEADER, 9L, false));
-    }
-    when(f.roles.findById(9L)).thenReturn(Optional.of(entityRole(f.owner)));
+    RequestContext.Operation operation =
+        new RequestContext.Operation("GET", SELECTED_PERMISSIONS);
+    when(f.requests.operation()).thenReturn(operation);
+    when(f.effective.allows(f.actor.id(), operation.method(), operation.template())).thenReturn(false);
+    assertCode("PERMISSION_DENIED", () -> f.service.checkTarget(HEADER, 9L, false));
+    verifyNoInteractions(f.roles);
+    when(f.effective.allows(f.actor.id(), operation.method(), operation.template())).thenReturn(true);
     assertDoesNotThrow(() -> f.service.checkTarget(HEADER, 9L, false));
+    assertCode("RESOURCE_NOT_FOUND", () -> f.service.selected(HEADER, 9L));
+    when(f.roles.findById(9L)).thenReturn(Optional.of(entityRole(entityDepartment(9L, false))));
+    assertDoesNotThrow(() -> f.service.selected(HEADER, 9L));
+    verifyNoInteractions(f.scope, f.authority);
   }
 
   /** 根范围读取资格不等于部门定义资格，删除墓碑也不能成为新所属。 */
@@ -66,25 +68,19 @@ class R14RoleMaintenanceBoundaryTest extends RoleBoundaryFixture {
     verify(f.roles, never()).saveAndFlush(any());
   }
 
-  /** DDD应用门禁对不一致快照重读，归属事实缺失绝不等同于全局角色。 */
+  /** DDD读取按实际API检查角色存在，定义部门角色仍重读当前管理员资格。 */
   @Test
-  @DisplayName("TC-R14 DDD局部读取和部门角色写入独立验证身份及有效级别")
+  @DisplayName("TC-R14 DDD 角色读取和定义独立验证实际权限与管理员资格")
   void R14_dddReadAndDefinitionBoundaries() {
     DddFixture f = new DddFixture();
-    when(f.users.find(new User.Key(1L))).thenReturn(Optional.of(user(child, Set.of())));
-    assertCode("MANAGEMENT_SCOPE_DENIED", () -> f.service.checkTarget(HEADER, null, false));
-    when(f.users.find(new User.Key(1L)))
-        .thenReturn(
-            Optional.of(user(child, Set.of(new Role(1L, "manager", "经理", 3, true, Set.of())))));
-    for (Department owner : new Department[] {null, department(9L, null, false)}) {
-      when(f.roles.find(new Role.Key(9L))).thenReturn(Optional.of(role(owner)));
-      assertCode("MANAGEMENT_SCOPE_DENIED", () -> f.service.checkTarget(HEADER, 9L, false));
-    }
-    when(f.roles.find(new Role.Key(9L))).thenReturn(Optional.of(role(child)));
     assertDoesNotThrow(() -> f.service.checkTarget(HEADER, 9L, false));
+    assertCode("RESOURCE_NOT_FOUND", () -> f.service.selected(HEADER, 9L));
+    when(f.roles.find(new Role.Key(9L))).thenReturn(Optional.of(role(department(9L, 1L, false))));
+    assertDoesNotThrow(() -> f.service.selected(HEADER, 9L));
+    verifyNoInteractions(f.users, f.organizations);
+    when(f.users.find(new User.Key(1L))).thenReturn(Optional.of(user(child, Set.of())));
     assertCode("MANAGEMENT_SCOPE_DENIED", () -> f.service.create(HEADER, create()));
     when(f.users.find(new User.Key(1L))).thenReturn(Optional.empty());
-    assertCode("SESSION_INVALID", () -> f.service.checkTarget(HEADER, null, false));
     assertCode("SESSION_INVALID", () -> f.service.create(HEADER, create()));
     when(f.users.find(new User.Key(1L)))
         .thenReturn(

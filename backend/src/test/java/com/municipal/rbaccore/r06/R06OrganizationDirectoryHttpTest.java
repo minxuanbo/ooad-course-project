@@ -70,13 +70,12 @@ class R06OrganizationDirectoryHttpTest extends OrganizationManagementHttpFixture
               assertTrue(directory.users(1L, null, Integer.MAX_VALUE, 100).items().isEmpty());
               assertTrue(
                   directory
-                      .departments(1L, 1L, java.util.Set.of(1L, 2L, 3L), null, 2, 20)
+                      .departments(1L, 1L, null, 2, 20)
                       .items()
                       .isEmpty());
               assertTrue(
                   directory
-                      .departments(
-                          1L, 1L, java.util.Set.of(1L, 2L, 3L), null, Integer.MAX_VALUE, 100)
+                      .departments(1L, 1L, null, Integer.MAX_VALUE, 100)
                       .items()
                       .isEmpty());
               jdbc.update("UPDATE departments SET deleted=1 WHERE id=3");
@@ -85,7 +84,7 @@ class R06OrganizationDirectoryHttpTest extends OrganizationManagementHttpFixture
             });
   }
 
-  /** 已删除部门是范围外筛选，不能作为当前人员目录的过滤根。 */
+  /** 已删除部门不能作为人员目录的过滤根，与未知部门返回相同错误。 */
   @Test
   @DisplayName("TC-R06 人员筛选拒绝已删除部门并保留未知目标错误")
   void R06_UserSearchRejectsDepartmentTombstone() {
@@ -93,8 +92,8 @@ class R06OrganizationDirectoryHttpTest extends OrganizationManagementHttpFixture
     assertEquals(
         200, call(HttpMethod.DELETE, DEPARTMENTS + "/3", admin, null).getStatusCode().value());
     ResponseEntity<JsonNode> deleted = call(HttpMethod.GET, USERS + "?departmentId=3", admin, null);
-    assertEquals(403, deleted.getStatusCode().value());
-    assertEquals("MANAGEMENT_SCOPE_DENIED", deleted.getBody().path("code").asText());
+    assertEquals(404, deleted.getStatusCode().value());
+    assertEquals("RESOURCE_NOT_FOUND", deleted.getBody().path("code").asText());
     ResponseEntity<JsonNode> unknown =
         call(HttpMethod.GET, USERS + "?departmentId=99999", admin, null);
     assertEquals(404, unknown.getStatusCode().value());

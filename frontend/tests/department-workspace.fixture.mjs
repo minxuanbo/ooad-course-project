@@ -8,7 +8,7 @@ import {
 } from '../src/lib/presentation.js'
 
 /** 运行真实部门页面脚本，用受控响应验证选中节点与授权变化，避免复制页面算法。 */
-function workspace(api) {
+function workspace(api, canRoute = () => true) {
   let unmount
   const session = { token: 'one', me: { user: { id: 1, departmentId: 10 } } }
   const context = vm.createContext({
@@ -25,7 +25,7 @@ function workspace(api) {
     watch() {},
     api,
     session,
-    canRoute: () => true,
+    canRoute,
     notify() {},
     organizationRows,
     RequestGeneration,

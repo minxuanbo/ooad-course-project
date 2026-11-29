@@ -91,22 +91,29 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
     tokens.revoke(header);
   }
 
-  /** 组织目录的计数和列表在同一快照下，仅按一层父级及关键词查询。 */
+  /** 通过本应用鉴权后，按可信根或有效父节点逐层查询，计数与条目共用快照。 */
   @Override
   public ApplicationDirectoryPage<ApplicationDepartmentResult> departments(
       String header, Long parentId, String keyword, int page, int pageSize) {
-    CurrentIdentity actor = requireRoute(header, "/auth/departments");
-    Set<Long> visible = Set.copyOf(scope.allowedIds(actor));
-    if (parentId != null) requireDepartment(actor, parentId, visible);
-    return directory.departments(actor.departmentId(), parentId, visible, keyword, page, pageSize);
+    requireRoute(header, "/auth/departments");
+    Long rootId = null;
+    if (parentId == null) {
+      rootId = scope.trustedRootId();
+      if (directory.department(rootId).filter(department -> department.parentId() == null).isEmpty()) {
+        throw BusinessException.scopeDenied();
+      }
+    } else {
+      requireDepartment(parentId);
+    }
+    return directory.departments(rootId, parentId, keyword, page, pageSize);
   }
 
-  /** 部门用户不展开下级，目标范围与查询API授权分别校验。 */
+  /** 先查本应用对应API授权，再查询指定有效部门的直属用户。 */
   @Override
   public ApplicationDirectoryPage<ApplicationDepartmentUserResult> departmentUsers(
       String header, Long departmentId, String keyword, int page, int pageSize) {
-    CurrentIdentity actor = requireRoute(header, "/auth/departments/{departmentId}/users");
-    requireDepartment(actor, departmentId, Set.copyOf(scope.allowedIds(actor)));
+    requireRoute(header, "/auth/departments/{departmentId}/users");
+    requireDepartment(departmentId);
     return directory.users(departmentId, keyword, page, pageSize);
   }
 
@@ -135,13 +142,12 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
   }
 
   /** 实际目录或查人操作必须有本应用API映射，最终判定统一进入鉴权日志。 */
-  private CurrentIdentity requireRoute(String header, String path) {
+  private void requireRoute(String header, String path) {
     ApplicationIdentityResult identity = current(header);
     CurrentIdentity actor = authentication.requireForSystem(header, identity.system());
     boolean allowed = hasRoute(actor.id(), identity.system(), "GET", path);
     requests.authorizationDecision(allowed);
     if (!allowed) throw BusinessException.forbidden();
-    return actor;
   }
 
   /** API必须来自同应用、启用且完整有效的直接权限映射。 */
@@ -154,15 +160,8 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
         .anyMatch(api -> method.equals(api.getHttpMethod()) && path.equals(api.getPathTemplate()));
   }
 
-  /** 局部账号不能探测范围外目标是否存在，共同根才能区分未知部门。 */
-  private void requireDepartment(CurrentIdentity actor, Long id, Set<Long> visible) {
-    if (!visible.contains(id)) {
-      if (!scope.isGlobal(actor) || directory.department(id).isPresent()) {
-        requests.authorizationDecision(false);
-        throw BusinessException.scopeDenied();
-      }
-      throw new BusinessException(404, "IDENTITY_DEPARTMENT_NOT_FOUND", "统一身份部门不存在");
-    }
+  /** 已通过本应用目录鉴权后，未知和删除部门均按不存在处理。 */
+  private void requireDepartment(Long id) {
     if (directory.department(id).isEmpty()) {
       throw new BusinessException(404, "IDENTITY_DEPARTMENT_NOT_FOUND", "统一身份部门不存在");
     }

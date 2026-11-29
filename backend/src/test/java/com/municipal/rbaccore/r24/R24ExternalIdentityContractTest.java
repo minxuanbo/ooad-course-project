@@ -71,10 +71,10 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     request(UNSAFE_USER_LOOKUP, HttpMethod.GET, token, null, 400);
   }
 
-  /** 部门列表只逐层返回，分页从1开始，墓碑与外部父引用不泄漏。 */
+  /** 已获目录权限的人员可从可信根逐层查看全组织，墓碑仍不可见。 */
   @Test
-  @DisplayName("TC-R24 外部部门逐层分页、编码搜索、hasChildren及范围根")
-  void R24_DepartmentDirectoryIsLayeredAndScoped() {
+  @DisplayName("TC-R24 外部部门从可信根查询全组织，保留逐层分页、搜索和子节点标记")
+  void R24_DepartmentDirectoryTraversesOrganizationFromTrustedRoot() {
     prepareDirectory();
     String token = courseLogin();
     JsonNode roots = request(DIRECTORY, HttpMethod.GET, token, null, 200);
@@ -91,10 +91,29 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
         request(DIRECTORY + "?parentId=1&keyword=r32-b", HttpMethod.GET, token, null, 200);
     assertEquals(3, filtered.path("items").get(0).path("id").asInt());
     jdbc.update("UPDATE users SET department_id=2 WHERE id=2");
-    JsonNode local = request(DIRECTORY, HttpMethod.GET, token, null, 200).path("items").get(0);
-    assertEquals(2, local.path("id").asInt());
-    assertTrue(local.path("parentId").isNull());
-    request(DIRECTORY + "?parentId=1", HttpMethod.GET, token, null, 403);
+    JsonNode trustedRoot =
+        request(DIRECTORY, HttpMethod.GET, token, null, 200).path("items").get(0);
+    assertEquals(1, trustedRoot.path("id").asInt());
+    assertTrue(trustedRoot.path("parentId").isNull());
+    assertEquals(5, trustedRoot.size());
+    JsonNode secondPage =
+        request(DIRECTORY + "?parentId=1&page=2&pageSize=1", HttpMethod.GET, token, null, 200);
+    assertEquals(2, secondPage.path("total").asInt());
+    assertEquals(3, secondPage.path("items").get(0).path("id").asInt());
+    assertEquals(
+        0,
+        request(DIRECTORY + "?parentId=3", HttpMethod.GET, token, null, 200)
+            .path("total")
+            .asInt());
+    for (long unavailable : List.of(5L, 999999L)) {
+      assertEquals(
+          "IDENTITY_DEPARTMENT_NOT_FOUND",
+          request(DIRECTORY + "?parentId=" + unavailable, HttpMethod.GET, token, null, 404)
+              .path("code")
+              .asText());
+    }
+    jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=110");
+    request(DIRECTORY + "?parentId=999999", HttpMethod.GET, token, null, 403);
     assertEquals(
         1,
         jdbc.queryForObject(
@@ -102,6 +121,7 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
                 + " event_type='AUTHORIZATION' AND http_status=403 AND allowed=0",
             Integer.class,
             DIRECTORY));
+    jdbc.update("UPDATE api_resources SET enabled=1 WHERE id=110");
     request(DIRECTORY + "?page=0", HttpMethod.GET, token, null, 400);
     request(DIRECTORY + "?pageSize=101", HttpMethod.GET, token, null, 400);
     assertEquals(
@@ -109,9 +129,18 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
         request(DIRECTORY + "?page=2147483647&pageSize=100", HttpMethod.GET, token, null, 200)
             .path("items")
             .size());
+    jdbc.update("UPDATE import_sources SET department_id=2 WHERE source_key='总公司'");
+    assertEquals(
+        "MANAGEMENT_SCOPE_DENIED",
+        request(DIRECTORY, HttpMethod.GET, token, null, 403).path("code").asText());
+    request(DIRECTORY + "?parentId=3", HttpMethod.GET, token, null, 200);
+    jdbc.update("DELETE FROM import_sources WHERE source_key='总公司'");
+    assertEquals(
+        "MANAGEMENT_SCOPE_DENIED",
+        request(DIRECTORY, HttpMethod.GET, token, null, 403).path("code").asText());
   }
 
-  /** 部门用户查询不递归、不返回联系方式，越界与失权均拒绝。 */
+  /** 每个有效部门可查直属人员，查询权限即时重新校验。 */
   @Test
   @DisplayName("TC-R24 部门用户精确直属分页、最小字段、缺失部门及即时撤权")
   void R24_DepartmentUsersAreMinimalAndPermissionControlled() {
@@ -129,12 +158,30 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
         request(DEPARTMENT_USERS + "?keyword=r29-employee", HttpMethod.GET, token, null, 200)
             .path("total")
             .asInt());
-    request("/auth/departments/999999/users", HttpMethod.GET, token, null, 404);
+    for (long unavailable : List.of(5L, 999999L)) {
+      assertEquals(
+          "IDENTITY_DEPARTMENT_NOT_FOUND",
+          request(DIRECTORY + "/" + unavailable + "/users", HttpMethod.GET, token, null, 404)
+              .path("code")
+              .asText());
+    }
     jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=111");
     request(DEPARTMENT_USERS, HttpMethod.GET, token, null, 403);
+    request(DIRECTORY + "/999999/users", HttpMethod.GET, token, null, 403);
     jdbc.update("UPDATE api_resources SET enabled=1 WHERE id=111");
     jdbc.update("UPDATE users SET department_id=2 WHERE id=2");
-    request(DEPARTMENT_USERS, HttpMethod.GET, token, null, 403);
+    jdbc.update("UPDATE users SET department_id=3 WHERE id=3");
+    assertEquals(
+        1, request(DEPARTMENT_USERS, HttpMethod.GET, token, null, 200).path("total").asInt());
+    JsonNode otherBranch = request(DIRECTORY + "/3/users", HttpMethod.GET, token, null, 200);
+    assertEquals(1, otherBranch.path("total").asInt());
+    assertEquals("r29-unassigned", otherBranch.path("items").get(0).path("no").asText());
+    assertEquals(
+        0,
+        request(DIRECTORY + "/3/users?keyword=no-match", HttpMethod.GET, token, null, 200)
+            .path("total")
+            .asInt());
+    request(DEPARTMENT_USERS, HttpMethod.GET, null, null, 401);
   }
 
   /** 身份字符串格式合法但本系统没有对应对象时按协议返回不存在。 */

@@ -75,7 +75,7 @@
     },
     {
       "id": "query",
-      "title": "范围内人员查询",
+      "title": "人员与部门读取",
       "service": "DddUserQueryService",
       "port": "UserQueryUseCase",
       "repository": "UserRepository",
@@ -997,7 +997,7 @@
     },
     {
       "id": "user-query",
-      "title": "范围内人员分页",
+      "title": "人员筛选与分页",
       "source": "service/structured/user/StructuredUserQueryService.java",
       "anchor": "list(",
       "structured": {
@@ -1009,17 +1009,17 @@
           [
             0,
             1,
-            "pageResult = list 的差异片段"
+            "list 的差异片段"
           ],
           [
             1,
             2,
-            "total = count(filter)"
+            "total = count(specification)"
           ],
           [
             1,
             2,
-            "entities = findAll(filter, pageRequest)"
+            "page = findAll(specification, pageRequest)"
           ]
         ]
       },
@@ -1039,13 +1039,13 @@
           [
             1,
             2,
-            "Users(scope, …)",
+            "Users(selected, …)",
             "create"
           ],
           [
             1,
             3,
-            "domainPage = search(criteria)"
+            "page = search(criteria)"
           ]
         ],
         "loops": []
@@ -1857,7 +1857,7 @@
       "id": "department-view",
       "title": "组织树及人数投影",
       "source": "service/structured/department/StructuredDepartmentService.java",
-      "anchor": "list(",
+      "anchor": "project(",
       "dddSource": "DddDepartmentService",
       "dddAnchor": "list",
       "structured": {
@@ -1869,7 +1869,7 @@
           [
             0,
             1,
-            "list 的差异片段"
+            "project 的差异片段"
           ],
           [
             1,
@@ -1897,7 +1897,7 @@
           [
             1,
             2,
-            "projection = build(actor, facts)"
+            "projection = build(actor, facts, facts.trustedRootId())"
           ]
         ]
       }
@@ -1924,7 +1924,7 @@
           [
             1,
             2,
-            "tree = list(header)"
+            "tree = scopedList(actor)"
           ],
           [
             1,
@@ -2535,8 +2535,8 @@
         "method": "GET",
         "path": "/api/departments/tree",
         "useCase": "UserQueryUseCase.tree",
-        "fragments": "organization-scope / department-view",
-        "reason": "可见树最终委托对应部门查询；无第二套相同树流程。"
+        "fragments": "department-view",
+        "reason": "两策略按可信组织根投影完整目录；标记依当前操作者管理范围和实际API。"
       },
       {
         "operationId": "listUsers",
@@ -2544,7 +2544,7 @@
         "path": "/api/users",
         "useCase": "UserQueryUseCase.list",
         "fragments": "organization-scope / user-query",
-        "reason": "UserJpaRepository.count/findAll 对 UserRepository.search(Users)。"
+        "reason": "按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable。"
       },
       {
         "operationId": "getUserRoles",
@@ -2552,7 +2552,7 @@
         "path": "/api/users/{id}/roles",
         "useCase": "UserManagementUseCase.roles",
         "fragments": "personnel / assignable-roles",
-        "reason": "完整角色与lockedRoleIds基于同一目标保护/角色资格差异；集合读取和排序相同。"
+        "reason": "获准读取全组织人员当前角色；lockedRoleIds保留各自的目标保护和授予资格判断。"
       },
       {
         "operationId": "replaceUserRoles",
@@ -2567,7 +2567,7 @@
         "method": "GET",
         "path": "/api/users/{id}/assignable-roles",
         "useCase": "UserManagementUseCase.assignableRoles",
-        "fragments": "assignable-roles",
+        "fragments": "organization-scope / assignable-roles",
         "reason": "完整权限子集、有效级别、自定义资格及范围均在分页前过滤。"
       },
       {
@@ -2592,7 +2592,7 @@
         "path": "/api/roles",
         "useCase": "RoleUseCase.list",
         "fragments": "user-query（分页模式复用）",
-        "reason": "同一数据库过滤分页模式；共同根读取全部，局部仅本人子树的部门角色，type/owner交集后计数。"
+        "reason": "按实际读取权查询全组织角色，type、ownerDepartmentId与其他查询条件组合后计数。"
       },
       {
         "operationId": "createRole",
@@ -2616,7 +2616,7 @@
         "path": "/api/roles/{id}/permissions",
         "useCase": "RoleUseCase.selected",
         "fragments": "共同集合读取，不画",
-        "reason": "先RoleUseCase.checkTarget按实际API及部门角色范围核实，再读完整保存集合；集合读取不重复画。"
+        "reason": "实际API读取权核实后查询指定角色的已选完整集合。仓储差异见角色类图。"
       },
       {
         "operationId": "replaceRolePermissions",
@@ -2695,8 +2695,8 @@
         "method": "GET",
         "path": "/api/departments",
         "useCase": "DepartmentUseCase.list",
-        "fragments": "organization-scope / department-view",
-        "reason": "与部门树相同用例，复用同一图。"
+        "fragments": "department-view",
+        "reason": "与人员部门树采用相同全组织投影，管理操作标记继续单独计算。"
       },
       {
         "operationId": "createDepartment",
@@ -2728,7 +2728,7 @@
         "path": "/api/overview",
         "useCase": "OverviewUseCase.overview",
         "fragments": "overview / department-view",
-        "reason": "同快照人数、直接下级分布及两种协作边界。"
+        "reason": "同一管理子树快照聚合人数和直接下级分布；两策略投影边界不同。"
       },
       {
         "operationId": "applicationIdentityLogin",
@@ -2775,16 +2775,16 @@
         "method": "GET",
         "path": "/auth/departments",
         "useCase": "ApplicationIdentityUseCase.departments",
-        "fragments": "application-projection / organization-scope",
-        "reason": "目录门禁和范围依上述差异；IdentityDirectoryGateway的计数/分页SQL是共用实现，不画双份。"
+        "fragments": "application-projection",
+        "reason": "实际API门禁复用身份投影；可信组织根读取依赖见身份类图，目录投影和计数分页共用IdentityDirectoryGateway。"
       },
       {
         "operationId": "listApplicationDepartmentUsers",
         "method": "GET",
         "path": "/auth/departments/{departmentId}/users",
         "useCase": "ApplicationIdentityUseCase.departmentUsers",
-        "fragments": "application-projection / organization-scope",
-        "reason": "直属部门范围差异同上；五字段及page/pageSize查询共用。"
+        "fragments": "application-projection",
+        "reason": "实际API门禁复用身份投影；指定有效部门的直属人员查询与五字段投影共用IdentityDirectoryGateway。"
       },
       {
         "operationId": "checkApplicationApiAuthority",

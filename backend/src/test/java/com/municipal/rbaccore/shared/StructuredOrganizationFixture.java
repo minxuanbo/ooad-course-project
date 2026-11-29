@@ -86,6 +86,7 @@ public abstract class StructuredOrganizationFixture {
       when(scope.allowedIds(actor)).thenReturn(List.of(1L, 2L, 3L));
       when(scope.isGlobal(actor)).thenReturn(true);
       when(scope.trustedRootId()).thenReturn(1L);
+      when(scope.directoryIds(1L)).thenReturn(List.of(1L, 2L, 3L));
       when(authority.level(actor)).thenReturn(5);
       when(authority.snapshot(actor))
           .thenReturn(new StructuredPersonnelAuthority.AuthoritySnapshot(1L, 5, true));

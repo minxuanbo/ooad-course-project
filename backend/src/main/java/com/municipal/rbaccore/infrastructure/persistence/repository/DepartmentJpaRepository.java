@@ -12,27 +12,26 @@ import org.springframework.data.jpa.repository.Query;
 
 /** 组织树查询及跨授权写入共用的稳定根锁。 */
 public interface DepartmentJpaRepository extends JpaRepository<DepartmentEntity, Long> {
-  /** 外部目录按同一范围和搜索条件计数，根层与直属子层不会混合。 */
+  /** 外部目录按相同的节点和搜索条件计数，根层与直属子层不会混合。 */
   @Query(
-      "select count(d) from DepartmentEntity d left join d.parent p where d.deleted=false and d.id"
-          + " in :scope and ((:rootOnly=true and d.id=:selected) or (:rootOnly=false and"
+      "select count(d) from DepartmentEntity d left join d.parent p where d.deleted=false"
+          + " and ((:rootOnly=true and d.id=:selected) or (:rootOnly=false and"
           + " p.id=:selected)) and (lower(d.name) like :keyword escape '!' or lower(d.code) like"
           + " :keyword escape '!')")
-  long countDirectory(boolean rootOnly, Long selected, java.util.Set<Long> scope, String keyword);
+  long countDirectory(boolean rootOnly, Long selected, String keyword);
 
   /** 最小字段投影由Spring Data分页执行，子项计数不加载整个组织实体。 */
   @Query(
       "select new"
           + " com.municipal.rbaccore.infrastructure.persistence.identity.DepartmentDirectoryRow(d.id,d.code,d.name,p.id,(select"
           + " count(c) from DepartmentEntity c where c.parent.id=d.id and c.deleted=false)) from"
-          + " DepartmentEntity d left join d.parent p where d.deleted=false and d.id in :scope and"
+          + " DepartmentEntity d left join d.parent p where d.deleted=false and"
           + " ((:rootOnly=true and d.id=:selected) or (:rootOnly=false and p.id=:selected)) and"
           + " (lower(d.name) like :keyword escape '!' or lower(d.code) like :keyword escape '!')"
           + " order by d.id")
   java.util.List<DepartmentDirectoryRow> directory(
       boolean rootOnly,
       Long selected,
-      java.util.Set<Long> scope,
       String keyword,
       Pageable pageable);
 

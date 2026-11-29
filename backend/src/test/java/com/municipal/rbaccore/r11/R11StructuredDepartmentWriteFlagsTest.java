@@ -41,11 +41,32 @@ class R11StructuredDepartmentWriteFlagsTest extends StructuredOrganizationFixtur
     Fixture local = new Fixture();
     when(local.scope.isGlobal(local.actor)).thenReturn(false);
     assertFalse(local.departmentService.list(HEADER).getFirst().getCanEdit());
-    Fixture detached = new Fixture();
-    detached.child.moveTo(null);
-    assertNull(detached.departmentService.list(HEADER).get(1).getParentId());
+    Fixture unusual = new Fixture();
+    unusual.child.setType(DepartmentType.HEADQUARTERS);
+    assertFalse(unusual.departmentService.list(HEADER).get(1).getCanCreate());
     Fixture owned = new Fixture();
     when(owned.roles.ownerDepartmentIds()).thenReturn(Set.of(3L));
     assertFalse(owned.departmentService.list(HEADER).get(2).getCanDelete());
+  }
+
+  /** 管理子树之外的节点可见，写标记仍取决于人员归属。 */
+  @Test
+  @DisplayName("TC-R11 Structured 全组织目录保留跨范围只读节点")
+  void R11_directoryKeepsParentAndReadOnlyNodes() {
+    Fixture f = new Fixture();
+    CurrentIdentity manager = new CurrentIdentity(1L, "manager", 2L);
+    when(f.auth.require(HEADER)).thenReturn(manager);
+    when(f.authority.level(manager)).thenReturn(3);
+    when(f.scope.allowedIds(manager)).thenReturn(List.of(2L, 3L));
+    List<DepartmentResult> rows = f.departmentService.list(HEADER);
+    assertEquals(List.of(1L, 2L, 3L), rows.stream().map(DepartmentResult::getId).toList());
+    assertEquals(1L, rows.get(1).getParentId());
+    assertFalse(rows.getFirst().getCanCreate());
+    assertFalse(rows.getFirst().getCanEdit());
+    assertFalse(rows.getFirst().getCanDelete());
+    assertTrue(rows.get(1).getCanCreate());
+    assertFalse(rows.get(1).getCanEdit());
+    assertTrue(rows.get(2).getCanEdit());
+    assertTrue(rows.get(2).getCanDelete());
   }
 }
