@@ -2,13 +2,19 @@
 
 ## 当前状态与工作边界
 
-六步可视化接入向导及两系统范围已由PR60合入main并发布。用户已授权本轮docs/Apifox/桌面材料、部署、双仓推送与分支清理，不延伸为未来任务授权。保留动态新增第三个系统；PENDING用于未来新应用的配置阶段，不预置其余18项模拟目录。正式清理已先演练、三库双机备份并逐行核对，保留人员/角色及两系统授权、日志、原Excel和旧卷。
+六步可视化接入向导及两系统范围已由PR60合入main并发布。用户当时授权了该轮docs/Apifox/桌面材料、部署、双仓推送与分支清理。保留动态新增第三个系统；PENDING用于未来新应用的配置阶段，不预置其余18项模拟目录。正式清理已先演练、三库双机备份并逐行核对，保留人员/角色及两系统授权、日志、原Excel和旧卷。
 
 本轮最终源码双策略各365项隔离真实MySQL回归，失败/错误/跳过0，418份生产class一致；六项100%及原Maven零遗漏门槛通过。前端54单元、22构建渲染及最终46项Python通过；CloneFactory73个有效重载、15项构造映射62参数及214组可变同名同类型字段无遗漏。Apifox9042431的1.8.0契约为45操作/37路径/94模型，回读语义差异0。2026-11-24至25日已发布两个RBAC及接入服务镜像：104项正式HTTP、12组浏览器、39次API均200，七监控目标UP；原4136日志和人员密码/角色关系保留。具体摘要与边界见[本轮发布](docs/history/verification/release-evidence.md#application-onboarding-release-20261125)，不把旧性能算作重测。
 
 上轮25fdc21应用管理已发布，见[原发布](docs/history/verification/release-evidence.md#application-management-release-20261124)；现有两个自定义验证角色须保留。课前一次发布授权不延伸为未来任务自动发布；源码或记录提交本身不自动重启正式服务。课程前端维持原样，不擅自扩写课程业务。T14/T15不自动关闭；Apifox仅在明确授权范围内写入并回读。文档按现行职责合并，版本证据集中归档；桌面仅保留最终PDF/PPT/Markdown/提交包/JaCoCo，原件私有备份保留。
 
 用户2026-11-25另授权的当前系统已选权限摘要已仅发布RBAC前端，来源a297868；54项单元/25项构建渲染、正式9项只读HTTP及10项行为检查通过，19次浏览器API均200，七监控目标UP，其余七项服务Spec和任务未变，旧JWT仍有效，见[摘要发布](docs/history/verification/release-evidence.md#permission-selection-summary-release-20261125)。全部系统授权草稿与保存语义保留。仅项目docs归类同步，详设及课程身份不修改；本轮双仓合入及旧分支清理已获授权，不延伸为未来任务授权。
+
+## 分支与 PR 审查
+
+- 逐项完成整改。每个 Issue 单独从最新的 `origin/main` 建立一个 `codex/` 分支，提交该 Issue 范围内的改动。保留用户已有工作。
+- 获得推送授权后，推送任务分支并创建以 `main` 为目标的待审 PR。PR 描述变更、验证结果及未验证范围，并关联当前 Issue。
+- 用户审查当前 PR 并明确同意后，才合并到 `main`。需要修订时，在同一个 PR 更新。合并后确认对应 Issue 已关闭，再开始下一项。
 
 ## 业务与架构
 
@@ -23,6 +29,8 @@
 ## 来源与实现规范
 
 代码skill：.local/rbac-issues/skills-20261117/projectmgt-code-conventions/SKILL.md；审核skill：.local/rbac-issues/skills/code-review/SKILL.md。遵守TDD、中文Javadoc、注解独行、Service事务与锁后重鉴权；本RBAC保留本地口令，管理分页page/size，外部目录沿page/pageSize，全新库首次SQL，不交付升级脚本。
+
+需求按现行 R 编号链接整份用例文档及对应测试源码。新增或迁移的测试按现行编号命名。例如 Java 通常使用 `r01/R01ManagementLoginHttpTest.java`，包内边界测试放在被测包，类和文件仍使用现行编号。前端和脚本沿用各自运行入口，共用夹具独立存放。测试源码与运行验证按当次任务授权执行。
 
 真实CloneFactory0.0.2固定spring-fundamentals提交40583ff94764d2e758bcb13be17f5c05ea4d6352，普通依赖和处理器统一版本。同名同类型的直接映射优先真实处理器，包含record/final目标的构造器映射；不可变copy返回新对象，必须接收返回值并核对全部构造参数。仅全部参数均来自source时允许带目标类型的null种子，否则提供有效目标或显式组装。业务工厂、派生计算、多来源/关联/类型转换及会破坏分层依赖的映射仍显式处理，不为使用处理器引入跨层依赖或无意义包装；不以空包或改名旧jar替代。
 

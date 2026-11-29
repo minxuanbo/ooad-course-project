@@ -1,12 +1,25 @@
 # 测试与验收
 
+Task 1 按 R01–R38 建立需求、等价类用例和源码索引，并按现行编号组织测试。基线为 `cc44c39`。后续任务的验收目标在相应用例中标明。 [需求说明](requirements.md)
+
+2026-11-29 在 Task 1 独立工作树执行了下列回归，各项均无失败、错误或跳过。
+
+| 测试 | 通过数 |
+| --- | --- |
+| 后端 Maven 完整套件，MySQL 8.4 隔离库 | Structured 387 项，DDD 387 项 |
+| RBAC 前端 | 单元 54 项，构建后渲染 25 项，模拟浏览器布局 8 项 |
+| 真实 Chrome 浏览器 | Structured 后端与虚构账号夹具，15 项 |
+| Python | 接入及审计脚本 46 项，后端工具 9 项 |
+
+验证中修正了迁移后的文件引用、基线读取范围以及浏览器夹具和断言。角色表单覆盖键盘保存、结果持久化和按 Escape 关闭后的焦点恢复。基线的保存刷新期间原按钮可能禁用，焦点不会回到该按钮。本次使用本机隔离数据库，未生成 JaCoCo 报告。
+
 本页按验证目标组织执行入口与证据。设计文字、打包、静态审核、运行测试及老师验收分别记录；旧版本成绩不替代新修改后的实测。
 
 ## 1. 当前状态与证据
 
-当前前端已修正角色选权的当前系统摘要：54项单元、25项构建渲染通过，正式9项配套只读HTTP/10项行为检查、19次浏览器API均200，七监控目标UP，见[本轮前端发布](history/verification/release-evidence.md#permission-selection-summary-release-20261125)。仅前端镜像变化，后端及最终JaCoCo未变，本轮不重跑后端回归；详设不修改。
+2026-11-25 的版本已修正角色选权的当前系统摘要。54项单元、25项构建渲染通过，正式9项配套只读HTTP/10项行为检查、19次浏览器API均200，七监控目标UP，见[本轮前端发布](history/verification/release-evidence.md#permission-selection-summary-release-20261125)。仅前端镜像变化，后端及最终JaCoCo未变，本轮不重跑后端回归。
 
-应用接入向导版本新增R35应用接入向导及数据库操作元数据，并将初始受管范围调整为RBAC和课程。两策略各365项、418份class一致、合并六项100%及原门槛通过；前端54单元/22构建渲染、Python46项通过，Apifox1.8.0的45/37/94语义差异0，见[本轮源码证据](history/verification/implementation-evidence.md#application-onboarding-wizard-20261124)。该版正式104项HTTP和12组浏览器通过，39次浏览器API均200，七监控目标UP，见[发布证据](history/verification/release-evidence.md#application-onboarding-release-20261125)。最终报告仅保留[当前JaCoCo](reports/jacoco/final-rbac/README.md)。
+2026-11-24 的版本新增六步接入向导及数据库操作元数据，并将初始受管范围调整为RBAC和课程。两策略各365项、418份class一致、合并六项100%及原门槛通过；前端54单元/22构建渲染、Python46项通过，Apifox1.8.0的45/37/94语义差异0，见[本轮源码证据](history/verification/implementation-evidence.md#application-onboarding-wizard-20261124)。该版正式104项HTTP和12组浏览器通过，39次浏览器API均200，七监控目标UP，见[发布证据](history/verification/release-evidence.md#application-onboarding-release-20261125)。最终报告仅保留[当前JaCoCo](reports/jacoco/final-rbac/README.md)。
 
 原应用管理25fdc21的115项HTTP与11组浏览器成绩仅对应[当时版本](history/verification/release-evidence.md#application-management-release-20261124)。此前性能计时只对应其原环境，见[加载实测](history/verification/ui-performance-evidence.md#authorization-loading-performance-20261124)，不能据此断言本轮响应时间。
 
@@ -28,13 +41,19 @@
 | 文档与契约 | YAML/JSON一致，45操作/37路径/94模型/K17及独立LOGIN；全部操作及离线入口可追溯，顺序图只画差异，链接与源码锚点有效；Apifox仅在明确授权同步后回读 |
 | 部署与监控 | Stack配置可解析、Secrets不泄露、内部端口隔离；promtool校验真实配置/规则及CPU负载、重置、缺样本；线上健康与指标采集另行验证 |
 
-## 3. 执行方法
+## 3. 需求与测试源码对应
+
+需求表链接整份用例文档和对应测试源码。用例写明前置条件、数据、操作和预期结果。黑盒结合 HTTP、界面及离线入口核对状态、错误码和结果数据。白盒核对领域规则、映射、事务及分层。运行验证以实际执行记录为准。
+
+后续任务交付后，将新增行为的测试与验收结果更新到相应用例。这里的角色操作示例遵循基线的部门子树读取规则，Task 4 单独调整。
+
+## 4. 执行方法
 
 后端使用JDK21、真实MySQL8.4及固定CloneFactory0.0.2。按[回归专库配置](../backend/README.md#2-本地回归与隔离)为每策略准备6个可丢弃专库，运行`mvn -f backend/pom.xml clean package`，产品万人库与测试库隔离。独立JAR探针见[运行验收器](../backend/scripts/accept-runtime.py)，不以mock数据库、skipTests或旧JAR替代通过。
 
 双策略JaCoCo按[覆盖率复现](../backend/README.md#7-双策略jacoco复现)分别clean完整测试后保存摘要与exec，核对全部生产字节码一致再合并，并将合并数据交给原pom六项零遗漏检查。单元端口故障测试与真实MySQL契约分开说明，不把合并覆盖率替代线上验收。
 
-前端执行`npm test`、`npm run build`，浏览器夹具及显式启用方法见[UI复现](history/verification/ui-performance-evidence.md#structured-ui-acceptance)。两系统HTTP/浏览器验证脚本见scripts目录帮助，含写入的探针只指向明确验收环境。服务器验收和离线监控命令见[部署](../deploy/README.md)及[监控](../deploy/monitoring.md)。纯文档改动无需重跑全部MySQL，配置改动使用实际工具验证。
+前端执行 `npm test`、`npm run build`。R09 浏览器验收会停用专用夹具账号，重跑前使用新建或重新装载的隔离夹具。浏览器夹具及显式启用方法见[UI复现](history/verification/ui-performance-evidence.md#structured-ui-acceptance)。两系统HTTP/浏览器验证脚本见scripts目录帮助，含写入的探针只指向明确验收环境。服务器验收和离线监控命令见[部署](../deploy/README.md)及[监控](../deploy/monitoring.md)。纯文档改动无需重跑全部MySQL，配置改动使用实际工具验证。
 
 每份记录注明提交/来源、环境、执行命令、结果及未验证范围；涉及业务代码时记录RED/GREEN。原始日志、截图、凭据、CSV、JAR和数据库保存在忽略目录，只提交脱敏结论。[保留证据索引](history/README.md)说明用途；Git保存已清理旧版本，不保留另一套过期现行规范。
 
@@ -86,4 +105,4 @@
 
 完成后由有权人员撤销本次新增的角色关联，再停用验证角色；当前没有角色删除接口。恢复依据最初记录的完整角色集合，不重跑初始化重置所有用户。保留请求ID与真实允许/拒绝日志，不删除历史日志。测试中最后维护者冲突409属于预期保护，不应通过先撤掉自己的关键能力继续操作。
 
-规则位置：[需求R11/R13/R23/R27/R34](requirements.md)、[API契约](api-contract.md)、[领域规则](domain-model.md)。自动化对应：[部门角色授撤与调动](../backend/src/test/java/com/municipal/rbaccore/r13/R13RoleContractSupport.java)、[全局自定义及锁定项](../backend/src/test/java/com/municipal/rbaccore/r11/R11UserManagementContractSupport.java)、[登录及单菜单](../backend/src/test/java/com/municipal/rbaccore/r34/R34ApplicationManagementContractTest.java)。
+规则位置：[人员、角色和应用需求](requirements.md)、[API契约](api-contract.md)、[领域规则](domain-model.md)。自动化对应：[部门角色授撤与调动](../backend/src/test/java/com/municipal/rbaccore/r09/R09RoleTransferCleanupHttpTest.java)、[全局自定义及锁定项](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java)、[登录及单菜单](../backend/src/test/java/com/municipal/rbaccore/r03/R03ApplicationManagementContractTest.java)。

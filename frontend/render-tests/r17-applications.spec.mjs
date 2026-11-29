@@ -1,0 +1,33 @@
+import { test, expect } from '@playwright/test'
+import { setup } from './applications.fixture.mjs'
+
+/** 第三个系统不需改源码，移除只停用接入且恢复原来编号。 */
+test('TC-R17 应用管理可新增第三系统、编辑、移除和恢复', async ({ page }, testInfo) => {
+  const state = await setup(page)
+  await page.getByRole('navigation').getByRole('link', { name: '应用管理', exact: true }).click()
+  await page.getByRole('button', { name: '新增应用', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('系统编码', { exact: true }).fill('third-system')
+  await dialog.getByLabel('系统名称', { exact: true }).fill('第三个系统')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  const row = page.getByRole('row').filter({ hasText: 'third-system' })
+  await expect(row).toContainText('待接入')
+  await page.screenshot({ path: testInfo.outputPath('applications.png'), fullPage: true })
+  await row.getByRole('button', { name: '编辑', exact: true }).click()
+  await dialog.getByLabel('系统名称', { exact: true }).fill('第三系统改名')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(row).toContainText('第三系统改名')
+  await row.getByRole('button', { name: '移除', exact: true }).click()
+  await expect(dialog).toContainText('保留')
+  await dialog.getByRole('button', { name: '确认移除', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(row).toContainText('已移除')
+  await row.getByRole('button', { name: '恢复', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认恢复', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(state.writes.map((item) => item.method)).toEqual(['POST', 'PATCH', 'DELETE', 'PATCH'])
+  expect(state.rows.filter((item) => item.code === 'third-system')).toHaveLength(1)
+  expect(state.errors).toEqual([])
+})

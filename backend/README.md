@@ -20,11 +20,11 @@ backend/
 │   ├── infrastructure/{persistence,security,web,logging,excel}
 │   ├── config
 │   └── bootstrap
-├── src/test/java/com/municipal/rbaccore/{api,architecture,bootstrap,config,infrastructure,r01,r03,r04,r06,r07,r11,r13,r14,r18,r22,r23,r29,shared}
+├── src/test/java/com/municipal/rbaccore/{r01…r38,shared,api,config,infrastructure}
 └── scripts/{accept-runtime.py,jacoco-evidence.py,tests,test-backend.ps1}
 ```
 
-DDD 持久化适配器位于 `infrastructure/persistence/ddd`。`r23` 同时包含共享 HTTP 契约 `R23PrototypeContractTest` 和纯领域测试 `R24DepartmentPolicyTest`；后者检查可信根保护、空节点删除与同父名称唯一规则，不连接数据库。部门规则由 `OrganizationPolicy` 执行，五个基础管理级别的领域常量统一定义在 `Role`，应用服务负责事务与错误翻译。
+DDD 持久化适配器位于 `infrastructure/persistence/ddd`。测试按现行需求编号组织。例如 `r10` 下的部门维护 HTTP 测试使用隔离 MySQL，领域规则测试直接核对可信根保护、空节点删除和同父名称唯一性。各编号的测试入口见[需求](../docs/requirements.md)。部门规则由 `OrganizationPolicy` 执行，五个基础管理级别的领域常量统一定义在 `Role`，应用服务负责事务与错误翻译。
 
 先按[固定依赖安装](../deploy/README.md#本机依赖安装)准备老师CloneFactory。以下命令在仓库根执行：
 

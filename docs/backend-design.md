@@ -275,32 +275,17 @@ OpenAPI定义45个操作（37项管理操作，含部门及总览5项扩展；�
 
 ### 11.1 测试命名与目录
 
-| 需求组/目录    | 测试类/契约                                                                                                                                      | 覆盖目标                                      |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
-| r01            | R01ModelRulesTest、R01JpaConstraintTest                                                                                                          | 六核心模型及真实数据库约束                            |
-| r03、r04、r06  | R03ImportJpaContractTest、R03WorkbookImportPlannerTest、R03ExcelSourceTest、R03ExcelImportTest、R04UserIdentifierTest、R06InitialRoleRulesTest | 原件导入、账号与首次分类                     |
-| r07            | R07AuthenticationContractSupport + R07AuthenticationContractTest                                                                       | 双入口/准入/查询/日志，覆盖R02/R04/R07—R10/R16等 |
-| r11            | R11UserManagementContractSupport + R11UserManagementContractTest                                                                       | 人员管理、子集/调动/并发保护                 |
-| r13            | R13RoleContractSupport + R13RoleContractTest                                                                                           | 角色、选权/共享维护者                        |
-| r14            | R14ResourceContractSupport + R14ResourceContractTest                                                                                   | 资源树/API映射/并发                          |
-| r23            | R23PrototypeContractTest、R24DepartmentPolicyTest                                                                                                  | 共享HTTP级别/目标/部门契约；纯领域根保护、空节点及同父唯一规则 |
-| r18            | R18UserQueryValidationTest                                                                                                                       | DTO清洗顺序及安全ID回归                         |
-| r22            | R22Import/Resource/Role/UserDatabaseBoundaryTest                                                                                                 | 各专库/profile守卫                              |
-| infrastructure | R03ExcelReaderBoundaryTest、R16RequestAuditBoundaryTest、R16ManagedAuditTest                                                                     | 格式/隐私/日志切面职责                          |
-| architecture   | R19R21StructuredBoundaryTest、R19CloneFactoryMappingTest、R19LegacyRemovalBoundaryTest                                                           | 分层、真实映射、旧物禁用                        |
-| shared         | TestProjectPaths                                                                                                                                 | 统一定位仓库根、后端和原Excel                   |
+测试源码按现行需求编号组织。例如工号或手机号登录的 Java HTTP 测试位于 `r01/R01ManagementLoginHttpTest.java`。包内可见规则的测试保留被测包，文件和类使用现行编号。使用独立的共享夹具准备专库、角色、根锁探针和来源文件。前端和脚本保留各自的单元、渲染、浏览器或脚本入口，文件名使用现行需求编号。具体源码和待交付场景见[需求](requirements.md)。
 
-同一组 HTTP、导入、故障注入与并发测试根据策略配置分别启动两次。锁等待探针观察公共 MaintenanceProtection 接口。使用独立私有 MySQL 实例中的对应专库，保持数据互不干扰。
-
-R19R21StructuredBoundaryTest使用仅测试依赖ArchUnit1.4.1导入生产字节码，检查API、公共端口、基础设施及结构化层依赖；Controller还检查真实非静态字段必须为service.port下用例接口，注释中的UseCase不参与判定。R18ErrorSchemaTest归r18，路由404/405的真实HTTP断言归共享r07契约；前端增量归tests/r17-navigation.test.mjs及r17-workspaces.test.mjs，共享客户端夹具归tests/helpers/api-client.mjs，不放入生产源码或复制另一套页面。
+同一组 HTTP、导入、故障注入与并发测试按 Structured 和 DDD 配置分别执行。锁等待探针观察公共 MaintenanceProtection 接口。使用独立私有 MySQL 实例中的对应专库，保持数据互不干扰。架构测试使用 ArchUnit 1.4.1 检查 API、公共端口、基础设施和业务层依赖，Controller 注入类型也按实际字段校验。
 
 本地运行验收及5项运行器单测位于backend/scripts，覆盖环境隔离和策略传递；测试辅助代码不混入生产src/main。SQL位于deploy，首次结构包含角色级别、组织类型和墓碑，不承担旧数据库升级。实际验证入口见[测试与验收](testing-acceptance.md)。
 
 ### 11.2 DDD架构及双实现验证
 
-领域仅依赖JDK与自身模型，领域仓储签名仅模型及JDK容器；应用不依赖JPA/结构化/HTTP。R19BackendStrategyTest检查同一配置入口的互斥装配和未知值，同时保留公共端口和基础设施的单向依赖检查。基础设施依赖DDD领域模型/仓储是合法适配，不得调用DDD应用服务。
+领域仅依赖JDK与自身模型，领域仓储签名仅模型及JDK容器；应用不依赖JPA/结构化/HTTP。双策略装配测试检查同一配置入口的互斥装配和未知值，同时保留公共端口和基础设施的单向依赖检查。基础设施依赖DDD领域模型/仓储是合法适配，不得调用DDD应用服务。
 
-R03、R07、R11、R13、R14、R23 等共享契约在两个策略实例分别运行。生成的 CloneFactory 和显式领域映射使用字段断言验证。后端契约、独立JAR、浏览器与部署分别验证，不以共用前端或历史成绩代替另一策略的业务通过。当前执行入口与证据见[测试与验收](testing-acceptance.md)。
+导入、认证、人员、角色、资源和组织 等共享契约在两个策略实例分别运行。生成的 CloneFactory 和显式领域映射使用字段断言验证。后端契约、独立JAR、浏览器与部署分别验证，不以共用前端或历史成绩代替另一策略的业务通过。当前执行入口与证据见[测试与验收](testing-acceptance.md)。
 
 ## 12. 设计变更与验证原则
 
