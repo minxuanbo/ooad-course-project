@@ -14,6 +14,7 @@ import com.municipal.rbaccore.service.port.role.RoleResult;
 import com.municipal.rbaccore.service.port.role.RoleType;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
+import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import com.municipal.rbaccore.service.port.security.RequestContext;
 import com.municipal.rbaccore.service.port.user.AssignableRolePageResult;
 import com.municipal.rbaccore.service.port.user.AssignableRoleQuery;
@@ -273,7 +274,9 @@ public class StructuredUserManagementService implements UserManagementUseCase {
                   builder.not(permission.get("system").get("code").in(applications.codes())),
                   builder.and(
                       builder.isTrue(permission.get("enabled")),
-                      builder.isTrue(permission.get("system").get("enabled")),
+                      builder.or(
+                          builder.isTrue(permission.get("system").get("enabled")),
+                          builder.notEqual(permission.get("system").get("code"), RbacCatalog.SYSTEM_CODE)),
                       outside)));
       return builder.and(
           builder.isTrue(root.get("enabled")),
@@ -332,7 +335,8 @@ public class StructuredUserManagementService implements UserManagementUseCase {
             permission ->
                 systems.contains(permission.getSystem().getCode())
                     && (!permission.isEnabled()
-                        || !permission.getSystem().isEnabled()
+                        || RbacCatalog.SYSTEM_CODE.equals(permission.getSystem().getCode())
+                            && !permission.getSystem().isEnabled()
                         || ownIds.contains(permission.getId())));
   }
 

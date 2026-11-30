@@ -23,7 +23,7 @@ test('TC-R18 登记后直接配置并保存手工和导入的 API', async ({ pag
   await form.getByRole('button', { name: '保存', exact: true }).click()
   await expect(page).toHaveURL(/\/applications\/\d+\/onboarding$/)
   await expect(page.getByRole('heading', { name: '应用配置', level: 1 })).toBeVisible()
-  await expect(page.getByText('不可登录', { exact: true })).toBeVisible()
+  await expect(page.getByText('已停用', { exact: true })).toBeVisible()
   const applicationId = new URL(page.url()).pathname.split('/')[2]
   const prefix = '/systems/' + applicationId + '/onboarding'
   await page.getByLabel('路径模板', { exact: true }).fill(manualPath)
@@ -52,7 +52,7 @@ test('TC-R18 登记后直接配置并保存手工和导入的 API', async ({ pag
   await page.getByRole('button', { name: '保存配置', exact: true }).click()
   expect((await saved).status()).toBe(200)
   const current = await api(page, prefix)
-  expect(current.system).toMatchObject({ code, enabled: true, connectionStatus: 'PENDING' })
+  expect(current.system).toMatchObject({ code, enabled: false, connectionStatus: 'PENDING' })
   expect(current.plan.apis.map(({ path }) => path).sort()).toEqual([manualPath, importedPath].sort())
   expect(current.plan.operations).toEqual([
     expect.objectContaining({ operationId: 'listReports', method: 'GET', path: importedPath }),

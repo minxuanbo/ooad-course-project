@@ -959,7 +959,7 @@ structured的Service执行exportable筛选并投影角色/短码；DDD由Applica
 
 #### 应用资料与生命周期（application-lifecycle）
 
-structured直接对ApplicationSystemEntity作可选字段映射；DDD调用ApplicationSystem.revise返回新领域值。新增构造默认PENDING，移除仅enabled=false。共同的HTTP校验、根锁、锁后鉴权、提交及维护者保护不重复绘图；分页复用user-query模式。
+structured直接维护ApplicationSystemEntity，DDD调用ApplicationSystem.revise返回新领域值。外部应用新增为enabled=false、PENDING。启用时校验已保存配置并同时写入enabled=true、CONNECTED，停用时同步写入enabled=false、PENDING。共同的HTTP校验、根锁、锁后鉴权、提交及维护者保护不重复绘图；分页复用user-query模式。
 
 ![structured 应用生命周期差异](design/sequence-application-lifecycle-structured.png)
 
@@ -967,7 +967,7 @@ structured直接对ApplicationSystemEntity作可选字段映射；DDD调用Appli
 
 #### 应用配置校验与保存（onboarding-publication）
 
-Structured在事务脚本中校验树、映射和角色子集，由 `persist` 差量保存实体关联。DDD由 `ApplicationOnboarding.configure` 校验并返回新的配置值，再交领域仓储持久化。两策略都在 `save` 调用的 `publish` 中根据 `activate` 决定是否同时开放登录。
+Structured在事务脚本中校验树、映射和角色子集，由 `persist` 差量保存实体关联。DDD由 `ApplicationOnboarding.configure` 校验并返回新的配置值，再交领域仓储持久化。`activate=false`保存配置并保留状态，兼容入口的 `activate=true` 在同一事务内校验新配置并启用应用。
 
 ![Structured应用配置保存差异](design/sequence-onboarding-publication-structured.png)
 
@@ -1022,7 +1022,7 @@ Structured在事务脚本中校验树、映射和角色子集，由 `persist` �
 | `GET /auth/departments/{departmentId}/users` | `ApplicationIdentityUseCase.departmentUsers` | application-projection | 实际API门禁复用身份投影；指定有效部门的直属人员查询与五字段投影共用IdentityDirectoryGateway。 |
 | `GET /auth/api-permissions/{operationId}` | `ApplicationIdentityUseCase.apiAllowed` | application-projection | ApiOperationCatalog定位、permissionRoles和路由匹配算法相同，仅current投影依两套实现。 |
 | `POST /api/systems` | `ResourceUseCase.createSystem` | application-lifecycle | Entity字段修改与不可变ApplicationSystem.revise；新增构造和逻辑移除使用同一生命周期边界，公共事务不重复画。 |
-| `PATCH /api/systems/{id}` | `ResourceUseCase.patchSystem` | application-lifecycle | Entity字段修改与不可变ApplicationSystem.revise；新增构造和逻辑移除使用同一生命周期边界，公共事务不重复画。 |
+| `PATCH /api/systems/{id}` | `ResourceUseCase.patchSystem` | application-lifecycle | Structured以事务脚本校验保存的配置后更新实体；DDD以配置聚合生成启用态并保存领域值。 |
 | `DELETE /api/systems/{id}` | `ResourceUseCase.removeSystem` | application-lifecycle | Entity字段修改与不可变ApplicationSystem.revise；新增构造和逻辑移除使用同一生命周期边界，公共事务不重复画。 |
 | `GET /api/systems/page` | `ResourceUseCase.searchSystems` | user-query（分页模式复用） | 同快照筛选分页的技术/领域边界，复用分页模式。 |
 | `GET /api/systems/{id}/onboarding` | `OnboardingUseCase.snapshot` | 应用配置类图 | Structured从JPA读取配置，DDD从领域仓储读取聚合。指纹算法共用。 |
@@ -1061,17 +1061,17 @@ JWT签名、issuer及时间由标准JOSE/Nimbus校验，编解码器继续核对
 
 ## 19. 应用目录和部门角色职责
 
-ApplicationSystem增加独立Connection状态；角色Role记录Type、ownerDepartment及application。枚举在领域对象内部归口，传输端口使用对应协议枚举，JPA适配器显式转换。source_json只保存首次配置来源，不参与授权。
+ApplicationSystem保留Connection技术状态，外部应用启停写入时同步维护enabled和Connection。角色Role记录Type、ownerDepartment及application。枚举在领域对象内部归口，传输端口使用对应协议枚举，JPA适配器显式转换。source_json只保存首次配置来源，不参与授权。
 
 structured在StructuredUserManagementService直接读取实体、祖先事实和当前权限，数据库候选先过滤所属部门/目标适用范围及完整子集；整体保存只验锁后差集。DDD由Role.applicable、RoleAssignmentPolicy.departmental及OrganizationPolicy.ancestors表达适用与组织规则，AuthorizationFacts携带当前祖先事实；JpaAuthorizationRepositoryAdapter仅装配事实和执行明确筛选条件。Service事务中调动与不适用角色撤回一起提交，部门删除核对所属角色。
 
 StructuredRoleService与DddRoleService为角色读取提供受限部门范围，ManagementPreflight调用RoleUseCase.checkTarget在输入解析前核实；定义写入仍沿共同根门禁，部门定义额外要求有效五级。领导读取不开放角色选权、启停或归属变更。两种身份授权实现每次过滤不适用部门角色，再检查CONNECTED；角色导出同样过滤，不能借其他角色同名权限带出过期身份。
 
-部署首次配置只登记真实课程，原Excel中其余18项系统不进入运行目录；移除其批量初始化入口。新增应用从应用管理登记，配置方法、路径模板和operationId后按需开放登录。目录按数据库记录读取。课程对象规则由课程系统验证。
+部署首次配置只登记真实课程，原Excel中其余18项系统不进入运行目录；移除其批量初始化入口。新增应用从应用管理登记，停用期间可配置方法、路径模板、operationId和角色授权，保存后可启用。目录按数据库记录读取。课程对象规则由课程系统验证。
 
 ### 19.1 应用管理与独立登录
 
-ApplicationController适配应用管理四操作：分页、新增、PATCH、DELETE；ResourceController原GET /api/systems保持选择器数组。两策略分别实现searchSystems/createSystem/patchSystem/removeSystem，DDD仓储接收SearchCriteria.Systems、返回DomainPage<ApplicationSystem>；structured直接使用Spring Data Specification。两者分页均同一REPEATABLE_READ快照，新登记应用使用稳定编码且登录未开放。移除或恢复时保留关系。对外部应用，PATCH可关闭登录，开放登录由应用配置用例执行。管理写继续使用共同根锁和维护者保护。
+ApplicationController适配分页、新增、PATCH和DELETE，ResourceController原GET /api/systems保持选择器数组。两策略分别实现searchSystems/createSystem/patchSystem/removeSystem。DDD仓储接收SearchCriteria.Systems并返回DomainPage<ApplicationSystem>，structured使用Spring Data Specification。两者分页均使用同一REPEATABLE_READ快照。新登记外部应用初始停用，编码稳定。PATCH启用在共同根锁内复核可信根直属有效五级及实际PATCH资格，并按当前已保存配置校验。两策略各自复用本策略的应用配置校验。停用保留资源和授权关系，接口继续执行完整维护者保护。
 
 管理准入以有效链覆盖POST /api/auth/login判断，初始rbac.login仅为稳定目录标识，不按某个code硬授权。只授登录的用户可进入空工作台；七个菜单显式映射页面读取API，各按钮独立映射真实操作。撤回登录资格后原JWT的管理本人查询也拒绝，退出保持幂等；维护者除K17及有效五级/可信根外还须有效LOGIN。课程对象权限继续由课程系统负责。
 

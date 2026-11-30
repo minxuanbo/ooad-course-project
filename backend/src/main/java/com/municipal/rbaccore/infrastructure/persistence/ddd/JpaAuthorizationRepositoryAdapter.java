@@ -59,7 +59,10 @@ public class JpaAuthorizationRepositoryAdapter implements AuthorizationRepositor
                       builder.not(permission.get("system").get("code").in(criteria.systemCodes())),
                       builder.and(
                           builder.isTrue(permission.get("enabled")),
-                          builder.isTrue(permission.get("system").get("enabled")),
+                          builder.or(
+                              builder.isTrue(permission.get("system").get("enabled")),
+                              builder.notEqual(
+                                  permission.get("system").get("code"), ApplicationSystem.CODE_RBAC)),
                           outOfSubset)));
           Predicate level = builder.le(root.get("managementLevel"), criteria.level());
           if (criteria.customPermitted()) {

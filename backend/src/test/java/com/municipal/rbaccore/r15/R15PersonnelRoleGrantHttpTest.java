@@ -208,6 +208,31 @@ class R15PersonnelRoleGrantHttpTest extends PersonnelManagementHttpFixture {
     assertTrue(savedRoleIds(employeeUserId).isEmpty());
   }
 
+  /** 停用外部应用仍可预配置角色，人员分配仍须持有该应用的计划权限。 */
+  @Test
+  @DisplayName("TC-R15 停用外部应用的角色分配仍须满足授权子集")
+  void R15_PlansPermissionsForStoppedApplications() throws Exception {
+    long planned = permission("t11-stopped", true);
+    jdbc.update("UPDATE systems SET enabled=0, connection_status='PENDING' WHERE code='t11-stopped'");
+    long candidate = role("t11-stopped-role", List.of(), true);
+    String root = token(ROOT);
+    success(
+        request("PUT", ROLES + "/" + candidate + "/permissions", root, Map.of("ids", List.of(planned))),
+        200);
+    String search = assignable(employeeUserId) + "?q=t11-stopped-role";
+    assertEquals(0, success(request("GET", search, root, null), 200).path("total").asInt());
+    assertError(
+        request("PUT", userRoles(employeeUserId), root, Map.of("ids", List.of(candidate))),
+        403,
+        "MANAGEMENT_SCOPE_DENIED");
+    assertTrue(savedRoleIds(employeeUserId).isEmpty());
+
+    jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES(?,?)", fullRoleId, planned);
+    assertEquals(1, success(request("GET", search, root, null), 200).path("total").asInt());
+    success(request("PUT", userRoles(employeeUserId), root, Map.of("ids", List.of(candidate))), 200);
+    assertEquals(List.of(candidate), savedRoleIds(employeeUserId));
+  }
+
   /** 完整K必须同时满足根归属，不能把范围内的非根人员当成全局维护者。 */
   @Test
   @DisplayName("TC-R15 非根完整K人员可按范围停用调动，无权撤回的角色保持锁定")

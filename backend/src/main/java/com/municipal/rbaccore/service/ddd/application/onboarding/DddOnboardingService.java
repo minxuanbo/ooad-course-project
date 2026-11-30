@@ -63,7 +63,7 @@ public class DddOnboardingService implements OnboardingUseCase {
         List.of(new OnboardingReport.Check("TEST_ACCOUNT", "PENDING", "未填写诊断账号，仅检查配置", null));
     if (errors.isEmpty() && account != null && !account.isBlank()) {
       checks = probe.run(current.application().code(), account, password);
-      if (!current.application().connected())
+      if (!current.application().enabled() || !current.application().connected())
         checks =
             checks.stream()
                 .map(
@@ -72,7 +72,7 @@ public class DddOnboardingService implements OnboardingUseCase {
                             ? new OnboardingReport.Check(
                                 check.code(),
                                 "PENDING",
-                                "当前应用不可登录。允许登录后可重新诊断。",
+                                "当前应用未启用。启用后可重新诊断。",
                                 check.httpStatus())
                             : check)
                 .toList();
@@ -80,7 +80,7 @@ public class DddOnboardingService implements OnboardingUseCase {
     return new OnboardingReport(errors.isEmpty(), errors, checks);
   }
 
-  /** 明确选择保存配置或同时开放登录，两种写操作均在根锁后重鉴权。 */
+  /** 明确选择保存配置或同时启用，两种写操作均在根锁后重鉴权。 */
   @Override
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public OnboardingSnapshot save(String header, Long id, OnboardingPlan plan, boolean activate) {

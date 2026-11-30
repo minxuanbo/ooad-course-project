@@ -76,7 +76,7 @@ name用于人员理解，code保持稳定，不能按中文名称鉴权。两套
 | rbac.systems.onboarding.read | 查看应用配置 |
 | rbac.systems.onboarding.import | 导入接入接口 |
 | rbac.systems.onboarding.check | 检查接入配置 |
-| rbac.systems.onboarding.complete | 保存应用配置及开放登录 |
+| rbac.systems.onboarding.complete | 保存应用配置 |
 | rbac.overview.read | 查看总览 |
 | rbac.departments.read | 查看部门目录 |
 | rbac.departments.write | 修改部门名称 |
@@ -107,7 +107,7 @@ name用于人员理解，code保持稳定，不能按中文名称鉴权。两套
 
 ## 8. 业务目录与角色来源
 
-正式部署仅初始化RBAC与课程；其他原表系统不进入正式目录或授权集合。原权限表保留为来源和离线原型，不创建虚构API。新增应用由应用管理登记，资源配置保存后可单独开放登录。
+正式部署仅初始化RBAC与课程；其他原表系统不进入正式目录或授权集合。原权限表保留为来源和离线原型。新增应用由应用管理登记，初始停用，完成资源配置后可启用。
 
 
 课程首次配置将3角色标为APPLICATION_PRESET并关联来源ApplicationSystem，无管理级别；五基础角色SYSTEM_BUILTIN无所属部门/应用。新建DEPARTMENT_CUSTOM必须有效ownerDepartmentId，GLOBAL_CUSTOM保留旧全局角色语义，不能根据名称猜分类。定义、选权与启停由管理员维护；领导只分配/撤回，不在初始化时任意认领既有角色。
@@ -282,4 +282,4 @@ python integrations/course/local_identity_gateway.py --database .local/your-run/
 
 ## 应用后续接入
 
-首次课程配置显式读取`integrations/course/operations.json`并写入application_profiles/api_operations，清单纳入首次回执摘要。相同回执直接跳过，不覆盖后续界面维护；改变首次输入须明确处理来源差异，不能当作运行更新命令。新应用登记完成后直接进入“应用配置”，也可从应用列表选“配置应用”。管理员可以手工登记API或从OpenAPI预览选入，保存映射和角色授权后单独开放登录。接入系统自行实现并校验业务对象权限。
+首次课程配置显式读取`integrations/course/operations.json`并写入application_profiles/api_operations，清单纳入首次回执摘要。相同回执直接跳过并保留后续界面维护结果。改变首次输入须明确处理来源差异。新应用登记后可进入“应用配置”，也可从应用列表选“配置应用”。管理员可以在停用期间手工登记API或从OpenAPI预览选入，保存映射和角色授权后启用。接入系统自行实现并校验业务对象权限。

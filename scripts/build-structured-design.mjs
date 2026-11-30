@@ -50,13 +50,13 @@ const modules={
   bootstrap:['StructuredInitialAuthorizationService','roles','RoleJpaRepository','planner','RoleBootstrapPlanner','RoleEntity'],
   maintenance:['StructuredMaintenanceGuard','users','UserJpaRepository','permissions','StructuredEffectivePermissionService','UserEntity'],
   'api-resource':['StructuredResourceService','apis','ApiResourceJpaRepository','access','StructuredGlobalManagementAccess','ApiResourceEntity'],
-  systems:['StructuredResourceService','systems','ApplicationSystemJpaRepository','applications','ManagedApplications','ApplicationSystemEntity'],
+  systems:['StructuredResourceService','systems','ApplicationSystemJpaRepository','onboarding','StructuredOnboardingService','ApplicationSystemEntity'],
   authorization:['StructuredEffectivePermissionService','apis','ApiResourceJpaRepository','applications','ManagedApplications','PermissionEntity'],
   'management-access':['StructuredGlobalManagementAccess','permissions','StructuredEffectivePermissionService','scope','StructuredDepartmentScopeService','CurrentIdentity'],
 }
 // 每组只选用例实际需要的成员，不按源码出现顺序凑前几个方法。
 const slices={
- onboarding:{repo:['findById','saveAndFlush'],model:['setConnectionStatus'],support:['fingerprint'],fields:['id','code','enabled','connectionStatus']},
+ onboarding:{repo:['findById','saveAndFlush'],model:['setEnabled','setConnectionStatus'],support:['fingerprint'],fields:['id','code','enabled','connectionStatus']},
  identity:{repo:['findByUsernameOrPhone','findById'],model:[],support:['canEnter','permissions'],fields:['id','username','passwordHash','enabled','department']},
  personnel:{repo:['findById','saveAndFlush'],model:['assignRole','removeRole','moveTo'],support:['snapshot','canManage','requireManage'],fields:['id','department','enabled','roles']},
  query:{repo:['count','findAll','withRoles'],model:[],support:['directoryIds','allowedIds'],fields:['id','username','name','department']},
@@ -69,7 +69,7 @@ const slices={
  bootstrap:{repo:['saveAndFlush'],model:['grantPermission'],support:['plan'],fields:['code','managementLevel','permissions']},
  maintenance:{repo:['findByDepartmentIdAndEnabledTrue'],model:[],support:['routes'],fields:['id','enabled','department','roles']},
  'api-resource':{repo:['findById','count','findAll','saveAndFlush'],model:['setEnabled'],support:['require','write'],fields:['id','system','httpMethod','pathTemplate','enabled']},
- systems:{repo:['findByCode'],model:[],support:['codes'],fields:['id','code','name','enabled','connectionStatus']},
+ systems:{repo:['findByCode'],model:['setEnabled','setConnectionStatus'],support:['requireReady'],fields:['id','code','name','enabled','connectionStatus']},
  authorization:{repo:['effectiveApis'],model:[],support:['codes'],fields:['system','type','enabled','apis']},
  'management-access':{repo:['allows'],model:[],support:['isGlobal'],fields:['id','departmentId']},
 }

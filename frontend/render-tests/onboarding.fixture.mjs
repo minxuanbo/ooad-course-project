@@ -9,6 +9,7 @@ async function setup(page, mode = 'admin') {
   if (mode !== 'reader') {
     grants.push(
       ['PATCH', '/api/systems/{id}'],
+      ['DELETE', '/api/systems/{id}'],
       ['PUT', '/api/roles/{id}/permissions'],
       ['POST', '/api/systems/{id}/onboarding/import'],
       ['POST', '/api/systems/{id}/onboarding/complete'],
@@ -20,10 +21,10 @@ async function setup(page, mode = 'admin') {
     id: 1, username: 'fixture', name: '示例管理员', managementLevel: 5, globalScope: true,
     routes: grants.map(([method, path]) => ({ method, path })),
   }
-  const removed = mode === 'removed-connected'
+  const enabled = mode === 'enabled' || mode === 'disable-stale'
   const system = {
     id: 2, code: 'documents', name: '文档系统',
-    enabled: !removed, connectionStatus: removed ? 'CONNECTED' : 'PENDING',
+    enabled, connectionStatus: enabled ? 'CONNECTED' : 'PENDING',
   }
   const plan = {
     baseFingerprint: 'a'.repeat(64),
@@ -82,11 +83,22 @@ async function setup(page, mode = 'admin') {
     } else if (path === '/api/systems/3/onboarding' && method === 'GET') {
       const otherSystem = { ...state.system, id: 3, code: 'reports', name: '报表系统' }
       data = { system: otherSystem, plan: state.plan, roles }
-    } else if (path === '/api/systems/2' && method === 'PATCH') {
-      const body = request.postDataJSON()
-      state.statuses.push(body)
-      state.system.connectionStatus = body.connectionStatus
-      data = state.system
+    } else if (path === '/api/systems/2' && ['PATCH', 'DELETE'].includes(method)) {
+      const body = method === 'PATCH' ? request.postDataJSON() : null
+      state.statuses.push({ method, body })
+      if (method === 'PATCH' && !state.plan.roleGrants.some(grant =>
+        grant.permissionCodes.includes(state.plan.loginPermissionCode))) {
+        await route.fulfill({
+          status: 400,
+          json: { code: 'ONBOARDING_INVALID', message: '至少一个启用角色需要被明确授予登录资格' },
+        })
+        return
+      }
+      state.system.enabled = method === 'PATCH'
+      state.system.connectionStatus = state.system.enabled ? 'CONNECTED' : 'PENDING'
+      state.plan.baseFingerprint = String(state.statuses.length).repeat(64)
+      data = { ...state.system }
+      if (mode === 'disable-stale') state.system.name = '远端更名'
     } else if (path.endsWith('/onboarding/import') && method === 'POST') {
       state.previews.push(request.postDataJSON())
       data = {
@@ -97,12 +109,12 @@ async function setup(page, mode = 'admin') {
       }
     } else if (path.endsWith('/onboarding/check') && method === 'POST') {
       state.checks.push(request.postDataJSON())
-      const active = state.system.connectionStatus === 'CONNECTED'
+      const active = state.system.enabled && state.system.connectionStatus === 'CONNECTED'
       data = {
         configurationValid: true, errors: [],
         protocolChecks: [{
           code: 'LOGIN', status: active ? 'PASS' : 'PENDING',
-          message: active ? '应用登录成功' : '当前应用不可登录。允许登录后可重新诊断。',
+          message: active ? '应用登录成功' : '当前应用未启用。启用后可重新诊断。',
           httpStatus: active ? 200 : 403,
         }],
       }
@@ -117,7 +129,6 @@ async function setup(page, mode = 'admin') {
         return
       }
       state.plan = { ...body.plan, baseFingerprint: 'b'.repeat(64) }
-      if (body.activate === true) state.system.connectionStatus = 'CONNECTED'
       data = { system: state.system, plan: state.plan, roles }
     } else {
       state.unexpected.push(method + ' ' + path)

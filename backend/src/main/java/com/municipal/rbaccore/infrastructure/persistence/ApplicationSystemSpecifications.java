@@ -1,6 +1,9 @@
 package com.municipal.rbaccore.infrastructure.persistence;
 
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationSystemEntity;
+import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
+import com.municipal.rbaccore.service.port.security.RbacCatalog;
+import jakarta.persistence.criteria.Predicate;
 import java.util.Locale;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -12,11 +15,19 @@ public final class ApplicationSystemSpecifications {
   public static Specification<ApplicationSystemEntity> matching(String q, Boolean enabled) {
     String text = q == null ? "" : q.toLowerCase(Locale.ROOT);
     String pattern = "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-    return (root, query, builder) ->
-        builder.and(
-            enabled == null ? builder.conjunction() : builder.equal(root.get("enabled"), enabled),
+    return (root, query, builder) -> {
+      Predicate available = builder.and(
+          builder.isTrue(root.get("enabled")),
+          builder.or(
+              builder.equal(root.get("code"), RbacCatalog.SYSTEM_CODE),
+              builder.equal(root.get("connectionStatus"), ConnectionStatus.CONNECTED)));
+      Predicate state = enabled == null ? builder.conjunction()
+          : enabled ? available : builder.not(available);
+      return builder.and(
+            state,
             builder.or(
                 builder.like(builder.lower(root.get("name")), pattern, '!'),
                 builder.like(builder.lower(root.get("code")), pattern, '!')));
+    };
   }
 }

@@ -242,6 +242,6 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
             system ->
                 system.isEnabled() && system.getConnectionStatus() == ConnectionStatus.CONNECTED)
         .isEmpty())
-      throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "应用未登记、未启用或尚未完成接入");
+      throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "应用未登记或未启用");
   }
 }

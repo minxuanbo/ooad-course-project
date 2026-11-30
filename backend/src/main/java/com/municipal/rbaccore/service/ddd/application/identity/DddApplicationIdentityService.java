@@ -215,6 +215,6 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
       throw BusinessException.bad("INVALID_ARGUMENT", "管理端请使用管理登录接口");
     if (systems.catalog().stream()
         .noneMatch(system -> code.equals(system.code()) && system.enabled() && system.connected()))
-      throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "应用未登记、未启用或尚未完成接入");
+      throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "应用未登记或未启用");
   }
 }

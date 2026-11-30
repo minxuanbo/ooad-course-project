@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import Modal from './Modal.vue'
 import Pagination from './Pagination.vue'
 import { api, notify, canRoute } from '../api.js'
-import { errorText, RequestGeneration } from '../lib/presentation.js'
+import { applicationEnabled, errorText, RequestGeneration } from '../lib/presentation.js'
 const props = defineProps({
   title: String,
   readPath: String,
@@ -228,7 +228,7 @@ onUnmounted(() => {
             <select v-model="systemId" :disabled="readonly || accessDenied || saving || loading" @change="loadCandidates(0)">
               <option v-if="readonly" value="">只读查看</option>
               <option v-for="system in systems" :key="system.id" :value="String(system.id)">
-                {{ system.name }}{{ system.connectionStatus === 'PENDING' ? '（待接入）' : '' }}
+                {{ system.name }}{{ applicationEnabled(system) ? '' : '（已停用）' }}
               </option>
             </select>
           </label>

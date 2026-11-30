@@ -36,9 +36,9 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
   private static final String APPLICATION = "/api/systems/2";
   private static final String APPLICATION_ME = "/auth/me";
 
-  /** 常规保存允许未完成授权和映射，开放登录才要求完整。 */
+  /** 停用时可逐步配置，启用只能使用符合条件的已保存配置。 */
   @Test
-  @DisplayName("TC-R20 保存未开放配置，补齐授权与映射后显式开放")
+  @DisplayName("TC-R20 停用期间保存配置，补齐授权与映射后显式启用")
   void R20_SaveBeforeActivationAndOpenExplicitly() {
     String admin = token();
     Map<String, Object> desired = mutable(plan(admin));
@@ -49,6 +49,7 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
         HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 200)
         .path("data");
     assertEquals("PENDING", saved.path("system").path("connectionStatus").asText());
+    assertFalse(saved.path("system").path("enabled").asBoolean());
     assertEquals(
         1,
         jdbc.queryForObject(
@@ -75,16 +76,19 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
             "revocationConfirmed", true), 200).path("data");
     assertEquals("PENDING", stillClosed.path("system").path("connectionStatus").asText());
 
+    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", plan(admin), "activate", false), 200);
     JsonNode opened = call(
-        HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", plan(admin), "activate", true), 200)
+        HttpMethod.PATCH, APPLICATION, admin, Map.of("enabled", true), 200)
         .path("data");
-    assertEquals("CONNECTED", opened.path("system").path("connectionStatus").asText());
+    assertEquals("CONNECTED", opened.path("connectionStatus").asText());
+    assertTrue(opened.path("enabled").asBoolean());
     Map<String, Object> connected = snapshotPlan(admin);
     connected.put("entryUrl", "https://new-documents.example");
     JsonNode edited = call(
         HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", connected, "activate", false), 200)
         .path("data");
     assertEquals("CONNECTED", edited.path("system").path("connectionStatus").asText());
+    assertTrue(edited.path("system").path("enabled").asBoolean());
     assertEquals("https://new-documents.example", edited.path("plan").path("entryUrl").asText());
     call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 200);
   }
@@ -133,9 +137,9 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
             .asBoolean());
   }
 
-  /** 关闭登录即时影响已有应用令牌，配置和启停状态不因关停丢失。 */
+  /** 停用即时影响已有令牌，重新启用前仍须检查原有配置与授权。 */
   @Test
-  @DisplayName("TC-R20 关闭登录保留配置，下一次请求按当前登录状态判断")
+  @DisplayName("TC-R20 停用保留配置，下一次请求按应用启停状态判断")
   void R20_CloseLoginAndReopenWithoutChangingConfiguration() {
     String admin = token();
     call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", plan(admin), "activate", true), 200);
@@ -147,7 +151,7 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
     JsonNode closed = call(
         HttpMethod.PATCH, APPLICATION, admin, Map.of("connectionStatus", "PENDING"), 200)
         .path("data");
-    assertTrue(closed.path("enabled").asBoolean());
+    assertFalse(closed.path("enabled").asBoolean());
     assertEquals("PENDING", closed.path("connectionStatus").asText());
     call(HttpMethod.GET, APPLICATION_ME, access, null, 403);
     call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 403);
@@ -161,6 +165,11 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
     JsonNode rejected =
         call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", withoutLogin, "activate", true), 400);
     assertEquals("ONBOARDING_INVALID", rejected.path("code").asText());
+    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", withoutLogin, "activate", false), 200);
+    assertEquals("ONBOARDING_INVALID",
+        call(HttpMethod.PATCH, APPLICATION, admin, Map.of("enabled", true), 400)
+            .path("code").asText());
+    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", plan(admin), "activate", false), 200);
 
     Map<String, Object> withoutRoleChanges = snapshotPlan(admin);
     withoutRoleChanges.put("roleGrants", List.of());
@@ -168,10 +177,12 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
         call(HttpMethod.POST, WIZARD + "/check", admin, Map.of("plan", withoutRoleChanges), 200)
             .path("data");
     assertTrue(diagnosis.path("configurationValid").asBoolean(), diagnosis.path("errors").toString());
-    JsonNode reopened =
-        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", withoutRoleChanges, "activate", true), 200)
-            .path("data");
-    assertEquals(before.path("roleGrants"), reopened.path("plan").path("roleGrants"));
+    JsonNode reopened = call(
+        HttpMethod.PATCH, APPLICATION, admin, Map.of("connectionStatus", "CONNECTED"), 200).path("data");
+    assertTrue(reopened.path("enabled").asBoolean());
+    assertEquals("CONNECTED", reopened.path("connectionStatus").asText());
+    JsonNode grants = call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan");
+    assertEquals(before.path("roleGrants"), grants.path("roleGrants"));
     call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 200);
   }
 
@@ -372,7 +383,7 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
 
   /** 等待期间别人修改配置时，旧指纹不能覆盖目录或元数据。 */
   @Test
-  @DisplayName("TC-R20 并发指纹变化、已移除应用及非五级账号不能完成接入")
+  @DisplayName("TC-R20 并发指纹变化及有效级别限制应用启用")
   void R20_StaleInactiveAndLevelProtection() {
     String admin = token();
     Map<String, Object> desired = plan(admin);
@@ -385,7 +396,7 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
         Map.of("plan", desired, "businessConfirmed", true, "revocationConfirmed", true),
         409);
     desired = plan(admin);
-    jdbc.update("UPDATE systems SET enabled=0 WHERE id=2");
+    jdbc.update("UPDATE systems SET name='其他管理员改名' WHERE id=2");
     call(
         HttpMethod.POST,
         WIZARD + "/complete",
@@ -395,18 +406,25 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
     desired = plan(admin);
     JsonNode disabled =
         call(HttpMethod.POST, WIZARD + "/check", admin, Map.of("plan", desired), 200).path("data");
-    assertFalse(disabled.path("configurationValid").asBoolean());
-    assertEquals("请先启用应用", disabled.path("errors").get(0).asText());
+    assertTrue(disabled.path("configurationValid").asBoolean());
     call(
         HttpMethod.POST,
         WIZARD + "/complete",
         admin,
         Map.of("plan", desired, "businessConfirmed", true, "revocationConfirmed", true),
-        400);
+        200);
     jdbc.update(
         "INSERT INTO role_permissions SELECT 2,id FROM permissions WHERE code LIKE"
             + " 'rbac.systems.onboarding.%'");
     call(HttpMethod.GET, WIZARD, token(2), null, 403);
+    call(HttpMethod.DELETE, APPLICATION, admin, null, 200);
+    jdbc.update("UPDATE users SET department_id=1 WHERE id=2");
+    jdbc.update(
+        "INSERT INTO role_permissions SELECT 2,id FROM permissions WHERE code='rbac.systems.write'");
+    assertEquals("MANAGEMENT_SCOPE_DENIED",
+        call(HttpMethod.PATCH, APPLICATION, token(2), Map.of("enabled", true), 403)
+            .path("code").asText());
+    assertFalse(jdbc.queryForObject("SELECT enabled FROM systems WHERE id=2", Boolean.class));
   }
 
   /** 同一HTTP状态可能有多个原因，直接断言稳定业务码方便需求追溯。 */
@@ -476,7 +494,7 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
             .path("data");
     JsonNode loginCheck = pending.path("protocolChecks").get(0);
     assertEquals("PENDING", loginCheck.path("status").asText());
-    assertEquals("当前应用不可登录。允许登录后可重新诊断。", loginCheck.path("message").asText());
+    assertEquals("当前应用未启用。启用后可重新诊断。", loginCheck.path("message").asText());
     JsonNode blank =
         call(
                 HttpMethod.POST,

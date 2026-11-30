@@ -54,9 +54,8 @@ public record ApplicationOnboarding(
       List<Operation> operations,
       List<Grant> roleGrants) {}
 
-  /** 检查配置完整性，开放登录另需满足运行准入条件。 */
+  /** 检查配置完整性，启用应用另需满足运行准入条件。 */
   public List<String> problems(Configuration desired, boolean activating) {
-    if (activating && !application.enabled()) return List.of("请先启用应用");
     Configuration current = configuration;
 
     List<String> errors = new ArrayList<>();
@@ -146,7 +145,7 @@ public record ApplicationOnboarding(
         errors.add("角色权限不属于本应用草稿或重复：" + grant.roleId());
       permissionsByRole.put(grant.roleId(), grant.permissionCodes());
     }
-    if (activating && roles.stream().noneMatch(
+    if (activating && login != null && roles.stream().noneMatch(
         role -> role.enabled()
             && permissionsByRole.getOrDefault(role.id(), List.of())
                 .contains(desired.loginPermissionCode()))) {
@@ -155,7 +154,7 @@ public record ApplicationOnboarding(
     return errors.stream().distinct().toList();
   }
 
-  /** 保存配置，只有显式请求并且准入检查通过才开放登录。 */
+  /** 保存配置，只有显式请求并且准入检查通过才启用应用。 */
   public ApplicationOnboarding configure(Configuration desired, boolean activate) {
     List<String> errors = problems(desired, activate);
     if (!errors.isEmpty()) {
@@ -163,7 +162,7 @@ public record ApplicationOnboarding(
           DomainRuleViolation.Rule.ONBOARDING_INVALID, String.join("；", errors));
     }
     ApplicationSystem updated = activate
-        ? application.revise(null, null, ApplicationSystem.Connection.CONNECTED)
+        ? application.revise(null, true, ApplicationSystem.Connection.CONNECTED)
         : application;
     return new ApplicationOnboarding(updated, desired, roles);
   }

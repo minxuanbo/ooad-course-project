@@ -339,16 +339,19 @@
     "name": "class-structured-systems",
     "service": "StructuredResourceService",
     "repository": "ApplicationSystemJpaRepository",
-    "support": "ManagedApplications",
+    "support": "StructuredOnboardingService",
     "model": "ApplicationSystemEntity",
     "port": "ResourceUseCase",
     "selected": {
       "repo": [
         "findByCode"
       ],
-      "model": [],
+      "model": [
+        "setEnabled",
+        "setConnectionStatus"
+      ],
       "support": [
-        "codes"
+        "requireReady"
       ],
       "fields": [
         "id",
@@ -419,6 +422,7 @@
         "saveAndFlush"
       ],
       "model": [
+        "setEnabled",
         "setConnectionStatus"
       ],
       "support": [

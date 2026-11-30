@@ -217,6 +217,7 @@ public class JpaOnboardingRepositoryAdapter implements OnboardingRepository {
         desired.entryUrl() == null || desired.entryUrl().isBlank() ? null : desired.entryUrl(),
         desired.loginPermissionCode());
     profiles.save(profile);
+    system.setEnabled(aggregate.application().enabled());
     system.setConnectionStatus(ConnectionStatus.valueOf(aggregate.application().connectionStatus().name()));
     systems.saveAndFlush(system);
   }

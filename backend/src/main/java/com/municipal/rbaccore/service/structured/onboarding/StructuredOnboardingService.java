@@ -76,7 +76,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
         List.of(new OnboardingReport.Check("TEST_ACCOUNT", "PENDING", "未填写诊断账号，仅检查配置", null));
     if (errors.isEmpty() && account != null && !account.isBlank()) {
       checks = probe.run(system.getCode(), account, password);
-      if (system.getConnectionStatus() == ConnectionStatus.PENDING)
+      if (!system.isEnabled() || system.getConnectionStatus() == ConnectionStatus.PENDING)
         checks =
             checks.stream()
                 .map(
@@ -85,7 +85,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
                             ? new OnboardingReport.Check(
                                 check.code(),
                                 "PENDING",
-                                "当前应用不可登录。允许登录后可重新诊断。",
+                                "当前应用未启用。启用后可重新诊断。",
                                 check.httpStatus())
                             : check)
                 .toList();
@@ -93,7 +93,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
     return new OnboardingReport(errors.isEmpty(), errors, checks);
   }
 
-  /** 明确选择保存配置或同时开放登录，两种写操作均在根锁后重鉴权。 */
+  /** 明确选择保存配置或同时启用，两种写操作均在根锁后重鉴权。 */
   @Override
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public OnboardingSnapshot save(String header, Long id, OnboardingPlan desired, boolean activate) {
@@ -165,11 +165,17 @@ public class StructuredOnboardingService implements OnboardingUseCase {
         .anyMatch(grant -> !Set.copyOf(grant.permissionCodes()).equals(grants.get(grant.roleId())));
   }
 
-  /** 检查配置完整性，开放登录另需满足运行准入条件。 */
+  /** 支持目录启用在根锁内复用已有检查，检查对象以已保存配置为准。 */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void requireReady(ApplicationSystemEntity system) {
+    OnboardingSnapshot saved = current(system);
+    List<String> errors = problems(saved, saved.plan(), true);
+    if (!errors.isEmpty())
+      throw BusinessException.bad("ONBOARDING_INVALID", String.join("；", errors));
+  }
+
+  /** 检查配置完整性，启用应用另需满足运行准入条件。 */
   private List<String> problems(OnboardingSnapshot current, OnboardingPlan desired, boolean activating) {
-    if (activating && !Boolean.TRUE.equals(current.system().getEnabled())) {
-      return List.of("请先启用应用");
-    }
     List<OnboardingSnapshot.RoleOption> roles = current.roles();
     List<String> errors = new ArrayList<>();
     Map<String, OnboardingPlan.Api> apiIndex = new LinkedHashMap<>();
@@ -264,7 +270,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
         errors.add("角色权限不属于本应用草稿或重复：" + grant.roleId());
       permissionsByRole.put(grant.roleId(), grant.permissionCodes());
     }
-    if (activating && roles.stream().noneMatch(
+    if (activating && login != null && roles.stream().noneMatch(
         role -> role.enabled()
             && permissionsByRole.getOrDefault(role.id(), List.of())
                 .contains(desired.loginPermissionCode()))) {
@@ -457,7 +463,10 @@ public class StructuredOnboardingService implements OnboardingUseCase {
         desired.entryUrl() == null || desired.entryUrl().isBlank() ? null : desired.entryUrl(),
         desired.loginPermissionCode());
     profiles.save(profile);
-    if (activate) system.setConnectionStatus(ConnectionStatus.CONNECTED);
+    if (activate) {
+      system.setEnabled(true);
+      system.setConnectionStatus(ConnectionStatus.CONNECTED);
+    }
     systems.saveAndFlush(system);
   }
 }

@@ -32,6 +32,11 @@ export function resourcePageAvailable(canRoute) {
   return canRoute('GET', '/permissions/tree', true) || canRoute('GET', '/api-resources', true)
 }
 
+/** 旧数据可能仍含独立的接入状态。外部应用以实际可用性显示启停。 */
+export function applicationEnabled(system) {
+  return system?.enabled === true && (system.code === 'rbac' || system.connectionStatus === 'CONNECTED')
+}
+
 const beijingFormatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
   year: 'numeric',

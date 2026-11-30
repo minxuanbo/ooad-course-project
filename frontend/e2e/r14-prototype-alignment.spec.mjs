@@ -17,12 +17,12 @@ test('TC-R14 角色启停有独立确认，日志详情展示真实字段及来�
   await expect(dialog).toContainText('时间（北京时间）')
 })
 
-test('TC-R14 二十项目录标注待接入，管理员可建立有明确归属的部门角色', async ({ page }) => {
+test('TC-R14 大目录保留停用应用，管理员可建立有明确归属的部门角色', async ({ page }) => {
   await preview(page)
   const writes = []
   const systems = [{id:1,code:'rbac',name:'权限管理系统',enabled:true,connectionStatus:'CONNECTED'},
     {id:2,code:'course-project-management',name:'课程管理系统',enabled:true,connectionStatus:'CONNECTED'},
-    ...Array.from({length:18},(_,i)=>({id:i+3,code:'APP_'+String(i+1).padStart(2,'0'),name:'业务系统'+(i+1),enabled:true,connectionStatus:'PENDING'}))]
+    ...Array.from({length:18},(_,i)=>({id:i+3,code:'APP_'+String(i+1).padStart(2,'0'),name:'业务系统'+(i+1),enabled:false,connectionStatus:'PENDING'}))]
   await page.route('**/api/systems', route => route.fulfill({contentType:'application/json',body:JSON.stringify({code:'OK',data:systems})}))
   await page.route('**/api/roles', async route => {
     const body = route.request().postDataJSON()
@@ -35,7 +35,7 @@ test('TC-R14 二十项目录标注待接入，管理员可建立有明确归属�
   ]}}))
   await page.goto('/resources')
   await expect(page.getByLabel('所属系统').locator('option')).toHaveCount(20)
-  await expect(page.getByLabel('所属系统').locator('option').filter({hasText:'待接入'})).toHaveCount(18)
+  await expect(page.getByLabel('所属系统').locator('option').filter({hasText:'已停用'})).toHaveCount(18)
   await page.goto('/departments')
   await page.getByRole('list', { name: '部门目录节点' }).getByText('工程部', { exact: true }).click()
   await page.getByRole('region', { name: '工程部', exact: true })

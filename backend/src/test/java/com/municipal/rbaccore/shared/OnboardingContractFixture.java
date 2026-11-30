@@ -40,7 +40,7 @@ public abstract class OnboardingContractFixture {
   @BeforeEach
   protected void prepare() {
     ManagementContractFixture.prepare(jdbc, encoder);
-    jdbc.update("UPDATE systems SET connection_status='PENDING' WHERE id=2");
+    jdbc.update("UPDATE systems SET enabled=0, connection_status='PENDING' WHERE id=2");
   }
 
   /** 深复制让各项变更只影响本项草稿，不污染合法基线。 */

@@ -4,8 +4,7 @@ import { api } from '../api.js'
 import Modal from '../components/Modal.vue'
 import PageActions from '../components/PageActions.vue'
 import AppIcon from '../components/AppIcon.vue'
-import { formatBeijingTime, beijingInputToUtc } from '../lib/presentation.js'
-import { authorizationResultLabel } from '../lib/presentation.js'
+import { applicationEnabled, authorizationResultLabel, formatBeijingTime, beijingInputToUtc } from '../lib/presentation.js'
 const filters = ref({
   userId: '',
   username: '',
@@ -162,7 +161,7 @@ onUnmounted(() => {
         <select v-model="filters.appCode">
           <option value="">全部系统</option>
           <option v-for="system in systems" :key="system.id" :value="system.code">
-            {{ system.name }}{{ system.enabled ? '' : '（已停用）' }}{{ system.connectionStatus === 'PENDING' ? '（待接入）' : '' }} · {{ system.code }}
+            {{ system.name }}{{ applicationEnabled(system) ? '' : '（已停用）' }} · {{ system.code }}
           </option>
           <option
             v-if="filters.appCode && !systems.some((item) => item.code === filters.appCode)"

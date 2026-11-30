@@ -5,7 +5,7 @@ public record ApplicationSystem(
     Long id, String code, String name, boolean enabled, Connection connectionStatus) {
   public static final String CODE_RBAC = "rbac";
 
-  /** 接入事实与启停状态分开，待接入目录不产生运行时通行能力。 */
+  /** 保留接入枚举兼容既有目录和客户端，运行通行需同时满足启用与已接入。 */
   public enum Connection {
     PENDING,
     CONNECTED

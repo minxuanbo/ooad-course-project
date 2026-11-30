@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { api, canRoute, notify, session, refreshSession } from '../api.js'
-import { errorText } from '../lib/presentation.js'
+import { applicationEnabled, errorText } from '../lib/presentation.js'
 import PageActions from '../components/PageActions.vue'
 import AppIcon from '../components/AppIcon.vue'
 import Modal from '../components/Modal.vue'
@@ -17,7 +17,6 @@ const sections = [
   { id: 'apis', name: 'API 接口' },
   { id: 'permissions', name: '菜单与权限' },
   { id: 'roles', name: '角色授权' },
-  { id: 'login', name: '登录设置' },
 ]
 const section = ref('apis'), busy = ref(false), snapshot = ref(null), draft = ref(null), error = ref('')
 const openApiDocument = ref(''), preview = ref([]), importSelection = ref([]), overwrite = ref(false)
@@ -46,23 +45,12 @@ const baseline = computed(() => snapshot.value?.plan)
 const currentReport = computed(() => report.value && diagnosticPlan.value === JSON.stringify(draft.value))
 const dirty = computed(() => draft.value && baseline.value && JSON.stringify(draft.value) !== initialDraft.value)
 const needsLoginSetup = computed(() => !!draft.value && !baseline.value?.loginPermissionCode)
-const hasLoginGrant = computed(() =>
-  snapshot.value?.roles.some((role) => role.enabled && baseline.value.roleGrants.some((item) =>
-    item.roleId === role.id && item.permissionCodes.includes(baseline.value.loginPermissionCode),
-  )),
-)
 const canSave = computed(() => editable.value && !busy.value && (dirty.value || needsLoginSetup.value))
-const canOpenLogin = computed(() =>
-  editable.value && !busy.value && !dirty.value && !needsLoginSetup.value && hasLoginGrant.value &&
-  snapshot.value?.system.enabled && snapshot.value.system.connectionStatus === 'PENDING',
-)
-const canCloseLogin = computed(() =>
-  canRead.value && canRoute('PATCH', '/systems/{id}', true) && !busy.value &&
-  !dirty.value && !stale.value && !pendingRole.value &&
-  snapshot.value?.system.connectionStatus === 'CONNECTED',
-)
-const loginAvailable = computed(() =>
-  snapshot.value?.system.enabled && snapshot.value.system.connectionStatus === 'CONNECTED',
+const enabled = computed(() => applicationEnabled(snapshot.value?.system))
+const canChangeEnabled = computed(() =>
+  canRead.value && !busy.value && !stale.value && !pendingRole.value &&
+  canRoute(enabled.value ? 'DELETE' : 'PATCH', '/systems/{id}', true) &&
+  (enabled.value || (!dirty.value && !needsLoginSetup.value)),
 )
 const changes = computed(() => {
   if (!draft.value || !baseline.value) return []
@@ -308,7 +296,7 @@ async function createRole() {
 }
 
 /** 指纹包含完整配置和角色目录，只允许接纳本次新增空角色造成的差异。 */
-function configurationWithoutRole(result, roleId) {
+function comparableConfiguration(result, roleId) {
   return JSON.stringify({
     system: result.system,
     roles: result.roles.filter(role => role.id !== roleId),
@@ -334,7 +322,7 @@ async function refreshCreatedRole() {
     if (!role || ['code', 'name', 'type', 'enabled'].some(field => role[field] !== created[field]) ||
         !createdGrant ||
         createdGrant.permissionCodes.length ||
-        configurationWithoutRole(fresh, created.id) !== configurationWithoutRole(snapshot.value)) {
+        comparableConfiguration(fresh, created.id) !== comparableConfiguration(snapshot.value)) {
       pendingRole.value = null
       stale.value = true
       error.value = '角色已创建。配置已变化，请重新读取应用配置。'
@@ -363,16 +351,16 @@ async function refreshCreatedRole() {
   }
 }
 
-/** 保存草稿和允许统一登录分别由各自按钮提交。 */
-async function save(activate = false) {
-  if (activate ? !canOpenLogin.value : !canSave.value) return
+/** 保存应用配置时保留启停状态。 */
+async function save() {
+  if (!canSave.value) return
   busy.value = true
   error.value = ''
   try {
-    const result = await api(prefix + '/complete', 'POST', { plan: planForRequest(), activate })
+    const result = await api(prefix + '/complete', 'POST', { plan: planForRequest(), activate: false })
     if (!active) return
     acceptSnapshot(result)
-    notify(activate ? '已允许应用登录。' : '应用配置已保存。')
+    notify('应用配置已保存。')
   } catch (e) {
     if (active) {
       error.value = errorText(e)
@@ -390,19 +378,34 @@ async function save(activate = false) {
   }
 }
 
-/** 暂停统一登录时保留应用启用状态及授权配置。 */
-async function closeLogin() {
-  if (!canCloseLogin.value) return
+/** 使用应用列表的同一启停接口。停用时已有草稿可继续编辑。 */
+async function changeEnabled() {
+  if (!canChangeEnabled.value) return
+  const stopping = enabled.value
   busy.value = true
   error.value = ''
   try {
-    const system = await api(systemPath, 'PATCH', { connectionStatus: 'PENDING' })
+    const system = await api(systemPath, stopping ? 'DELETE' : 'PATCH',
+      stopping ? undefined : { enabled: true })
     if (!active) return
     snapshot.value.system = system
     stale.value = true
-    notify('已暂停应用登录。')
+    notify(stopping ? '应用已停用。' : '应用已启用。')
     const fresh = await api(prefix)
-    if (active) acceptSnapshot(fresh)
+    if (!active) return
+    if (!dirty.value) {
+      acceptSnapshot(fresh)
+    } else if (comparableConfiguration(fresh) === comparableConfiguration(snapshot.value)) {
+      const initial = JSON.parse(initialDraft.value)
+      initial.baseFingerprint = fresh.plan.baseFingerprint
+      draft.value.baseFingerprint = fresh.plan.baseFingerprint
+      initialDraft.value = JSON.stringify(initial)
+      snapshot.value = fresh
+      report.value = null
+      stale.value = false
+    } else {
+      error.value = '应用已停用，服务器上的配置已变化。请核对草稿后重新读取配置。'
+    }
   } catch (e) {
     if (active) error.value = errorText(e)
   } finally {
@@ -487,17 +490,22 @@ onUnmounted(() => {
       <div>
         <div class="application-label">
           <span class="mono">{{ snapshot.system.code }}</span>
-          <span v-if="!snapshot.system.enabled" class="badge">已停用</span>
-          <span class="badge" :class="{ green: loginAvailable }">
-            {{ loginAvailable ? '可登录' : '不可登录' }}
+          <span class="badge" :class="{ green: enabled }">
+            {{ enabled ? '已启用' : '已停用' }}
           </span>
         </div>
         <h2>{{ snapshot.system.name }}</h2>
       </div>
-      <button class="primary icon-label" :disabled="!canSave" @click="save()">
-        <AppIcon name="check" />保存配置
-      </button>
+      <div class="configuration-actions">
+        <button class="secondary" :disabled="!canChangeEnabled" @click="changeEnabled">
+          {{ enabled ? '停用应用' : '启用应用' }}
+        </button>
+        <button class="primary icon-label" :disabled="!canSave" @click="save">
+          <AppIcon name="check" />保存配置
+        </button>
+      </div>
     </header>
+    <p v-if="!enabled && (dirty || needsLoginSetup)" class="muted">先保存配置，再启用应用。</p>
 
     <nav class="configuration-tabs" aria-label="应用配置">
       <button
@@ -717,8 +725,8 @@ onUnmounted(() => {
       <p class="muted">人员角色分配在人员管理中完成。应用负责本地人员绑定和业务身份。</p>
     </section>
 
-    <section v-else class="configuration-section" aria-labelledby="login-heading">
-      <h3 id="login-heading">登录设置</h3>
+    <details class="configuration-section application-options">
+      <summary>应用地址与诊断</summary>
       <label>应用地址（可选）
         <input v-model="draft.entryUrl" type="url" maxlength="512"
           :disabled="!editable || busy" placeholder="https://example.com" />
@@ -727,21 +735,9 @@ onUnmounted(() => {
         配置地址后，允许该网址的精确 Origin 调用外部身份接口。
         当前登录资格为 <strong>{{ draft.loginPermissionCode }}</strong>。
       </p>
-      <button v-if="snapshot.system.connectionStatus === 'PENDING'" class="primary"
-        :disabled="!canOpenLogin" @click="save(true)">允许登录</button>
-      <button v-else class="secondary" :disabled="!canCloseLogin" @click="closeLogin">暂停登录</button>
-      <p v-if="dirty || needsLoginSetup" class="muted">更改登录设置前，请先保存配置。</p>
-      <p v-else-if="!snapshot.system.enabled" class="muted">
-        {{ snapshot.system.connectionStatus === 'PENDING'
-          ? '请先在应用列表启用应用，再允许登录。'
-          : '应用已停用。重新启用后，有登录资格的员工可以登录。需要更改这项设置时，可先暂停登录。' }}
-      </p>
-      <p v-else-if="snapshot.system.connectionStatus === 'PENDING' && !hasLoginGrant" class="muted">
-        请先给至少一个启用的角色授予登录资格并保存。
-      </p>
-      <details v-if="may('/check')">
-        <summary>可选接入诊断</summary>
-        <p class="muted">可检查当前草稿是否满足登录条件。填写专用账号后，也可验证已保存配置的统一登录。</p>
+      <div v-if="may('/check')" class="application-diagnostics">
+        <h4>可选接入诊断</h4>
+        <p class="muted">可检查当前草稿是否满足启用条件。填写专用账号后，也可验证已保存配置的登录流程。</p>
         <div class="configuration-fields">
           <label>诊断账号
             <input v-model="testAccount" maxlength="100" autocomplete="off" :disabled="busy" />
@@ -753,14 +749,14 @@ onUnmounted(() => {
         <button class="secondary" :disabled="busy" @click="check">开始诊断</button>
         <p v-if="report && !currentReport" class="muted">配置已修改，可重新诊断。</p>
         <div v-else-if="currentReport" class="check-results" role="status">
-          <p>{{ report.configurationValid ? '配置满足登录条件' : '配置待修正' }}</p>
+          <p>{{ report.configurationValid ? '配置满足启用条件' : '配置待修正' }}</p>
           <ul v-if="report.errors.length"><li v-for="item in report.errors" :key="item">{{ item }}</li></ul>
           <p v-for="item in report.protocolChecks" :key="item.code">
             {{ item.message }} <small v-if="item.httpStatus">HTTP {{ item.httpStatus }}</small>
           </p>
         </div>
-      </details>
-    </section>
+      </div>
+    </details>
   </section>
   <p v-else-if="busy" class="muted">正在读取应用配置…</p>
   <p v-else-if="!canRead" class="muted">当前账号没有读取应用配置的权限。</p>
@@ -789,6 +785,7 @@ onUnmounted(() => {
 .application-configuration { padding: 24px 28px; }
 .configuration-header, .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .configuration-header h2 { margin: 10px 0 0; font-size: 22px; }
+.configuration-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .application-label { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: #5b7090; }
 .configuration-tabs {
   display: flex;
@@ -835,6 +832,8 @@ onUnmounted(() => {
 .configuration-section legend { font-size: 13px; color: #5b7090; padding: 0 6px; }
 .configuration-section details { margin: 16px 0; font-size: 13px; }
 .configuration-section summary { cursor: pointer; color: #4561a1; }
+.application-options { min-height: 0; margin-top: 20px; padding-top: 16px; border-top: 1px solid #e6ecf5; }
+.application-diagnostics { margin-top: 18px; }
 .configuration-section table { margin-top: 12px; }
 .route-path { overflow-wrap: anywhere; }
 .import-preview, .check-results { margin: 16px 0; padding: 16px; background: #f4f7fc; border-radius: 8px; }

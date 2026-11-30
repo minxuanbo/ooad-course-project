@@ -4,6 +4,7 @@ import com.municipal.rbaccore.service.ddd.application.support.DddWrite;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.PermissionTreePolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.*;
+import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.resource.*;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
@@ -24,6 +25,8 @@ public class DddResourceService implements ResourceUseCase {
   private final ApplicationSystemRepository systems;
   private final PermissionRepository permissions;
   private final ApiResourceRepository apis;
+  private final OnboardingRepository onboarding;
+  private final AuthenticationUseCase authentication;
   private final ManagementAccessUseCase access;
   private final DddWrite writes;
 
@@ -43,7 +46,7 @@ public class DddResourceService implements ResourceUseCase {
         page.size());
   }
 
-  /** 新登记默认待接入，业务权限和角色不由应用登记隐式创建。 */
+  /** 新应用停用期间可以维护配置，登记不会授予已有角色。 */
   @Override
   public SystemResult createSystem(String header, CreateSystemCommand command) {
     return writes.global(
@@ -55,11 +58,11 @@ public class DddResourceService implements ResourceUseCase {
                         null,
                         command.getCode(),
                         command.getName().trim(),
-                        true,
+                        false,
                         ApplicationSystem.Connection.PENDING))));
   }
 
-  /** 领域值表达生命周期变更，仓储只负责保存同一目录事实。 */
+  /** 根锁内用已保存配置核实启用资格，再保存同一目录事实。 */
   @Override
   public SystemResult patchSystem(String header, Long id, UpdateSystemCommand command) {
     return writes.global(
@@ -70,20 +73,40 @@ public class DddResourceService implements ResourceUseCase {
               command.getConnectionStatus() == null
                   ? null
                   : ApplicationSystem.Connection.valueOf(command.getConnectionStatus().name());
-          if (!system.isRbac() && status == ApplicationSystem.Connection.CONNECTED
-              && !system.connected()) {
-            throw BusinessException.bad("ONBOARDING_INVALID", "请在应用配置中选择「允许登录」");
+          if (system.isRbac()) {
+            return systemResult(
+                systems.save(system.revise(command.getName(), command.getEnabled(), status)));
           }
-          return systemResult(
-              systems.save(system.revise(command.getName(), command.getEnabled(), status)));
+          Boolean enabled = requestedAvailability(command.getEnabled(), status);
+          if (Boolean.TRUE.equals(enabled)) {
+            if (!Integer.valueOf(5).equals(authentication.me(header).getManagementLevel()))
+              throw BusinessException.scopeDenied();
+            ApplicationOnboarding saved =
+                onboarding.find(new ApplicationOnboarding.Key(system.id()))
+                    .orElseThrow(BusinessException::scopeDenied);
+            system = saved.configure(saved.configuration(), true).application();
+          } else if (Boolean.FALSE.equals(enabled)) {
+            system = system.revise(null, false, ApplicationSystem.Connection.PENDING);
+          }
+          return systemResult(systems.save(system.revise(command.getName(), null, null)));
         });
   }
 
-  /** 移除仅关闭应用可用性，引用、ID和日志仍保留。 */
+  /** 兼容旧接入状态字段，同时提供的两个字段必须表达一致的启停目标。 */
+  private static Boolean requestedAvailability(Boolean enabled, ApplicationSystem.Connection status) {
+    if (status == null) return enabled;
+    boolean connected = status == ApplicationSystem.Connection.CONNECTED;
+    if (enabled != null && enabled != connected)
+      throw BusinessException.bad("INVALID_ARGUMENT", "应用启用状态与接入状态冲突");
+    return connected;
+  }
+
+  /** 停用保留配置、授权及历史数据，启用前重新检查保存的配置。 */
   @Override
   public SystemResult removeSystem(String header, Long id) {
-    return writes.global(
-        header, () -> systemResult(systems.save(selectSystem(id).revise(null, false, null))));
+    UpdateSystemCommand command = new UpdateSystemCommand();
+    command.setEnabled(false);
+    return patchSystem(header, id, command);
   }
 
   /** 不为字段映射让共享port依赖DDD，领域枚举及结果明确转换。 */

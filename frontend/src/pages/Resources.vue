@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, notify, refreshSession, session } from '../api.js'
-import { errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
+import { applicationEnabled, errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
 import Modal from '../components/Modal.vue'
 import Pagination from '../components/Pagination.vue'
 import CollectionEditor from '../components/CollectionEditor.vue'
@@ -238,7 +238,7 @@ onUnmounted(() => {
       >
         <option v-if="!canRoute('GET', '/systems', true)" value="">当前RBAC系统</option>
         <option v-for="system in systems" :key="system.id" :value="String(system.id)">
-          {{ system.name }}{{ system.connectionStatus === 'PENDING' ? '（待接入）' : '' }}
+          {{ system.name }}{{ applicationEnabled(system) ? '' : '（已停用）' }}
         </option>
       </select>
     </form>
