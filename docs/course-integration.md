@@ -18,7 +18,7 @@ RBAC与老师课程工程是两个独立业务系统。RBAC提供通用授权目
 | 文件 | 设计用途 |
 | --- | --- |
 | [catalog.json](../integrations/course/catalog.json) | 应用、角色、中文权限名、短码与全部必要路由 |
-| [operations.json](../integrations/course/operations.json) | operationId、方法/模板及全局门禁适用角色；由独立首次脚本导入api_operations，后续通过向导维护 |
+| [operations.json](../integrations/course/operations.json) | operationId、方法/模板及全局门禁适用角色；由独立首次脚本导入api_operations，后续在应用配置中维护 |
 | [initialization.json](../integrations/course/initialization.json) | 本部教师、其他学生及同账号管理员的首次分配规则 |
 
 ## 2. 身份与授权链
@@ -29,9 +29,9 @@ RBAC实现8项统一身份鉴权，清单和字段见[OpenAPI](../api/openapi.ya
 
 `/auth/me`返回subject、roles、permissions、system、permissionApis。API类型权限必须有非空且全部同应用启用的映射才导出短码；菜单/按钮可表达无API的展示资格。接入层再按catalog核查老师同一粗粒度短码所需的路由全集，任一必要映射缺失即关闭整个短码，防止部分撤权后借其他路由继续放行。
 
-目录接口遵循page从1、pageSize默认20最多100。拥有当前应用相应的实际API权限时，可从可信组织根展开各分支、按指定有效部门查询直属人员。operationId由api_operations按应用逐请求读取；未知操作404，不回退旧文件。首次文件及向导写入均校验格式和重复。全局门禁通过后，课程Service仍检查授课、选课、分组、课程状态等对象条件。
+目录接口遵循page从1、pageSize默认20最多100。拥有当前应用相应的实际API权限时，可从可信组织根展开各分支、按指定有效部门查询直属人员。operationId由api_operations按应用逐请求读取；未知操作404，不回退旧文件。首次文件及应用配置写入均校验格式和重复。全局门禁通过后，课程Service仍检查授课、选课、分组、课程状态等对象条件。
 
-当前课程目录含23项真实API、25条短码映射。CTM覆盖课程组长、教学班教师、教学班读取及建班四条路由；`createClasses`对课程管理员执行该全局门禁，普通教师继续由课程对象规则判断。首次目录及现有库均须保留`POST /courses/{courseId}/classes`与CTM的映射，向导会拒绝缺失映射的受控操作。
+当前课程目录含23项真实API、25条短码映射。CTM覆盖课程组长、教学班教师、教学班读取及建班四条路由；`createClasses`对课程管理员执行该全局门禁，普通教师继续由课程对象规则判断。首次目录及现有库均须保留`POST /courses/{courseId}/classes`与CTM的映射，开放登录时校验启用的受控操作均有有效映射。
 
 ### 身份日志与课程业务日志
 
@@ -88,7 +88,7 @@ python scripts/initialize_course_integration.py --mysql <mysql.exe绝对路径> 
 
 服务器两个后端均DDD，课程公开80、RBAC公开8088，支撑8085及数据库/Actuator/Prometheus留内网。容器DNS、业务端口与内部管理端口不同，精确路由以[Stack](../deploy/stack.yml)和[部署步骤](../deploy/README.md)为准。CloneFactory固定真实0.0.2来源，见[依赖安装](../deploy/README.md#本机依赖安装)。
 
-本机可以分别选择两策略，但不得同时写同一验收库；课程来源与补丁使用上述准备脚本，初始化命令见第4节。RBAC开启APP_IDENTITY_ENABLED，独立首次脚本将operations.json显式导入api_operations，运行不配置旧operations文件路径；后续通过向导维护。课程Vue关闭mock，分别设置课程API和身份支撑地址。运行配置和检查见[本地复现](initialization.md#reproduction-6-课程系统本地联调)。
+本机可以分别选择两策略，但不得同时写同一验收库；课程来源与补丁使用上述准备脚本，初始化命令见第4节。RBAC开启APP_IDENTITY_ENABLED，独立首次脚本将operations.json显式导入api_operations，运行不配置旧operations文件路径；后续在应用配置中维护。课程Vue关闭mock，分别设置课程API和身份支撑地址。运行配置和检查见[本地复现](initialization.md#reproduction-6-课程系统本地联调)。
 
 ### 本机浏览器入口与跨域配置
 

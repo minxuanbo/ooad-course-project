@@ -11,6 +11,6 @@
 | 初始化与运行 | [首次初始化及完整本地复现](initialization.md)、[服务器部署](../deploy/README.md)、[监控](../deploy/monitoring.md) |
 | 验证与操作 | [测试方法、当前状态及自定义角色操作方案](testing-acceptance.md)、[最终JaCoCo](reports/jacoco/final-rbac/README.md) |
 
-仓库契约1.9.0为45操作、37路径、94模型，其中37项管理与8项外部身份操作，完整维护集合K仍17。structured与DDD共用HTTP契约、SQL和Vue SPA；运行版本须以[验收](testing-acceptance.md)为准。
+仓库契约1.10.0为45操作、37路径、94模型，其中37项管理与8项外部身份操作，完整维护集合K仍17。应用配置与登录开放分别提交。structured与DDD共用HTTP契约、SQL和Vue SPA；运行版本须以[验收](testing-acceptance.md)为准。
 
 接口对照已并入业务契约，复现并入初始化，角色演示并入测试与验收，物理字典并入数据库设计；不再维护重复入口。独有历史证据合为[三份主题档案](history/README.md)，原型确认及老师纪要仍保留。旧文件可由Git历史恢复，原Excel、桌面原件、旧库/卷和原始日志不属于文档清理范围。

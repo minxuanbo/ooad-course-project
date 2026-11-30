@@ -32,6 +32,163 @@ import org.springframework.web.servlet.HandlerMapping;
     })
 @ActiveProfiles("core-user-test")
 class R20OnboardingContractTest extends OnboardingContractFixture {
+  private static final String CONFIGURATION = WIZARD + "/complete";
+  private static final String APPLICATION = "/api/systems/2";
+  private static final String APPLICATION_ME = "/auth/me";
+
+  /** 常规保存允许未完成授权和映射，开放登录才要求完整。 */
+  @Test
+  @DisplayName("TC-R20 保存未开放配置，补齐授权与映射后显式开放")
+  void R20_SaveBeforeActivationAndOpenExplicitly() {
+    String admin = token();
+    Map<String, Object> desired = mutable(plan(admin));
+    rows(desired, "permissions").removeIf(row -> row.get("code").equals("DOC_READ"));
+    desired.put("roleGrants", List.of());
+
+    JsonNode saved = call(
+        HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 200)
+        .path("data");
+    assertEquals("PENDING", saved.path("system").path("connectionStatus").asText());
+    assertEquals(
+        1,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM api_resources WHERE system_id=2 AND path_template='/documents'",
+            Integer.class));
+    assertEquals(
+        0,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id"
+                + " WHERE p.system_id=2 AND p.code='LOGIN'", Integer.class));
+    assertEquals("APPLICATION_ACCESS_DENIED",
+        call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 403).path("code").asText());
+
+    assertEquals("ONBOARDING_INVALID",
+        call(HttpMethod.PATCH, APPLICATION, admin, Map.of("connectionStatus", "CONNECTED"), 400)
+            .path("code").asText());
+    Map<String, Object> incomplete = snapshotPlan(admin);
+    assertEquals("ONBOARDING_INVALID",
+        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", incomplete, "activate", true), 400)
+            .path("code").asText());
+    JsonNode stillClosed = call(
+        HttpMethod.POST, CONFIGURATION, admin,
+        Map.of("plan", incomplete, "activate", false, "businessConfirmed", true,
+            "revocationConfirmed", true), 200).path("data");
+    assertEquals("PENDING", stillClosed.path("system").path("connectionStatus").asText());
+
+    JsonNode opened = call(
+        HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", plan(admin), "activate", true), 200)
+        .path("data");
+    assertEquals("CONNECTED", opened.path("system").path("connectionStatus").asText());
+    Map<String, Object> connected = snapshotPlan(admin);
+    connected.put("entryUrl", "https://new-documents.example");
+    JsonNode edited = call(
+        HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", connected, "activate", false), 200)
+        .path("data");
+    assertEquals("CONNECTED", edited.path("system").path("connectionStatus").asText());
+    assertEquals("https://new-documents.example", edited.path("plan").path("entryUrl").asText());
+    call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 200);
+  }
+
+  /** 部分映射停用的菜单或按钮不能满足受控操作的开放条件。 */
+  @Test
+  @DisplayName("TC-R20 受控操作须有可实际生效的权限映射")
+  void R20_RejectActivationWithIneffectiveMapping() {
+    String admin = token();
+    Map<String, Object> desired = mutable(plan(admin));
+    rows(desired, "apis").add(Map.of("method", "GET", "path", "/archive", "enabled", false));
+    Map<String, Object> documentPermission =
+        rows(desired, "permissions").stream()
+            .filter(row -> row.get("code").equals("DOC_READ"))
+            .findFirst()
+            .orElseThrow();
+    documentPermission.put("type", "BUTTON");
+    documentPermission.put("apiKeys", List.of("GET /documents", "GET /archive"));
+    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 200);
+    Map<String, Object> saved = snapshotPlan(admin);
+
+    JsonNode diagnosis =
+        call(HttpMethod.POST, WIZARD + "/check", admin, Map.of("plan", saved), 200).path("data");
+    assertFalse(diagnosis.path("configurationValid").asBoolean());
+    assertTrue(diagnosis.path("errors").toString().contains("listDocuments"));
+    JsonNode rejected =
+        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", saved, "activate", true), 400);
+    assertEquals("ONBOARDING_INVALID", rejected.path("code").asText());
+    JsonNode unchanged = call(HttpMethod.GET, WIZARD, admin, null, 200).path("data");
+    assertEquals("PENDING", unchanged.path("system").path("connectionStatus").asText());
+    assertEquals(saved, snapshotPlan(admin));
+
+    rows(saved, "permissions").stream()
+        .filter(row -> row.get("code").equals("DOC_READ"))
+        .findFirst()
+        .orElseThrow()
+        .put("apiKeys", List.of("GET /documents"));
+    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", saved, "activate", true), 200);
+    String access =
+        call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 200)
+            .path("accessToken")
+            .asText();
+    assertTrue(
+        call(HttpMethod.GET, "/auth/api-permissions/listDocuments", access, null, 200)
+            .path("allowed")
+            .asBoolean());
+  }
+
+  /** 关闭登录即时影响已有应用令牌，配置和启停状态不因关停丢失。 */
+  @Test
+  @DisplayName("TC-R20 关闭登录保留配置，下一次请求按当前登录状态判断")
+  void R20_CloseLoginAndReopenWithoutChangingConfiguration() {
+    String admin = token();
+    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", plan(admin), "activate", true), 200);
+    String access = call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 200)
+        .path("accessToken").asText();
+    call(HttpMethod.GET, APPLICATION_ME, access, null, 200);
+    JsonNode before = call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan");
+
+    JsonNode closed = call(
+        HttpMethod.PATCH, APPLICATION, admin, Map.of("connectionStatus", "PENDING"), 200)
+        .path("data");
+    assertTrue(closed.path("enabled").asBoolean());
+    assertEquals("PENDING", closed.path("connectionStatus").asText());
+    call(HttpMethod.GET, APPLICATION_ME, access, null, 403);
+    call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 403);
+    JsonNode after = call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan");
+    assertNotEquals(before.path("baseFingerprint"), after.path("baseFingerprint"));
+    for (String field : List.of("apis", "permissions", "operations", "roleGrants", "loginPermissionCode")) {
+      assertEquals(before.path(field), after.path(field));
+    }
+    Map<String, Object> withoutLogin = snapshotPlan(admin);
+    withoutLogin.put("roleGrants", List.of(Map.of("roleId", 3, "permissionCodes", List.of())));
+    JsonNode rejected =
+        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", withoutLogin, "activate", true), 400);
+    assertEquals("ONBOARDING_INVALID", rejected.path("code").asText());
+
+    Map<String, Object> withoutRoleChanges = snapshotPlan(admin);
+    withoutRoleChanges.put("roleGrants", List.of());
+    JsonNode diagnosis =
+        call(HttpMethod.POST, WIZARD + "/check", admin, Map.of("plan", withoutRoleChanges), 200)
+            .path("data");
+    assertTrue(diagnosis.path("configurationValid").asBoolean(), diagnosis.path("errors").toString());
+    JsonNode reopened =
+        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", withoutRoleChanges, "activate", true), 200)
+            .path("data");
+    assertEquals(before.path("roleGrants"), reopened.path("plan").path("roleGrants"));
+    call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 200);
+  }
+
+  /** 取回当前指纹与配置，可在测试中进行明确修改。 */
+  @SuppressWarnings("unchecked")
+  private Map<String, Object> snapshotPlan(String admin) {
+    JsonNode plan = call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan");
+    return mutable(mapper.convertValue(plan, Map.class));
+  }
+
+  /** 应用登录只使用统一夹具的虚构账号。 */
+  private Map<String, Object> externalCredentials() {
+    return Map.of(
+        "username", "stage4-4", "password", ManagementContractFixture.PASSWORD,
+        "systems", List.of("business"));
+  }
+
   /** 三种向导操作都先拒绝未认证和无权访问，不把坏输入抢先当作格式错误。 */
   @Test
   @DisplayName("TC-R20 向导匿名及无API账号在解析输入前拒绝")
@@ -41,6 +198,16 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
       call(HttpMethod.POST, path, token(2), Map.of(), 403);
     }
     call(HttpMethod.GET, "/api/systems/999999/onboarding", token(), null, 403);
+    String admin = token();
+    Map<String, Object> desired = plan(admin);
+    JsonNode missing =
+        call(
+            HttpMethod.POST,
+            "/api/systems/999999/onboarding/complete",
+            admin,
+            Map.of("plan", desired, "activate", false),
+            403);
+    assertEquals("MANAGEMENT_SCOPE_DENIED", missing.path("code").asText());
   }
 
   /** 完成接入真正写入运行期目录，原JWT下一次查询读取当前数据库。 */
@@ -192,6 +359,15 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
     call(HttpMethod.POST, WIZARD + "/import", admin, Map.of("document", "x".repeat(1048577)), 400);
     call(HttpMethod.GET, "/api/systems/1/onboarding", admin, null, 409);
     call(HttpMethod.GET, "/api/systems/bad/onboarding", admin, null, 400);
+
+    Map<String, Object> legacy = mutable(
+        Map.of("plan", plan(admin), "businessConfirmed", true, "revocationConfirmed", false));
+    legacy.put("activate", null);
+    JsonNode unchanged = call(HttpMethod.POST, CONFIGURATION, admin, legacy, 400);
+    assertEquals("INVALID_ARGUMENT", unchanged.path("code").asText());
+    legacy.put("revocationConfirmed", true);
+    JsonNode opened = call(HttpMethod.POST, CONFIGURATION, admin, legacy, 200).path("data");
+    assertEquals("CONNECTED", opened.path("system").path("connectionStatus").asText());
   }
 
   /** 等待期间别人修改配置时，旧指纹不能覆盖目录或元数据。 */

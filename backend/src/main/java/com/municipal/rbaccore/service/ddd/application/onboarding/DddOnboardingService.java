@@ -58,9 +58,9 @@ public class DddOnboardingService implements OnboardingUseCase {
     checkTarget(header, id);
     ApplicationOnboarding current = select(id);
     match(current, plan);
-    List<String> errors = current.problems(configuration(plan));
+    List<String> errors = current.problems(configuration(plan), true);
     List<OnboardingReport.Check> checks =
-        List.of(new OnboardingReport.Check("TEST_ACCOUNT", "PENDING", "未填写测试账号；可在完成接入后自动复检", null));
+        List.of(new OnboardingReport.Check("TEST_ACCOUNT", "PENDING", "未填写诊断账号，仅检查配置", null));
     if (errors.isEmpty() && account != null && !account.isBlank()) {
       checks = probe.run(current.application().code(), account, password);
       if (!current.application().connected())
@@ -72,7 +72,7 @@ public class DddOnboardingService implements OnboardingUseCase {
                             ? new OnboardingReport.Check(
                                 check.code(),
                                 "PENDING",
-                                "待接入应用按预期拒绝登录，完成启用后自动复检",
+                                "当前尚未开放登录，可在开放后重新诊断",
                                 check.httpStatus())
                             : check)
                 .toList();
@@ -80,7 +80,14 @@ public class DddOnboardingService implements OnboardingUseCase {
     return new OnboardingReport(errors.isEmpty(), errors, checks);
   }
 
-  /** 获锁后重读聚合、权限和指纹，领域连接通过后由仓储保存差量。 */
+  /** 明确选择保存配置或同时开放登录，两种写操作均在根锁后重鉴权。 */
+  @Override
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public OnboardingSnapshot save(String header, Long id, OnboardingPlan plan, boolean activate) {
+    return publish(header, id, plan, activate, true);
+  }
+
+  /** 保留原发布请求的两项确认校验。 */
   @Override
   @Transactional(isolation = Isolation.READ_COMMITTED)
   public OnboardingSnapshot complete(
@@ -89,6 +96,12 @@ public class DddOnboardingService implements OnboardingUseCase {
       OnboardingPlan plan,
       boolean businessConfirmed,
       boolean revocationConfirmed) {
+    return publish(header, id, plan, true, businessConfirmed && revocationConfirmed);
+  }
+
+  /** 锁后用同一配置真值比较指纹和角色差集，领域聚合通过后保存差量。 */
+  private OnboardingSnapshot publish(
+      String header, Long id, OnboardingPlan plan, boolean activate, boolean confirmed) {
     return writes.global(
         header,
         () -> {
@@ -96,18 +109,15 @@ public class DddOnboardingService implements OnboardingUseCase {
           ApplicationOnboarding current = select(id);
           match(current, plan);
           ApplicationOnboarding.Configuration desired = configuration(plan);
-          if (!businessConfirmed || !revocationConfirmed)
-            throw BusinessException.bad("ONBOARDING_CONFIRMATION_REQUIRED", "请确认业务后端对象权限和专用环境撤权测试");
-          if (!current.application().enabled())
-            throw BusinessException.bad("ONBOARDING_INVALID", "请先恢复已移除应用");
-          List<String> errors = current.problems(desired);
-          if (!errors.isEmpty())
-            throw BusinessException.bad("ONBOARDING_INVALID", String.join("；", errors));
+          if (!confirmed) {
+            throw BusinessException.bad("ONBOARDING_CONFIRMATION_REQUIRED", "旧发布请求缺少确认");
+          }
+          ApplicationOnboarding updated = current.configure(desired, activate);
           if (grantsChanged(current.configuration(), desired)
               && !authorization.allows(
                   authentication.require(header).id(), "PUT", "/api/roles/{id}/permissions"))
             throw BusinessException.forbidden();
-          repository.save(current.connect(desired));
+          repository.save(updated);
           return view(select(id));
         });
   }
@@ -126,7 +136,7 @@ public class DddOnboardingService implements OnboardingUseCase {
   /** 比较完整当前配置，不使用客户端自报的检查通过状态。 */
   private void match(ApplicationOnboarding current, OnboardingPlan desired) {
     if (!view(current).plan().baseFingerprint().equals(desired.baseFingerprint()))
-      throw new BusinessException(409, "ONBOARDING_STALE", "配置已变化，请重新打开向导");
+      throw new BusinessException(409, "ONBOARDING_STALE", "配置已变化，请重新读取应用配置");
   }
 
   /** 角色权限只比较当前应用子集，其他应用不进入替换请求。 */

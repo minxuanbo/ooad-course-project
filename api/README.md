@@ -17,13 +17,13 @@ python -c "import json,pathlib,yaml; p=pathlib.Path('api'); d=yaml.safe_load((p/
 
 导出后核对YAML/JSON语义相等、45项操作、17项K、所有引用可解析，使用OpenAPI3.1校验器检查。类型/长度静态约束不能替代跨字段、归一化、状态、数据库、授权或范围验证。
 
-仓库契约1.9.0含45操作、37路径和94模型。x-management-scope为organization-read的入口按实际API查询全组织。Apifox项目9042431最近回读版本为1.8.0，写入须在用户明确授权范围内，写后回读。初始只配置RBAC及课程，未来新应用PENDING在完成接入前失败关闭。实际语义核对与部署状态见[验收入口](../docs/testing-acceptance.md)。
+仓库契约1.10.0含45操作、37路径和94模型。x-management-scope为organization-read的入口按实际API查询全组织。应用配置接口分别支持原子保存和显式开放登录。初始目录只配置RBAC及课程，新应用可以在PENDING时保存配置。Apifox项目9042431最近回读版本为1.8.0，写入须在用户明确授权范围内，写后回读。实际语义核对与运行版本见[验收入口](../docs/testing-acceptance.md)。
 
 ## Apifox真实服务器调试
 
 选择“服务器验收（真实RBAC）”（环境ID50398304），Base URL为http://114.116.254.25:8088，默认服务及模块8887289均使用此地址。接口路径已包含/api或/auth，不再额外拼/api。环境原有参数保留，不保存共享明文密码、RBAC JWT或课程JWT；本地Mock/云端Mock仅用于显式示例，不能作为真实授权或数据库测试。
 
-管理操作先调用/api/auth/login取得data.token，身份八项先调用/auth/login取得accessToken；两类JWT通过Bearer携带但受众不同，按各自鉴权配置填写，不混用。课程业务API仍在老师项目，本项目环境指向RBAC，不能改成课程80端口。日志systems目录、权限查询事件和clientIp随现行服务读取；18项PENDING应用只有计划授权，不允许外部登录通行。
+管理操作先调用/api/auth/login取得data.token，身份八项先调用/auth/login取得accessToken；两类JWT通过Bearer携带但受众不同，按各自鉴权配置填写，不混用。课程业务API仍在老师项目，本项目环境指向RBAC，不能改成课程80端口。日志systems目录、权限查询事件和clientIp随现行服务读取。外部应用通行要求当前处于启用和CONNECTED状态，并通过当前请求的授权检查。
 
 同步OpenAPI时只导入契约资源，环境通过environment命令单独维护，避免每次导入相对servers地址生成重复环境。保留现有Mock环境不代表默认使用Mock；客户端选择环境属于个人界面状态，执行前核对环境名称和最终请求URL。
 

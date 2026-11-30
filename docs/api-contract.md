@@ -1,6 +1,6 @@
 # API业务约束与接口阅读说明
 
-版本1.9.0。接口字段、方法、路径、必填、分页和响应模型的唯一机器规范为[api/openapi.yaml](../api/openapi.yaml)，[JSON](../api/openapi.json)由同一内容派生。37项RBAC操作及8项可选通用应用身份操作；核心首次授权仅RBAC，课程由独立首次配置接入，初始共两应用。应用目录从数据库登记事实读取，计划授权不等于实际通行。本文解释Schema不能独立表达的授权、范围、原子性和交互语义；文末页面对照仅作索引。
+版本1.10.0。接口字段、方法、路径、必填、分页和响应模型的唯一机器规范为[api/openapi.yaml](../api/openapi.yaml)，[JSON](../api/openapi.json)由同一内容派生。37项RBAC操作及8项可选通用应用身份操作；核心首次授权仅RBAC，课程由独立首次配置接入，初始共两应用。应用目录从数据库登记事实读取，计划授权不等于实际通行。本文解释Schema不能独立表达的授权、范围、原子性和交互语义；文末页面对照仅作索引。
 
 管理协议包含授予级别、人员目标保护、部门增删改名、范围总览及只读职位/角色摘要。GET /me增加最新实际routes、managementLevel、globalScope和departmentName，前端按路由能力与范围显示入口，不额外查询日志来探测权限。
 
@@ -65,11 +65,11 @@ RBAC目录包含34个独立操作权限/API资源及7个菜单。原17项K仍为
 
 ### 应用目录维护
 
-GET /api/systems继续为选择器返回完整数组；GET /api/systems/page为维护列表按code/name、enabled筛选并以同一快照计数分页。POST /api/systems接受code/name并返回201，新增默认启用、PENDING；code仅允许小写字母数字及下划线连字符，首字符为字母或数字，最多100，创建后不修改。name非空且最多191字符。PATCH /api/systems/{id}至少提供name、enabled、connectionStatus之一；接入状态仅PENDING/CONNECTED。字段边界以OpenAPI为准。
+GET /api/systems继续为选择器返回完整数组；GET /api/systems/page为维护列表按code/name、enabled筛选并以同一快照计数分页。POST /api/systems接受code/name并返回201，新增默认启用、PENDING；code仅允许小写字母数字及下划线连字符，首字符为字母或数字，最多100，创建后不修改。name非空且最多191字符。PATCH /api/systems/{id}至少提供name、enabled、connectionStatus之一。将CONNECTED设回PENDING可关闭登录。将PENDING设为CONNECTED返回400 ONBOARDING_INVALID，开放须走应用配置的显式操作。字段边界以OpenAPI为准。
 
 DELETE /api/systems/{id}逻辑移除并返回SystemVO，不物理删除关系。恢复使用PATCH enabled=true；不会恢复人工撤回的角色权限。目录未知ID沿既有资源边界403 MANAGEMENT_SCOPE_DENIED，不泄漏未获准系统；重复code返回409 APPLICATION_CODE_CONFLICT，并发/存储冲突409 DATA_CONFLICT。所有写同根锁后复核当前身份、实际API、可信根，并检查同一启用根用户仍有五级、LOGIN及完整K。尝试移除RBAC破坏该资格时409 LAST_ADMIN_REQUIRED并回滚。
 
-登记仅新增受管目录；接口、operationId、权限及业务对象规则仍须由接入配置完成，不能仅把PENDING改为CONNECTED就宣称第三方业务已接通。无应用代码白名单，不自动给任何角色授予新应用权限。
+登记创建启用的PENDING目录项，角色授予继续由有选权能力的管理员显式提交。应用列表及登记完成处可进入当前应用配置，维护API、operationId、权限和角色子集。外部通行要求应用已登记、启用、CONNECTED且具备本次请求所需的有效登录资格及授权。业务对象规则由接入应用执行。
 
 ### 日志快照
 
@@ -170,8 +170,8 @@ GET /api/users/{id}/roles的lockedRoleIds表示按当前管理范围、人员保
 | 角色与权限、部门节点 | `GET /api/roles/{id}/permissions` | 完整直接权限集合 | 路径/query/无body，见规范 | RolePermissionsVO |
 | 角色与权限、部门节点 | `PUT /api/roles/{id}/permissions` | 整体替换角色权限 | IdsDTO | RolePermissionsVO |
 | 应用管理 | `GET /api/systems/page` | 维护列表分页搜索和状态筛选 | SystemQueryDTO | SystemPageVO |
-| 应用管理 | `POST /api/systems` | 登记待接入系统 | SystemCreateDTO | SystemVO |
-| 应用管理 | `PATCH /api/systems/{id}` | 名称、接入与启停状态 | SystemPatchDTO | SystemVO |
+| 应用管理 | `POST /api/systems` | 登记应用，初始登录未开放 | SystemCreateDTO | SystemVO |
+| 应用管理、应用配置 | `PATCH /api/systems/{id}` | 更新名称、启用状态或关闭应用登录 | SystemPatchDTO | SystemVO |
 | 应用管理 | `DELETE /api/systems/{id}` | 逻辑移除，保留历史 | 无body | SystemVO |
 | 资源与映射 | `GET /api/systems` | 已登记系统目录 | 路径/query/无body，见规范 | 数组 |
 | 资源与映射 | `GET /api/permissions/tree` | 权限树目录 | 路径/query/无body，见规范 | 数组 |
@@ -182,7 +182,7 @@ GET /api/users/{id}/roles的lockedRoleIds表示按当前管理范围、人员保
 | 资源与映射 | `PUT /api/permissions/{id}/apis` | 整体替换权限API映射 | IdsDTO | PermissionApisVO |
 | 鉴权日志 | `GET /api/authorization-logs` | 最小鉴权日志快照查询 | 路径/query/无body，见规范 | LogPageVO |
 
-前端目标页面与状态见[前端设计](frontend-design.md)。获批离线原型见[prototype](../prototype/index.html)，正式Vue初始展示RBAC和课程两应用；后续可通过应用管理和接入向导登记第三个系统，新登记PENDING，完成配置后才提供真实业务通行。课程业务界面继续使用老师原始前端。原型不作为真实HTTP或完整界面验收。
+正式Vue初始展示RBAC和课程。后续可在应用管理登记第三个应用，进入当前应用配置并单独开放登录。RBAC本身沿用资源与API页，课程业务界面继续使用老师原始前端。页面、状态和原型边界见[前端设计](frontend-design.md)。
 
 初始化走离线命令，不新增HTTP初始化入口。课程接入见[专门记录](course-integration.md)，RBAC不承载老师的课程业务路径、模拟外系统路径或旧归档接口。
 
@@ -200,19 +200,28 @@ GET /api/users/{id}/roles的lockedRoleIds表示按当前管理范围、人员保
 八项仅显式启用时提供，由RBAC两策略实现，不属于管理API或K；课程业务处理器仍在老师工程。
 
 
-## 应用接入事务与协议检查
+## 应用配置与开放登录
 
-`GET /api/systems/{id}/onboarding`读取当前快照；`POST .../import`只解析上传的内联OpenAPI，不写库。`POST .../check`比较指纹并校验关联，选填专用凭据探测当前已发布配置；`POST .../complete`在锁后重新执行所有业务检查，不能拿检查结果作为授权凭据。四项均为独立操作权限，不增加K17。
+应用配置的读取、导入预览、诊断与写入分别授权。四项操作要求可信根直属、有有效五级和对应实际API，K仍为17项。不存在或范围外应用返回403，RBAC自身返回409 ONBOARDING_RBAC_RESERVED。
 
-每份草稿含entryUrl、独立loginPermissionCode、API/权限/operationId目录和角色本应用子集。父级只能是同应用菜单，树无环；API权限启用须完整映射启用接口；已有权限/API不能删除，停用必须明确；每个受控操作对应同应用API及有效映射；至少一个启用角色明确取得独立登录资格。LOGIN选菜单/按钮且不映射业务API，因此只授登录不会隐含业务能力。角色子集未变化时无需额外选权API，有变化时必须同时取得该API。不存在或范围外应用403；RBAC自身409 ONBOARDING_RBAC_RESERVED。
+配置快照包含入口说明、独立登录项、API及operationId目录、权限树和角色的本应用权限子集。手工编辑和应用OpenAPI预览项只改当前草稿，导入接口只读解析内联规范。已登记API以方法和路径标识并保存ID。更换时新增替代API，按需显式调整映射和操作元数据，再停用旧API；旧记录、仍指向它的引用和历史日志可追溯。导入时若要保留同一个operationId并改指替代API，须显式勾选覆盖同名操作，核对条件门禁并保存。权限编码及ID也须保留。每次保存检查同应用父级和映射、无环、启用API型权限映射启用的同应用API及操作元数据引用。独立LOGIN是无业务API映射的启用菜单或按钮。只有本应用角色子集实际变化时才额外校验角色选权API，其他应用权限和人员角色关联保持原值。
 
-指纹覆盖配置、应用身份/名称/启停/接入状态和角色定义摘要；不把授权缓存到JWT。冲突返回409 ONBOARDING_STALE并保留前端草稿。关联错误400 ONBOARDING_INVALID，缺人工确认400 ONBOARDING_CONFIRMATION_REQUIRED，坏规范400 OPENAPI_INVALID，持久化冲突409 DATA_CONFLICT；不得部分提交。完成后CONNECTED不代表课程等业务对象权限已由RBAC实现。
+写入在共同根锁后重验资格、实际API、最新指纹与配置关系，原子保存差量并执行维护者保护。指纹覆盖配置以及应用身份、名称、启停、接入状态和角色定义摘要。
 
-协议探测仅访问本进程实际HTTP端口，使用专用账号并清理本次会话，不改变该账号原角色。配置有效与协议PASS是两种结果；PENDING应用预期403显示待启用。自动检查不伪造业务对象验证或授撤权成功。测试账号及口令不进入数据库/日志/浏览器存储，完成复检或关闭后清空。entryUrl只提供说明和精确身份Origin；未登记、停用或待接入来源不被动态开放，已配置固定来源继续兼容。
+| 提交方式 | 条件和效果 |
+| --- | --- |
+| `activate=false` | 保存有效配置并保持当前PENDING或CONNECTED。可先保存目录，再配置启用角色的LOGIN授权和启用受控API的映射。 |
+| `activate=true` | 应用须启用。以保存后的角色子集为准，至少一个启用角色持有有效独立LOGIN。每个启用的受控操作须至少由一个启用权限映射，且该权限的全部映射均指向启用的同应用API。保存并将状态设为CONNECTED。 |
+| 旧请求 | `activate`缺省或为null时，`businessConfirmed`与`revocationConfirmed`均为true才按开放处理。提供布尔型`activate`时以它为准。 |
+| 关闭登录 | 获准通过PATCH设置PENDING保留配置与角色授权。后续外部登录与受控访问按当前状态拒绝。停用应用单独设置enabled=false，保留原接入状态。 |
 
-| 接入向导 | 操作 | 请求 | 成功data |
+配置冲突返回409 ONBOARDING_STALE，关联或开放条件错误、外部应用通过PATCH从PENDING直接改为CONNECTED均返回400 ONBOARDING_INVALID，请求形状错误返回400 INVALID_ARGUMENT，坏规范返回400 OPENAPI_INVALID，持久化冲突返回409 DATA_CONFLICT，写入失败整体回滚。旧服务入口的缺确认错误码保留为ONBOARDING_CONFIRMATION_REQUIRED。外部请求以实时数据复核登录资格和API授权，具体业务对象由接入应用检查。
+
+诊断比对当前指纹并校验草稿的开放条件。提供成对专用凭据时可探测已保存配置，实际请求限本机身份端点，完成后清理临时会话，凭据只在当前操作内存使用。PENDING的外部登录403作为待开放结果返回。配置校验结果及协议探测结果分开记录，保存和开放均可独立执行。entryUrl用于展示和外部身份的精确Origin，动态来源须启用且CONNECTED，显式固定来源继续兼容。
+
+| 应用配置 | 操作 | 请求 | 成功data |
 | --- | --- | --- | --- |
 | 当前配置 | GET /api/systems/{id}/onboarding | 路径id | OnboardingSnapshotVO |
 | 只读导入 | POST /api/systems/{id}/onboarding/import | OnboardingImportDTO | OnboardingImportVO |
-| 自动检查 | POST /api/systems/{id}/onboarding/check | OnboardingCheckDTO | OnboardingReportVO |
-| 原子完成 | POST /api/systems/{id}/onboarding/complete | OnboardingCompleteDTO | OnboardingSnapshotVO |
+| 可选诊断 | POST /api/systems/{id}/onboarding/check | OnboardingCheckDTO | OnboardingReportVO |
+| 保存配置或开放登录 | POST /api/systems/{id}/onboarding/complete | OnboardingCompleteDTO | OnboardingSnapshotVO |

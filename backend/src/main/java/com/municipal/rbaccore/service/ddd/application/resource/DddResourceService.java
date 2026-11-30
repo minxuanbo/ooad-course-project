@@ -64,17 +64,19 @@ public class DddResourceService implements ResourceUseCase {
   public SystemResult patchSystem(String header, Long id, UpdateSystemCommand command) {
     return writes.global(
         header,
-        () ->
-            systemResult(
-                systems.save(
-                    selectSystem(id)
-                        .revise(
-                            command.getName(),
-                            command.getEnabled(),
-                            command.getConnectionStatus() == null
-                                ? null
-                                : ApplicationSystem.Connection.valueOf(
-                                    command.getConnectionStatus().name())))));
+        () -> {
+          ApplicationSystem system = selectSystem(id);
+          ApplicationSystem.Connection status =
+              command.getConnectionStatus() == null
+                  ? null
+                  : ApplicationSystem.Connection.valueOf(command.getConnectionStatus().name());
+          if (!system.isRbac() && status == ApplicationSystem.Connection.CONNECTED
+              && !system.connected()) {
+            throw BusinessException.bad("ONBOARDING_INVALID", "请在应用配置中开放登录");
+          }
+          return systemResult(
+              systems.save(system.revise(command.getName(), command.getEnabled(), status)));
+        });
   }
 
   /** 移除仅关闭应用可用性，引用、ID和日志仍保留。 */

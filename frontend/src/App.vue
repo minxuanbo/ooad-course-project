@@ -55,7 +55,7 @@ const navGroups = computed(() => {
     .filter((group) => group.items.length)
 })
 const currentNavigation = computed(() => /^\/applications\/\d+\/onboarding$/.test(route.path)
-  ? { label: '应用接入向导', group: '权限管理' }
+  ? { label: '应用配置', group: '权限管理' }
   : route.path === '/' && !canRoute('GET', '/overview')
   ? { label: '工作台', group: '工作台' }
   : navigation.find((item) => item.path === route.path))

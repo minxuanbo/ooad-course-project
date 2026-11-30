@@ -5,7 +5,9 @@ async function setup(page, mode = 'admin') {
   const state = { rows: [{ id: 1, code: 'rbac', name: 'RBAC权限管理', enabled: true,
     connectionStatus: 'CONNECTED' }], writes: [], errors: [], calls: [] }
   const grants = mode === 'login' ? [] : ['GET /api/systems/page']
-  if (mode === 'admin') grants.push('POST /api/systems', 'PATCH /api/systems/{id}', 'DELETE /api/systems/{id}')
+  const administrator = mode === 'admin' || mode === 'direct'
+  if (administrator) grants.push('POST /api/systems', 'PATCH /api/systems/{id}', 'DELETE /api/systems/{id}')
+  if (mode === 'direct') grants.push('GET /api/systems/{id}/onboarding')
   grants.push('POST /api/auth/login')
   const user = { id: 1, username: 'application-fixture', name: '测试管理员', departmentId: 1,
     departmentName: '测试总公司', managementLevel: 5, globalScope: true,
@@ -23,8 +25,17 @@ async function setup(page, mode = 'admin') {
       const rows = state.rows.filter((row) => (row.code + row.name).toLowerCase().includes(q) &&
         (enabled === null || String(row.enabled) === enabled))
       data = { items: rows.slice(pageNumber * size, (pageNumber + 1) * size), total: rows.length, page: pageNumber, size }
+    } else if (method === 'GET' && path === '/api/systems/2/onboarding' && mode === 'direct') {
+      data = {
+        system: state.rows.find((row) => row.id === 2),
+        roles: [],
+        plan: {
+          baseFingerprint: 'a'.repeat(64), entryUrl: null, loginPermissionCode: null,
+          apis: [], permissions: [], operations: [], roleGrants: [],
+        },
+      }
     } else {
-      expect(mode).toBe('admin')
+      expect(administrator).toBe(true)
       const body = method === 'DELETE' ? null : request.postDataJSON()
       state.writes.push({ method, path, body })
       if (method === 'POST') {

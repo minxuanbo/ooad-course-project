@@ -29,12 +29,16 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-user-test")
 class R21OnboardingContractTest extends OnboardingContractFixture {
   private static final String APPLICATION_ME = "/auth/me";
+  private static final String APPLICATION = "/api/systems/2";
 
   /** 对象权限元数据与部分门禁保留，动态修改无需重启且不会恢复人工撤权。 */
   @Test
   @DisplayName("TC-R21 元数据二次维护保留主键及其他应用关系，撤销独立LOGIN即时拒绝")
   void R21_ReconfigureAndRevokeLogin() {
     String admin = token();
+    assertEquals(1, jdbc.update(
+        "INSERT INTO role_permissions SELECT 3,id FROM permissions"
+            + " WHERE system_id=1 AND code='rbac.users.read'"));
     Map<String, Object> desired = plan(admin);
     call(
         HttpMethod.POST,
@@ -49,13 +53,24 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
     desired = mutable(mapper.convertValue(published, Map.class));
     rows(desired, "operations").getFirst().put("requiresPermission", false);
     rows(desired, "permissions").get(0).put("parentCode", "");
+    rows(desired, "roleGrants").stream()
+        .filter(item -> ((Number) item.get("roleId")).intValue() == 3)
+        .findFirst()
+        .orElseThrow()
+        .put("permissionCodes", List.of("sensitive", "LOGIN", "DOC_READ"));
     desired.put("entryUrl", null);
+    List<Long> otherApplicationPermissions = jdbc.queryForList(
+        "SELECT rp.permission_id FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id"
+            + " WHERE rp.role_id=3 AND p.system_id=1 ORDER BY rp.permission_id", Long.class);
     call(
         HttpMethod.POST,
         WIZARD + "/complete",
         admin,
-        Map.of("plan", desired, "businessConfirmed", true, "revocationConfirmed", true),
+        Map.of("plan", desired, "activate", false),
         200);
+    assertEquals(otherApplicationPermissions, jdbc.queryForList(
+        "SELECT rp.permission_id FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id"
+            + " WHERE rp.role_id=3 AND p.system_id=1 ORDER BY rp.permission_id", Long.class));
     assertEquals(
         originalPermission,
         jdbc.queryForObject(
@@ -127,7 +142,7 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
         http.exchange(APPLICATION_ME, HttpMethod.OPTIONS, new HttpEntity<>(headers), String.class);
     assertEquals(200, allowed.getStatusCode().value());
     assertEquals("https://documents.example", allowed.getHeaders().getAccessControlAllowOrigin());
-    call(HttpMethod.DELETE, "/api/systems/2", admin, null, 200);
+    call(HttpMethod.PATCH, APPLICATION, admin, Map.of("connectionStatus", "PENDING"), 200);
     assertEquals(
         403,
         http.exchange(APPLICATION_ME, HttpMethod.OPTIONS, new HttpEntity<>(headers), String.class)

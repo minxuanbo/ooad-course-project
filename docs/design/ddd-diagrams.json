@@ -487,7 +487,7 @@
     },
     {
       "id": "onboarding",
-      "title": "应用接入配置",
+      "title": "应用配置",
       "service": "DddOnboardingService",
       "port": "OnboardingUseCase",
       "repository": "OnboardingRepository",
@@ -502,8 +502,8 @@
         "- roles: List<RoleOption>"
       ],
       "methods": [
-        "+ problems(desired): List<String>",
-        "+ connect(desired): ApplicationOnboarding"
+        "+ problems(desired, activating): List<String>",
+        "+ configure(desired, activate): ApplicationOnboarding"
       ],
       "policy": "OnboardingCodec",
       "policyMethods": [
@@ -511,6 +511,7 @@
       ],
       "serviceMethods": [
         "+ snapshot(header, id): OnboardingSnapshot",
+        "+ save(header, id, plan, activate): OnboardingSnapshot",
         "+ check(header, id, plan, account, password): OnboardingReport",
         "+ complete(header, id, plan, business, revocation): OnboardingSnapshot"
       ],
@@ -2407,11 +2408,11 @@
     },
     {
       "id": "onboarding-publication",
-      "title": "接入配置校验与发布",
+      "title": "应用配置校验与保存",
       "source": "service/structured/onboarding/StructuredOnboardingService.java",
-      "anchor": "complete(",
+      "anchor": "publish(",
       "dddSource": "DddOnboardingService",
-      "dddAnchor": "complete",
+      "dddAnchor": "publish",
       "structured": {
         "lifelines": [
           "service: StructuredOnboardingService"
@@ -2420,25 +2421,25 @@
           [
             0,
             1,
-            "complete 的差异片段"
+            "save 的差异片段"
           ],
           [
             1,
             1,
-            "errors = problems(before.plan(), desired, before.roles())"
+            "errors = problems(before, desired, activate)"
           ],
           [
             1,
             1,
-            "persist(system, desired)"
+            "persist(system, desired, activate)"
           ]
         ],
         "notes": [
           {
             "who": 1,
             "lines": [
-              "事务脚本独立校验树、映射、角色子集与目录保留。",
-              "persist内部差量写入关联并保存应用，保留人员与跨应用授权。"
+              "事务脚本检查树、映射和角色子集，开放登录时校验开放条件。",
+              "persist差量保存关联，并按activate更新登录状态。"
             ]
           }
         ]
@@ -2453,30 +2454,25 @@
           [
             0,
             1,
-            "complete 的差异片段"
+            "save 的差异片段"
           ],
           [
             1,
             2,
-            "errors = problems(desired)"
-          ],
-          [
-            1,
-            2,
-            "connected = connect(desired)"
+            "updated = configure(desired, activate)"
           ],
           [
             1,
             3,
-            "save(connected)"
+            "save(updated)"
           ]
         ],
         "notes": [
           {
             "who": 1,
             "lines": [
-              "聚合表达配置不变量并返回连接后的新领域值。",
-              "仓储适配器承担差量持久化；应用不依赖JPA。"
+              "聚合在configure内校验，返回与activate对应的新配置值。",
+              "仓储适配器差量保存配置及应用状态。"
             ]
           }
         ]
@@ -2831,32 +2827,32 @@
         "method": "GET",
         "path": "/api/systems/{id}/onboarding",
         "useCase": "OnboardingUseCase.snapshot",
-        "fragments": "onboarding-publication（同一接入配置边界）",
-        "reason": "结构化独立事务脚本校验和JPA读写；DDD聚合problems/connect与领域仓储。解析、指纹和真实HTTP协议探测为共用技术，不绘制重复流程。"
+        "fragments": "应用配置类图",
+        "reason": "Structured从JPA读取配置，DDD从领域仓储读取聚合。指纹算法共用。"
       },
       {
         "operationId": "previewOnboardingOpenApi",
         "method": "POST",
         "path": "/api/systems/{id}/onboarding/import",
         "useCase": "OnboardingUseCase.preview",
-        "fragments": "onboarding-publication（同一接入配置边界）",
-        "reason": "结构化独立事务脚本校验和JPA读写；DDD聚合problems/connect与领域仓储。解析、指纹和真实HTTP协议探测为共用技术，不绘制重复流程。"
+        "fragments": "应用配置类图与共用解析",
+        "reason": "两策略各自读取应用事实，OpenAPI解析为共用技术。"
       },
       {
         "operationId": "checkOnboarding",
         "method": "POST",
         "path": "/api/systems/{id}/onboarding/check",
         "useCase": "OnboardingUseCase.check",
-        "fragments": "onboarding-publication",
-        "reason": "结构化独立事务脚本校验和JPA读写；DDD聚合problems/connect与领域仓储。解析、指纹和真实HTTP协议探测为共用技术，不绘制重复流程。"
+        "fragments": "onboarding-publication（复用校验差异）",
+        "reason": "Structured由事务脚本校验开放条件，DDD由聚合problems校验。真实HTTP诊断共用。"
       },
       {
         "operationId": "completeOnboarding",
         "method": "POST",
         "path": "/api/systems/{id}/onboarding/complete",
-        "useCase": "OnboardingUseCase.complete",
+        "useCase": "OnboardingUseCase.save",
         "fragments": "onboarding-publication",
-        "reason": "结构化独立事务脚本校验和JPA读写；DDD聚合problems/connect与领域仓储。解析、指纹和真实HTTP协议探测为共用技术，不绘制重复流程。"
+        "reason": "Structured校验后差量写入JPA。DDD经configure产生新领域值并交领域仓储保存。兼容的complete进入同一写流程。"
       }
     ],
     "offline": [

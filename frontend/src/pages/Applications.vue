@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, canRoute, notify, refreshSession, session } from '../api.js'
-import { errorText, RequestGeneration } from '../lib/presentation.js'
+import { errorText, RequestGeneration, resourcePageAvailable } from '../lib/presentation.js'
 import PageActions from '../components/PageActions.vue'
 import Pagination from '../components/Pagination.vue'
 import Modal from '../components/Modal.vue'
@@ -12,9 +12,28 @@ const router = useRouter()
 const rows = ref([]), page = ref(0), total = ref(0), q = ref(''), enabled = ref('')
 const busy = ref(false), saving = ref(false), error = ref(''), actionError = ref('')
 const editing = ref(null), changing = ref(null), actionDenied = ref(false)
-const form = ref({ code: '', name: '', connectionStatus: 'PENDING' })
+const form = ref({ code: '', name: '' })
 const generation = new RequestGeneration()
 const may = (method, path) => canRoute(method, path, true)
+const canReadConfiguration = () =>
+  session.me?.user.managementLevel === 5 && may('GET', '/systems/{id}/onboarding')
+let active = true
+
+/** 本系统直接进入原有资源维护，外部应用进入当前应用的配置。 */
+function canConfigure(system) {
+  return system.code === 'rbac' ? resourcePageAvailable(canRoute) : canReadConfiguration()
+}
+
+function configure(system) {
+  if (canConfigure(system)) {
+    return router.push(system.code === 'rbac' ? '/resources' : '/applications/' + system.id + '/onboarding')
+  }
+}
+
+function loginStatus(system) {
+  if (!system.enabled) return '应用已停用'
+  return system.connectionStatus === 'CONNECTED' ? '登录已开放' : '登录未开放'
+}
 
 /** 登记目录由数据库筛选计数并分页；晚响应不能覆盖已关闭页面。 */
 async function load(next = 0) {
@@ -41,25 +60,30 @@ async function load(next = 0) {
 function edit(system = null) {
   if (saving.value || !may(system ? 'PATCH' : 'POST', system ? '/systems/{id}' : '/systems')) return
   editing.value = system || { create: true }
-  form.value = { code: system?.code || '', name: system?.name || '', connectionStatus: system?.connectionStatus || 'PENDING' }
+  form.value = { code: system?.code || '', name: system?.name || '' }
   actionError.value = ''
   actionDenied.value = false
 }
 
-/** 新登记仅为待接入，修改不会建立业务接口或给任何角色自动选权。 */
+/** 新登记先关闭登录，应用资料提交和角色授权分别处理。 */
 async function save() {
-  if (saving.value || actionDenied.value) return
+  if (!editing.value || saving.value || actionDenied.value) return
   saving.value = true
   actionError.value = ''
   try {
-    await api(editing.value.create ? '/systems' : '/systems/' + editing.value.id,
-      editing.value.create ? 'POST' : 'PATCH', editing.value.create
+    const creating = editing.value.create === true
+    const system = await api(creating ? '/systems' : '/systems/' + editing.value.id,
+      creating ? 'POST' : 'PATCH', creating
         ? { code: form.value.code.trim(), name: form.value.name.trim() }
-        : { name: form.value.name.trim(), connectionStatus: form.value.connectionStatus })
+        : { name: form.value.name.trim() })
+    if (!active) return
     editing.value = null
-    notify('应用资料已保存，授权仍需单独配置。')
-    await refreshSession()
-    await load(page.value)
+    notify(creating ? '应用已登记，可配置 API 和权限。' : '应用资料已保存。')
+    if (creating && canReadConfiguration()) {
+      await configure(system)
+    } else {
+      await load(page.value)
+    }
   } catch (e) {
     actionError.value = errorText(e)
     if (e.status === 403) actionDenied.value = true
@@ -97,7 +121,10 @@ async function confirmChange() {
 }
 
 onMounted(() => load())
-onUnmounted(() => generation.cancel())
+onUnmounted(() => {
+  active = false
+  generation.cancel()
+})
 </script>
 <template>
   <PageActions :busy="busy || saving" @refresh="load(page)">
@@ -112,16 +139,21 @@ onUnmounted(() => generation.cancel())
       <label>管理状态<select v-model="enabled"><option value="">全部</option><option value="true">受管中</option><option value="false">已移除</option></select></label>
       <button class="primary" :disabled="busy || saving">查询</button>
     </form>
-    <p class="muted">新增应用默认待接入；移除会停止访问并保留目录、原有授权关系和历史日志。接入业务仍需配置真实权限与接口。</p>
+    <p class="muted">新增应用后即可配置 API 和权限。移除会关闭访问并保留目录、原授权和历史日志。</p>
     <p v-if="error" class="error" role="alert">{{ error }}<button class="secondary" :disabled="busy" @click="load(page)">重试</button></p>
     <div class="table-scroll"><table>
-      <thead><tr><th>系统名称</th><th>稳定编码</th><th>接入状态</th><th>管理状态</th><th>操作</th></tr></thead>
+      <thead><tr><th>系统名称</th><th>稳定编码</th><th>登录状态</th><th>管理状态</th><th>操作</th></tr></thead>
       <tbody><tr v-for="system in rows" :key="system.id">
         <td>{{ system.name }}</td><td class="mono">{{ system.code }}</td>
-        <td><span class="badge" :class="system.connectionStatus === 'CONNECTED' ? 'green' : 'blue'">{{ system.connectionStatus === 'CONNECTED' ? '已接入' : '待接入' }}</span></td>
+        <td><span class="badge" :class="{ green: system.enabled && system.connectionStatus === 'CONNECTED' }">{{ loginStatus(system) }}</span></td>
         <td>{{ system.enabled ? '受管中' : '已移除' }}</td>
-        <td class="row-actions"><button class="text-button" :disabled="busy || saving || system.code === 'rbac' || session.me?.user.managementLevel !== 5 || !may('GET', '/systems/{id}/onboarding')" :title="system.code === 'rbac' ? 'RBAC自身通过资源与API维护' : '查看或配置该应用接入'" @click="router.push('/applications/' + system.id + '/onboarding')">配置接入</button><button class="text-button" :disabled="saving || !may('PATCH', '/systems/{id}')" title="需具备应用资料维护权限" @click="edit(system)">编辑</button>
-          <button class="text-button" :class="{ danger: system.enabled }" :disabled="saving || !may(system.enabled ? 'DELETE' : 'PATCH', '/systems/{id}')" title="需具备对应移除或恢复权限" @click="change(system)">{{ system.enabled ? '移除' : '恢复' }}</button></td>
+        <td class="row-actions">
+          <button class="text-button" :disabled="busy || saving || !canConfigure(system)" @click="configure(system)">
+            {{ system.code === 'rbac' ? '资源与API' : '配置应用' }}
+          </button>
+          <button class="text-button" :disabled="saving || !may('PATCH', '/systems/{id}')" title="需具备应用资料维护权限" @click="edit(system)">编辑</button>
+          <button class="text-button" :class="{ danger: system.enabled }" :disabled="saving || !may(system.enabled ? 'DELETE' : 'PATCH', '/systems/{id}')" title="需具备对应移除或恢复权限" @click="change(system)">{{ system.enabled ? '移除' : '恢复' }}</button>
+        </td>
       </tr><tr v-if="!rows.length"><td colspan="5" class="empty">{{ busy ? '正在读取应用…' : error ? '应用读取失败' : '暂无匹配应用' }}</td></tr></tbody>
     </table></div>
     <Pagination :page="page" :size="20" :total="total" :busy="busy || saving" @change="load" />
@@ -130,8 +162,7 @@ onUnmounted(() => generation.cancel())
     <form @submit.prevent="save">
       <label>系统编码<input v-model="form.code" required maxlength="100" pattern="[a-z0-9][a-z0-9_-]*" :disabled="!editing.create || saving" /></label>
       <label>系统名称<input v-model="form.name" required maxlength="191" :disabled="saving" /></label>
-      <label v-if="!editing.create">接入状态<select v-model="form.connectionStatus" :disabled="saving"><option value="PENDING">待接入</option><option value="CONNECTED">已接入</option></select></label>
-      <p class="muted">稳定编码创建后不可修改。标记已接入不会自动实现业务接口或授予业务权限。</p>
+      <p class="muted">应用编码创建后保持不变。登录状态在应用配置中单独维护。</p>
       <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
       <footer class="dialog-actions"><button type="button" class="secondary" :disabled="saving" @click="editing = null">取消</button><button class="primary" :disabled="saving || actionDenied || !form.name.trim()">保存</button></footer>
     </form>

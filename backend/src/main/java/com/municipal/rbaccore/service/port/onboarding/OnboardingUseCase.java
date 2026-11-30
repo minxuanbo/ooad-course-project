@@ -14,7 +14,10 @@ public interface OnboardingUseCase {
   OnboardingReport check(
       String header, Long id, OnboardingPlan plan, String account, String password);
 
-  /** 锁后重读及检查，确认对象权限和专用环境撤权后发布。 */
+  /** 锁后校验配置并保存，由请求明确决定是否同时开放登录。 */
+  OnboardingSnapshot save(String header, Long id, OnboardingPlan plan, boolean activate);
+
+  /** 兼容明确确认两项的原发布请求。 */
   OnboardingSnapshot complete(
       String header,
       Long id,

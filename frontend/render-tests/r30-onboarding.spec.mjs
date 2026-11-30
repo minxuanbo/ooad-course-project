@@ -1,12 +1,18 @@
 import { test, expect } from '@playwright/test'
-import { setup } from './onboarding.fixture.mjs'
+import { openConfiguration } from './onboarding.fixture.mjs'
 
-/** 只读权限不因打开向导而扩大。 */
-test('TC-R30 只读向导保留无权按钮并置灰',async({page})=>{
-  const state=await setup(page,'reader')
-  await page.getByRole('button',{name:'配置接入',exact:true}).click()
-  await expect(page.getByLabel('访问入口（可选）',{exact:true})).toBeDisabled()
-  await page.getByRole('button',{name:'下一步',exact:true}).click()
-  await expect(page.getByRole('button',{name:'预览导入',exact:true})).toBeDisabled()
-  expect(state.writes).toEqual([]);expect(state.checks).toEqual([])
+/** 有权查看应用详情时仍逐次检查配置、角色和登录写入权限。 */
+test('TC-R30 只读应用配置保留操作入口并禁用写入', async ({ page }) => {
+  const state = await openConfiguration(page, 'reader')
+  for (const name of ['添加 API', '保存配置']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeDisabled()
+  }
+  await page.getByText('从 OpenAPI 导入', { exact: true }).click()
+  await expect(page.getByRole('button', { name: '预览导入', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: '登录设置', exact: true }).click()
+  await expect(page.getByLabel('应用地址（可选）', { exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '开放登录', exact: true })).toBeDisabled()
+  expect(state.writes).toEqual([])
+  expect(state.checks).toEqual([])
+  expect(state.unexpected).toEqual([])
 })

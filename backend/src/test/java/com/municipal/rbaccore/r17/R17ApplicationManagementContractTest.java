@@ -20,7 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
     properties = "spring.config.name=application-core-user-test")
 @ActiveProfiles("core-user-test")
 class R17ApplicationManagementContractTest extends ApplicationManagementContractFixture {
-  /** 登记、编辑、移除及恢复只改接入状态，不删除原目录或历史。 */
+  /** 登记、编辑、移除及恢复保留同一个应用编号及登录状态。 */
   @Test
   @DisplayName("TC-R17 管理员在界面契约新增第三个系统并可移除恢复")
   void R17_CreateReviseRemoveAndRestore() {
@@ -40,7 +40,7 @@ class R17ApplicationManagementContractTest extends ApplicationManagementContract
                 HttpMethod.PATCH,
                 SYSTEMS + "/" + id,
                 admin,
-                Map.of("name", "第三系统改名", "connectionStatus", "CONNECTED"))
+                Map.of("name", "第三系统改名"))
             .getStatusCode()
             .value());
     assertEquals(
@@ -52,6 +52,15 @@ class R17ApplicationManagementContractTest extends ApplicationManagementContract
             .getStatusCode()
             .value());
     assertTrue(jdbc.queryForObject("SELECT enabled FROM systems WHERE id=?", Boolean.class, id));
+    assertEquals(
+        "PENDING",
+        jdbc.queryForObject("SELECT connection_status FROM systems WHERE id=?", String.class, id));
+    assertEquals(
+        0,
+        jdbc.queryForObject("SELECT COUNT(*) FROM permissions WHERE system_id=?", Integer.class, id));
+    assertEquals(
+        0,
+        jdbc.queryForObject("SELECT COUNT(*) FROM api_resources WHERE system_id=?", Integer.class, id));
   }
 
   /** 独立API和可信根都不可被界面输入代替。 */
@@ -127,7 +136,7 @@ class R17ApplicationManagementContractTest extends ApplicationManagementContract
 
   /** 接受长度上限和单字段修改，启停筛选与目录当前事实一致。 */
   @Test
-  @DisplayName("TC-R17 应用长度上限、单独接入状态及启停筛选可真实往返")
+  @DisplayName("TC-R17 应用长度上限及启停筛选可真实往返")
   void R17_ValidBoundariesAndCurrentState() {
     String admin = token(1);
     JsonNode created = call(HttpMethod.POST, SYSTEMS, admin,
@@ -135,8 +144,6 @@ class R17ApplicationManagementContractTest extends ApplicationManagementContract
     long id = created.path("id").asLong();
     assertEquals(100, created.path("code").asText().length());
     assertEquals(191, created.path("name").asText().length());
-    assertEquals(200, call(HttpMethod.PATCH, SYSTEMS + "/" + id, admin,
-        Map.of("connectionStatus", "CONNECTED")).getStatusCode().value());
     assertEquals(200, call(HttpMethod.DELETE, SYSTEMS + "/" + id, admin, null).getStatusCode().value());
     JsonNode inactive = call(HttpMethod.GET, SYSTEMS + "/page?enabled=false", admin, null).getBody().path("data");
     assertEquals(1, inactive.path("total").asInt());

@@ -102,8 +102,10 @@ async function load(next = 0) {
     const registered = canReadSystems ? await api('/systems') : []
     if (!generation.current(version) || identity !== identityKey()) return
     systems.value = registered
-    if (!systems.value.some((item) => String(item.id) === systemId.value))
-      systemId.value = String(systems.value[0]?.id || '')
+    if (!registered.some((item) => String(item.id) === systemId.value)) {
+      const defaultSystem = registered.find((item) => item.code === 'rbac') || registered[0]
+      systemId.value = String(defaultSystem?.id || '')
+    }
     if (canReadSystems && !systemId.value) throw Error('尚未初始化RBAC资源目录。')
     if (requestedTab === 'permissions') {
       if (!canRoute('GET', '/permissions/tree', true)) throw Error('当前没有读取权限目录的权限。')

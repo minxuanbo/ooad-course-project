@@ -1,16 +1,14 @@
 # 应用和界面用例
 
-多个输入类别各自执行，记录实际响应和数据状态。本次静态核对以 1.8.0 为基线。现行应用通过六步向导完成发布。Task 3 的用例规定登记后直接配置、手工增加 API、独立保存及开放的目标行为。
+各输入类别分别执行，记录实际响应和数据状态。应用从登记完成处或列表直接进入配置，先保存本应用资源，再按需开放登录或执行诊断。契约依据仓库 1.10.0。
 
 ## TC-R17 · 登记、改名和启停应用
 
 - 前置与等价类。唯一合法编码、重复和非法编码、空白或超长名称、无写权限；配置中有已授角色与日志。
-- 操作。新增、改名后停用及恢复，再查目录、关联和历史。
-- 预期。成功创建 201；非法 400、重复 409、无权 403。编码固定，停用切断访问；恢复使用原编号与记录，不恢复已撤的授权。
+- 操作。登记第三个应用并从成功结果进入配置，再从列表重新进入。改名、停用及恢复后查目录、角色子集和历史。
+- 预期。成功创建 201，状态为启用、PENDING，已有角色权限保持。按当前应用显示配置。非法 400、重复 409、无权 403。停用切断访问，恢复保留原编号、关系和登录状态，按当前有效授权决定通行。
 
 ## TC-R18 · 登记和导入 API
-
-基线已有 OpenAPI 导入预览和应用至草稿。手工登记与独立保存场景由 Task 3 交付。
 
 使用有权配置的管理员，准备一个新应用和一个已有 API 的应用。每次操作前后读取应用配置快照，核对 API、操作元数据和角色权限。
 
@@ -31,17 +29,16 @@
 
 ## TC-R20 · 保存配置与开放登录
 
-本节为 Task 3 的目标用例。
-
 分别以当前配置指纹和过期指纹提交。每次读回应用状态、API、映射及本应用的角色子集。对已开放应用保留一张令牌，用于检查后续请求。
 
 | 前置与操作 | 预期 |
 | --- | --- |
 | 新登记应用配置了有效独立登录资格，暂未授给启用角色，部分已启用受控 API 暂无权限映射。提交 `activate=false`。 | 合法目录可保存，应用仍为 `PENDING`，外部登录拒绝。以同样方式保存已开放应用时保留 `CONNECTED`，缺映射的受控操作仍返回未授权结果。 |
 | 选中的登录资格不存在、已停用、属于 API 类型或映射了业务 API。分别提交保存和开放请求。 | 均返回 400 `ONBOARDING_INVALID`，应用状态及原配置保持。 |
-| 应用已停用、尚无启用角色获授登录资格，或启用受控 API 缺映射。分别请求开放。 | 均返回 400 `ONBOARDING_INVALID`，已有状态和关系保持。 |
-| 应用已启用，独立登录资格有效，启用角色已获授，启用的受控 API 均完成映射。提交 `activate=true`。 | 返回 200，状态变为 `CONNECTED`。具备登录资格的账号可取得该应用 JWT。 |
-| 对已开放应用关闭登录，再尝试新登录和使用旧令牌访问受控接口。 | 有应用维护权时可关闭，状态变为 `PENDING`，目录及角色授予保留。新登录和旧令牌的下一次受控访问均拒绝。直接通过应用维护接口将 `PENDING` 改为 `CONNECTED` 返回 400。 |
+| 应用已停用、保存后将无启用角色持有登录资格，或启用受控 API 缺少有效映射。分别请求开放。另检查一个菜单同时映射启用与停用 API，且没有其他有效映射的情况。 | 均返回 400 `ONBOARDING_INVALID`，已有状态和关系保持。 |
+| 应用已启用，独立登录资格有效，启用角色已获授，启用的受控 API 均完成有效映射。提交 `activate=true`，分别包含和省略已在库中有效的角色条目。 | 返回 200，状态变为 `CONNECTED`，省略的角色授权保留。具备登录资格的账号可取得该应用 JWT。 |
+| 不带 `activate` 或显式传 null，分别传两项确认 true 或缺少任一 true。另提交布尔型 `activate=false` 和两项旧确认 true。 | 旧请求两项均真时按开放处理，其他旧请求形状错误返回 400。显式布尔值优先，最后一组请求只保存配置并保持现有接入状态。 |
+| 对已开放应用关闭登录，再尝试新登录和使用旧令牌访问受控接口。 | 有应用维护权时可关闭，状态变为 `PENDING`，目录及角色授予保留。新登录和旧令牌的下一次受控访问均拒绝。直接通过应用维护接口将 `PENDING` 改为 `CONNECTED` 返回 400 `ONBOARDING_INVALID`。 |
 | 使用旧指纹保存或开放，或使用只读账号执行写入。 | 旧指纹返回 409 `ONBOARDING_STALE`，只读账号返回 403。实际变更当前应用的角色权限子集还需角色选权 API，缺权返回 403。失败后配置保持原值。 |
 | 跳过诊断直接保存，再分别执行无凭据诊断和带成对有效或无效凭据的诊断。 | 保存无需诊断记录。无凭据时仅校验草稿的开放条件。提供成对凭据且草稿通过检查时，探测当前已保存配置，显示对应结果。诊断不写配置、不改变开放状态，凭据不持久化。 |
 
@@ -85,6 +82,6 @@
 
 ## 已有覆盖与缺口
 
-基线用例包含配置原子性、OpenAPI 预览、跨应用保护及选权草稿。手工登记和分开保存与开放由 Task 3 交付。R32 和 R33 的新增行为依赖各自功能任务。
+配置原子性、OpenAPI 预览、手工登记、独立保存和开放、跨应用保护及选权草稿的执行结果见[验收证据](../testing-acceptance.md)。R32 和 R33 的新增行为依赖各自功能任务。
 
-[R17 应用登记 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r17/R17ApplicationManagementContractTest.java) · [R18 API 配置与导入 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r18/R18OnboardingContractTest.java) · [R20 基线接入发布 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r20/R20OnboardingContractTest.java) · [R31 选权草稿界面](../../frontend/render-tests/r31-permission-summary.spec.mjs)
+[R17 应用登记 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r17/R17ApplicationManagementContractTest.java) · [R18 API 配置与导入 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r18/R18OnboardingContractTest.java) · [R18 登记至保存的浏览器测试](../../frontend/e2e/r18-structured.spec.mjs) · [R19 应用权限保存 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r19/R19OnboardingContractTest.java) · [R20 保存与开放 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r20/R20OnboardingContractTest.java) · [R31 选权草稿界面](../../frontend/render-tests/r31-permission-summary.spec.mjs)
