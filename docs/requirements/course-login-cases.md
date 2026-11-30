@@ -1,21 +1,23 @@
-# 课程教师与学生登录用例
+# 课程统一登录用例
 
-教师入口提交工号，学生入口提交学号。课程 `POST /login` 先查询对应名单，再调用 RBAC `POST /auth/login` 校验凭据和应用准入，随后检查 `GET /auth/me` 返回的角色编码，最后按入口处理课程档案的 `user_id`。`LOGIN` 是课程应用准入权限，`teacher` 和 `student` 是入口要求的角色编码，档案主键用于课程业务。 [课程身份与排查](../course-integration.md)
+课程 `POST /login` 用 `account` 和 `password` 请求 RBAC 凭据校验及课程应用准入。准入成功后，课程按 RBAC 返回的 `subject` 读取本地 `user_id` 绑定。`POST /login` 的 `user` 与课程 `GET /me` 返回可用的 `teacherId`、`studentId` 和统一 `userId`。页面据此进入工作区或提示身份待分配。 [课程身份与排查](../course-integration.md)
 
-各失败场景核对课程 `/login` 无 `accessToken`，名单与绑定保持原值。需要核对绑定的场景再用 `/me` 读取档案和主体。状态码及业务码分别按课程入口和 RBAC 记录核对。
+| 用例 | 前置与操作 | 预期结果 |
+| --- | --- | --- |
+| TC-R25-A 只有一种本地身份 | 分别用仅绑定教师、仅绑定学生的账号，经统一表单登录，再读取课程 `/me`。分别使用匹配该 RBAC 账号的工号或手机号。 | 登录与 `/me` 均返回 200，两者指向同一统一主体。教师仅返回 `teacherId`，学生仅返回 `studentId`。页面直接进入对应工作区。 |
+| TC-R25-B 没有身份或同时拥有两种身份 | 账号凭据与课程 `LOGIN` 均有效。分别准备未绑定任何档案、同时绑定教师和学生的主体，登录并刷新。 | 两类账号均可登录。无档案时两个本地 ID 为空，页面显示“已登录”并提示联系课程管理员核对绑定。两档案均匹配时返回两个 ID，显示“选择工作台”，可从工作区返回入口选择另一种身份。 |
+| TC-R25-C 凭据无效 | 分别输入错误口令、找不到的 RBAC 账号、已停用账号或无法唯一匹配的账号。 | RBAC 返回 401 `LOGIN_FAILED`。课程返回 401 `UNAUTHORIZED`，提示账号或密码错误，响应中没有 `accessToken`。 |
+| TC-R25-D 课程应用准入失败 | 凭据有效。分别停用课程应用、使用户失去有效课程 `LOGIN`，再请求登录。 | RBAC 返回 403 `APPLICATION_ACCESS_DENIED`，课程返回 403 `FORBIDDEN`，响应中没有 `accessToken`。 |
+| TC-R25-E 本地身份独立于角色编码与旧字段 | 对仍有课程 `LOGIN` 的账号，分别使用通用登录角色、与档案类型不同的角色编码、缺少同类型角色的授权。另向课程 `/login` 发送旧客户端的 `teacher` 或 `student` 值。 | 可用工作区由当前主体的课程档案决定。RBAC 外部身份仍按授权返回实际角色编码。同一主体使用不同旧 `role` 值时返回相同档案 ID。 |
+| TC-R25-F 与其他主体的绑定冲突 | 让登录账号的输入编号与某一教师或学生档案编号相同，但该档案已绑定至另一主体。用有效凭据与 `LOGIN` 登录，两主体分别读取 `/me`。 | 登录继续成功，按当前主体自己的绑定返回可用工作区。候选档案仍关联原主体，另一主体的档案从未出现在当前主体响应中。 |
+| TC-R25-G 空绑定与重复登录 | 为登录账号准备同编号教师档案的空字符串 `user_id`，以及学生档案的 `NULL` 或空字符串 `user_id`。`NULL` 代表学生名册新增或导入后的初始状态。重复登录，并用已有绑定的账号作对照。 | 两类账号均可登录。空绑定保持原值，对应本地 ID 为空。已有绑定始终返回同一个本地档案 ID。 |
+| TC-R25-H 业务授权独立于应用准入 | 分别以仅有 `LOGIN` 的普通教师、具有 `CV` 权限的课程管理员，以及已登录但无该业务身份的人员访问相应资源。 | 具有 `CV` 的管理员可读全局课程列表。其他课程资源依照操作权限、任课或选课等对象规则判断。 |
+| TC-R25-I 管理端提示和课程页面分流 | 检查 RBAC 应用配置的登录资格说明。用无身份、单一身份及双身份账号登录课程，并访问对应或缺少档案的工作区路由。 | RBAC 说明登录资格的应用准入用途及授权入口。课程表单接收工号或手机号及密码。页面按本地档案分流，直接访问工作区也校验档案，管理页面继续按权限放行。 |
 
-| 用例 | 前置与操作 | 教师入口预期 | 学生入口预期 | 诊断依据 |
-| --- | --- | --- | --- | --- |
-| TC-R25-A 已绑定登录成功 | 名单、口令、应用准入和入口编码均有效，`user_id` 已等于当前主体。登录后读取 `/me`。 | 200，响应含原 `teacherId`、工号、统一 `userId` 及 `teacher`。原绑定保留。 | 200，响应含原 `studentId`、学号、统一 `userId` 及 `student`。原绑定保留。 | RBAC `/auth/login` 成功。课程 `/login`、`/me` 返回同一主体和档案。 |
-| TC-R25-B 对应名单缺失 | 分别提交两种名单均无的编号、仅出现在另一个入口名单的编号。教师按未删除档案匹配。 | 404 `LOGIN_ACCOUNT_NOT_FOUND`。 | 404 `LOGIN_ACCOUNT_NOT_FOUND`。 | 名单查询在先，此次请求尚未调用 RBAC 登录。 |
-| TC-R25-C 凭据无效 | 对应课程档案存在。分别使用错误口令、找不到对应 RBAC 账号、RBAC 账号停用或无法唯一匹配的账号。 | 401 `UNAUTHORIZED`，提示账号或密码错误。 | 401 `UNAUTHORIZED`，提示账号或密码错误。 | RBAC `/auth/login` 返回 401 `LOGIN_FAILED`。 |
-| TC-R25-D 课程应用准入失败 | 名单和凭据正确，分别让课程应用停用或使员工失去有效课程 `LOGIN`，从对应入口提交。 | 403 `FORBIDDEN`。 | 403 `FORBIDDEN`。 | RBAC `/auth/login` 返回 403 `APPLICATION_ACCESS_DENIED`。查看应用状态和该员工当前有效授权。 |
-| TC-R25-E 通过应用准入但缺入口编码 | 名单和 `LOGIN` 有效。分别仅授含 `LOGIN` 的自定义角色、具有相反入口编码、创建显示名称相同但编码不同的角色，或使期望角色停用或失去有效的同应用权限。 | 缺 `teacher` 时返回 401 `UNAUTHORIZED`，提示统一身份角色与登录入口不匹配。 | 缺 `student` 时返回 401 `UNAUTHORIZED`，提示统一身份角色与登录入口不匹配。 | RBAC 登录成功。查当前课程身份的 `roles`，其编码数组缺少当前入口所需值。 |
-| TC-R25-F 已绑定另一主体 | 账号可通过名单、RBAC 准入和当前入口角色检查，本地档案已绑定到其他主体。教师分为目标 `user_id` 空闲或被另一教师档案占用。 | 目标空闲时返回 200，同一 `teacherId` 的绑定更新为当前主体。目标被占用时两个原绑定保留，DDD 返回 409 `TEACHER_ALREADY_EXISTS`，Structured 返回 500 `DATABASE_ERROR`。 | 返回 401 `UNAUTHORIZED`，提示学号与统一身份账号不匹配，保留原绑定。 | RBAC 登录成功。通过课程 `/me` 核对旧、新主体能读取的档案。教师目标重复由课程库唯一约束拒绝。 |
-| TC-R25-G 首次绑定与再次登录 | 教师已有工号档案且 `user_id` 为空串，学生已有学号档案且 `user_id` 为 `NULL` 或空串。其余登录条件齐全，连续登录两次并读取 `/me`。 | 两次均 200。首次写入当前主体，再次沿用同一个 `teacherId` 和 `user_id`。 | 两次均 200。首次写入当前主体，再次沿用同一个 `studentId` 和 `user_id`。 | 核对首次登录后、再次登录后的 `/me`，档案主键保持不变。 |
-| TC-R25-H 课程管理员经教师入口 | 已有正确教师档案和 `LOGIN`。分别使用有课程管理员编码但缺教师编码的账号、具备两种编码及全局课程读取权限的账号，以及无全局课程读取权限的普通教师。 | 缺 `teacher` 时 401 `UNAUTHORIZED`。后两类账号均可登录，访问 `/admin/courses` 分别得到 200 和 403。 | 仍需要有效 `student` 和学生档案，课程管理员编码不改变学生入口条件。 | 核对课程登录响应中的教师身份与角色编码，再调用同一个管理功能。 |
-| TC-R25-I 管理端登录资格说明 | 打开应用配置的「菜单与权限」和「角色授权」，查看独立登录资格与当前配置角色附近的说明。 | 界面说明登录资格的用途、分配角色的入口和稳定编码的作用，以及本地档案、账号绑定和业务访问范围由应用维护。 | 同一配置说明适用于学生入口及其他外部应用。 | 可访问描述和可见文字符合预期，阅读说明不写入配置。 |
+课程 HTTP 探针可连接本机隔离的 Structured 或 DDD 实例。夹具测试核对账号、角色及绑定数据。课程补丁内的 `R42LoginContractTest`、`EntryView.test.ts` 和 `router.auth.test.ts` 验证课程契约、工作台分流与路由。课程浏览器探针通过真实请求执行页面分流。RBAC HTTP 测试验证应用准入与角色投影，管理端渲染测试核对提示内容。 [HTTP 探针](../../scripts/r25_course_login_probe.py) · [联调入口](../../scripts/verify_course_integration.py) · [夹具测试](../../scripts/tests/test_r25_course_integration_fixture.py) · [课程测试补丁](../../integrations/course/course-unified-login.patch) · [课程浏览器验证](../../scripts/verify_course_browser.mjs) · [RBAC HTTP 测试](../../backend/src/test/java/com/municipal/rbaccore/r25/R25ExternalIdentityContractTest.java) · [管理端渲染测试](../../frontend/render-tests/r25-application-login.spec.mjs)
 
-同一套 HTTP 探针供课程 Structured 和 DDD 使用。探针请求本机隔离的课程与 RBAC 实例，夹具测试核对名单、角色和绑定数据。RBAC HTTP 测试验证登录资格和角色编码的投影。管理端渲染测试核对提示内容。 [HTTP 探针](../../scripts/r25_course_login_probe.py) · [联调入口](../../scripts/verify_course_integration.py) · [夹具测试](../../scripts/tests/test_r25_course_integration_fixture.py) · [RBAC HTTP 测试](../../backend/src/test/java/com/municipal/rbaccore/r25/R25ExternalIdentityContractTest.java) · [管理端渲染测试](../../frontend/render-tests/r25-application-login.spec.mjs)
+源码准备测试在独立的 Git 工作树中验证三份课程补丁依次应用。 [源码准备测试](../../scripts/tests/test_r25_prepare_course_source.py)
 
-角色继承引入后，继续用本矩阵复核外部身份返回的角色编码、应用准入和课程入口结果。 [RBAC1 角色层级任务](https://github.com/minxuanbo/ooad-course-project/issues/69)
+首次接入建立初始名单的可信绑定。TC-R25-G 验证登录如何处理未绑定学生档案。后续新增或导入时新建的学生档案初始未绑定，目前没有在线建立学生绑定的课程功能。 [课程档案与工作台](../course-integration.md#课程统一登录与工作区)
+
+角色继承引入后，继续核对外部身份的角色编码、有效 `LOGIN` 与课程本地档案分流。 [RBAC1 角色层级任务](https://github.com/minxuanbo/ooad-course-project/issues/69)

@@ -1055,7 +1055,7 @@ JWT签名、issuer及时间由标准JOSE/Nimbus校验，编解码器继续核对
 
 权限查询通过RequestContext.permissionCheck把真假结果交给共享过滤器，生成独立PERMISSION_CHECK事件；两套用例仍各自计算权限，日志技术不承载业务决策。日志Gateway在已获日志权限的事务内附带登记应用目录，Controller显式映射systems元素；不扩大GET /api/systems的资源目录准入，不新增HTTP端点或数据库表。此日志步骤为共享流程，双策略差异顺序图继续省略。
 
-课程teacher/student/course-admin及路由保存在integrations/course配置中。课程首次接入按总公司本部范围分配teacher、其余student，合格根直属五级RBAC管理员同账号兼course-admin，并建立老师课程本地绑定；由独立初始化脚本显式执行，不加入RBAC领域。课程先提交绑定、RBAC后在根锁事务发布通用授权和回执，不宣称分布式原子事务；重复回执不重置后续授权。
+课程 `teacher`、`student`、`course-admin` 角色及路由保存在 `integrations/course` 配置中。独立首次脚本按总公司本部范围分配教师角色并建立本地教师档案，其余员工分配学生角色并建立学生档案。合格根直属五级 RBAC 管理员兼课程管理员。课程先提交绑定，RBAC 再在根锁事务发布通用授权和回执。匹配的历史回执保留后续授权。运行期由 RBAC 校验课程准入，课程按已认证主体读取本地档案并分流工作区。 [课程统一登录](course-integration.md#课程统一登录与工作区)
 
 老师原目录保持独立；原本机联调副本保留3个structured生产补丁，固定990cea2的部署副本另有DDD对等修复、当前学期标记释放及安全日志补丁。统一身份审计另2项不在RBAC8项契约中；本机支撑继续保留，服务器采用独立Waitress/MySQL持久保存课程业务审计，老师缺少的Controller等来源限制继续保留。配置、端口及已知缺口以[课程接入](course-integration.md)为准；两个后端均DDD的正式运行边界见[部署说明](../deploy/README.md)，实际云端结果见[发布记录](history/verification/release-evidence.md#ddd-production-deployment)。外部交付材料按明确授权同步。
 

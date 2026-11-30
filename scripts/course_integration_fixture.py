@@ -72,8 +72,9 @@ def rbac_sql(*, r25=False):
             'INSERT INTO user_roles VALUES(7,51),(11,51),(12,50),(12,52),(13,50),(14,50),'
             '(15,52),(16,52),(17,50),(18,53),(19,53),(20,52),(21,50),(22,50),(23,51),(23,53),'
             '(24,50),(24,52),(25,50),(25,52),'
-            '(26,50),(27,52),(28,52),(29,50),(30,54),(30,55),(31,50),(31,52),(31,53),(32,52);',
+            '(26,50),(27,52),(28,52),(29,50),(30,54),(30,55),(31,53),(32,52);',
             'UPDATE users SET enabled=0 WHERE id IN (26,27);',
+            "UPDATE users SET phone='13900000018' WHERE id=18;",
             "UPDATE users SET phone='ui-user-24' WHERE id=25;",
         ])
     statements.append('COMMIT;')
@@ -101,7 +102,7 @@ def teacher_sql(*, r25=False):
             (15, 'NULL', 'ui-user-15'), (16, "'28'", 'ui-user-16'), (19, "'19'", 'ui-user-19'),
             (21, "'21'", 'ui-user-21'), (25, 'NULL', 'r25-missing-student'),
             (24, "'24'", 'ui-user-24'), (27, "'27'", 'ui-user-27'), (30, "'30'", 'ui-user-30'),
-            (31, "'31'", 'ui-user-31'), (32, "''", 'ui-user-32'),
+            (33, "'31'", 'ui-user-31'), (32, "''", 'ui-user-32'),
         )
         for ident, subject, account in teachers:
             statements.append(
@@ -119,7 +120,9 @@ def teacher_sql(*, r25=False):
         statements.append(f"INSERT INTO course_leader_assignment(course_id,teacher_id,creator,created_at,modifier,modi_at) VALUES({ident},5,{audit});")
         statements.append(f"INSERT INTO teaching_class(id,course_id,no,name,creator,created_at,modifier,modi_at) VALUES({ident},{ident},1,'联调教学班{ident}',{audit});")
         statements.append(f"INSERT INTO class_teacher_assignment(class_id,teacher_id,creator,created_at,modifier,modi_at) VALUES({ident},5,{audit});")
-        for student in (9,10):
+        if r25 and ident == 1:
+            statements.append(f"INSERT INTO class_teacher_assignment(class_id,teacher_id,creator,created_at,modifier,modi_at) VALUES(1,18,{audit});")
+        for student in (9, 10, 19) if r25 and ident == 1 else (9, 10):
             statements.append(f"INSERT INTO enrollment(class_id,student_id,course_id,source,creator,created_at,modifier,modi_at) VALUES({ident},{student},{ident},'manual',{audit});")
         for index,check in enumerate(('grading','oral'),1):
             milestone=(ident-1)*2+index

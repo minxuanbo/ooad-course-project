@@ -79,20 +79,27 @@ class Verification:
         """覆盖三类身份、角色授撤权、目录与映射隔离及主要教学完整链。"""
         q,r,c=self.request,self.rbac,self.course
         admin=q('RBAC管理员登录',r,'/api/auth/login',200,'POST',body={'account':'ui-admin','password':self.password})['data']['token']
-        def login(account,role):
-            return q(role+'真实登录 '+account,c,'/login',200,'POST',body={'role':role,'account':account,'password':self.password})['accessToken']
-        teacher=login('ui-user-05','teacher');manager=login('ui-user-08','teacher')
-        student=login('ui-user-09','student');second=login('ui-user-10','student')
+        def login(account, profile_field, profile_id):
+            result = q(f'课程统一登录 {account}', c, '/login', 200, 'POST',
+                       body={'account': account, 'password': self.password})
+            assert result['user'].get(profile_field) == profile_id, f'{account} 的课程档案不符'
+            return result['accessToken']
+
+        teacher = login('ui-user-05', 'teacherId', 5)
+        manager = login('ui-user-08', 'teacherId', 8)
+        student = login('ui-user-09', 'studentId', 9)
+        second = login('ui-user-10', 'studentId', 10)
         q('普通员工不能登录RBAC',r,'/api/auth/login',403,'POST',body={'account':'ui-user-09','password':self.password})
-        q('课程本地教师无RBAC资格拒绝',c,'/login',403,'POST',body={'role':'teacher','account':'ui-user-07','password':self.password})
-        q('课程本地学生无RBAC资格拒绝',c,'/login',403,'POST',body={'role':'student','account':'ui-user-11','password':self.password})
-        q('学生不能使用教师入口',c,'/login',404,'POST',body={'role':'teacher','account':'ui-user-09','password':self.password})
+        q('课程本地教师无RBAC资格拒绝',c,'/login',403,'POST',body={'account':'ui-user-07','password':self.password})
+        q('课程本地学生无RBAC资格拒绝',c,'/login',403,'POST',body={'account':'ui-user-11','password':self.password})
         q('匿名请求拒绝',c,'/me',401)
         q('课程令牌不能访问管理身份',r,'/api/me',401,token=student)
         q('管理令牌不能访问课程身份',c,'/me',401,token=admin)
-        for token,role in ((teacher,'teacher'),(manager,'teacher'),(student,'student')):
-            me=q('真实'+role+'当前身份',c,'/me',200,token=token)
-            assert role in me['roles']
+        for token, profile_field, profile_id in (
+            (teacher, 'teacherId', 5), (manager, 'teacherId', 8), (student, 'studentId', 9),
+        ):
+            me = q(f'读取已绑定课程档案 {profile_id}', c, '/me', 200, token=token)
+            assert me.get(profile_field) == profile_id and str(me['userId']) == str(profile_id)
         courses=q('学生读取实际课程',c,'/me/courses',200,token=student)
         assert len(courses.get('items',[]))>=2
         q('教师读取任课课程',c,'/teacher/courses',200,token=teacher)
@@ -109,7 +116,8 @@ class Verification:
         def collect(items):
             for item in items:ids[item['code']]=item['id'];collect(item.get('children',[]))
         collect(tree)
-        assert q('学生资格来自角色',r,'/auth/me',200,token=student)['roles']==['student']
+        admission = q('RBAC 投影课程应用授权', r, '/auth/me', 200, token=student)
+        assert 'LOGIN' in admission['permissions']
         with self.temporary_permissions(admin) as original:
             q('撤回课程管理员菜单',r,'/api/roles/51/permissions',200,'PUT',admin,{'ids':[x for x in original if x!=ids['MTR']]})
             assert not q('原令牌菜单即刻失效',r,'/auth/permissions/MTR',200,token=manager)['allowed']
@@ -118,14 +126,14 @@ class Verification:
             q('原令牌后端立刻拒绝',c,'/terms',403,'POST',manager,{'name':'拒绝测试','startDate':'2027-02-01','endDate':'2027-07-01'})
         saved=q('保存学生当前角色',r,'/api/users/9/roles',200,token=admin)['data']['user']['roleIds']
         try:
-            q('撤回学生角色',r,'/api/users/9/roles',200,'PUT',admin,{'ids':[4]})
+            q('撤回附有课程登录资格的角色',r,'/api/users/9/roles',200,'PUT',admin,{'ids':[4]})
             q('原学生令牌立即失去准入',c,'/me/courses',403,token=student)
         finally:q('恢复学生角色',r,'/api/users/9/roles',200,'PUT',admin,{'ids':saved})
         q('原学生令牌恢复准入',c,'/me/courses',200,token=student)
         try:
             q('为未选课虚构学生授登录资格',r,'/api/users/11/roles',200,'PUT',admin,{'ids':[4,52]})
-            unenrolled=login('ui-user-11','student')
-            q('有学生角色但未选课不能读里程碑',c,'/courses/1/milestones',403,token=unenrolled)
+            unenrolled = login('ui-user-11', 'studentId', 11)
+            q('本地学生未选课不能读里程碑',c,'/courses/1/milestones',403,token=unenrolled)
         finally:q('恢复未选课虚构学生无资格状态',r,'/api/users/11/roles',200,'PUT',admin,{'ids':[4]})
 
         mapping=q('读取TC映射',r,f"/api/permissions/{ids['TC']}/apis",200,token=admin)['data']['ids']
@@ -246,8 +254,6 @@ def main():
     parser.add_argument('--fixture',action='store_true',required=True)
     parser.add_argument('--rbac',default='http://127.0.0.1:8081');parser.add_argument('--course',default='http://127.0.0.1:8080')
     parser.add_argument('--r25-only', action='store_true', help='只执行 R25 登录和绑定检查，使用新生成的 --r25 夹具')
-    parser.add_argument('--course-strategy', choices=('ddd', 'structured'), default='ddd',
-                        help='R25 课程后端策略，用于选择绑定约束错误契约')
     parser.add_argument('--report',required=True,type=Path);args=parser.parse_args()
     origins = [urlparse(value) for value in (args.rbac, args.course)]
     if any(origin.hostname not in {'127.0.0.1', 'localhost'} for origin in origins):
@@ -264,7 +270,7 @@ def main():
                                 os.environ['UI_FIXTURE_PASSWORD'], open_request)
     try:
         if args.r25_only:
-            CourseLoginProbe(verification, args.course_strategy).run()
+            CourseLoginProbe(verification).run()
         else:
             verification.run()
     except Exception as error:

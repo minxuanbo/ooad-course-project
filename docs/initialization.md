@@ -267,7 +267,7 @@ $env:IDENTITY_ALLOWED_ORIGINS='http://127.0.0.1:5174,http://localhost:5174'
 python integrations/course/local_identity_gateway.py --database .local/your-run/audit.sqlite3 --port 8085 --origin http://127.0.0.1:5174 --origin http://localhost:5174 --mysql-config <课程只读客户端配置绝对路径>
 ```
 
-两个本机Origin还须在课程CORS_ALLOWED_ORIGINS显式允许，详见[跨域配置](course-integration.md#本机浏览器入口与跨域配置)。管理员用课程教师入口登录；初始admin在员工后创建，通常ID10001，人员按ID升序时搜索admin即可，不因排列位置改变权限。
+两个本机 Origin 还须在课程 `CORS_ALLOWED_ORIGINS` 显式允许。课程管理员通过统一账号表单登录，课程根据本地教师档案进入教师工作区，再按课程权限显示管理入口。初始 `admin` 在员工后创建，通常 ID 为 10001，可在 RBAC 人员页搜索。 [课程浏览器跨域配置](course-integration.md#本机浏览器入口与跨域配置)
 
 两种登录都采用HS256身份JWT，管理aud=rbac、外部aud为登记应用，权限逐请求读取。IDENTITY_JWT_SECRET为至少256位Base64秘密，未配置则本进程随机；IDENTITY_JWT_ISSUER同时用于两类JWT，会话索引在内存，重启重新登录。勿把秘密写入参数、日志或Git。
 

@@ -1,0 +1,2561 @@
+diff --git a/api/README.md b/api/README.md
+index 10d0511..d3a56e1 100644
+--- a/api/README.md
++++ b/api/README.md
+@@ -70,10 +70,10 @@
+ - 管理员「课程」页的待审核视图使用 `GET /admin/courses?courseStatus=pending`，所有课程视图同样调用 `GET /admin/courses`，支持按学期、课程名称、任课教师和课程状态分页筛选。学期页只管理学期，不提供课程入口。
+ - 教师通过 `POST /courses/copy` 单门拷贝自己任教或担任课程组长的课程，复制里程碑、分组规则和教学班结构；拷贝结果一律为申请状态。
+ - 管理员每个 API 都有独立权限：学期 `term.create/edit/delete/current.manage`，课程 `course.view/review/reset/edit/delete/team.manage`，教师 `teacher.view/create/edit/delete`，日志 `audit.view`，用户查询 `user.lookup`。共享接口只在管理员调用时追加管理员权限校验；无权限返回 403。新建与拷贝课程均由教师发起，管理员不代建、不代拷贝。
+-- 登录页先调用 `POST /login`：后端按学号或工号校验本地学生/教师是否存在，再调用统一身份认证登录并读取权限；密码不落库、不记录日志。`POST /teachers` 仍只传 `userId`、职称与院系。
++- 接入副本的登录页调用 `POST /login`。后端先在统一身份系统校验账号密码和课程应用登录资格，再从课程库查询该主体已绑定的教师、学生档案。原有 `role` 字段为可选兼容字段，工作台根据课程身份选择。
+ - 所有 `/auth/*` 接口均由学校统一身份认证系统提供，课程管理系统无需实现或代理，并使用 `x-provider: unified-identity` 标注。
+ - `GET /auth/me` 由统一身份认证系统提供，返回当前用户、角色和前端菜单/按钮权限。permissions 用于前端菜单和按钮控制，后端仍由 Service 做强权限校验；身份接口不接收 `system` 参数，目标系统从 JWT `aud` 解析；JWT 不含权限。
+-- 本系统提供 `GET /me`，按 JWT `sub` 返回本地教师/学生身份、教师/学生 id、工号或学号、统一身份角色和前端权限；权限由本系统调用统一身份认证权限查询 API 获取，JWT 不含权限。
++- 本系统提供 `GET /me`，按 JWT `sub` 返回有效角色、权限及已关联的教师或学生编号。两种档案可同时返回，均无时仍返回当前主体和有效授权。工号、学号和姓名来自关联课程档案。
+ - `GET /auth/api-permissions/{operationId}` 由统一身份认证提供，依据目标 API 的 `AuthorityCodes` 权限判断当前用户是否可调用，只返回 `allowed`，不返回权限码。前端菜单/按钮权限来自 `GET /auth/me` 的 `UiPermission`，不使用 `AuthorityCodes`。所有权限判断入口都在 Service，Controller 不执行权限判断。
+ - 提交文件、口试录音永久保留；成绩实时计算；运营日志统一写入学校统一身份系统，本系统不建立日志表。
+ - 教师日志只返回本人担任课程组长的课程全部记录，以及本人任教教学班的记录；管理员日志返回全部课程。日志支持按起止时间、学期、课程、操作人、对象和操作类型组合筛选；学期和课程使用选择器，操作人通过 `GET /users?includeDeleted=true` 查询全量用户（含已删除用户），对象使用文本输入。
+@@ -106,4 +106,4 @@ node scripts/check-course-models.mjs # AdminCourse / MyCourse 模型拆分检查
+ 
+ 1. 建环境变量：`baseUrl`（对应 `servers`）与 `token`（对应 `bearerAuth`），方便直接发送请求。
+ 2. 看一眼目录结构：导出回读里 14 个 tag 都在，如果 Apifox 界面上接口是平铺的（没按 tag 分组），
+-   可以拖一下，或者告诉我，我在推送参数里指定目标目录。
+\ No newline at end of file
++   可以拖一下，或者告诉我，我在推送参数里指定目标目录。
+diff --git a/api/openapi.json b/api/openapi.json
+index 9372230..a1710b5 100644
+--- a/api/openapi.json
++++ b/api/openapi.json
+@@ -3,7 +3,7 @@
+   "info": {
+     "title": "课程项目管理系统 API",
+     "version": "0.1.0",
+-    "description": "高校「学生在课程里分组完成项目」全流程接口：组队 → 里程碑提交与检查 → 教师评分。\n角色：学生 / 组长（学生子角色）/ 任课教师 / 教学组长（课程组长）/ 管理员。同一自然人可同时拥有教师和管理员角色，登录后使用合并的教师界面。\n所有 `/auth/*` 接口和 `GET /auth/users/{userId}` 查询接口均由学校统一身份认证系统提供，课程管理系统不实现、不代理这些接口；本系统只提供 `GET /me` 等课程业务接口。\n\n## 通用约定\n- 所有时间用 ISO 8601（`2026-11-18T14:00:00+08:00`）；原型里的「今天」是 2026-11-16。\n- **返回列表的接口默认分页**：查询参数 `page`（从 1 开始）+ `pageSize`（默认 20，最大 100），响应统一带 `page` / `pageSize` / `total`（见 `Page` 模型）。\n  例外（**数据量固定且很少，一次返回全部，不分页**）：`GET /terms`（学期）、`GET /me/courses`（我的课程）、教学班列表、课程里的分组、本班分组、课程里程碑、口试时段、小组检查状态。\n  例外：详情类接口（如某个组在某个里程碑上的提交记录）里的内嵌数组属于这条记录的完整内容，不分页；成绩表 `GET /classes/{classId}/grades` 分页返回学生行。\n- 错误统一返回 `Error`：`code` 是机器可读的业务码（字符串，见 `components.schemas.Error` 的码表与各接口 4xx 说明），`message` 是可以直接给学生/老师看的中文提示；HTTP 状态码与 `code` 是两套，前端按 `code` 决定文案与动作。\n- 「已完成的里程碑」（`done: true`）只能改权重、成绩构成与计分制；其余字段与删除都会被拒。\n- 重量不变量：同一课程的里程碑权重之和必须等于 100；允许保存中间态（合计不等于 100 时返回 `weightSum` 并在列表上标红），但发起检查前必须是 100。\n- 当前学期：新建时 `current` 恒为 false；修改不能改 `current`；**当前学期不能编辑或删除，需先取消当前学期**；用 `PUT /current-term` 替换当前学期、`DELETE /current-term` 取消。**同一时刻最多一个当前学期，允许没有当前学期**。\n- 主键约定：**所有实体 id（含学期）都是整数**，由数据库序列/自增生成。\n- 权限：接口按角色校验；越权返回 403 `FORBIDDEN`。管理员端业务写操作都有细粒度权限；`GET /terms` 与 `GET /courses/{courseId}` 为公用接口，不要管理员权限。学期权限为 `term.create/edit/delete/current.manage`，课程 `course.view/review/reset/edit/delete/team.manage`，教师 `teacher.view/create/edit/delete`，日志 `audit.view`，用户查询 `user.lookup`。共享接口只对管理员调用时追加管理员权限校验。新建与拷贝课程均由教师发起，提交者成为首位课程组长；管理员不代建、不代拷贝。教学组长进课程内任何教学班；任课教师只能进自己被指派的教学班；学生只能看开放课程、自己的课程与自己的小组。\n"
++    "description": "高校「学生在课程里分组完成项目」全流程接口：组队 → 里程碑提交与检查 → 教师评分。\n统一登录校验应用登录资格。课程按本地档案判断教师端和学生端的可用性，端内操作继续按课程业务规则授权。\n所有 `/auth/*` 接口和 `GET /auth/users/{userId}` 查询接口均由学校统一身份认证系统提供，课程管理系统不实现、不代理这些接口；本系统只提供 `GET /me` 等课程业务接口。\n\n## 通用约定\n- 所有时间用 ISO 8601（`2026-11-18T14:00:00+08:00`）；原型里的「今天」是 2026-11-16。\n- **返回列表的接口默认分页**：查询参数 `page`（从 1 开始）+ `pageSize`（默认 20，最大 100），响应统一带 `page` / `pageSize` / `total`（见 `Page` 模型）。\n  例外（**数据量固定且很少，一次返回全部，不分页**）：`GET /terms`（学期）、`GET /me/courses`（我的课程）、教学班列表、课程里的分组、本班分组、课程里程碑、口试时段、小组检查状态。\n  例外：详情类接口（如某个组在某个里程碑上的提交记录）里的内嵌数组属于这条记录的完整内容，不分页；成绩表 `GET /classes/{classId}/grades` 分页返回学生行。\n- 错误统一返回 `Error`：`code` 是机器可读的业务码（字符串，见 `components.schemas.Error` 的码表与各接口 4xx 说明），`message` 是可以直接给学生/老师看的中文提示；HTTP 状态码与 `code` 是两套，前端按 `code` 决定文案与动作。\n- 「已完成的里程碑」（`done: true`）只能改权重、成绩构成与计分制；其余字段与删除都会被拒。\n- 重量不变量：同一课程的里程碑权重之和必须等于 100；允许保存中间态（合计不等于 100 时返回 `weightSum` 并在列表上标红），但发起检查前必须是 100。\n- 当前学期：新建时 `current` 恒为 false；修改不能改 `current`；**当前学期不能编辑或删除，需先取消当前学期**；用 `PUT /current-term` 替换当前学期、`DELETE /current-term` 取消。**同一时刻最多一个当前学期，允许没有当前学期**。\n- 主键约定：**所有实体 id（含学期）都是整数**，由数据库序列/自增生成。\n- 权限：接口按角色校验；越权返回 403 `FORBIDDEN`。管理员端业务写操作都有细粒度权限；`GET /terms` 与 `GET /courses/{courseId}` 为公用接口，不要管理员权限。学期权限为 `term.create/edit/delete/current.manage`，课程 `course.view/review/reset/edit/delete/team.manage`，教师 `teacher.view/create/edit/delete`，日志 `audit.view`，用户查询 `user.lookup`。共享接口只对管理员调用时追加管理员权限校验。新建与拷贝课程均由教师发起，提交者成为首位课程组长；管理员不代建、不代拷贝。教学组长进课程内任何教学班；任课教师只能进自己被指派的教学班；学生只能看开放课程、自己的课程与自己的小组。\n"
+   },
+   "servers": [
+     {
+@@ -23,7 +23,7 @@
+     },
+     {
+       "name": "当前用户",
+-      "description": "本系统根据 JWT 的 sub 返回本地教师/学生业务身份、业务子角色、已校验权限与当前学期上下文。"
++      "description": "本系统根据 JWT 的 sub 返回当前统一身份、已关联的教师及学生编号和有效权限。"
+     },
+     {
+       "name": "教师",
+@@ -159,7 +159,7 @@
+           "统一身份鉴权"
+         ],
+         "summary": "课程系统登录",
+-        "description": "课程系统先按学号或工号校验本地学生、教师是否存在，再调用统一身份认证核对密码、获取访问令牌和权限。密码不落库、不记录日志。",
++        "description": "统一身份认证先核对凭据和课程应用登录资格，再按认证主体查课程库中已有的教师和学生绑定。可返回两种、一种或零种本地身份，登录仅读取现有绑定。",
+         "operationId": "courseLogin",
+         "x-apifox-folder": "统一身份鉴权",
+         "security": [],
+@@ -188,7 +188,7 @@
+             "$ref": "#/components/responses/BadRequest"
+           },
+           "401": {
+-            "description": "密码错误或统一身份角色与登录入口不匹配",
++            "description": "统一身份凭据校验失败",
+             "content": {
+               "application/json": {
+                 "schema": {
+@@ -201,16 +201,12 @@
+               }
+             }
+           },
+-          "404": {
+-            "description": "本地学生或教师不存在",
++          "403": {
++            "description": "统一身份账号未获得课程应用准入",
+             "content": {
+               "application/json": {
+                 "schema": {
+                   "$ref": "#/components/schemas/Error"
+-                },
+-                "example": {
+-                  "code": "LOGIN_ACCOUNT_NOT_FOUND",
+-                  "message": "该学号不在本系统学生名单中。"
+                 }
+               }
+             }
+@@ -943,7 +939,7 @@
+           "当前用户"
+         ],
+         "summary": "获取本系统当前用户",
+-        "description": "本系统接口。根据 Bearer JWT 的 `sub` 查找当前教师或学生业务身份，\n返回本地教师/学生 id、工号或学号、统一身份角色和前端权限。\n本接口会携带 Bearer Token 调用统一身份认证的 `GET /auth/me` 获取角色与权限；\n统一身份认证从 JWT `aud` 解析目标系统。JWT 本身不包含权限。\n",
++        "description": "本系统接口。根据 Bearer JWT 的 `sub` 独立查找已绑定的本地教师、学生档案。\n没有任何绑定时也返回统一身份主体、角色和权限。\n本接口会携带 Bearer Token 调用统一身份认证的 `GET /auth/me` 获取角色与权限；\n统一身份认证从 JWT `aud` 解析目标系统。JWT 本身不包含权限。\n",
+         "operationId": "getCurrentUser",
+         "security": [
+           {
+@@ -965,15 +961,11 @@
+             "$ref": "#/components/responses/Unauthorized"
+           },
+           "403": {
+-            "description": "统一身份已认证，但尚未关联本系统教师或学生业务身份",
++            "description": "当前账号失去课程应用准入",
+             "content": {
+               "application/json": {
+                 "schema": {
+                   "$ref": "#/components/schemas/Error"
+-                },
+-                "example": {
+-                  "code": "FORBIDDEN",
+-                  "message": "当前账号尚未关联本系统用户。"
+                 }
+               }
+             }
+@@ -6494,8 +6486,6 @@
+         "type": "object",
+         "required": [
+           "userId",
+-          "number",
+-          "name",
+           "roles",
+           "permissions"
+         ],
+@@ -6506,34 +6496,45 @@
+             "example": "sso-u1001"
+           },
+           "teacherId": {
+-            "type": "integer",
+-            "description": "本系统教师 id；当前用户没有教师身份时不返回",
++            "type": [
++              "integer",
++              "null"
++            ],
++            "description": "本系统已绑定的教师 id",
+             "example": 11
+           },
+           "studentId": {
+-            "type": "integer",
+-            "description": "本系统学生 id；当前用户没有学生身份时不返回",
++            "type": [
++              "integer",
++              "null"
++            ],
++            "description": "本系统已绑定的学生 id",
+             "example": 20220101
+           },
+           "number": {
+-            "type": "string",
+-            "description": "工号或学号，来自统一身份认证",
++            "type": [
++              "string",
++              "null"
++            ],
++            "description": "本地档案的工号或学号，两种身份同时存在时取教师档案",
+             "example": "20220101"
+           },
+           "name": {
+-            "type": "string",
+-            "description": "姓名，来自统一身份认证",
++            "type": [
++              "string",
++              "null"
++            ],
++            "description": "本地档案的姓名，两种身份同时存在时取教师档案",
+             "example": "张小雨"
+           },
+           "roles": {
+             "type": "array",
+-            "description": "统一身份系统中的角色",
++            "description": "统一身份系统的有效角色编码，课程端别按本地绑定判断",
+             "items": {
+-              "$ref": "#/components/schemas/Role"
++              "type": "string"
+             },
+             "example": [
+-              "teacher",
+-              "admin"
++              "course-login-only"
+             ]
+           },
+           "permissions": {
+@@ -8770,25 +8771,29 @@
+       "CourseLoginInput": {
+         "type": "object",
+         "required": [
+-          "role",
+           "account",
+           "password"
+         ],
+         "properties": {
+           "role": {
+-            "type": "string",
++            "type": [
++              "string",
++              "null"
++            ],
+             "enum": [
+               "student",
+-              "teacher"
++              "teacher",
++              null
+             ],
+-            "description": "登录入口角色",
++            "deprecated": true,
++            "description": "兼容旧客户端的可选字段，端别由课程本地档案确定",
+             "example": "student"
+           },
+           "account": {
+             "type": "string",
+             "maxLength": 128,
+-            "description": "学生学号或教师工号",
+-            "example": "20260001"
++            "description": "RBAC 员工账号或已登记的手机号",
++            "example": "13900000018"
+           },
+           "password": {
+             "type": "string",
+diff --git a/api/openapi.yaml b/api/openapi.yaml
+index c33a25d..38c5be3 100644
+--- a/api/openapi.yaml
++++ b/api/openapi.yaml
+@@ -4,7 +4,7 @@ info:
+   version: 0.1.0
+   description: |
+     高校「学生在课程里分组完成项目」全流程接口：组队 → 里程碑提交与检查 → 教师评分。
+-    角色：学生 / 组长（学生子角色）/ 任课教师 / 教学组长（课程组长）/ 管理员。同一自然人可同时拥有教师和管理员角色，登录后使用合并的教师界面。
++    统一登录校验应用登录资格。课程按本地档案判断教师端和学生端的可用性，端内操作继续按课程业务规则授权。
+     所有 `/auth/*` 接口和 `GET /auth/users/{userId}` 查询接口均由学校统一身份认证系统提供，课程管理系统不实现、不代理这些接口；本系统只提供 `GET /me` 等课程业务接口。
+ 
+     ## 通用约定
+@@ -27,7 +27,7 @@ tags:
+   - name: 统一身份鉴权
+     description: 统一身份认证系统提供的外部 API，包括 `/auth/*` 和 `GET /auth/users/{userId}`。课程管理系统无需实现或代理；JWT 只用于身份认证，不包含权限。
+   - name: 当前用户
+-    description: 本系统根据 JWT 的 sub 返回本地教师/学生业务身份、业务子角色、已校验权限与当前学期上下文。
++    description: 本系统根据 JWT 的 sub 返回当前统一身份、已关联的教师及学生编号和有效权限。
+   - name: 教师
+     description: 管理员：教师列表、添加 / 修改、禁用 / 恢复、删除
+   - name: 学期
+@@ -140,7 +140,7 @@ paths:
+       tags:
+         - 统一身份鉴权
+       summary: 课程系统登录
+-      description: 课程系统先按学号或工号校验本地学生、教师是否存在，再调用统一身份认证核对密码、获取访问令牌和权限。密码不落库、不记录日志。
++      description: 统一身份认证先核对凭据和课程应用登录资格，再按认证主体查课程库中已有的教师和学生绑定。可返回两种、一种或零种本地身份，登录仅读取现有绑定。
+       operationId: courseLogin
+       x-apifox-folder: 统一身份鉴权
+       security: []
+@@ -160,7 +160,7 @@ paths:
+         '400':
+           $ref: '#/components/responses/BadRequest'
+         '401':
+-          description: 密码错误或统一身份角色与登录入口不匹配
++          description: 统一身份凭据校验失败
+           content:
+             application/json:
+               schema:
+@@ -168,15 +168,12 @@ paths:
+               example:
+                 code: UNAUTHORIZED
+                 message: 账号或密码错误。
+-        '404':
+-          description: 本地学生或教师不存在
++        '403':
++          description: 统一身份账号未获得课程应用准入
+           content:
+             application/json:
+               schema:
+                 $ref: '#/components/schemas/Error'
+-              example:
+-                code: LOGIN_ACCOUNT_NOT_FOUND
+-                message: 该学号不在本系统学生名单中。
+         '503':
+           description: 统一身份认证服务不可用
+           content:
+@@ -637,8 +634,8 @@ paths:
+         - 当前用户
+       summary: 获取本系统当前用户
+       description: |
+-        本系统接口。根据 Bearer JWT 的 `sub` 查找当前教师或学生业务身份，
+-        返回本地教师/学生 id、工号或学号、统一身份角色和前端权限。
++        本系统接口。根据 Bearer JWT 的 `sub` 独立查找已绑定的本地教师、学生档案。
++        没有任何绑定时也返回统一身份主体、角色和权限。
+         本接口会携带 Bearer Token 调用统一身份认证的 `GET /auth/me` 获取角色与权限；
+         统一身份认证从 JWT `aud` 解析目标系统。JWT 本身不包含权限。
+       operationId: getCurrentUser
+@@ -654,14 +651,11 @@ paths:
+         '401':
+           $ref: '#/components/responses/Unauthorized'
+         '403':
+-          description: 统一身份已认证，但尚未关联本系统教师或学生业务身份
++          description: 当前账号失去课程应用准入
+           content:
+             application/json:
+               schema:
+                 $ref: '#/components/schemas/Error'
+-              example:
+-                code: FORBIDDEN
+-                message: 当前账号尚未关联本系统用户。
+   /terms:
+     get:
+       tags:
+@@ -4216,8 +4210,6 @@ components:
+       type: object
+       required:
+         - userId
+-        - number
+-        - name
+         - roles
+         - permissions
+       properties:
+@@ -4226,29 +4218,28 @@ components:
+           description: 统一身份用户标识，对应 JWT `sub`
+           example: sso-u1001
+         teacherId:
+-          type: integer
+-          description: 本系统教师 id；当前用户没有教师身份时不返回
++          type: [integer, 'null']
++          description: 本系统已绑定的教师 id
+           example: 11
+         studentId:
+-          type: integer
+-          description: 本系统学生 id；当前用户没有学生身份时不返回
++          type: [integer, 'null']
++          description: 本系统已绑定的学生 id
+           example: 20220101
+         number:
+-          type: string
+-          description: 工号或学号，来自统一身份认证
++          type: [string, 'null']
++          description: 本地档案的工号或学号，两种身份同时存在时取教师档案
+           example: '20220101'
+         name:
+-          type: string
+-          description: 姓名，来自统一身份认证
++          type: [string, 'null']
++          description: 本地档案的姓名，两种身份同时存在时取教师档案
+           example: 张小雨
+         roles:
+           type: array
+-          description: 统一身份系统中的角色
++          description: 统一身份系统的有效角色编码，课程端别按本地绑定判断
+           items:
+-            $ref: '#/components/schemas/Role'
++            type: string
+           example:
+-            - teacher
+-            - admin
++            - course-login-only
+         permissions:
+           type: array
+           description: 统一身份认证定义的前端菜单/按钮权限码，不使用 AuthorityCodes；不来自 JWT，后端仍由 Service 做强权限校验
+@@ -5873,22 +5864,23 @@ components:
+     CourseLoginInput:
+       type: object
+       required:
+-        - role
+         - account
+         - password
+       properties:
+         role:
+-          type: string
++          type: [string, 'null']
+           enum:
+             - student
+             - teacher
+-          description: 登录入口角色
++            - null
++          deprecated: true
++          description: 兼容旧客户端的可选字段，端别由课程本地档案确定
+           example: student
+         account:
+           type: string
+           maxLength: 128
+-          description: 学生学号或教师工号
+-          example: '20260001'
++          description: RBAC 员工账号或已登记的手机号
++          example: '13900000018'
+         password:
+           type: string
+           format: password
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/api/auth/LoginController.java b/backend/src/main/java/cn/edu/xmu/projectmgt/api/auth/LoginController.java
+index a30bc11..84e64bb 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/api/auth/LoginController.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/api/auth/LoginController.java
+@@ -22,7 +22,7 @@ public class LoginController {
+     private final LoginVoMapper loginVoMapper;
+ 
+     /**
+-     * 校验本地学号或工号后，交由统一身份认证核对密码并返回权限。
++     * 通过统一身份认证和课程应用准入后，返回真实主体及其已有课程档案。
+      */
+     @PostMapping
+     public LoginVO login(
+@@ -34,4 +34,4 @@ public class LoginController {
+                 loginUseCase.login(loginVoMapper.toCommand(request))
+         );
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/api/auth/LoginVoMapper.java b/backend/src/main/java/cn/edu/xmu/projectmgt/api/auth/LoginVoMapper.java
+index bdc4fe8..485c76f 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/api/auth/LoginVoMapper.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/api/auth/LoginVoMapper.java
+@@ -18,11 +18,10 @@ public class LoginVoMapper {
+     private final CurrentUserVoMapper currentUserVoMapper;
+ 
+     /**
+-     * 将登录请求转换为应用命令。
++     * 将账号和口令传给应用，旧入口参数仅在 HTTP 边界兼容。
+      */
+     public LoginCommand toCommand(LoginDTO dto) {
+         return new LoginCommand(
+-                dto.role().trim(),
+                 dto.account().trim(),
+                 dto.password()
+         );
+@@ -39,4 +38,4 @@ public class LoginVoMapper {
+                 currentUserVoMapper.toVO(result.user())
+         );
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/api/auth/dto/LoginDTO.java b/backend/src/main/java/cn/edu/xmu/projectmgt/api/auth/dto/LoginDTO.java
+index 97575e8..e025b9c 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/api/auth/dto/LoginDTO.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/api/auth/dto/LoginDTO.java
+@@ -7,12 +7,11 @@ import jakarta.validation.constraints.Size;
+ /**
+  * 登录请求。
+  *
+- * @param role 登录角色：student 或 teacher
+- * @param account 学号或工号
++ * @param role 兼容旧客户端的可选入口参数
++ * @param account 统一身份账号
+  * @param password 统一身份密码
+  */
+ public record LoginDTO(
+-        @NotBlank
+         @Pattern(regexp = "student|teacher")
+         String role,
+         @NotBlank
+@@ -22,4 +21,4 @@ public record LoginDTO(
+         @Size(max = 256)
+         String password
+ ) {
+-}
+\ No newline at end of file
++}
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/audit/DddAuditLogService.java b/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/audit/DddAuditLogService.java
+index f3daa3e..d8b5c0c 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/audit/DddAuditLogService.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/audit/DddAuditLogService.java
+@@ -33,7 +33,6 @@ import java.util.Set;
+ @ConditionalOnProperty(name = "app.backend-strategy", havingValue = "ddd")
+ public class DddAuditLogService implements AuditLogUseCase {
+ 
+-    private static final String TEACHER_ROLE = "teacher";
+     private static final String LOG_FORBIDDEN_MESSAGE = "你没有查看课程日志的权限。";
+     private static final String LOG_SCOPE_FORBIDDEN_MESSAGE = "你没有查看这些课程日志的权限。";
+ 
+@@ -67,13 +66,9 @@ public class DddAuditLogService implements AuditLogUseCase {
+             CurrentIdentity identity,
+             AuditLogQuery query
+     ) {
+-        boolean teacher = identity.roles().contains(TEACHER_ROLE);
+         if (auditAuthorization.canViewAllLogs()) {
+             return new AuditVisibilityScope(true, Set.of(), Set.of(), Set.of());
+         }
+-        if (!teacher) {
+-            throw new ForbiddenException(LOG_FORBIDDEN_MESSAGE);
+-        }
+ 
+         AuditVisibility visibility = auditVisibilityRepository.findByUserId(identity.userId())
+                 .orElseThrow(() -> new ForbiddenException(LOG_FORBIDDEN_MESSAGE));
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/auth/DddLoginService.java b/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/auth/DddLoginService.java
+index d855b32..1936d19 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/auth/DddLoginService.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/auth/DddLoginService.java
+@@ -2,134 +2,43 @@ package cn.edu.xmu.projectmgt.service.ddd.application.auth;
+ 
+ import cn.edu.xmu.projectmgt.service.ddd.domain.model.CurrentIdentity;
+ import cn.edu.xmu.projectmgt.service.ddd.domain.model.IdentityLoginToken;
+-import cn.edu.xmu.projectmgt.service.ddd.domain.model.Student;
+-import cn.edu.xmu.projectmgt.service.ddd.domain.model.Teacher;
+-import cn.edu.xmu.projectmgt.service.ddd.domain.repository.StudentRosterRepository;
+-import cn.edu.xmu.projectmgt.service.ddd.domain.repository.TeacherRepository;
+ import cn.edu.xmu.projectmgt.service.port.auth.LoginCommand;
+ import cn.edu.xmu.projectmgt.service.port.auth.LoginResult;
+ import cn.edu.xmu.projectmgt.service.port.auth.LoginUseCase;
+-import cn.edu.xmu.projectmgt.service.port.common.CurrentUserResult;
++import cn.edu.xmu.projectmgt.service.port.common.CurrentUserUseCase;
+ import cn.edu.xmu.projectmgt.service.port.common.UnifiedIdentityGateway;
+-import cn.edu.xmu.projectmgt.service.port.error.NotFoundException;
+-import cn.edu.xmu.projectmgt.service.port.error.UnauthorizedException;
+ import lombok.RequiredArgsConstructor;
+ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+ import org.springframework.stereotype.Service;
+-import org.springframework.transaction.annotation.Transactional;
+ 
+ import java.util.List;
+ import java.util.Objects;
+ 
+-/**
+- * DDD 架构下的登录服务。
+- */
++/** DDD 课程统一登录服务。 */
+ @Service
+ @RequiredArgsConstructor
+-@Transactional
+ @ConditionalOnProperty(name = "app.backend-strategy", havingValue = "ddd")
+ public class DddLoginService implements LoginUseCase {
+ 
+     private static final String SYSTEM_ID = "course-project-management";
+ 
+-    private final TeacherRepository teacherRepository;
+-    private final StudentRosterRepository studentRepository;
+     private final UnifiedIdentityGateway identityGateway;
++    private final CurrentUserUseCase currentUserUseCase;
+ 
+-    /**
+-     * 先校验本地教师或学生存在，再交由统一身份认证校验密码和返回权限。
+-     */
++    /** 由统一身份验证凭据和准入，再按已认证主体读取已有课程档案。 */
+     @Override
+     public LoginResult login(LoginCommand command) {
+-        LoginResult result;
+-        if (Student.LOGIN_ROLE.equals(command.role())) {
+-            result = loginStudent(command);
+-        } else {
+-            result = loginTeacher(command);
+-        }
+-        return result;
+-    }
+-
+-    private LoginResult loginStudent(LoginCommand command) {
+-        Student student = studentRepository.findByNo(command.account())
+-                .orElseThrow(() -> new NotFoundException(
+-                        "LOGIN_ACCOUNT_NOT_FOUND",
+-                        "该学号不在本系统学生名单中。"
+-                ));
+         IdentityLoginToken token = identityGateway.login(
+                 command.account(),
+                 command.password(),
+                 List.of(SYSTEM_ID)
+         );
+         CurrentIdentity identity = identityGateway.currentIdentity("Bearer " + token.accessToken());
+-        requireRole(identity, Student.LOGIN_ROLE);
+-        requireOrBindStudent(student, identity.userId());
+         return new LoginResult(
+                 token.accessToken(),
+                 Objects.requireNonNullElse(token.tokenType(), "Bearer"),
+                 token.expiresIn(),
+-                new CurrentUserResult(
+-                        identity.userId(),
+-                        null,
+-                        student.getId(),
+-                        student.getNo(),
+-                        student.getName(),
+-                        identity.roles(),
+-                        identity.permissions()
+-                )
++                currentUserUseCase.resolve(identity)
+         );
+     }
+-
+-    private LoginResult loginTeacher(LoginCommand command) {
+-        Teacher teacher = teacherRepository.findByNo(command.account())
+-                .orElseThrow(() -> new NotFoundException(
+-                        "LOGIN_ACCOUNT_NOT_FOUND",
+-                        "该工号不在本系统教师名单中。"
+-                ));
+-        IdentityLoginToken token = identityGateway.login(
+-                command.account(),
+-                command.password(),
+-                List.of(SYSTEM_ID)
+-        );
+-        CurrentIdentity identity = identityGateway.currentIdentity("Bearer " + token.accessToken());
+-        requireRole(identity, Teacher.LOGIN_ROLE);
+-        bindTeacher(teacher, identity.userId());
+-        return new LoginResult(
+-                token.accessToken(),
+-                Objects.requireNonNullElse(token.tokenType(), "Bearer"),
+-                token.expiresIn(),
+-                new CurrentUserResult(
+-                        identity.userId(),
+-                        teacher.id(),
+-                        null,
+-                        teacher.no(),
+-                        teacher.name(),
+-                        identity.roles(),
+-                        identity.permissions()
+-                )
+-        );
+-    }
+-
+-    private void requireOrBindStudent(Student student, String userId) {
+-        if (Objects.nonNull(student.getUserId()) && !student.getUserId().isBlank()) {
+-            if (!Objects.equals(student.getUserId(), userId)) {
+-                throw new UnauthorizedException("学号与统一身份账号不匹配。");
+-            }
+-            return;
+-        }
+-        student.bindIdentity(userId);
+-        studentRepository.save(student);
+-    }
+-
+-    private void bindTeacher(Teacher teacher, String userId) {
+-        if (!Objects.equals(teacher.userId(), userId)) {
+-            teacherRepository.save(teacher.bindIdentity(userId));
+-        }
+-    }
+-
+-    private void requireRole(CurrentIdentity identity, String expectedRole) {
+-        if (!identity.roles().contains(expectedRole)) {
+-            throw new UnauthorizedException("统一身份角色与登录入口不匹配。");
+-        }
+-    }
+-}
+\ No newline at end of file
++}
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/currentuser/DddCurrentUserService.java b/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/currentuser/DddCurrentUserService.java
+index b88df60..d1bbffe 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/currentuser/DddCurrentUserService.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/currentuser/DddCurrentUserService.java
+@@ -6,7 +6,6 @@ import cn.edu.xmu.projectmgt.service.port.common.CurrentUserProfileGateway;
+ import cn.edu.xmu.projectmgt.service.ddd.domain.model.CurrentUserProfile;
+ import cn.edu.xmu.projectmgt.service.port.common.CurrentUserResult;
+ import cn.edu.xmu.projectmgt.service.port.common.CurrentUserUseCase;
+-import cn.edu.xmu.projectmgt.service.port.error.ForbiddenException;
+ import cn.edu.xmu.projectmgt.service.port.error.UnauthorizedException;
+ import lombok.RequiredArgsConstructor;
+ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+@@ -27,17 +26,25 @@ public class DddCurrentUserService implements CurrentUserUseCase {
+     private final CurrentUserProfileGateway currentUserProfileRepository;
+ 
+     /**
+-     * 按统一身份用户 id 读取本地资料并合并角色和权限。
++     * 使用当前请求的统一身份读取本人资料。
+      */
+     @Override
+     public CurrentUserResult getCurrentUser() {
+-        CurrentIdentity identity = currentIdentityGateway.currentIdentity();
++        return resolve(currentIdentityGateway.currentIdentity());
++    }
++
++    /** 查询已认证主体的现有课程档案，无档案时保留通用身份。 */
++    @Override
++    public CurrentUserResult resolve(CurrentIdentity identity) {
+         String userId = identity.userId();
+         if (Objects.isNull(userId) || userId.isBlank()) {
+             throw new UnauthorizedException("请先登录。");
+         }
+         CurrentUserProfile profile = currentUserProfileRepository.findByUserId(userId)
+-                .orElseThrow(() -> new ForbiddenException("当前账号尚未关联本系统用户。"));
++                .orElse(null);
++        if (Objects.isNull(profile)) {
++            return CurrentUserResult.withoutLocalProfile(identity);
++        }
+         return new CurrentUserResult(
+                 userId,
+                 profile.teacherId(),
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/milestone/DddMilestoneService.java b/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/milestone/DddMilestoneService.java
+index f7ef7d0..508d0e3 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/milestone/DddMilestoneService.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/service/ddd/application/milestone/DddMilestoneService.java
+@@ -2,7 +2,6 @@ package cn.edu.xmu.projectmgt.service.ddd.application.milestone;
+ 
+ import cn.edu.xmu.projectmgt.service.ddd.domain.model.Course;
+ import cn.edu.xmu.projectmgt.service.ddd.domain.model.CurrentIdentity;
+-import cn.edu.xmu.projectmgt.service.ddd.domain.model.Student;
+ import cn.edu.xmu.projectmgt.service.ddd.domain.repository.StudentRosterRepository;
+ import cn.edu.xmu.projectmgt.service.port.common.UnifiedIdentityGateway;
+ import cn.edu.xmu.projectmgt.service.ddd.domain.model.Milestone;
+@@ -69,7 +68,7 @@ public class DddMilestoneService implements MilestoneUseCase {
+     /** 仅开放课程中有效、已选课学生可读，写入仍使用原教师规则。 */
+     private boolean isEnrolledStudent(Course course) {
+         CurrentIdentity identity = identityGateway.currentIdentity();
+-        return course.getCourseStatus() == Course.OPEN && identity.roles().contains(Student.LOGIN_ROLE)
++        return course.getCourseStatus() == Course.OPEN
+                 && studentRepository.findActiveInCourse(identity.userId(), course.getId()).isPresent();
+     }
+ 
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/service/port/auth/LoginCommand.java b/backend/src/main/java/cn/edu/xmu/projectmgt/service/port/auth/LoginCommand.java
+index 6fea1b6..08c7462 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/service/port/auth/LoginCommand.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/service/port/auth/LoginCommand.java
+@@ -3,9 +3,8 @@ package cn.edu.xmu.projectmgt.service.port.auth;
+ /**
+  * 登录命令。
+  *
+- * @param role 登录角色：student 或 teacher
+- * @param account 学号或工号
++ * @param account 统一身份账号
+  * @param password 统一身份密码
+  */
+-public record LoginCommand(String role, String account, String password) {
+-}
+\ No newline at end of file
++public record LoginCommand(String account, String password) {
++}
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/service/port/common/CurrentUserResult.java b/backend/src/main/java/cn/edu/xmu/projectmgt/service/port/common/CurrentUserResult.java
+index c31f3a3..b9f69fc 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/service/port/common/CurrentUserResult.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/service/port/common/CurrentUserResult.java
+@@ -1,5 +1,7 @@
+ package cn.edu.xmu.projectmgt.service.port.common;
+ 
++import cn.edu.xmu.projectmgt.service.ddd.domain.model.CurrentIdentity;
++
+ import java.util.List;
+ 
+ /**
+@@ -22,4 +24,18 @@ public record CurrentUserResult(
+         List<String> roles,
+         List<String> permissions
+ ) {
+-}
+\ No newline at end of file
++    /**
++     * 尚无课程档案时仅投影已认证的统一身份及其授权事实。
++     */
++    public static CurrentUserResult withoutLocalProfile(CurrentIdentity identity) {
++        return new CurrentUserResult(
++                identity.userId(),
++                null,
++                null,
++                null,
++                null,
++                identity.roles(),
++                identity.permissions()
++        );
++    }
++}
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/service/port/common/CurrentUserUseCase.java b/backend/src/main/java/cn/edu/xmu/projectmgt/service/port/common/CurrentUserUseCase.java
+index 03d2953..fde9009 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/service/port/common/CurrentUserUseCase.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/service/port/common/CurrentUserUseCase.java
+@@ -1,12 +1,19 @@
+ package cn.edu.xmu.projectmgt.service.port.common;
+ 
++import cn.edu.xmu.projectmgt.service.ddd.domain.model.CurrentIdentity;
++
+ /**
+  * 本系统当前用户查询用例。
+  */
+ public interface CurrentUserUseCase {
+ 
+     /**
+-     * 读取当前统一身份用户对应的本地教师或学生身份。
++     * 查询本人统一身份及已有的本地教师和学生档案。
+      */
+     CurrentUserResult getCurrentUser();
++
++    /**
++     * 按已认证主体查询资料，供登录结果和本人查询共用。
++     */
++    CurrentUserResult resolve(CurrentIdentity identity);
+ }
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/audit/StructuredAuditLogService.java b/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/audit/StructuredAuditLogService.java
+index 342815d..7e3afae 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/audit/StructuredAuditLogService.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/audit/StructuredAuditLogService.java
+@@ -45,7 +45,6 @@ import java.util.stream.Collectors;
+ )
+ public class StructuredAuditLogService implements AuditLogUseCase {
+ 
+-    private static final String TEACHER_ROLE = "teacher";
+     private static final String LOG_FORBIDDEN_MESSAGE = "\u4f60\u6ca1\u6709\u67e5\u770b\u8bfe\u7a0b\u65e5\u5fd7\u7684\u6743\u9650\u3002";
+     private static final String LOG_SCOPE_FORBIDDEN_MESSAGE = "\u4f60\u6ca1\u6709\u67e5\u770b\u8fd9\u4e9b\u8bfe\u7a0b\u65e5\u5fd7\u7684\u6743\u9650\u3002";
+ 
+@@ -76,9 +75,6 @@ public class StructuredAuditLogService implements AuditLogUseCase {
+         if (auditAuthorization.canViewAllLogs()) {
+             return new AuditVisibilityScope(true, Set.of(), Set.of(), Set.of());
+         }
+-        if (!identity.roles().contains(TEACHER_ROLE)) {
+-            throw new ForbiddenException(LOG_FORBIDDEN_MESSAGE);
+-        }
+         TeacherEntity teacher = teacherRepository.findByUserId(identity.userId())
+                 .filter(item -> Objects.isNull(item.getDeletedAt()))
+                 .orElseThrow(() -> new ForbiddenException(LOG_FORBIDDEN_MESSAGE));
+@@ -174,4 +170,4 @@ public class StructuredAuditLogService implements AuditLogUseCase {
+                 actor.roles(),
+                 actor.deleted()
+         );
+-    }}
+\ No newline at end of file
++    }}
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/auth/StructuredLoginService.java b/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/auth/StructuredLoginService.java
+index 5bcc7b3..ab4d841 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/auth/StructuredLoginService.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/auth/StructuredLoginService.java
+@@ -1,34 +1,22 @@
+ package cn.edu.xmu.projectmgt.service.structured.auth;
+ 
+-import cn.edu.xmu.projectmgt.infrastructure.persistence.entity.StudentEntity;
+-import cn.edu.xmu.projectmgt.infrastructure.persistence.entity.TeacherEntity;
+-import cn.edu.xmu.projectmgt.infrastructure.persistence.repository.StudentJpaRepository;
+-import cn.edu.xmu.projectmgt.infrastructure.persistence.repository.TeacherJpaRepository;
+ import cn.edu.xmu.projectmgt.service.ddd.domain.model.CurrentIdentity;
+ import cn.edu.xmu.projectmgt.service.ddd.domain.model.IdentityLoginToken;
+-import cn.edu.xmu.projectmgt.service.ddd.domain.model.Student;
+-import cn.edu.xmu.projectmgt.service.ddd.domain.model.Teacher;
+ import cn.edu.xmu.projectmgt.service.port.auth.LoginCommand;
+ import cn.edu.xmu.projectmgt.service.port.auth.LoginResult;
+ import cn.edu.xmu.projectmgt.service.port.auth.LoginUseCase;
+-import cn.edu.xmu.projectmgt.service.port.common.CurrentUserResult;
++import cn.edu.xmu.projectmgt.service.port.common.CurrentUserUseCase;
+ import cn.edu.xmu.projectmgt.service.port.common.UnifiedIdentityGateway;
+-import cn.edu.xmu.projectmgt.service.port.error.NotFoundException;
+-import cn.edu.xmu.projectmgt.service.port.error.UnauthorizedException;
+ import lombok.RequiredArgsConstructor;
+ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+ import org.springframework.stereotype.Service;
+-import org.springframework.transaction.annotation.Transactional;
+ 
+ import java.util.List;
+ import java.util.Objects;
+ 
+-/**
+- * Structured 架构下的登录服务。
+- */
++/** Structured 课程统一登录服务。 */
+ @Service
+ @RequiredArgsConstructor
+-@Transactional
+ @ConditionalOnProperty(
+         name = "app.backend-strategy",
+         havingValue = "structured",
+@@ -38,105 +26,23 @@ public class StructuredLoginService implements LoginUseCase {
+ 
+     private static final String SYSTEM_ID = "course-project-management";
+ 
+-    private final TeacherJpaRepository teacherRepository;
+-    private final StudentJpaRepository studentRepository;
+     private final UnifiedIdentityGateway identityGateway;
++    private final CurrentUserUseCase currentUserUseCase;
+ 
+-    /**
+-     * 先校验本地教师或学生存在，再交由统一身份认证校验密码和返回权限。
+-     */
++    /** 由统一身份验证凭据和准入，再按已认证主体读取已有课程档案。 */
+     @Override
+     public LoginResult login(LoginCommand command) {
+-        LoginResult result;
+-        if (Student.LOGIN_ROLE.equals(command.role())) {
+-            result = loginStudent(command);
+-        } else {
+-            result = loginTeacher(command);
+-        }
+-        return result;
+-    }
+-
+-    private LoginResult loginStudent(LoginCommand command) {
+-        StudentEntity student = studentRepository.findByStudentNo(command.account())
+-                .orElseThrow(() -> new NotFoundException(
+-                        "LOGIN_ACCOUNT_NOT_FOUND",
+-                        "该学号不在本系统学生名单中。"
+-                ));
+         IdentityLoginToken token = identityGateway.login(
+                 command.account(),
+                 command.password(),
+                 List.of(SYSTEM_ID)
+         );
+         CurrentIdentity identity = identityGateway.currentIdentity("Bearer " + token.accessToken());
+-        requireRole(identity, Student.LOGIN_ROLE);
+-        requireOrBindStudent(student, identity.userId());
+         return new LoginResult(
+                 token.accessToken(),
+                 Objects.requireNonNullElse(token.tokenType(), "Bearer"),
+                 token.expiresIn(),
+-                new CurrentUserResult(
+-                        identity.userId(),
+-                        null,
+-                        student.getId(),
+-                        student.getStudentNo(),
+-                        student.getName(),
+-                        identity.roles(),
+-                        identity.permissions()
+-                )
++                currentUserUseCase.resolve(identity)
+         );
+     }
+-
+-    private LoginResult loginTeacher(LoginCommand command) {
+-        TeacherEntity teacher = teacherRepository.findByEmployeeNoAndDeletedAtIsNull(command.account())
+-                .orElseThrow(() -> new NotFoundException(
+-                        "LOGIN_ACCOUNT_NOT_FOUND",
+-                        "该工号不在本系统教师名单中。"
+-                ));
+-        IdentityLoginToken token = identityGateway.login(
+-                command.account(),
+-                command.password(),
+-                List.of(SYSTEM_ID)
+-        );
+-        CurrentIdentity identity = identityGateway.currentIdentity("Bearer " + token.accessToken());
+-        requireRole(identity, Teacher.LOGIN_ROLE);
+-        bindTeacher(teacher, identity.userId());
+-        return new LoginResult(
+-                token.accessToken(),
+-                Objects.requireNonNullElse(token.tokenType(), "Bearer"),
+-                token.expiresIn(),
+-                new CurrentUserResult(
+-                        identity.userId(),
+-                        teacher.getId(),
+-                        null,
+-                        teacher.getEmployeeNo(),
+-                        teacher.getName(),
+-                        identity.roles(),
+-                        identity.permissions()
+-                )
+-        );
+-    }
+-
+-    private void requireOrBindStudent(StudentEntity student, String userId) {
+-        if (Objects.nonNull(student.getUserId()) && !student.getUserId().isBlank()) {
+-            if (!Objects.equals(student.getUserId(), userId)) {
+-                throw new UnauthorizedException("学号与统一身份账号不匹配。");
+-            }
+-            return;
+-        }
+-        student.setUserId(userId);
+-        studentRepository.save(student);
+-    }
+-
+-    private void bindTeacher(TeacherEntity teacher, String userId) {
+-        if (!Objects.equals(teacher.getUserId(), userId)) {
+-            teacher.setUserId(userId);
+-            teacherRepository.save(teacher);
+-        }
+-    }
+-
+-    private void requireRole(CurrentIdentity identity, String expectedRole) {
+-        if (!identity.roles().contains(expectedRole)) {
+-            throw new UnauthorizedException("统一身份角色与登录入口不匹配。");
+-        }
+-    }
+-}
+\ No newline at end of file
++}
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/currentuser/StructuredCurrentUserService.java b/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/currentuser/StructuredCurrentUserService.java
+index 304aaf7..709106a 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/currentuser/StructuredCurrentUserService.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/currentuser/StructuredCurrentUserService.java
+@@ -8,7 +8,6 @@ import cn.edu.xmu.projectmgt.service.port.common.UnifiedIdentityGateway;
+ import cn.edu.xmu.projectmgt.service.ddd.domain.model.CurrentIdentity;
+ import cn.edu.xmu.projectmgt.service.port.common.CurrentUserResult;
+ import cn.edu.xmu.projectmgt.service.port.common.CurrentUserUseCase;
+-import cn.edu.xmu.projectmgt.service.port.error.ForbiddenException;
+ import cn.edu.xmu.projectmgt.service.port.error.UnauthorizedException;
+ import lombok.RequiredArgsConstructor;
+ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+@@ -34,9 +33,15 @@ public class StructuredCurrentUserService implements CurrentUserUseCase {
+     private final TeacherJpaRepository teacherRepository;
+     private final StudentJpaRepository studentRepository;
+ 
++    /** 使用当前请求的统一身份读取本人资料。 */
+     @Override
+     public CurrentUserResult getCurrentUser() {
+-        CurrentIdentity identity = currentIdentityGateway.currentIdentity();
++        return resolve(currentIdentityGateway.currentIdentity());
++    }
++
++    /** 分别查询教师与学生的已有绑定，保留无档案主体的应用登录身份。 */
++    @Override
++    public CurrentUserResult resolve(CurrentIdentity identity) {
+         String userId = identity.userId();
+         if (Objects.isNull(userId) || userId.isBlank()) {
+             throw new UnauthorizedException("请先登录。");
+@@ -46,7 +51,7 @@ public class StructuredCurrentUserService implements CurrentUserUseCase {
+                 .orElse(null);
+         StudentEntity student = studentRepository.findByUserId(userId).orElse(null);
+         if (Objects.isNull(teacher) && Objects.isNull(student)) {
+-            throw new ForbiddenException("当前账号尚未关联本系统用户。");
++            return CurrentUserResult.withoutLocalProfile(identity);
+         }
+         return new CurrentUserResult(
+                 userId,
+diff --git a/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/milestone/StructuredMilestoneService.java b/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/milestone/StructuredMilestoneService.java
+index 0ba33d2..8278dd5 100644
+--- a/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/milestone/StructuredMilestoneService.java
++++ b/backend/src/main/java/cn/edu/xmu/projectmgt/service/structured/milestone/StructuredMilestoneService.java
+@@ -87,8 +87,7 @@ public class StructuredMilestoneService implements MilestoneUseCase {
+     /** 仅开放课程的有效、已选课学生可读取，不将学生误走强制教师解析。 */
+     private boolean isEnrolledStudent(CourseEntity course) {
+         CurrentIdentity identity = identityGateway.currentIdentity();
+-        if (course.getCourseStatus() != Course.OPEN
+-                || !identity.roles().contains(Student.LOGIN_ROLE)) {
++        if (course.getCourseStatus() != Course.OPEN) {
+             return false;
+         }
+         return students.findByUserId(identity.userId())
+diff --git a/backend/src/test/java/cn/edu/xmu/projectmgt/r42/R42LoginContractTest.java b/backend/src/test/java/cn/edu/xmu/projectmgt/r42/R42LoginContractTest.java
+index e724288..d836d66 100644
+--- a/backend/src/test/java/cn/edu/xmu/projectmgt/r42/R42LoginContractTest.java
++++ b/backend/src/test/java/cn/edu/xmu/projectmgt/r42/R42LoginContractTest.java
+@@ -4,19 +4,24 @@ import cn.edu.xmu.projectmgt.infrastructure.persistence.entity.StudentEntity;
+ import cn.edu.xmu.projectmgt.infrastructure.persistence.entity.TeacherEntity;
+ import cn.edu.xmu.projectmgt.infrastructure.persistence.repository.StudentJpaRepository;
+ import cn.edu.xmu.projectmgt.infrastructure.persistence.repository.TeacherJpaRepository;
++import cn.edu.xmu.projectmgt.shared.TestUnifiedIdentityClient;
+ import org.junit.jupiter.api.DisplayName;
+ import org.junit.jupiter.api.Test;
+ import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.http.HttpHeaders;
+ import org.springframework.http.MediaType;
+ import org.springframework.test.web.servlet.MockMvc;
+ import org.springframework.transaction.annotation.Transactional;
+ 
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNull;
++import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+ 
+ /**
+- * R42 学生和教师登录契约测试。
++ * R42 统一身份准入和课程档案查询契约，两种策略共用。
+  */
+ @Transactional
+ abstract class R42LoginContractTest {
+@@ -24,7 +29,6 @@ abstract class R42LoginContractTest {
+     private static final String LOGIN_URL = "/login";
+     private static final String TEACHER_ACCOUNT = "T-LOGIN-1";
+     private static final String STUDENT_ACCOUNT = "S-LOGIN-1";
+-    private static final String MOCK_PASSWORD = "test-password";
+ 
+     @Autowired
+     protected MockMvc mockMvc;
+@@ -36,14 +40,14 @@ abstract class R42LoginContractTest {
+     protected StudentJpaRepository studentRepository;
+ 
+     @Test
+-    @DisplayName("R42 教师使用工号和密码登录")
++    @DisplayName("R42 无 RBAC 教师角色的本地教师可以统一登录")
+     void r42TeacherCanLogin() throws Exception {
+         teacherRepository.save(teacher());
+ 
+         mockMvc.perform(post(LOGIN_URL)
+                         .contentType(MediaType.APPLICATION_JSON)
+                         .content("""
+-                                {"role":"teacher","account":"T-LOGIN-1","password":"test-password"}
++                                {"account":"T-LOGIN-1","password":"test-password"}
+                                 """))
+                 .andExpect(status().isOk())
+                 .andExpect(jsonPath("$.accessToken").value("login-teacher-token"))
+@@ -51,13 +55,29 @@ abstract class R42LoginContractTest {
+                 .andExpect(jsonPath("$.user.teacherId").isNumber())
+                 .andExpect(jsonPath("$.user.studentId").doesNotExist())
+                 .andExpect(jsonPath("$.user.number").value(TEACHER_ACCOUNT))
+-                .andExpect(jsonPath("$.user.roles[0]").value("teacher"))
++                .andExpect(jsonPath("$.user.roles[0]").value("course-login-only"))
+                 .andExpect(jsonPath("$.user.permissions").isArray());
+     }
+ 
+     @Test
+-    @DisplayName("R42 教师统一身份账号变化时更新本地关联")
+-    void r42TeacherLoginUpdatesChangedIdentity() throws Exception {
++    @DisplayName("R42 手机号登录按已认证主体找到原工号档案")
++    void r42PhoneAliasReturnsCanonicalCourseProfile() throws Exception {
++        TeacherEntity teacher = teacherRepository.save(teacher());
++
++        mockMvc.perform(post(LOGIN_URL)
++                        .contentType(MediaType.APPLICATION_JSON)
++                        .content("""
++                                {"account":"18800001111","password":"test-password"}
++                                """))
++                .andExpect(status().isOk())
++                .andExpect(jsonPath("$.user.userId").value(teacher.getUserId()))
++                .andExpect(jsonPath("$.user.teacherId").value(teacher.getId()))
++                .andExpect(jsonPath("$.user.number").value(TEACHER_ACCOUNT));
++    }
++
++    @Test
++    @DisplayName("R42 工号相同但绑定另一主体时保留教师档案的原关联")
++    void r42TeacherLoginKeepsExistingBinding() throws Exception {
+         TeacherEntity teacher = teacher();
+         teacher.setUserId("sso-login-teacher-old");
+         teacherRepository.save(teacher);
+@@ -68,44 +88,109 @@ abstract class R42LoginContractTest {
+                                 {"role":"teacher","account":"T-LOGIN-1","password":"test-password"}
+                                 """))
+                 .andExpect(status().isOk())
+-                .andExpect(jsonPath("$.accessToken").value("login-teacher-token"));
++                .andExpect(jsonPath("$.accessToken").value("login-teacher-token"))
++                .andExpect(jsonPath("$.user.userId").value("sso-login-teacher"))
++                .andExpect(jsonPath("$.user.teacherId").doesNotExist())
++                .andExpect(jsonPath("$.user.number").doesNotExist());
+ 
+         TeacherEntity saved = teacherRepository.findByEmployeeNoAndDeletedAtIsNull(TEACHER_ACCOUNT)
+                 .orElseThrow();
+-        org.junit.jupiter.api.Assertions.assertEquals("sso-login-teacher", saved.getUserId());
++        assertEquals("sso-login-teacher-old", saved.getUserId());
+     }
+ 
+     @Test
+-    @DisplayName("R42 学生使用学号和密码登录并关联统一身份")
+-    void r42StudentCanLoginAndBindIdentity() throws Exception {
+-        studentRepository.save(student());
++    @DisplayName("R42 旧教师入口参数不改变已关联的本地学生身份")
++    void r42StudentCanLoginWithLegacyRole() throws Exception {
++        StudentEntity student = student();
++        student.setUserId("sso-login-student");
++        studentRepository.save(student);
+ 
+         mockMvc.perform(post(LOGIN_URL)
+                         .contentType(MediaType.APPLICATION_JSON)
+                         .content("""
+-                                {"role":"student","account":"S-LOGIN-1","password":"test-password"}
++                                {"role":"teacher","account":"S-LOGIN-1","password":"test-password"}
+                                 """))
+                 .andExpect(status().isOk())
+                 .andExpect(jsonPath("$.accessToken").value("login-student-token"))
+                 .andExpect(jsonPath("$.user.studentId").isNumber())
+                 .andExpect(jsonPath("$.user.teacherId").doesNotExist())
+                 .andExpect(jsonPath("$.user.number").value(STUDENT_ACCOUNT))
+-                .andExpect(jsonPath("$.user.roles[0]").value("student"));
++                .andExpect(jsonPath("$.user.roles[0]").value("course-login-only"));
+ 
+         StudentEntity saved = studentRepository.findByStudentNo(STUDENT_ACCOUNT).orElseThrow();
+-        org.junit.jupiter.api.Assertions.assertEquals("sso-login-student", saved.getUserId());
++        assertEquals("sso-login-student", saved.getUserId());
++    }
++
++    @Test
++    @DisplayName("R42 学号相同但学生尚未绑定时不自动关联")
++    void r42UnlinkedStudentRecordIsNotBoundAtLogin() throws Exception {
++        studentRepository.save(student());
++
++        mockMvc.perform(post(LOGIN_URL)
++                        .contentType(MediaType.APPLICATION_JSON)
++                        .content("""
++                                {"account":"S-LOGIN-1","password":"test-password"}
++                                """))
++                .andExpect(status().isOk())
++                .andExpect(jsonPath("$.user.studentId").doesNotExist());
++        StudentEntity saved = studentRepository.findByStudentNo(STUDENT_ACCOUNT).orElseThrow();
++        assertNull(saved.getUserId());
++    }
++
++    @Test
++    @DisplayName("R42 仅有课程应用登录资格的主体可登录并读取本人")
++    void r42LoginOnlyCanEnterAndReadOwnIdentity() throws Exception {
++        mockMvc.perform(post(LOGIN_URL)
++                        .contentType(MediaType.APPLICATION_JSON)
++                        .content("""
++                                {"account":"G-LOGIN-1","password":"test-password"}
++                                """))
++                .andExpect(status().isOk())
++                .andExpect(jsonPath("$.accessToken").value("unlinked-token"))
++                .andExpect(jsonPath("$.user.userId").value("sso-unlinked"))
++                .andExpect(jsonPath("$.user.teacherId").doesNotExist())
++                .andExpect(jsonPath("$.user.studentId").doesNotExist())
++                .andExpect(jsonPath("$.user.number").doesNotExist())
++                .andExpect(jsonPath("$.user.name").doesNotExist());
++
++        mockMvc.perform(get("/me").header(HttpHeaders.AUTHORIZATION, TestUnifiedIdentityClient.UNLINKED_TOKEN))
++                .andExpect(status().isOk())
++                .andExpect(jsonPath("$.userId").value("sso-unlinked"))
++                .andExpect(jsonPath("$.teacherId").doesNotExist())
++                .andExpect(jsonPath("$.studentId").doesNotExist())
++                .andExpect(jsonPath("$.roles[0]").value("course-login-only"))
++                .andExpect(jsonPath("$.permissions[0]").value("LOGIN"));
+     }
+ 
+     @Test
+-    @DisplayName("R42 本地不存在的账号不能登录")
+-    void r42RejectsUnknownLocalAccount() throws Exception {
++    @DisplayName("R42 同一主体可以同时关联教师和学生")
++    void r42ReturnsBothLocalProfiles() throws Exception {
++        TeacherEntity teacher = teacherRepository.save(teacher());
++        StudentEntity student = student();
++        student.setUserId(teacher.getUserId());
++        StudentEntity savedStudent = studentRepository.save(student);
++
++        mockMvc.perform(post(LOGIN_URL)
++                        .contentType(MediaType.APPLICATION_JSON)
++                        .content("""
++                                {"role":"student","account":"T-LOGIN-1","password":"test-password"}
++                                """))
++                .andExpect(status().isOk())
++                .andExpect(jsonPath("$.user.teacherId").value(teacher.getId()))
++                .andExpect(jsonPath("$.user.studentId").value(savedStudent.getId()))
++                .andExpect(jsonPath("$.user.number").value(TEACHER_ACCOUNT));
++    }
++
++    @Test
++    @DisplayName("R42 无法通过统一身份认证的账号返回 401")
++    void r42RejectsUnknownRbacAccount() throws Exception {
+         mockMvc.perform(post(LOGIN_URL)
+                         .contentType(MediaType.APPLICATION_JSON)
+                         .content("""
+                                 {"role":"teacher","account":"T-NOT-FOUND","password":"test-password"}
+                                 """))
+-                .andExpect(status().isNotFound())
+-                .andExpect(jsonPath("$.code").value("LOGIN_ACCOUNT_NOT_FOUND"));
++                .andExpect(status().isUnauthorized())
++                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+     }
+ 
+     @Test
+@@ -122,6 +207,19 @@ abstract class R42LoginContractTest {
+                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+     }
+ 
++    @Test
++    @DisplayName("R42 统一身份拒绝应用准入时返回 403")
++    void r42RejectsMissingApplicationAdmission() throws Exception {
++        mockMvc.perform(post(LOGIN_URL)
++                        .contentType(MediaType.APPLICATION_JSON)
++                        .content("""
++                                {"account":"BLOCKED-LOGIN","password":"test-password"}
++                                """))
++                .andExpect(status().isForbidden())
++                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
++                .andExpect(jsonPath("$.accessToken").doesNotExist());
++    }
++
+     private TeacherEntity teacher() {
+         TeacherEntity teacher = new TeacherEntity();
+         teacher.setUserId("sso-login-teacher");
+@@ -139,4 +237,4 @@ abstract class R42LoginContractTest {
+         student.setStatus("active");
+         return student;
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/backend/src/test/java/cn/edu/xmu/projectmgt/r9/R9CurrentUserContractTest.java b/backend/src/test/java/cn/edu/xmu/projectmgt/r9/R9CurrentUserContractTest.java
+index ab448f1..1229695 100644
+--- a/backend/src/test/java/cn/edu/xmu/projectmgt/r9/R9CurrentUserContractTest.java
++++ b/backend/src/test/java/cn/edu/xmu/projectmgt/r9/R9CurrentUserContractTest.java
+@@ -84,16 +84,19 @@ class R9CurrentUserContractTest {
+     }
+ 
+     /**
+-     * R9 统一身份已认证但尚无本地教师或学生身份时应拒绝。
++     * R9 统一身份已认证且未关联课程档案时，仍能读取真实本人的登录资格。
+      */
+     @Test
+-        @DisplayName("R9 未关联本地教师或学生身份返回 403")
+-    void unlinkedIdentityIsForbidden() throws Exception {
++        @DisplayName("R9 未关联本地课程档案时查询统一身份")
++    void unlinkedIdentityReturnsAuthenticatedSubject() throws Exception {
+         mockMvc.perform(get(CURRENT_USER_URL)
+                         .header(HttpHeaders.AUTHORIZATION, TestUnifiedIdentityClient.UNLINKED_TOKEN))
+-                .andExpect(status().isForbidden())
+-                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+-                .andExpect(jsonPath("$.message").value("当前账号尚未关联本系统用户。"));
++                .andExpect(status().isOk())
++                .andExpect(jsonPath("$.userId").value("sso-unlinked"))
++                .andExpect(jsonPath("$.teacherId").doesNotExist())
++                .andExpect(jsonPath("$.studentId").doesNotExist())
++                .andExpect(jsonPath("$.roles", hasItem("course-login-only")))
++                .andExpect(jsonPath("$.permissions", hasItem("LOGIN")));
+     }
+ 
+     /**
+diff --git a/backend/src/test/java/cn/edu/xmu/projectmgt/shared/TestUnifiedIdentityClient.java b/backend/src/test/java/cn/edu/xmu/projectmgt/shared/TestUnifiedIdentityClient.java
+index 082400a..7306ef7 100644
+--- a/backend/src/test/java/cn/edu/xmu/projectmgt/shared/TestUnifiedIdentityClient.java
++++ b/backend/src/test/java/cn/edu/xmu/projectmgt/shared/TestUnifiedIdentityClient.java
+@@ -71,15 +71,15 @@ public class TestUnifiedIdentityClient implements UnifiedIdentityClient {
+                 Map.entry(OTHER_STUDENT_TOKEN, new IdentityCurrentUserResponse(
+                         "sso-s9999", List.of("student"), List.of("course.view", "project.submit"))),
+                 Map.entry(LOGIN_TEACHER_TOKEN, new IdentityCurrentUserResponse(
+-                        "sso-login-teacher", List.of("teacher"), allAuthorities)),
++                        "sso-login-teacher", List.of("course-login-only"), List.of("LOGIN"))),
+                 Map.entry(LOGIN_STUDENT_TOKEN, new IdentityCurrentUserResponse(
+-                        "sso-login-student", List.of("student"), List.of(AuthorityCodes.COURSE_VIEW, "project.submit"))),
++                        "sso-login-student", List.of("course-login-only"), List.of("LOGIN"))),
+                 Map.entry(TEACHER_TOKEN, new IdentityCurrentUserResponse(
+                         "sso-t2001", List.of("teacher", "admin"), List.of("course.view", "course.review"))),
+                 Map.entry(NO_PERMISSION_TOKEN, new IdentityCurrentUserResponse(
+                         "sso-t1001", List.of("teacher"), List.of())),
+                 Map.entry(UNLINKED_TOKEN, new IdentityCurrentUserResponse(
+-                        "sso-unlinked", List.of("student"), List.of("course.view"))),
++                        "sso-unlinked", List.of("course-login-only"), List.of("LOGIN"))),
+                 Map.entry(OTHER_TEACHER_TOKEN, new IdentityCurrentUserResponse(
+                         "sso-t2002", List.of("teacher"), allAuthorities)),
+                 Map.entry(AUDIT_TEACHER_TOKEN, new IdentityCurrentUserResponse(
+@@ -101,12 +101,18 @@ public class TestUnifiedIdentityClient implements UnifiedIdentityClient {
+         if (!"test-password".equals(request.password())) {
+             throw new HttpClientErrorException(HttpStatus.UNAUTHORIZED);
+         }
+-        if ("T-LOGIN-1".equals(request.username())) {
++        if ("T-LOGIN-1".equals(request.username()) || "18800001111".equals(request.username())) {
+             return new IdentityLoginResponse("login-teacher-token", "Bearer", 7200);
+         }
+         if ("S-LOGIN-1".equals(request.username())) {
+             return new IdentityLoginResponse("login-student-token", "Bearer", 7200);
+         }
++        if ("G-LOGIN-1".equals(request.username())) {
++            return new IdentityLoginResponse("unlinked-token", "Bearer", 7200);
++        }
++        if ("BLOCKED-LOGIN".equals(request.username())) {
++            throw new HttpClientErrorException(HttpStatus.FORBIDDEN);
++        }
+         throw new HttpClientErrorException(HttpStatus.UNAUTHORIZED);
+     }
+ 
+@@ -133,4 +139,4 @@ public class TestUnifiedIdentityClient implements UnifiedIdentityClient {
+         }
+         return response;
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/web/e2e/entry.spec.ts b/web/e2e/entry.spec.ts
+index 52b3d89..7ec65f2 100644
+--- a/web/e2e/entry.spec.ts
++++ b/web/e2e/entry.spec.ts
+@@ -1,26 +1,68 @@
+-import { expect, test } from '@playwright/test'
++import { expect, test, type Page } from '@playwright/test'
++import { fulfillJson } from './support/api'
+ 
+-test.describe('R33 角色入口与自适应布局', () => {
+-  test('桌面端只显示学生和教师入口', async ({ page }) => {
+-    await page.goto('/')
++const profile = {
++  userId: '42',
++  name: '课程用户',
++  roles: ['course-login'],
++  permissions: ['LOGIN'],
++}
++const token = 'fixture-course-token'
+ 
+-    await expect(page.getByRole('heading', { name: '选择你的工作台' })).toBeVisible()
+-    await expect(page.getByRole('link', { name: /学生入口/ })).toHaveAttribute('href', '/student/courses')
+-    await expect(page.getByRole('link', { name: /教师入口/ })).toHaveAttribute('href', '/teacher/courses')
+-    await expect(page.getByRole('link', { name: /管理员入口/ })).toHaveCount(0)
++/** 使用模拟 HTTP 响应驱动真实浏览器中的统一登录。 */
++async function submitLogin(page: Page, bindings: { teacherId?: number | null, studentId?: number | null }) {
++  const requests: unknown[] = []
++  await page.route('**/api/login', async (route) => {
++    requests.push(route.request().postDataJSON())
++    await fulfillJson(route, {
++      accessToken: token, tokenType: 'Bearer', expiresIn: 7200,
++      user: { ...profile, ...bindings },
++    })
+   })
++  await page.route('**/api/me', (route) => fulfillJson(route, { ...profile, ...bindings }))
++  await page.goto('/')
++  await page.getByRole('textbox', { name: '工号或手机号' }).fill('E1001')
++  await page.getByPlaceholder('请输入密码').fill('fixture-course-password')
++  await page.getByRole('button', { name: '登录', exact: true }).click()
++  return requests
++}
+ 
+-  test('手机端入口清晰可见且没有横向溢出', async ({ page }) => {
++test.describe('R42 统一认证与课程本地身份', () => {
++  test('双身份认证后选择工作台，刷新后仍能切换', async ({ page }) => {
+     await page.setViewportSize({ width: 390, height: 844 })
+-    await page.goto('/')
++    await page.route('**/api/terms', (route) => fulfillJson(route, { items: [] }))
++    await page.route('**/api/teacher/courses', (route) => fulfillJson(route, { term: null, items: [] }))
++    await page.route('**/api/me/courses', (route) => fulfillJson(route, { term: null, items: [] }))
++    const requests = await submitLogin(page, { teacherId: 5, studentId: 8 })
+ 
+-    await expect(page.getByRole('link', { name: /学生入口/ })).toBeVisible()
+-    await expect(page.getByRole('link', { name: /教师入口/ })).toBeVisible()
+-    await expect(page.getByRole('link', { name: /管理员入口/ })).toHaveCount(0)
++    await expect(page.getByRole('heading', { name: '选择工作台' })).toBeVisible()
++    expect(requests).toEqual([{ account: 'E1001', password: 'fixture-course-password' }])
++    await expect(page.getByRole('link', { name: '教师工作台' })).toBeVisible()
++    await expect(page.getByRole('link', { name: '学生工作台' })).toBeVisible()
++    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+ 
+-    const hasHorizontalOverflow = await page.evaluate(
+-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+-    )
+-    expect(hasHorizontalOverflow).toBe(false)
++    await page.reload()
++    await page.getByRole('link', { name: '教师工作台' }).click()
++    await expect(page).toHaveURL('/teacher/courses')
++    await page.getByRole('link', { name: '课程项目' }).first().click()
++    await page.getByRole('link', { name: '学生工作台' }).click()
++    await expect(page).toHaveURL('/student/courses')
+   })
+-})
+\ No newline at end of file
++
++  test('未绑定时展示已认证状态且可通过统一身份退出', async ({ page }) => {
++    let logoutAuthorization
++    await page.route('**/auth/logout', async (route) => {
++      expect(route.request().method()).toBe('POST')
++      logoutAuthorization = route.request().headers().authorization
++      await route.fulfill({ status: 204 })
++    })
++    await submitLogin(page, { teacherId: null, studentId: null })
++    await expect(page.getByRole('heading', { name: '已登录' })).toBeVisible()
++    await expect(page.getByText('当前账号尚未绑定教师或学生身份。', { exact: false })).toBeVisible()
++    await expect(page.getByRole('link', { name: /工作台/ })).toHaveCount(0)
++    await page.getByRole('button', { name: '退出登录' }).click()
++    await expect(page.getByRole('heading', { name: '登录工作台' })).toBeVisible()
++    expect(logoutAuthorization).toBe(`Bearer ${token}`)
++    expect(await page.evaluate(() => localStorage.getItem('cpm.accessToken'))).toBeNull()
++  })
++})
+diff --git a/web/src/api/current-user.ts b/web/src/api/current-user.ts
+index 652b77c..3efc82a 100644
+--- a/web/src/api/current-user.ts
++++ b/web/src/api/current-user.ts
+@@ -1,15 +1,34 @@
+ import { createHttpClient, type HttpClientOptions } from './http'
+ import type { CurrentUser } from '@/types/current-user'
+ 
++/** 课程 HTTP 接口允许以空值表示尚无本地资料。 */
++export interface CurrentUserResponse extends Omit<CurrentUser, 'teacherId' | 'studentId' | 'number' | 'name'> {
++  teacherId?: number | null
++  studentId?: number | null
++  number?: string | null
++  name?: string | null
++}
++
+ export interface CurrentUserApi {
+   getCurrentUser(): Promise<CurrentUser>
+ }
+ 
++/** 为使用可选字段的现有课程页面统一空值表示。 */
++export function normalizeCurrentUser(user: CurrentUserResponse): CurrentUser {
++  return {
++    ...user,
++    teacherId: user.teacherId ?? undefined,
++    studentId: user.studentId ?? undefined,
++    number: user.number ?? undefined,
++    name: user.name ?? undefined,
++  }
++}
++
+ export function createCurrentUserApi(options: HttpClientOptions = {}): CurrentUserApi {
+   const request = createHttpClient(options)
+   return {
+-    getCurrentUser: () => request<CurrentUser>('/me'),
++    getCurrentUser: async () => normalizeCurrentUser(await request<CurrentUserResponse>('/me')),
+   }
+ }
+ 
+-export const currentUserApi = createCurrentUserApi()
+\ No newline at end of file
++export const currentUserApi = createCurrentUserApi()
+diff --git a/web/src/api/identity-permissions.test.ts b/web/src/api/identity-permissions.test.ts
+index 0fcb959..d5b1e14 100644
+--- a/web/src/api/identity-permissions.test.ts
++++ b/web/src/api/identity-permissions.test.ts
+@@ -29,4 +29,18 @@ describe('R43 统一身份单权限校验 API', () => {
+     expect(captured?.url).toBe('/auth/permissions/MCO')
+     expect(captured?.headers.get('Authorization')).toBe('Bearer token-123')
+   })
+-})
+\ No newline at end of file
++
++  it('向统一身份网关提交持有的令牌以退出当前会话', async () => {
++    const adapter: AxiosAdapter = vi.fn(async (config) => {
++      expect(config.baseURL).toBe('/course-identity')
++      expect(config.url).toBe('/auth/logout')
++      expect(config.method).toBe('post')
++      expect(config.headers.get('Authorization')).toBe('Bearer course-token')
++      return { data: undefined, status: 204, statusText: 'No Content', headers: new AxiosHeaders(), config }
++    })
++    const api = createIdentityPermissionApi({ baseUrl: '/course-identity', adapter, getAccessToken: () => 'course-token' })
++
++    await expect(api.logout()).resolves.toBeUndefined()
++    expect(adapter).toHaveBeenCalledOnce()
++  })
++})
+diff --git a/web/src/api/identity-permissions.ts b/web/src/api/identity-permissions.ts
+index 1d6b0cc..804e85e 100644
+--- a/web/src/api/identity-permissions.ts
++++ b/web/src/api/identity-permissions.ts
+@@ -6,6 +6,7 @@ export interface IdentityPermissionCheck {
+ 
+ export interface IdentityPermissionApi {
+   checkPermission(permission: string): Promise<IdentityPermissionCheck>
++  logout(): Promise<void>
+ }
+ 
+ export function createIdentityPermissionApi(options: HttpClientOptions = {}): IdentityPermissionApi {
+@@ -18,7 +19,8 @@ export function createIdentityPermissionApi(options: HttpClientOptions = {}): Id
+   return {
+     checkPermission: (permission) =>
+       request<IdentityPermissionCheck>(`/auth/permissions/${encodeURIComponent(permission)}`),
++    logout: () => request<void>('/auth/logout', { method: 'post', timeout: 5000 }),
+   }
+ }
+ 
+-export const identityPermissionApi = createIdentityPermissionApi()
+\ No newline at end of file
++export const identityPermissionApi = createIdentityPermissionApi()
+diff --git a/web/src/api/login.test.ts b/web/src/api/login.test.ts
+index 2c1c79e..42a35fc 100644
+--- a/web/src/api/login.test.ts
++++ b/web/src/api/login.test.ts
+@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
+ import { createLoginApi } from './login'
+ 
+ describe('R42 登录 API', () => {
+-  it('提交角色、账号和密码且不携带旧令牌', async () => {
++  it('提交统一账号和密码且不携带旧令牌', async () => {
+     let captured: InternalAxiosRequestConfig | undefined
+     const adapter: AxiosAdapter = vi.fn(async (config) => {
+       captured = config
+@@ -31,16 +31,15 @@ describe('R42 登录 API', () => {
+     localStorage.setItem('cpm.accessToken', 'old-token')
+     const api = createLoginApi({ baseUrl: '/api', adapter })
+ 
+-    await api.login({ role: 'teacher', account: 'T1001', password: 'secret' })
++    await api.login({ account: 'T1001', password: 'secret' })
+ 
+     expect(captured?.url).toBe('/login')
+     expect(captured?.method).toBe('post')
+     expect(captured?.data).toBe(JSON.stringify({
+-      role: 'teacher',
+       account: 'T1001',
+       password: 'secret',
+     }))
+     expect(captured?.headers.get('Authorization')).toBeUndefined()
+     localStorage.clear()
+   })
+-})
+\ No newline at end of file
++})
+diff --git a/web/src/api/login.ts b/web/src/api/login.ts
+index 535a1bf..31f8365 100644
+--- a/web/src/api/login.ts
++++ b/web/src/api/login.ts
+@@ -1,6 +1,11 @@
+ import { createHttpClient, type HttpClientOptions } from './http'
++import { normalizeCurrentUser, type CurrentUserResponse } from './current-user'
+ import type { LoginInput, LoginResponse } from '@/types/auth'
+ 
++interface LoginApiResponse extends Omit<LoginResponse, 'user'> {
++  user: CurrentUserResponse
++}
++
+ export interface LoginApi {
+   login(input: LoginInput): Promise<LoginResponse>
+ }
+@@ -8,8 +13,11 @@ export interface LoginApi {
+ export function createLoginApi(options: HttpClientOptions = {}): LoginApi {
+   const request = createHttpClient({ ...options, getAccessToken: () => null })
+   return {
+-    login: (input) => request<LoginResponse>('/login', { method: 'post', data: input }),
++    async login({ account, password }) {
++      const result = await request<LoginApiResponse>('/login', { method: 'post', data: { account, password } })
++      return { ...result, user: normalizeCurrentUser(result.user) }
++    },
+   }
+ }
+ 
+-export const loginApi = createLoginApi()
+\ No newline at end of file
++export const loginApi = createLoginApi()
+diff --git a/web/src/auth/route-guard.test.ts b/web/src/auth/route-guard.test.ts
+index 4e10d11..a06de16 100644
+--- a/web/src/auth/route-guard.test.ts
++++ b/web/src/auth/route-guard.test.ts
+@@ -15,6 +15,7 @@ function dependencies(overrides: Partial<RouteGuardDependencies> = {}): RouteGua
+     hasAccessToken: () => true,
+     clearAccessToken: vi.fn(),
+     checkPermission: vi.fn().mockResolvedValue({ allowed: true }),
++    getCurrentUser: vi.fn(),
+     ...overrides,
+   }
+ }
+@@ -66,4 +67,4 @@ describe('R43 路由实时权限守卫', () => {
+       query: { redirect: '/admin/teachers' },
+     })
+   })
+-})
+\ No newline at end of file
++})
+diff --git a/web/src/auth/route-guard.ts b/web/src/auth/route-guard.ts
+index bcd7249..9e56e3a 100644
+--- a/web/src/auth/route-guard.ts
++++ b/web/src/auth/route-guard.ts
+@@ -1,14 +1,16 @@
+ import type { RouteLocationNormalized, RouteLocationRaw } from 'vue-router'
+ import { ApiError } from '@/api/http'
++import type { CurrentUser } from '@/types/current-user'
+ 
+ export interface RouteGuardDependencies {
+   hasAccessToken: () => boolean
+   clearAccessToken: () => void
+   checkPermission: (permission: string) => Promise<{ allowed: boolean }>
++  getCurrentUser: () => Promise<CurrentUser>
+ }
+ 
+ /**
+- * 校验登录状态，并在进入受权限保护的路由前实时查询统一身份权限。
++ * 进入教学工作台前读取本地绑定，管理页面继续实时检查统一身份权限。
+  */
+ export async function authorizeRoute(
+   to: RouteLocationNormalized,
+@@ -21,12 +23,15 @@ export async function authorizeRoute(
+     return loginLocation(to)
+   }
+ 
+-  const permission = to.meta.permission
+-  if (!permission) {
+-    return true
+-  }
+-
++  const { workspace, permission } = to.meta
+   try {
++    if (workspace) {
++      const user = await dependencies.getCurrentUser()
++      if (user[`${workspace}Id`] == null) {
++        return { name: 'forbidden', query: { reason: `${workspace}_profile_required` } }
++      }
++    }
++    if (!permission) return true
+     const result = await dependencies.checkPermission(permission)
+     if (result.allowed) {
+       return true
+@@ -39,10 +44,7 @@ export async function authorizeRoute(
+     }
+     return {
+       name: 'forbidden',
+-      query: {
+-        permission,
+-        reason: 'check_failed',
+-      },
++      query: permission ? { permission, reason: 'check_failed' } : { reason: 'profile_check_failed' },
+     }
+   }
+ }
+@@ -59,4 +61,4 @@ function forbiddenLocation(permission: string): RouteLocationRaw {
+     name: 'forbidden',
+     query: { permission },
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/web/src/auth/session.ts b/web/src/auth/session.ts
+index 759d00e..d76444b 100644
+--- a/web/src/auth/session.ts
++++ b/web/src/auth/session.ts
+@@ -1,3 +1,6 @@
++import { ApiError } from '@/api/http'
++import { identityPermissionApi } from '@/api/identity-permissions'
++
+ export const ACCESS_TOKEN_KEY = 'cpm.accessToken'
+ 
+ /**
+@@ -26,4 +29,17 @@ export function clearAccessToken() {
+  */
+ export function hasAccessToken(): boolean {
+   return Boolean(localStorage.getItem(ACCESS_TOKEN_KEY))
+-}
+\ No newline at end of file
++}
++/** 撤销当前外部会话，认证已失效或网络失败时也清除浏览器令牌。 */
++export async function logoutSession(): Promise<boolean> {
++  const token = localStorage.getItem(ACCESS_TOKEN_KEY)
++  if (!token) return true
++  try {
++    await identityPermissionApi.logout()
++    return true
++  } catch (cause) {
++    return cause instanceof ApiError && cause.status === 401
++  } finally {
++    if (localStorage.getItem(ACCESS_TOKEN_KEY) === token) clearAccessToken()
++  }
++}
+diff --git a/web/src/components/SessionLogout.vue b/web/src/components/SessionLogout.vue
+new file mode 100644
+index 0000000..8f163b5
+--- /dev/null
++++ b/web/src/components/SessionLogout.vue
+@@ -0,0 +1,35 @@
++<script setup lang="ts">
++import { shallowRef } from 'vue'
++import { useRouter } from 'vue-router'
++import { logoutSession } from '@/auth/session'
++import { useSessionStore } from '@/stores/session'
++
++const router = useRouter()
++const emit = defineEmits<{ logout: [] }>()
++const pending = shallowRef(false)
++
++/** 清除当前会话和用户缓存，回到统一登录入口。 */
++async function logout() {
++  if (pending.value) return
++  pending.value = true
++  try {
++    const revoked = await logoutSession()
++    useSessionStore().setCurrentUser(null)
++    emit('logout')
++    await router.replace({ name: 'entry', query: revoked ? {} : { logout: 'local' } })
++  } finally {
++    pending.value = false
++  }
++}
++</script>
++
++<template>
++  <button
++    type="button"
++    class="min-h-9 shrink-0 rounded-[8px] px-2 text-[13px] text-ios-blue disabled:opacity-50"
++    :disabled="pending"
++    @click="logout"
++  >
++    {{ pending ? '退出中…' : '退出登录' }}
++  </button>
++</template>
+diff --git a/web/src/layouts/AppLayouts.test.ts b/web/src/layouts/AppLayouts.test.ts
+index cd95ba8..06e2dda 100644
+--- a/web/src/layouts/AppLayouts.test.ts
++++ b/web/src/layouts/AppLayouts.test.ts
+@@ -116,11 +116,11 @@ describe('R36 学生与教师双入口布局', () => {
+     await router.isReady()
+ 
+     const wrapper = mount(StudentLayout, { global: { plugins: [router] } })
+-    await wrapper.get('button').trigger('click')
++    await wrapper.get('main button').trigger('click')
+     await flushPromises()
+ 
+     expect(router.currentRoute.value.name).toBe('student-course-milestones')
+     expect(router.currentRoute.value.params.courseId).toBe('10')
+     expect(router.currentRoute.value.query.termId).toBe('1')
+   })
+-})
+\ No newline at end of file
++})
+diff --git a/web/src/layouts/StudentLayout.vue b/web/src/layouts/StudentLayout.vue
+index 8c5aef5..bb133e5 100644
+--- a/web/src/layouts/StudentLayout.vue
++++ b/web/src/layouts/StudentLayout.vue
+@@ -1,5 +1,6 @@
+ <script setup lang="ts">
+ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
++import SessionLogout from '@/components/SessionLogout.vue'
+ import type { Milestone } from '@/types/milestone'
+ import type { StudentCourse } from '@/types/student-course'
+ 
+@@ -37,7 +38,10 @@ function openMilestone(milestone: Milestone) {
+             我的课程
+           </RouterLink>
+         </nav>
+-        <span class="role-chip">学生</span>
++        <div class="flex items-center gap-2">
++          <span class="role-chip">学生</span>
++          <SessionLogout />
++        </div>
+       </div>
+     </header>
+ 
+@@ -51,4 +55,4 @@ function openMilestone(milestone: Milestone) {
+       </RouterView>
+     </main>
+   </div>
+-</template>
+\ No newline at end of file
++</template>
+diff --git a/web/src/layouts/TeacherLayout.vue b/web/src/layouts/TeacherLayout.vue
+index 9abd7e6..3f4e210 100644
+--- a/web/src/layouts/TeacherLayout.vue
++++ b/web/src/layouts/TeacherLayout.vue
+@@ -2,6 +2,7 @@
+ import { computed, onMounted, shallowRef } from 'vue'
+ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+ import { currentUserApi } from '@/api/current-user'
++import SessionLogout from '@/components/SessionLogout.vue'
+ import { MENU_PERMISSIONS } from '@/constants/menu-permissions'
+ import type { CurrentUser } from '@/types/current-user'
+ import type { TeacherCourse } from '@/types/course'
+@@ -149,7 +150,10 @@ onMounted(async () => {
+     <header class="mobile-header">
+       <div class="mobile-header-inner">
+         <RouterLink to="/" class="brand-link">课程项目</RouterLink>
+-        <span class="role-chip">{{ roleLabel }}</span>
++        <div class="flex items-center gap-2">
++          <span class="role-chip">{{ roleLabel }}</span>
++          <SessionLogout />
++        </div>
+       </div>
+       <nav class="flex gap-1 overflow-x-auto px-3 pb-2" aria-label="工作台导航">
+         <RouterLink
+@@ -238,7 +242,8 @@ onMounted(async () => {
+         </nav>
+ 
+         <div class="sidebar-note">
+-          {{ user ? `${user.name} · ${user.permissions.length} 项权限` : '正在读取当前身份与权限' }}
++          <p>{{ user ? `${user.name || user.number || user.userId} · ${user.permissions.length} 项权限` : '正在读取当前身份与权限' }}</p>
++          <SessionLogout />
+         </div>
+       </aside>
+ 
+@@ -258,4 +263,4 @@ onMounted(async () => {
+       </main>
+     </div>
+   </div>
+-</template>
+\ No newline at end of file
++</template>
+diff --git a/web/src/router.auth.test.ts b/web/src/router.auth.test.ts
+index 51ae1c3..8b5f715 100644
+--- a/web/src/router.auth.test.ts
++++ b/web/src/router.auth.test.ts
+@@ -1,9 +1,12 @@
+-import { beforeEach, describe, expect, it } from 'vitest'
++import { beforeEach, describe, expect, it, vi } from 'vitest'
++import { currentUserApi } from '@/api/current-user'
++import { ApiError } from '@/api/http'
+ import { router } from './router'
+ 
+ describe('R42 登录路由守卫', () => {
+   beforeEach(async () => {
+     localStorage.clear()
++    vi.restoreAllMocks()
+     await router.replace('/')
+   })
+ 
+@@ -14,11 +17,37 @@ describe('R42 登录路由守卫', () => {
+     expect(router.currentRoute.value.query.redirect).toBe('/teacher/courses')
+   })
+ 
+-  it('已有令牌时允许进入教师工作台', async () => {
++  it('已认证且具备本地教师绑定，允许进入教师工作台', async () => {
+     localStorage.setItem('cpm.accessToken', 'teacher-token')
++    vi.spyOn(currentUserApi, 'getCurrentUser').mockResolvedValue({
++      userId: '42', teacherId: 15, number: 'T1001', name: '教师',
++      roles: ['courses-login'], permissions: ['LOGIN'],
++    })
+ 
+     await router.push('/teacher/courses')
+ 
+     expect(router.currentRoute.value.path).toBe('/teacher/courses')
+   })
+-})
+\ No newline at end of file
++
++  it('本地学生绑定可访问学生路由，RBAC 的同名角色不能代替教师绑定', async () => {
++    localStorage.setItem('cpm.accessToken', 'student-token')
++    vi.spyOn(currentUserApi, 'getCurrentUser').mockResolvedValue({
++      userId: '42', studentId: 12, number: 'S1001', name: '学生',
++      roles: ['teacher', 'courses-login'], permissions: ['LOGIN'],
++    })
++    await router.push('/student/courses')
++    expect(router.currentRoute.value.path).toBe('/student/courses')
++    await router.push('/teacher/courses')
++    expect(router.currentRoute.value.path).toBe('/forbidden')
++    expect(router.currentRoute.value.query.reason).toBe('teacher_profile_required')
++  })
++
++  it('身份检查返回 401 时清除令牌并返回登录', async () => {
++    localStorage.setItem('cpm.accessToken', 'expired-token')
++    vi.spyOn(currentUserApi, 'getCurrentUser')
++      .mockRejectedValue(new ApiError('UNAUTHORIZED', '请重新登录。', 401))
++    await router.push('/student/courses')
++    expect(localStorage.getItem('cpm.accessToken')).toBeNull()
++    expect(router.currentRoute.value.path).toBe('/')
++  })
++})
+diff --git a/web/src/router.ts b/web/src/router.ts
+index 8a55ee0..852ff3c 100644
+--- a/web/src/router.ts
++++ b/web/src/router.ts
+@@ -48,7 +48,7 @@ export const router = createRouter({
+     {
+       path: '/student',
+       component: StudentLayout,
+-      meta: { requiresAuth: true },
++      meta: { requiresAuth: true, workspace: 'student' },
+       children: [
+         { path: '', redirect: '/student/courses' },
+         {
+@@ -142,7 +142,7 @@ export const router = createRouter({
+     },    {
+       path: '/teacher',
+       component: TeacherLayout,
+-      meta: { requiresAuth: true },
++      meta: { requiresAuth: true, workspace: 'teacher' },
+       children: [
+         { path: '', redirect: '/teacher/courses' },
+         {
+@@ -230,4 +230,5 @@ router.beforeEach((to) => authorizeRoute(to, {
+   hasAccessToken,
+   clearAccessToken,
+   checkPermission: checkRoutePermission,
++  getCurrentUser: () => currentUserApi.getCurrentUser(),
+ }))
+diff --git a/web/src/stores/session.test.ts b/web/src/stores/session.test.ts
+index 53d1014..db87fcc 100644
+--- a/web/src/stores/session.test.ts
++++ b/web/src/stores/session.test.ts
+@@ -34,4 +34,20 @@ describe('Pinia 当前用户会话', () => {
+     expect(second).toEqual(user)
+     expect(currentUserApi.getCurrentUser).toHaveBeenCalledOnce()
+   })
+-})
+\ No newline at end of file
++
++  it('退出后，旧身份请求的迟到响应无法回写会话', async () => {
++    const user = { userId: '42', teacherId: 12, roles: ['course-login'], permissions: ['LOGIN'] }
++    let resolveUser!: (value: typeof user) => void
++    vi.mocked(currentUserApi.getCurrentUser)
++      .mockReturnValue(new Promise((resolve) => { resolveUser = resolve }))
++    const store = useSessionStore()
++    const request = store.loadCurrentUser()
++
++    store.setCurrentUser(null)
++    resolveUser(user)
++    await request
++
++    expect(store.currentUser).toBeNull()
++    expect(store.loading).toBe(false)
++  })
++})
+diff --git a/web/src/stores/session.ts b/web/src/stores/session.ts
+index 3e10f81..35d8d1c 100644
+--- a/web/src/stores/session.ts
++++ b/web/src/stores/session.ts
+@@ -14,6 +14,7 @@ export const useSessionStore = defineStore('session', () => {
+   const loading = shallowRef(false)
+   const error = shallowRef<string | null>(null)
+   let pendingRequest: Promise<CurrentUser> | null = null
++  let generation = 0
+ 
+   /**
+    * 读取当前用户；已有缓存时直接复用，并发调用共享同一个请求。
+@@ -28,27 +29,35 @@ export const useSessionStore = defineStore('session', () => {
+ 
+     loading.value = true
+     error.value = null
++    const currentGeneration = ++generation
+     pendingRequest = currentUserApi.getCurrentUser()
+       .then((user) => {
+-        currentUser.value = user
++        if (currentGeneration === generation) currentUser.value = user
+         return user
+       })
+       .catch((cause: unknown) => {
+-        error.value = cause instanceof Error ? cause.message : '当前用户加载失败。'
++        if (currentGeneration === generation) {
++          error.value = cause instanceof Error ? cause.message : '当前用户加载失败。'
++        }
+         throw cause
+       })
+       .finally(() => {
+-        loading.value = false
+-        pendingRequest = null
++        if (currentGeneration === generation) {
++          loading.value = false
++          pendingRequest = null
++        }
+       })
+ 
+     return pendingRequest
+   }
+ 
+   /**
+-   * 用于测试、登录刷新或身份被外部更新时写入当前用户。
++   * 切换会话后，旧身份请求不能覆盖当前用户。
+    */
+   function setCurrentUser(user: CurrentUser | null) {
++    ++generation
++    pendingRequest = null
++    loading.value = false
+     currentUser.value = user
+     error.value = null
+   }
+@@ -60,4 +69,4 @@ export const useSessionStore = defineStore('session', () => {
+     loadCurrentUser,
+     setCurrentUser,
+   }
+-})
+\ No newline at end of file
++})
+diff --git a/web/src/types/auth.ts b/web/src/types/auth.ts
+index 2f7ae24..7b84c9e 100644
+--- a/web/src/types/auth.ts
++++ b/web/src/types/auth.ts
+@@ -1,16 +1,15 @@
+ import type { CurrentUser } from './current-user'
+ 
+-export type LoginRole = 'student' | 'teacher'
+-
++/** 统一身份认证使用同一账号入口。 */
+ export interface LoginInput {
+-  role: LoginRole
+   account: string
+   password: string
+ }
+ 
++/** 认证结果携带课程服务按统一主体查出的本地绑定。 */
+ export interface LoginResponse {
+   accessToken: string
+   tokenType: string
+   expiresIn: number
+   user: CurrentUser
+-}
+\ No newline at end of file
++}
+diff --git a/web/src/types/current-user.ts b/web/src/types/current-user.ts
+index 2630b29..5bc81dd 100644
+--- a/web/src/types/current-user.ts
++++ b/web/src/types/current-user.ts
+@@ -1,9 +1,12 @@
++export type CourseWorkspace = 'teacher' | 'student'
++
++/** 当前统一主体及其课程本地身份，空绑定可由服务端省略。 */
+ export interface CurrentUser {
+   userId: string
+   teacherId?: number
+   studentId?: number
+-  number: string
+-  name: string
++  number?: string
++  name?: string
+   roles: string[]
+   permissions: string[]
+-}
+\ No newline at end of file
++}
+diff --git a/web/src/types/router-meta.d.ts b/web/src/types/router-meta.d.ts
+index 4871e6b..b190fdf 100644
+--- a/web/src/types/router-meta.d.ts
++++ b/web/src/types/router-meta.d.ts
+@@ -1,8 +1,10 @@
+ import 'vue-router'
++import type { CourseWorkspace } from './current-user'
+ 
+ declare module 'vue-router' {
+   interface RouteMeta {
+     requiresAuth?: boolean
+     permission?: string
++    workspace?: CourseWorkspace
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/web/src/views/AccessDeniedView.vue b/web/src/views/AccessDeniedView.vue
+index 6757f98..d375eca 100644
+--- a/web/src/views/AccessDeniedView.vue
++++ b/web/src/views/AccessDeniedView.vue
+@@ -4,7 +4,15 @@ import { RouterLink, useRoute } from 'vue-router'
+ 
+ const route = useRoute()
+ const permission = computed(() => String(route.query.permission ?? ''))
+-const reason = computed(() => route.query.reason === 'check_failed' ? '权限校验暂不可用，请稍后重试。' : '当前账号没有访问该页面的权限。')
++const profileReasons = new Map([
++  ['profile_check_failed', '课程身份校验暂不可用，请稍后重试。'],
++  ['teacher_profile_required', '当前账号尚未绑定教师身份。'],
++  ['student_profile_required', '当前账号尚未绑定学生身份。'],
++])
++const profileReason = computed(() => profileReasons.get(String(route.query.reason)))
++const reason = computed(() => profileReason.value || (
++  route.query.reason === 'check_failed' ? '权限校验暂不可用，请稍后重试。' : '当前账号没有访问该页面的权限。'
++))
+ </script>
+ 
+ <template>
+@@ -21,9 +29,9 @@ const reason = computed(() => route.query.reason === 'check_failed' ? '权限校
+         <p v-if="permission" class="mt-2 text-[13px] text-ios-secondary">所需权限：{{ permission }}</p>
+       </div>
+ 
+-      <RouterLink to="/teacher/courses" class="primary-button mt-6 flex min-h-11 items-center justify-center">
+-        返回教师工作台
++      <RouterLink :to="profileReason ? '/' : '/teacher/courses'" class="primary-button mt-6 flex min-h-11 items-center justify-center">
++        {{ profileReason ? '返回工作台入口' : '返回教师工作台' }}
+       </RouterLink>
+     </section>
+   </main>
+-</template>
+\ No newline at end of file
++</template>
+diff --git a/web/src/views/EntryView.test.ts b/web/src/views/EntryView.test.ts
+index 373118e..074bb40 100644
+--- a/web/src/views/EntryView.test.ts
++++ b/web/src/views/EntryView.test.ts
+@@ -1,82 +1,134 @@
+ import { flushPromises, mount } from '@vue/test-utils'
++import { createPinia } from 'pinia'
+ import { createMemoryHistory, createRouter } from 'vue-router'
+ import { beforeEach, describe, expect, it, vi } from 'vitest'
+ import EntryView from './EntryView.vue'
+-import type { LoginApi } from '@/api/login'
++import { currentUserApi } from '@/api/current-user'
++import { identityPermissionApi } from '@/api/identity-permissions'
++import { ApiError } from '@/api/http'
++import type { CurrentUser } from '@/types/current-user'
+ 
+-describe('R42 登录界面', () => {
++const user: CurrentUser = {
++  userId: '42',
++  number: 'E1001',
++  name: '课程用户',
++  roles: ['courses-login'],
++  permissions: ['LOGIN'],
++}
++
++/** 构造与真实入口同路径的路由，隔离登录响应和身份请求。 */
++async function setup(profile: Partial<CurrentUser> = {}) {
++  const login = vi.fn().mockResolvedValue({
++    accessToken: 'course-access-token',
++    tokenType: 'Bearer',
++    expiresIn: 7200,
++    user: { ...user, ...profile },
++  })
++  const router = createRouter({
++    history: createMemoryHistory(),
++    routes: [
++      { path: '/', name: 'entry', component: EntryView },
++      { path: '/student/courses', name: 'student-courses', component: { template: '<div />' } },
++      { path: '/teacher/courses', name: 'teacher-courses', component: { template: '<div />' } },
++    ],
++  })
++  await router.push('/')
++  const wrapper = mount(EntryView, {
++    props: { api: { login } },
++    global: { plugins: [router, createPinia()] },
++  })
++  /** 提交工号或手机号作为统一账号。 */
++  async function submit(account = ' E1001 ') {
++    await wrapper.get('input[name="username"]').setValue(account)
++    await wrapper.get('input[name="password"]').setValue('fixture-password')
++    await wrapper.get('form').trigger('submit')
++    await flushPromises()
++  }
++  return { wrapper, login, router, submit }
++}
++
++describe('R42 统一登录和课程工作台分流', () => {
+   beforeEach(() => {
+     localStorage.clear()
++    vi.restoreAllMocks()
+   })
+ 
+-  it('默认提供学生学号和密码登录，并可切换到教师工号登录', async () => {
+-    const router = createRouter({
+-      history: createMemoryHistory(),
+-      routes: [
+-        { path: '/', name: 'entry', component: EntryView },
+-        { path: '/student/courses', name: 'student-courses', component: { template: '<div />' } },
+-        { path: '/teacher/courses', name: 'teacher-courses', component: { template: '<div />' } },
+-      ],
+-    })
+-    await router.push('/')
+-    await router.isReady()
+-
+-    const wrapper = mount(EntryView, { global: { plugins: [router] } })
++  it('只显示工号或手机号和密码，空输入时不提交', async () => {
++    const { wrapper, login } = await setup()
++    expect(wrapper.text()).toContain('工号或手机号')
++    expect(wrapper.find('[role="tablist"]').exists()).toBe(false)
++    expect(wrapper.find('input[type="password"]').exists()).toBe(true)
++    await wrapper.get('form').trigger('submit')
++    expect(login).not.toHaveBeenCalled()
++  })
+ 
+-    expect(wrapper.text()).toContain('学生登录')
+-    expect(wrapper.text()).toContain('教师登录')
+-    expect(wrapper.text()).toContain('学号')
+-    expect(wrapper.text()).toContain('密码')
++  it.each([
++    [{ studentId: 12 }, '/student/courses', ' E1001 '],
++    [{ teacherId: 15 }, '/teacher/courses', '13800138000'],
++  ] as const)('依据服务端返回的单一绑定 %j 进入 %s', async (profile, path, account) => {
++    const { router, login, submit } = await setup(profile)
++    await submit(account)
++    expect(login).toHaveBeenCalledExactlyOnceWith({
++      account: account.trim(),
++      password: 'fixture-password',
++    })
++    expect(localStorage.getItem('cpm.accessToken')).toBe('course-access-token')
++    expect(router.currentRoute.value.path).toBe(path)
++  })
+ 
+-    const teacherTab = wrapper.findAll('button').find((button) => button.text() === '教师登录')
+-    expect(teacherTab).toBeDefined()
+-    await teacherTab?.trigger('click')
++  it('两种本地绑定同时存在，认证后再选工作台并清空口令', async () => {
++    const { wrapper, router, submit } = await setup({ studentId: 12, teacherId: 15 })
++    await submit()
++    expect(router.currentRoute.value.path).toBe('/')
++    expect(wrapper.text()).toContain('选择工作台')
++    expect(wrapper.find('input[name="password"]').exists()).toBe(false)
++    const links = wrapper.findAll('a')
++    expect(links.map((link) => link.attributes('href'))).toEqual(['/teacher/courses', '/student/courses'])
++  })
+ 
+-    expect(wrapper.text()).toContain('工号')
+-    expect(wrapper.find('input[type="password"]').exists()).toBe(true)
++  it('两种本地绑定均缺失时保留已认证状态，不显示工作台并可退出', async () => {
++    const { wrapper, router, submit } = await setup({ roles: ['teacher', 'student'] })
++    const revoke = vi.spyOn(identityPermissionApi, 'logout').mockResolvedValue()
++    await submit()
++    expect(router.currentRoute.value.path).toBe('/')
++    expect(localStorage.getItem('cpm.accessToken')).toBe('course-access-token')
++    expect(wrapper.text()).toContain('当前账号尚未绑定教师或学生身份')
++    expect(wrapper.find('a').exists()).toBe(false)
++    await wrapper.findAll('button').find((button) => button.text() === '退出登录')?.trigger('click')
++    await flushPromises()
++    expect(revoke).toHaveBeenCalledOnce()
++    expect(localStorage.getItem('cpm.accessToken')).toBeNull()
++    expect(wrapper.find('input[name="username"]').exists()).toBe(true)
+   })
+ 
+-  it('学生登录成功后保存令牌并进入学生工作台', async () => {
+-    const login = vi.fn().mockResolvedValue({
+-      accessToken: 'student-access-token',
+-      tokenType: 'Bearer',
+-      expiresIn: 7200,
+-      user: {
+-        userId: 'sso-s1',
+-        studentId: 1,
+-        number: '20260001',
+-        name: '测试学生',
+-        roles: ['student'],
+-        permissions: ['course.view'],
+-      },
+-    })
+-    const api: LoginApi = { login }
+-    const router = createRouter({
+-      history: createMemoryHistory(),
+-      routes: [
+-        { path: '/', name: 'entry', component: EntryView },
+-        { path: '/student/courses', name: 'student-courses', component: { template: '<div />' } },
+-        { path: '/teacher/courses', name: 'teacher-courses', component: { template: '<div />' } },
+-      ],
+-    })
+-    await router.push('/')
+-    await router.isReady()
+-    const wrapper = mount(EntryView, {
+-      props: { api },
+-      global: { plugins: [router] },
+-    })
++  it('身份查验返回 401 时清除旧令牌，重新展示登录表单', async () => {
++    localStorage.setItem('cpm.accessToken', 'expired')
++    vi.spyOn(currentUserApi, 'getCurrentUser')
++      .mockRejectedValue(new ApiError('UNAUTHORIZED', '请重新登录。', 401))
++    const { wrapper } = await setup()
++    await flushPromises()
++    expect(localStorage.getItem('cpm.accessToken')).toBeNull()
++    expect(wrapper.find('form').exists()).toBe(true)
++  })
+ 
+-    await wrapper.get('input[name="username"]').setValue('20260001')
+-    await wrapper.get('input[name="password"]').setValue('mock123456')
+-    await wrapper.get('form').trigger('submit')
++  it('统一身份退出遇到网络错误时仍清除本机凭据', async () => {
++    const { wrapper, submit } = await setup()
++    vi.spyOn(identityPermissionApi, 'logout').mockRejectedValue(new ApiError('NETWORK', '网络不可用。', 0))
++    await submit()
++    await wrapper.get('button').trigger('click')
+     await flushPromises()
+ 
+-    expect(login).toHaveBeenCalledWith({
+-      role: 'student',
+-      account: '20260001',
+-      password: 'mock123456',
+-    })
+-    expect(localStorage.getItem('cpm.accessToken')).toBe('student-access-token')
+-    expect(router.currentRoute.value.path).toBe('/student/courses')
++    expect(localStorage.getItem('cpm.accessToken')).toBeNull()
++    expect(wrapper.get('[role="status"]').text()).toContain('已退出此浏览器')
++    expect(wrapper.find('form').exists()).toBe(true)
++  })
++
++  it('统一身份拒绝登录时保留错误且不写入令牌', async () => {
++    const { wrapper, login, router, submit } = await setup()
++    login.mockRejectedValue(new ApiError('UNAUTHORIZED', '账号或密码错误。', 401))
++    await submit()
++    expect(wrapper.get('[role="alert"]').text()).toBe('账号或密码错误。')
++    expect(localStorage.getItem('cpm.accessToken')).toBeNull()
++    expect(router.currentRoute.value.path).toBe('/')
+   })
+-})
+\ No newline at end of file
++})
+diff --git a/web/src/views/EntryView.vue b/web/src/views/EntryView.vue
+index 95a03eb..c5ebd50 100644
+--- a/web/src/views/EntryView.vue
++++ b/web/src/views/EntryView.vue
+@@ -1,61 +1,94 @@
+ <script setup lang="ts">
+-import { computed, reactive, shallowRef } from 'vue'
+-import { useRouter } from 'vue-router'
++import { computed, onMounted, reactive, shallowRef } from 'vue'
++import { RouterLink, useRoute, useRouter } from 'vue-router'
++import { currentUserApi } from '@/api/current-user'
++import { ApiError } from '@/api/http'
+ import { loginApi, type LoginApi } from '@/api/login'
+-import { mockIdentityEnabled, storeAccessToken } from '@/auth/session'
+-import type { LoginRole } from '@/types/auth'
++import { clearAccessToken, hasAccessToken, storeAccessToken } from '@/auth/session'
++import SessionLogout from '@/components/SessionLogout.vue'
++import { useSessionStore } from '@/stores/session'
++import type { CurrentUser, CourseWorkspace } from '@/types/current-user'
+ 
+ const props = defineProps<{ api?: LoginApi }>()
++const route = useRoute()
+ const router = useRouter()
+-const api = computed(() => props.api ?? loginApi)
+-const role = shallowRef<LoginRole>('student')
++const session = useSessionStore()
++const user = shallowRef<CurrentUser | null>(null)
+ const form = reactive({ account: '', password: '' })
+ const loading = shallowRef(false)
++const restoring = shallowRef(hasAccessToken())
+ const error = shallowRef('')
++const sessionError = shallowRef('')
+ const showPassword = shallowRef(false)
+-const accountLabel = computed(() => role.value === 'student' ? '学号' : '工号')
+-const accountPlaceholder = computed(() => role.value === 'student' ? '请输入学号' : '请输入工号')
+ const submitDisabled = computed(() => loading.value || !form.account.trim() || !form.password)
+-const mockHint = computed(() => {
+-  if (!mockIdentityEnabled()) return ''
+-  return role.value === 'student'
+-    ? '模拟账号：20260001，密码：mock123456'
+-    : '模拟账号：T1001，密码：mock123456'
+-})
++const workspaces: ReadonlyArray<{ type: CourseWorkspace, label: string }> = [
++  { type: 'teacher', label: '教师工作台' },
++  { type: 'student', label: '学生工作台' },
++]
++const availableWorkspaces = computed(() =>
++  workspaces.filter(({ type }) => user.value?.[`${type}Id`] != null),
++)
+ 
+-/**
+- * 切换学生或教师登录入口。
+- */
+-function switchRole(nextRole: LoginRole) {
+-  if (role.value === nextRole) return
+-  role.value = nextRole
+-  form.account = ''
+-  form.password = ''
+-  error.value = ''
+-  showPassword.value = false
++/** 使用课程服务查出的绑定，只有两个工作台都可用时才显示选项。 */
++async function openSession(profile: CurrentUser) {
++  user.value = profile
++  session.setCurrentUser(profile)
++  if (availableWorkspaces.value.length === 1) {
++    await router.replace({ name: `${availableWorkspaces.value[0].type}-courses` })
++  }
+ }
+ 
+-/**
+- * 提交登录并在成功后进入对应工作台。
+- */
++/** 统一账号通过认证后立即清除口令，并按本地绑定进入课程。 */
+ async function submitLogin() {
+   if (submitDisabled.value) return
+   loading.value = true
+   error.value = ''
+   try {
+-    const result = await api.value.login({
+-      role: role.value,
++    const result = await (props.api ?? loginApi).login({
+       account: form.account.trim(),
+       password: form.password,
+     })
+     storeAccessToken(result.accessToken)
+-    await router.replace(role.value === 'student' ? '/student/courses' : '/teacher/courses')
++    form.password = ''
++    showPassword.value = false
++    await openSession(result.user)
+   } catch (cause) {
+     error.value = cause instanceof Error ? cause.message : '登录失败，请稍后重试。'
+   } finally {
+     loading.value = false
+   }
+ }
++
++/** 刷新页面或返回入口时重查本地绑定，并处理过期会话。 */
++async function restoreSession() {
++  if (!hasAccessToken()) return
++  restoring.value = true
++  sessionError.value = ''
++  try {
++    await openSession(await currentUserApi.getCurrentUser())
++  } catch (cause) {
++    if (cause instanceof ApiError && cause.status === 401) {
++      clearAccessToken()
++      session.setCurrentUser(null)
++      error.value = '登录已失效，请重新登录。'
++    } else {
++      sessionError.value = '暂时无法读取课程身份，请重试。'
++    }
++  } finally {
++    restoring.value = false
++  }
++}
++
++/** 退出后清除入口曾显示的身份和表单状态。 */
++function resetEntry() {
++  user.value = null
++  error.value = ''
++  sessionError.value = ''
++  form.account = ''
++  form.password = ''
++}
++
++onMounted(restoreSession)
+ </script>
+ 
+ <template>
+@@ -66,82 +99,89 @@ async function submitLogin() {
+         <p class="entry-kicker">课程项目管理系统</p>
+       </header>
+ 
+-      <div class="entry-intro">
+-        <h1 id="login-title" class="entry-title">登录工作台</h1>
+-        <p class="entry-copy">学生使用学号，教师使用工号。系统先确认本地身份，再由统一身份认证核对密码并返回权限。</p>
++      <div v-if="restoring" class="entry-intro" role="status">
++        <h1 id="login-title" class="entry-title">正在读取课程身份…</h1>
+       </div>
+-
+-      <div class="mt-6 grid grid-cols-2 rounded-[10px] bg-ios-fill p-1" role="tablist" aria-label="登录角色">
+-        <button
+-          type="button"
+-          role="tab"
+-          :aria-selected="role === 'student'"
+-          class="min-h-10 rounded-[8px] text-[14px] transition-colors"
+-          :class="role === 'student' ? 'bg-ios-card font-semibold text-ios-label shadow-sm' : 'text-ios-secondary'"
+-          @click="switchRole('student')"
+-        >
+-          学生登录
++      <template v-else-if="sessionError">
++        <h1 id="login-title" class="entry-title">课程身份暂不可用</h1>
++        <p class="note note-red mt-4" role="alert">{{ sessionError }}</p>
++        <button type="button" class="primary-button mt-4 min-h-11 w-full" @click="restoreSession">
++          重试
+         </button>
+-        <button
+-          type="button"
+-          role="tab"
+-          :aria-selected="role === 'teacher'"
+-          class="min-h-10 rounded-[8px] text-[14px] transition-colors"
+-          :class="role === 'teacher' ? 'bg-ios-card font-semibold text-ios-label shadow-sm' : 'text-ios-secondary'"
+-          @click="switchRole('teacher')"
+-        >
+-          教师登录
+-        </button>
+-      </div>
+-
+-      <form class="mt-5 space-y-4" @submit.prevent="submitLogin">
+-        <label class="block">
+-          <span class="mb-1 block text-[13px] text-ios-secondary">{{ accountLabel }}</span>
+-          <input
+-            v-model="form.account"
+-            name="username"
+-            autocomplete="username"
+-            :placeholder="accountPlaceholder"
+-            class="min-h-11 w-full rounded-[10px] bg-ios-fill px-3 text-[15px] outline-none focus:ring-2 focus:ring-ios-blue/30"
+-          />
+-        </label>
+-
+-        <label class="block">
+-          <span class="mb-1 block text-[13px] text-ios-secondary">密码</span>
+-          <span class="flex items-center rounded-[10px] bg-ios-fill pr-1 focus-within:ring-2 focus-within:ring-ios-blue/30">
++        <SessionLogout class="mt-4" @logout="resetEntry" />
++      </template>
++      <template v-else-if="user">
++        <div class="entry-intro">
++          <h1 id="login-title" class="entry-title">{{ availableWorkspaces.length ? '选择工作台' : '已登录' }}</h1>
++          <p class="entry-copy">{{ user.name || user.number || `统一身份 ${user.userId}` }}</p>
++        </div>
++        <div v-if="availableWorkspaces.length" class="mt-5 grid gap-3">
++          <RouterLink
++            v-for="workspace in availableWorkspaces"
++            :key="workspace.type"
++            :to="{ name: `${workspace.type}-courses` }"
++            class="primary-button flex min-h-11 items-center justify-center"
++          >
++            {{ workspace.label }}
++          </RouterLink>
++        </div>
++        <p v-else class="note mt-5">
++          当前账号尚未绑定教师或学生身份。请联系课程管理员核对绑定。
++        </p>
++        <SessionLogout class="mt-4" @logout="resetEntry" />
++      </template>
++      <template v-else>
++        <div class="entry-intro">
++          <h1 id="login-title" class="entry-title">登录工作台</h1>
++          <p class="entry-copy">使用统一身份账号进入课程项目管理系统。</p>
++        </div>
++        <p v-if="route.query.logout === 'local'" class="note mt-4" role="status">
++          已退出此浏览器，统一身份退出暂不可用。
++        </p>
++        <form class="mt-5 space-y-4" @submit.prevent="submitLogin">
++          <label class="block">
++            <span class="mb-1 block text-[13px] text-ios-secondary">工号或手机号</span>
+             <input
+-              v-model="form.password"
+-              name="password"
+-              :type="showPassword ? 'text' : 'password'"
+-              autocomplete="current-password"
+-              placeholder="请输入密码"
+-              class="min-h-11 min-w-0 flex-1 bg-transparent px-3 text-[15px] outline-none"
++              v-model="form.account"
++              name="username"
++              autocomplete="username"
++              placeholder="请输入工号或手机号"
++              class="min-h-11 w-full rounded-[10px] bg-ios-fill px-3 text-[15px] outline-none focus:ring-2 focus:ring-ios-blue/30"
+             />
+-            <button
+-              type="button"
+-              class="min-h-9 rounded-[8px] px-3 text-[13px] text-ios-blue"
+-              @click="showPassword = !showPassword"
+-            >
+-              {{ showPassword ? '隐藏' : '显示' }}
+-            </button>
+-          </span>
+-        </label>
++          </label>
+ 
+-        <p v-if="mockHint" class="text-[12px] leading-5 text-ios-secondary">{{ mockHint }}</p>
+-        <p v-if="error" class="note note-red" role="alert">{{ error }}</p>
++          <label class="block">
++            <span class="mb-1 block text-[13px] text-ios-secondary">密码</span>
++            <span class="flex items-center rounded-[10px] bg-ios-fill pr-1 focus-within:ring-2 focus-within:ring-ios-blue/30">
++              <input
++                v-model="form.password"
++                name="password"
++                :type="showPassword ? 'text' : 'password'"
++                autocomplete="current-password"
++                placeholder="请输入密码"
++                class="min-h-11 min-w-0 flex-1 bg-transparent px-3 text-[15px] outline-none"
++              />
++              <button
++                type="button"
++                class="min-h-9 rounded-[8px] px-3 text-[13px] text-ios-blue"
++                @click="showPassword = !showPassword"
++              >
++                {{ showPassword ? '隐藏' : '显示' }}
++              </button>
++            </span>
++          </label>
+ 
+-        <button
+-          type="submit"
+-          class="primary-button min-h-11 w-full text-[15px]"
+-          :disabled="submitDisabled"
+-        >
+-          {{ loading ? '登录中…' : '登录' }}
+-        </button>
+-      </form>
++          <p v-if="error" class="note note-red" role="alert">{{ error }}</p>
+ 
+-      <p class="mt-5 border-t border-ios-separator pt-4 text-[12px] leading-5 text-ios-secondary">
+-        密码只用于本次统一身份认证校验，不保存在本系统。教师登录后可进入有权限的管理功能。
+-      </p>
++          <button
++            type="submit"
++            class="primary-button min-h-11 w-full text-[15px]"
++            :disabled="submitDisabled"
++          >
++            {{ loading ? '登录中…' : '登录' }}
++          </button>
++        </form>
++      </template>
+     </section>
+   </main>
+-</template>
+\ No newline at end of file
++</template>
