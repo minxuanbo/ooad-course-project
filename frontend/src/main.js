@@ -19,7 +19,16 @@ const router = createRouter({
     { path: '/', component: Home, meta: { title: '工作总览' } },
     { path: '/login', component: Login },
     { path: '/users', component: Users, meta: { title: '人员管理', capability: '/users' } },
-    { path: '/applications/:id/onboarding', component: Onboarding, meta: { title: '应用接入向导', capability: '/systems/{id}/onboarding', global: true } },
+    {
+      path: '/applications/:id/onboarding',
+      component: Onboarding,
+      meta: {
+        title: '应用配置',
+        capability: '/systems/{id}/onboarding',
+        global: true,
+        administrator: true,
+      },
+    },
     { path: '/applications', component: Applications, meta: { title: '应用管理', capability: '/systems/page', global: true } },
     {
       path: '/departments',
@@ -52,6 +61,7 @@ router.beforeEach(async function (to) {
     await refreshSession()
     if (
       (to.meta.resource && !resourcePageAvailable(canRoute)) ||
+      (to.meta.administrator && session.me?.user.managementLevel !== 5) ||
       (to.meta.capability && !canRoute('GET', to.meta.capability, to.meta.global))
     ) {
       notify('当前账号没有该页面的访问权限。')

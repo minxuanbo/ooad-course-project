@@ -24,7 +24,7 @@ public final class PermissionSelectionPolicy {
     }
     if (selected.size() != requested
         || !selected.stream()
-            .allMatch(permission -> AuthorizationPolicy.active(permission, systems))) {
+            .allMatch(permission -> AuthorizationPolicy.planned(permission, systems))) {
       throw invalid("只能保存已登记系统的启用权限");
     }
     return role.replacePermissions(selected);

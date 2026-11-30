@@ -24,6 +24,52 @@ import org.springframework.test.context.ActiveProfiles;
     })
 @ActiveProfiles("core-user-test")
 class R18OnboardingContractTest extends OnboardingContractFixture {
+  private static final String CONFIGURATION = WIZARD + "/complete";
+
+  /** 方法和路径固定引用旧接口，替代接口由显式登记和重新映射生效。 */
+  @Test
+  @DisplayName("TC-R18 手工保存接口，以新增和停用调整路由并保留旧编号")
+  void R18_SaveManualRouteAndKeepPreviousIdentity() {
+    String admin = token();
+    Map<String, Object> desired = mutable(plan(admin));
+    desired.put("operations", List.of());
+    desired.put("roleGrants", List.of());
+    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 200);
+    long originalId = jdbc.queryForObject(
+        "SELECT id FROM api_resources WHERE system_id=2 AND http_method='GET' AND path_template='/documents'",
+        Long.class);
+    assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM api_operations", Integer.class));
+
+    desired = mutable(mapper.convertValue(
+        call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan"), Map.class));
+    rows(desired, "apis").getFirst().put("enabled", false);
+    rows(desired, "apis").add(Map.of("method", "PATCH", "path", "/documents/{id}", "enabled", true));
+    rows(desired, "permissions").stream()
+        .filter(item -> item.get("code").equals("DOC_READ"))
+        .findFirst()
+        .orElseThrow()
+        .put("apiKeys", List.of("PATCH /documents/{id}"));
+    Map<String, Object> removed = mutable(desired);
+    rows(removed, "apis").removeFirst();
+    assertEquals("ONBOARDING_INVALID",
+        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", removed, "activate", false), 400)
+            .path("code").asText());
+    assertTrue(jdbc.queryForObject("SELECT enabled FROM api_resources WHERE id=?", Boolean.class, originalId));
+    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 200);
+    assertFalse(jdbc.queryForObject("SELECT enabled FROM api_resources WHERE id=?", Boolean.class, originalId));
+    assertEquals("/documents",
+        jdbc.queryForObject("SELECT path_template FROM api_resources WHERE id=?", String.class, originalId));
+    long replacementId = jdbc.queryForObject(
+        "SELECT api_id FROM permission_apis pa JOIN permissions p ON p.id=pa.permission_id"
+            + " WHERE p.system_id=2 AND p.code='DOC_READ'",
+        Long.class);
+    assertNotEquals(originalId, replacementId);
+    assertEquals("PATCH", jdbc.queryForObject(
+        "SELECT http_method FROM api_resources WHERE id=?", String.class, replacementId));
+    assertEquals("/documents/{id}", jdbc.queryForObject(
+        "SELECT path_template FROM api_resources WHERE id=?", String.class, replacementId));
+  }
+
   /** 向导读取既有目录，不在预览时偷偷登记或重授。 */
   @Test
   @DisplayName("TC-R18 管理员读取既有待接入应用的向导快照")

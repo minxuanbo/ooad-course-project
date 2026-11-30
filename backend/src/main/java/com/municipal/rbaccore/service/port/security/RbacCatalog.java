@@ -88,10 +88,10 @@ public final class RbacCatalog {
   public static Map<String, String> displayNames() {
     return Map.ofEntries(
         Map.entry("rbac.login", "登录RBAC"),
-        Map.entry("rbac.systems.onboarding.read", "查看接入向导"),
+        Map.entry("rbac.systems.onboarding.read", "查看应用配置"),
         Map.entry("rbac.systems.onboarding.import", "导入接入接口"),
         Map.entry("rbac.systems.onboarding.check", "检查接入配置"),
-        Map.entry("rbac.systems.onboarding.complete", "完成应用接入"),
+        Map.entry("rbac.systems.onboarding.complete", "保存应用配置及开放登录"),
         Map.entry("rbac.systems.create", "新增受管应用"),
         Map.entry("rbac.systems.page.read", "查询受管应用"),
         Map.entry("rbac.systems.write", "维护应用资料与接入"),

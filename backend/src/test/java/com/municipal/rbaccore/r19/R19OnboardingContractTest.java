@@ -26,6 +26,44 @@ import org.springframework.test.context.ActiveProfiles;
     })
 @ActiveProfiles("core-user-test")
 class R19OnboardingContractTest extends OnboardingContractFixture {
+  private static final String CONFIGURATION = WIZARD + "/complete";
+
+  /** 配置保存仍校验本系统映射，写入成功后保留权限主键。 */
+  @Test
+  @DisplayName("TC-R19 独立保存可更新本应用权限，非法父级或映射不留部分变更")
+  void R19_ConfigurationSaveRetainsPermissionIdentity() {
+    String admin = token();
+    Map<String, Object> valid = mutable(plan(admin));
+    valid.put("roleGrants", List.of());
+    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", valid, "activate", false), 200);
+    long permissionId = jdbc.queryForObject(
+        "SELECT id FROM permissions WHERE system_id=2 AND code='DOC_READ'", Long.class);
+
+    Map<String, Object> desired = mutable(mapper.convertValue(
+        call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan"), Map.class));
+    Map<String, Object> permissions = rows(desired, "permissions").stream()
+        .filter(item -> item.get("code").equals("DOC_READ"))
+        .findFirst()
+        .orElseThrow();
+    permissions.put("name", "修改后文档读取");
+    permissions.put("apiKeys", List.of("GET /api/users"));
+    assertEquals("ONBOARDING_INVALID",
+        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 400)
+            .path("code").asText());
+    permissions.put("apiKeys", List.of("GET /documents"));
+    permissions.put("parentCode", "LOGIN");
+    assertEquals("ONBOARDING_INVALID",
+        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 400)
+            .path("code").asText());
+    assertEquals("读取文档",
+        jdbc.queryForObject("SELECT name FROM permissions WHERE id=?", String.class, permissionId));
+
+    permissions.put("parentCode", "DOC_MENU");
+    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 200);
+    assertEquals("修改后文档读取",
+        jdbc.queryForObject("SELECT name FROM permissions WHERE id=?", String.class, permissionId));
+  }
+
   /** 关联错误返回配置错误列表，完成时拒绝且不留下半成品。 */
   @Test
   @DisplayName("TC-R19 重复项、循环、跨草稿映射及缺登录资格均不能发布")

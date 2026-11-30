@@ -8,6 +8,7 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
+import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.resource.ApiPageResult;
 import com.municipal.rbaccore.service.port.resource.ApiQuery;
@@ -26,6 +27,7 @@ import com.municipal.rbaccore.service.port.resource.UpdatePermissionCommand;
 import com.municipal.rbaccore.service.port.resource.UpdateSystemCommand;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
+import com.municipal.rbaccore.service.structured.onboarding.StructuredOnboardingService;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
 import java.util.*;
 import java.util.function.Supplier;
@@ -51,6 +53,8 @@ public class StructuredResourceService implements ResourceUseCase {
   private final PermissionJpaRepository permissions;
   private final ApiResourceJpaRepository apis;
   private final StructuredGlobalManagementAccess access;
+  private final AuthenticationUseCase authentication;
+  private final StructuredOnboardingService onboarding;
 
   /** 使用同一数据库谓词完成筛选、计数和分页，越末页保留真实总数。 */
   @Override
@@ -72,7 +76,7 @@ public class StructuredResourceService implements ResourceUseCase {
     return new SystemPageResult(items, total, query.getPage(), query.getSize());
   }
 
-  /** 创建待接入应用，不自动授予任何已有角色。 */
+  /** 新应用停用期间可以维护配置，登记不会授予已有角色。 */
   @Override
   public SystemResult createSystem(String header, CreateSystemCommand command) {
     return write(
@@ -80,6 +84,7 @@ public class StructuredResourceService implements ResourceUseCase {
         () -> {
           ApplicationSystemEntity system =
               new ApplicationSystemEntity(command.getCode(), command.getName());
+          system.setEnabled(false);
           system.setConnectionStatus(ConnectionStatus.PENDING);
           try {
             return systemResult(systems.saveAndFlush(system));
@@ -89,21 +94,46 @@ public class StructuredResourceService implements ResourceUseCase {
         });
   }
 
-  /** 资料及接入状态在根锁后重新鉴权，稳定编码和原有关系保留。 */
+  /** 根锁内检查已保存配置，统一维护外部应用的启用状态。 */
   @Override
   public SystemResult patchSystem(String header, Long id, UpdateSystemCommand command) {
     return write(
         header,
         () -> {
           ApplicationSystemEntity system = selectSystem(id);
-          CloneFactory.copyNotNull(system, command);
+          if (RbacCatalog.SYSTEM_CODE.equals(system.getCode())) {
+            CloneFactory.copyNotNull(system, command);
+            if (command.getEnabled() != null) system.setEnabled(command.getEnabled());
+          } else {
+            Boolean enabled = requestedAvailability(command);
+            if (Boolean.TRUE.equals(enabled)) {
+              if (!Integer.valueOf(5).equals(authentication.me(header).getManagementLevel()))
+                throw BusinessException.scopeDenied();
+              onboarding.requireReady(system);
+            }
+            if (enabled != null) {
+              system.setEnabled(enabled);
+              system.setConnectionStatus(enabled ? ConnectionStatus.CONNECTED : ConnectionStatus.PENDING);
+            }
+            if (command.getName() != null) system.setName(command.getName());
+          }
           system.setName(system.getName().trim());
-          if (command.getEnabled() != null) system.setEnabled(command.getEnabled());
           return systemResult(systems.saveAndFlush(system));
         });
   }
 
-  /** 撤销受管接入不删除历史数据，恢复须另外明确启用。 */
+  /** 兼容旧接入状态字段，同时提供的两个字段必须表达一致的启停目标。 */
+  private static Boolean requestedAvailability(UpdateSystemCommand command) {
+    Boolean enabled = command.getEnabled();
+    ConnectionStatus status = command.getConnectionStatus();
+    if (status == null) return enabled;
+    boolean connected = status == ConnectionStatus.CONNECTED;
+    if (enabled != null && enabled != connected)
+      throw BusinessException.bad("INVALID_ARGUMENT", "应用启用状态与接入状态冲突");
+    return connected;
+  }
+
+  /** 停用保留配置、授权及历史数据，启用前重新检查保存的配置。 */
   @Override
   public SystemResult removeSystem(String header, Long id) {
     UpdateSystemCommand command = new UpdateSystemCommand();

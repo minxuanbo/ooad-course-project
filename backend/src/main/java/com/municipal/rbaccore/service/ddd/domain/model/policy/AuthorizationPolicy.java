@@ -6,6 +6,7 @@ import com.municipal.rbaccore.service.ddd.domain.model.AuthorizationFacts;
 import com.municipal.rbaccore.service.ddd.domain.model.Permission;
 import com.municipal.rbaccore.service.ddd.domain.model.Role;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -20,12 +21,22 @@ public final class AuthorizationPolicy {
 
   /** 授予子集包含显式接入目录中的完整有效权限，不要求菜单映射API。 */
   public static Set<Permission> directPermissions(AuthorizationFacts facts, Set<String> systems) {
+    return permissions(facts, permission -> active(permission, systems));
+  }
+
+  /** 计划授权包含停用外部应用的启用权限，避免停用绕过人员授权子集。 */
+  public static Set<Permission> plannedPermissions(AuthorizationFacts facts, Set<String> systems) {
+    return permissions(facts, permission -> planned(permission, systems));
+  }
+
+  /** 两类权限集合沿相同人员、角色及组织事实计算。 */
+  private static Set<Permission> permissions(AuthorizationFacts facts, Predicate<Permission> eligible) {
     if (!facts.user().enabled()) return Set.of();
     return facts.user().roles().stream()
         .filter(Role::enabled)
         .filter(role -> role.applicable(facts.ancestorIds()))
         .flatMap(role -> role.permissions().stream())
-        .filter(permission -> active(permission, systems))
+        .filter(eligible)
         .collect(Collectors.toUnmodifiableSet());
   }
 
@@ -39,6 +50,13 @@ public final class AuthorizationPolicy {
     return permission.enabled()
         && permission.system().enabled()
         && systems.contains(permission.system().code());
+  }
+
+  /** 已登记外部应用允许配置启用权限，运行期资格仍由实际启用状态判定。 */
+  public static boolean planned(Permission permission, Set<String> systems) {
+    return permission.enabled()
+        && systems.contains(permission.system().code())
+        && (permission.system().enabled() || !permission.system().isRbac());
   }
 
   /** 只返回能实际到达同系统启用API的直接权限。 */

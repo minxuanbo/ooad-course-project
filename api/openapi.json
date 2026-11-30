@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "市政公司统一权限管理系统 API",
-    "version": "1.9.0",
-    "description": "structured/ddd共享契约：37项RBAC管理操作及8项可选通用应用身份鉴权操作。两类登录统一使用HS256身份JWT，不包含角色或权限快照，管理端与外部应用受众隔离。应用目录来自登记数据及状态，APP_IDENTITY_ENABLED只控制外部8项入口。角色可跨应用拥有权限，Permission—API映射必须同系统。统一身份审计2项不在本契约，K仍为17项RBAC路由。获准的人员、部门、角色和外部目录读取覆盖全组织；总览、可授候选和管理写入使用管理范围。应用接入向导支持只读OpenAPI3导入、独立登录资格、同应用映射、角色子集及锁后原子发布。初始受管范围仅RBAC与课程；不导入其他18项模拟业务目录。保留动态新增应用，新登记PENDING在完成接入前不通行。"
+    "version": "1.10.0",
+    "description": "structured/DDD共享37项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的人员、部门、角色和外部目录读取覆盖全组织，总览、可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，登录单独开放。初始受管范围为RBAC与课程，保留从界面新增第三个应用。"
   },
   "servers": [
     {
@@ -506,7 +506,7 @@
           "人员授权"
         ],
         "summary": "整体替换人员角色",
-        "description": "锁后读取当前角色集合，只对新增与删除项检查授予级别及完整有效权限子集。无权改变的现有项可以原样保留，非法变化整次回滚。全局自定义/应用预置角色仅可信根有效五级增删；部门自定义角色由所属或上级范围内领导按完整计划权限子集授撤；人员停用/调动按原级别和部门范围判断。",
+        "description": "锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。全局自定义及应用预置角色仅可信根有效五级增删。部门自定义角色由所属或上级范围内领导按完整计划权限子集授撤。人员停用或调动按原级别和部门范围判断。",
         "responses": {
           "200": {
             "description": "成功",
@@ -606,7 +606,7 @@
           "人员授权"
         ],
         "summary": "受限候选角色分页",
-        "description": "q匹配角色名称/编码。只启用且全部有效Permission ID是本人集合子集的角色，外系统部分不得先过滤。先过滤再计数分页。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员；全局/应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。",
+        "description": "q匹配角色名称或编码。候选须启用，全部计划权限ID须属于本人集合，包含已登记停用外部应用的启用权限。先过滤再计数分页。非管理员不能修改本人、同级或上级。可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。全局及应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。",
         "responses": {
           "200": {
             "description": "成功",
@@ -1404,7 +1404,7 @@
           "应用管理"
         ],
         "summary": "新增受管应用",
-        "description": "逐请求读取当前有效授权；维护须可信根及对应实际API，写入先锁共同根再重新鉴权。应用编号与编码稳定，不以角色名或应用代码白名单授权。 新应用默认enabled=true、PENDING，不创建业务权限或自动授予角色；code唯一，重复登记409 APPLICATION_CODE_CONFLICT。",
+        "description": "逐请求读取当前有效授权。维护须可信根及对应实际API，写入先锁共同根再重新鉴权。新应用默认enabled=false、PENDING，停用期间可配置API和角色权限。应用编号与编码稳定，已有角色授权保持原值。code唯一，重复登记409 APPLICATION_CODE_CONFLICT。",
         "x-management-scope": "root",
         "x-initial-permission-code": "rbac.systems.create",
         "x-maintenance-member": false,
@@ -2561,7 +2561,7 @@
           "统一身份鉴权"
         ],
         "summary": "外部应用身份登录",
-        "description": "单个数据库已登记、启用且CONNECTED的外部应用可签发身份JWT；PENDING只支持计划授权，拒绝登录及运行期短码/API通行。JWT不含角色权限快照。管理端使用/api/auth/login及原准入。",
+        "description": "外部登录须满足应用已登记、启用且处于CONNECTED，当前账号还须拥有有效登录资格。PENDING可保存目录并规划授权，外部登录及运行期短码和API通行拒绝。JWT不含角色权限快照。管理端使用/api/auth/login。",
         "x-maintenance-member": false,
         "x-management-scope": "application-identity",
         "responses": {
@@ -3227,8 +3227,8 @@
         "tags": [
           "应用管理"
         ],
-        "summary": "维护应用资料与接入状态",
-        "description": "逐请求读取当前有效授权；维护须可信根及对应实际API，写入先锁共同根再重新鉴权。应用编号与编码稳定，不以角色名或应用代码白名单授权。 仅支持name、enabled、connectionStatus，至少一项；省略保持原值，稳定code不可修改。恢复不会恢复人工撤销的授权。",
+        "summary": "改名或启停应用",
+        "description": "可信根和实际操作API决定权限，写入先锁共同根再重新鉴权。仅支持name、enabled和connectionStatus，至少一项。外部应用设置enabled=true或兼容字段CONNECTED时，由有效五级管理员校验当前已保存配置，满足启用条件后原子写入enabled=true、CONNECTED。enabled=false或兼容字段PENDING停用应用，原子写入enabled=false、PENDING并保留配置及授权。两字段同时提供时须表达同一状态。RBAC自身仍受完整维护者保护。应用ID和编码稳定。",
         "x-management-scope": "root",
         "x-initial-permission-code": "rbac.systems.write",
         "x-maintenance-member": false,
@@ -3244,7 +3244,7 @@
             }
           },
           "400": {
-            "description": "请求字段、枚举、分页或ID越界",
+            "description": "请求字段、枚举或ID无效，外部应用状态字段矛盾，或已保存配置不满足启用条件",
             "content": {
               "application/json": {
                 "schema": {
@@ -3264,7 +3264,7 @@
             }
           },
           "403": {
-            "description": "缺少实际操作权限、登录资格或可信根范围",
+            "description": "缺少实际操作权限、登录资格、可信根范围或启用外部应用所需的有效五级",
             "content": {
               "application/json": {
                 "schema": {
@@ -3322,8 +3322,8 @@
         "tags": [
           "应用管理"
         ],
-        "summary": "移除受管应用",
-        "description": "逐请求读取当前有效授权；维护须可信根及对应实际API，写入先锁共同根再重新鉴权。应用编号与编码稳定，不以角色名或应用代码白名单授权。 采用逻辑移除：enabled=false，保留编号、目录、权限映射和历史日志。提交后原应用身份的下一请求立即拒绝；可经PATCH enabled=true恢复。未知目录403，移除RBAC导致无完整维护者则409 LAST_ADMIN_REQUIRED并回滚。",
+        "summary": "停用应用",
+        "description": "逐请求读取当前有效授权。维护须可信根及对应实际API，写入先锁共同根再重新鉴权。停用外部应用写入enabled=false、PENDING，保留编号、目录、权限映射、角色授权和历史日志。提交后新登录与原令牌的下一次受控请求均拒绝，后续可经PATCH enabled=true重新校验并启用。未知目录返回403，停用RBAC导致无完整维护者则返回409 LAST_ADMIN_REQUIRED并回滚。",
         "x-management-scope": "root",
         "x-initial-permission-code": "rbac.systems.remove",
         "x-maintenance-member": false,
@@ -3410,7 +3410,7 @@
           "应用管理"
         ],
         "summary": "分页查询受管应用",
-        "description": "逐请求读取当前有效授权；维护须可信根及对应实际API，写入先锁共同根再重新鉴权。应用编号与编码稳定，不以角色名或应用代码白名单授权。 q按名称/编码包含匹配，百分号和下划线为普通文本；enabled省略为全部。数据库同谓词计数分页，越末页items为空但total保留。",
+        "description": "逐请求读取当前有效授权。q按名称或编码包含匹配，百分号和下划线为普通文本。enabled省略为全部。外部应用以enabled=true且CONNECTED筛为已启用，旧记录的混合状态归入已停用。RBAC自身按enabled筛选。数据库同谓词计数分页，越末页items为空但total保留。",
         "x-management-scope": "root",
         "x-initial-permission-code": "rbac.systems.page.read",
         "x-maintenance-member": false,
@@ -3498,7 +3498,7 @@
         "tags": [
           "应用管理"
         ],
-        "summary": "查看应用接入向导",
+        "summary": "读取应用配置",
         "description": "仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。返回当前完整接入配置及指纹，角色选项不包含人员。",
         "x-management-scope": "trusted-root-level-5",
         "x-initial-permission-code": "rbac.systems.onboarding.read",
@@ -3682,8 +3682,8 @@
         "tags": [
           "应用管理"
         ],
-        "summary": "检查应用接入配置",
-        "description": "仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。重读当前状态、比对指纹并校验草稿关联。选填专用凭据执行真实登录/本人/未知短码拒绝/受众隔离/退出/退出后失效；PENDING应用真实403报告待启用。configurationValid不代表业务后端对象权限已验证。",
+        "summary": "诊断应用开放条件和身份协议",
+        "description": "仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。只读比对指纹并校验草稿的启用条件，停用期间也可执行。具备条件时可用成对专用凭据探测当前已保存配置，停用应用的真实403报告待启用。诊断独立于保存配置和应用启停。业务对象权限由接入应用验证。",
         "x-management-scope": "trusted-root-level-5",
         "x-initial-permission-code": "rbac.systems.onboarding.check",
         "x-maintenance-member": false,
@@ -3779,8 +3779,8 @@
         "tags": [
           "应用管理"
         ],
-        "summary": "完成应用接入",
-        "description": "仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。共同根锁后重鉴权及比对完整指纹；重新校验配置与两项人工确认，原子保存差量并标记CONNECTED。变化角色子集另需PUT /api/roles/{id}/permissions权限；已有权限/API稳定保留，其他应用授权及所有人员角色不变。完成后客户端可再次check验证生效。",
+        "summary": "保存应用配置并兼容一次提交启用",
+        "description": "仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。共同根锁后重验权限、完整指纹和配置，原子保存差量。activate=false保持应用当前状态。兼容activate=true或旧双确认请求，按提交后的配置校验启用条件，通过后保存配置并原子写入enabled=true、CONNECTED。启用要求至少一个启用角色持有有效独立登录项，且每个启用受控操作都有合法有效权限映射。权限的全部映射须指向启用的同应用API。实际修改本应用角色子集另需对应选权API。已有API和权限ID及其他应用授权和人员角色关联保持原值。诊断独立执行。",
         "x-management-scope": "trusted-root-level-5",
         "x-initial-permission-code": "rbac.systems.onboarding.complete",
         "x-maintenance-member": false,
@@ -6486,7 +6486,7 @@
           "PENDING",
           "CONNECTED"
         ],
-        "description": "PENDING可规划授权但拒绝运行期通行；CONNECTED表示已完成真实接入"
+        "description": "外部应用停用时写入PENDING，启用时经校验写入CONNECTED。运行期同时核对enabled与CONNECTED，历史混合状态拒绝通行。"
       },
       "OnboardingApi": {
         "type": "object",
@@ -6704,7 +6704,7 @@
           "operations",
           "roleGrants"
         ],
-        "description": "入口为空或合法HTTP(S)且无userinfo/fragment；仅作展示及动态身份Origin，不抓取该地址。已有API和权限须保留，可停用；指纹必须等于最新快照。角色只替换本应用子集，其他应用和人员角色不变。"
+        "description": "入口为空或合法HTTP(S)且无userinfo/fragment，用于展示及动态身份Origin。保存须包含有效独立登录项及最新指纹。已有API方法和路径、权限编码和ID为稳定引用。更换路由时添加新记录，明确调整映射和操作元数据，再停用旧记录。角色只更新明确提交的本应用权限子集，其他应用和人员角色关联保持原值。"
       },
       "OnboardingPlanVO": {
         "type": "object",
@@ -6960,19 +6960,56 @@
           "plan": {
             "$ref": "#/components/schemas/OnboardingPlanDTO"
           },
+          "activate": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "false保存配置并保持应用状态，true保存配置并校验启用。布尔值优先于旧确认字段，缺省或null时按旧确认字段处理。"
+          },
           "businessConfirmed": {
-            "type": "boolean",
-            "const": true
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "deprecated": true
           },
           "revocationConfirmed": {
-            "type": "boolean",
-            "const": true
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "deprecated": true
           }
         },
         "required": [
-          "plan",
-          "businessConfirmed",
-          "revocationConfirmed"
+          "plan"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "activate"
+            ],
+            "properties": {
+              "activate": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "required": [
+              "businessConfirmed",
+              "revocationConfirmed"
+            ],
+            "properties": {
+              "businessConfirmed": {
+                "const": true
+              },
+              "revocationConfirmed": {
+                "const": true
+              }
+            }
+          }
         ]
       },
       "OnboardingSnapshotVOResponse": {

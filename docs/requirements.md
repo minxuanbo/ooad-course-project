@@ -2,7 +2,7 @@
 
 本文按使用者要完成的事情组织。需求按 R01–R38 连续编号。表内每条给出可观察结果，同时列出主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。各项执行状态和覆盖缺口见[测试与验收](testing-acceptance.md)。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
 
-Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.9.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
+Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.10.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
 
 ## 1. 认证与会话
 
@@ -10,7 +10,7 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | --- | --- | --- | --- | --- |
 | R01 | 工号或手机号登录 | 启用且有管理登录权的账号提交正确凭据后，系统签发 RBAC 令牌。两种合法登录标识对应同一用户。 | [认证与会话用例](requirements/authentication-cases.md) | [工号和手机号 HTTP](../backend/src/test/java/com/municipal/rbaccore/r01/R01ManagementLoginHttpTest.java) · [登录页面](../frontend/render-tests/r01-login-render.spec.mjs) |
 | R02 | 拒绝无效凭据 | 不存在、密码错误、停用或标识歧义返回 401 LOGIN_FAILED 且不签发令牌；非法请求字段返回 400。 | [认证与会话用例](requirements/authentication-cases.md) | [无效凭据及字段 HTTP](../backend/src/test/java/com/municipal/rbaccore/r02/R02ManagementLoginRejectionHttpTest.java) · [BCrypt 输入边界](../backend/src/test/java/com/municipal/rbaccore/r02/R02PasswordHashingBoundaryTest.java) |
-| R03 | 应用准入 | 管理端要求独立 RBAC 登录权。外部应用要求已登记、启用、已开放及目标应用有效登录权。仅有 RBAC 登录权时可查询本人，业务请求另验。 | [认证与会话用例](requirements/authentication-cases.md) | [管理准入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r03/R03ManagementAdmissionHttpTest.java) · [外部应用准入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r03/R03ExternalIdentityContractTest.java) |
+| R03 | 应用准入 | 管理端要求独立 RBAC 登录权。外部应用须登记并启用，运行时同时核对 enabled、CONNECTED 和账号的目标应用登录权。仅有 RBAC 登录权时可查询本人，业务请求另验。 | [认证与会话用例](requirements/authentication-cases.md) | [管理准入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r03/R03ManagementAdmissionHttpTest.java) · [外部应用准入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r03/R03ExternalIdentityContractTest.java) |
 | R04 | 验证会话与退出 | Bearer 令牌仅在对应受众有效；退出撤销当前会话。失效、伪造、错误签发者或错误受众不得访问受控接口。 | [认证与会话用例](requirements/authentication-cases.md) | [退出 HTTP](../backend/src/test/java/com/municipal/rbaccore/r04/R04ManagementSessionHttpTest.java) · [JWT 校验](../backend/src/test/java/com/municipal/rbaccore/r04/R04JwtCodecTest.java) · [会话存储](../backend/src/test/java/com/municipal/rbaccore/r04/R04JwtIdentityStoreTest.java) |
 | R05 | 提交后权限生效 | 人员、角色、权限、API 或应用状态改变提交后，后续请求使用原令牌按新状态判断。任一有效授权来源仍成立时保留访问。 | [认证与会话用例](requirements/authentication-cases.md) | [原令牌授权重判 HTTP](../backend/src/test/java/com/municipal/rbaccore/r05/R05ManagementAuthorizationHttpTest.java) · [授权数据装载](../backend/src/test/java/com/municipal/rbaccore/r05/R05AuthorizationLoadingTest.java) |
 
@@ -32,18 +32,18 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | --- | --- | --- | --- | --- |
 | R13 | 共享角色与多重授权 | 同一用户可持有多个角色，同一角色可分给多个用户，角色可含多个权限。撤销指定关联后，其他有效来源仍生效。 | [角色授权用例](requirements/roles-cases.md) | [共享角色 HTTP](../backend/src/test/java/com/municipal/rbaccore/r13/R13SharedRoleHttpTest.java) · [关联落库与唯一性](../backend/src/test/java/com/municipal/rbaccore/r13/R13JpaRoleRelationshipTest.java) |
 | R14 | 读取及维护角色 | 获得对应读取权时可查看全组织角色和已选权限。部门节点列出直接归属的部门自定义角色，创建时预设当前节点。“角色与权限”可创建全局自定义，也可选择有效部门创建部门自定义角色。创建后归属固定。从两处可对同一角色改名、启停及配置权限。各写操作分别要求可信根及相应API，部门角色另需有效五级。 | [角色授权用例](requirements/roles-cases.md) | [角色读取与维护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceHttpTest.java) · [角色查询边界](../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceBoundaryTest.java) · [部门角色界面](../frontend/render-tests/r14-department-roles.spec.mjs) · [真实浏览器部门角色配置](../frontend/e2e/r14-structured.spec.mjs) |
-| R15 | 按授予级别及权限子集筛选 | 可授候选与实际新增满足同一规则。锁后增删校验角色分类、级别、有效权限子集以及角色归属。不可更改项可原样保留。 | [角色授权用例](requirements/roles-cases.md) | [可授候选与范围 HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [角色归属与授权边界](../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentRoleAssignmentBoundaryTest.java) |
+| R15 | 按授予级别及权限子集筛选 | 可授候选与实际新增满足同一规则。锁后增删校验角色分类、级别、完整计划权限子集以及角色归属。已登记停用外部应用的启用权限也纳入子集。不可更改项可原样保留。 | [角色授权用例](requirements/roles-cases.md) | [可授候选与范围 HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [角色归属与授权边界](../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentRoleAssignmentBoundaryTest.java) |
 | R16 | 根锁与最后维护者 | 写事务取得共同根锁后检查当前授权。写后至少一名启用、可信根直属、有效五级的用户同时拥有 RBAC 登录及完整 K17。 | [角色授权用例](requirements/roles-cases.md) | [人员写并发](../backend/src/test/java/com/municipal/rbaccore/r16/R16PersonnelMaintenanceProtectionTest.java) · [角色写并发](../backend/src/test/java/com/municipal/rbaccore/r16/R16RoleMaintenanceProtectionTest.java) · [资源写并发](../backend/src/test/java/com/municipal/rbaccore/r16/R16ResourceContractTest.java) |
 
 ## 4. 应用与资源维护
 
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
-| R17 | 登记、改名和启停应用 | 首次授权只登记 RBAC，完成独立课程首次接入后初始管理范围为两应用。获准管理者可登记第三应用，直接进入配置。登记默认启用、登录未开放，既有角色不自动获取新权限。登记后直接进入配置由 Task 3 交付。 | [应用和界面用例](requirements/applications-cases.md) | [应用登记与启停 HTTP](../backend/src/test/java/com/municipal/rbaccore/r17/R17ApplicationManagementContractTest.java) · [应用登记页面](../frontend/render-tests/r17-applications.spec.mjs) |
-| R18 | 登记和导入 API | 从应用配置页手工添加 API，或预览 OpenAPI 后选择导入。正式保存只更新当前应用。已登记的方法和路径作为稳定引用。手工登记与独立保存由 Task 3 交付。 | [应用和界面用例](requirements/applications-cases.md) | [API 草稿与导入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r18/R18OnboardingContractTest.java) · [OpenAPI 解析](../backend/src/test/java/com/municipal/rbaccore/r18/R18OpenApiImportBoundaryTest.java) · [API 配置界面](../frontend/render-tests/r18-onboarding.spec.mjs) |
-| R19 | 权限树和同应用映射 | 可新增、编辑和停用权限并配置同应用 API。只有菜单可有下级，权限树无环；启用的 API 型权限须映射同应用的启用 API。独立保存中的规则校验由 Task 3 交付。 | [应用和界面用例](requirements/applications-cases.md) | [权限树与映射 HTTP](../backend/src/test/java/com/municipal/rbaccore/r19/R19ResourceContractTest.java) · [权限模型约束](../backend/src/test/java/com/municipal/rbaccore/r19/R19PermissionTreeEntityTest.java) |
-| R20 | 保存配置与开放登录 | 配置保存保持原登录状态。显式开放要求应用启用、独立登录项有效、至少一个启用角色明确获授且启用受控操作完成映射。诊断可单独执行。分开保存、开放、关闭与诊断由 Task 3 交付。 | [应用和界面用例](requirements/applications-cases.md) | [基线接入发布 HTTP](../backend/src/test/java/com/municipal/rbaccore/r20/R20OnboardingContractTest.java) · [探测结果](../backend/src/test/java/com/municipal/rbaccore/r20/R20OnboardingOrchestrationBoundaryTest.java) · [基线发布界面](../frontend/render-tests/r20-onboarding.spec.mjs) |
-| R21 | 跨应用隔离及浏览器来源 | 角色可含不同应用的权限，保存某个应用的配置只更新其权限子集。外部身份 CORS 动态允许已启用且已开放应用登记的精确 Origin，同时兼容显式固定来源。新流程中的独立保存和关闭登录由 Task 3 交付。 | [应用和界面用例](requirements/applications-cases.md) | [应用权限子集和来源 HTTP](../backend/src/test/java/com/municipal/rbaccore/r21/R21OnboardingContractTest.java) · [Origin 值边界](../backend/src/test/java/com/municipal/rbaccore/r21/R21IdentityOriginBoundaryTest.java) |
+| R17 | 登记、改名和启停应用 | 首次授权只登记 RBAC，独立课程首次接入后初始目录共两应用。获准管理者可登记第三个应用，从登记完成处或列表直接进入配置。新应用初始停用，技术状态为 PENDING，已有角色权限保持原值。列表只显示一个启用状态，停用时阻断外部访问并保留资源、授权和日志。 | [应用和界面用例](requirements/applications-cases.md) | [应用登记与启停 HTTP](../backend/src/test/java/com/municipal/rbaccore/r17/R17ApplicationManagementContractTest.java) · [应用登记页面](../frontend/render-tests/r17-applications.spec.mjs) |
+| R18 | 登记和导入 API | 从应用配置手工添加 API，或预览 OpenAPI 后选择加入草稿。草稿保存后才写入当前应用。已登记的 API 方法、路径和 ID 是稳定引用。替换路由须新增替代项、显式调整对应映射和操作元数据，并停用旧 API。 | [应用和界面用例](requirements/applications-cases.md) | [API 草稿与导入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r18/R18OnboardingContractTest.java) · [OpenAPI 解析](../backend/src/test/java/com/municipal/rbaccore/r18/R18OpenApiImportBoundaryTest.java) · [API 配置界面](../frontend/render-tests/r18-onboarding.spec.mjs) · [登记至保存的浏览器测试](../frontend/e2e/r18-structured.spec.mjs) |
+| R19 | 权限树和同应用映射 | 可新增、编辑和停用权限并配置同应用 API。只有菜单可有下级，权限树无环；启用的 API 型权限须映射同应用的启用 API。非法树或映射使本次配置保存整体回滚。 | [应用和界面用例](requirements/applications-cases.md) | [应用权限保存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r19/R19OnboardingContractTest.java) · [权限树与映射 HTTP](../backend/src/test/java/com/municipal/rbaccore/r19/R19ResourceContractTest.java) · [权限模型约束](../backend/src/test/java/com/municipal/rbaccore/r19/R19PermissionTreeEntityTest.java) |
+| R20 | 保存配置与校验启用 | 无论应用是否启用，均可保存配置且保持应用状态。支持选择已有角色及按权限新增全局自定义角色，应用草稿随显式保存生效。启用要求独立登录项有效、至少一个启用角色获授且启用受控操作均有有效映射。启用成功后，员工按有效登录资格和权限访问。启用失败保留原状态。诊断可单独执行。 | [应用和界面用例](requirements/applications-cases.md) | [配置保存与启用 HTTP](../backend/src/test/java/com/municipal/rbaccore/r20/R20OnboardingContractTest.java) · [保存与启用的聚合边界](../backend/src/test/java/com/municipal/rbaccore/r20/R20OnboardingMetadataBoundaryTest.java) · [探测结果](../backend/src/test/java/com/municipal/rbaccore/r20/R20OnboardingOrchestrationBoundaryTest.java) · [应用内新增角色、保存与启停界面](../frontend/render-tests/r20-onboarding.spec.mjs) · [应用内新增角色真实浏览器验证](../frontend/e2e/r20-structured.spec.mjs) |
+| R21 | 跨应用隔离及浏览器来源 | 角色可含不同应用的权限，保存某个应用的配置只更新其明确提交的权限子集。外部身份 CORS 动态允许已启用应用登记的精确 Origin，运行时同时核对 enabled 与 CONNECTED，并兼容显式固定来源。 | [应用和界面用例](requirements/applications-cases.md) | [应用权限子集和来源 HTTP](../backend/src/test/java/com/municipal/rbaccore/r21/R21OnboardingContractTest.java) · [Origin 值边界](../backend/src/test/java/com/municipal/rbaccore/r21/R21IdentityOriginBoundaryTest.java) |
 
 ## 5. 外部身份与课程
 
@@ -67,7 +67,7 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
-| R30 | 按授权进入页面与使用操作 | 导航和页面内操作反映最新能力。只读、受保护和无权操作不可执行；加载、失败和零项分别提示。 | [应用和界面用例](requirements/applications-cases.md) | [入口和操作页面](../frontend/render-tests/r30-permission-actions.spec.mjs) · [导航决策](../frontend/tests/r30-navigation.test.mjs) |
+| R30 | 按授权进入页面与使用操作 | 导航和页面内操作反映最新能力。只读、受保护和无权操作不可执行；加载、失败和零项分别提示。 | [应用和界面用例](requirements/applications-cases.md) | [入口和操作页面](../frontend/render-tests/r30-permission-actions.spec.mjs) · [应用只读配置](../frontend/render-tests/r30-onboarding.spec.mjs) · [导航决策](../frontend/tests/r30-navigation.test.mjs) |
 | R31 | 保留跨应用选权草稿 | 角色选权的已选摘要只统计当前应用，搜索不缩小摘要，切换保留未保存的全部选项。 | [应用和界面用例](requirements/applications-cases.md) | [跨应用选权草稿](../frontend/render-tests/r31-permission-summary.spec.mjs) |
 | R32 | 菜单与登录资格选权 | 每个应用的登录资格排首位；授予菜单同时取得页面基础读取，独立业务按钮另授。此项由 Task 6 交付。 | [应用和界面用例](requirements/applications-cases.md) | 待 Task 6 实现后接入测试 |
 | R33 | 查本人及人员有效权限 | 本人可查自己的角色和有效权限；操作人具相应详情读取权时可查员工的有效权限。应用内取有效来源并集。此项由 Task 8 交付。 | [应用和界面用例](requirements/applications-cases.md) | 待 Task 8 实现后接入测试 |

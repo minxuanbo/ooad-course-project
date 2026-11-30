@@ -50,7 +50,7 @@ public final class RoleAssignmentPolicy {
     if (!withinLevel(role, actorLevel, customPermitted)) return false;
     for (Permission permission : role.permissions()) {
       if (!systems.contains(permission.system().code())) return false;
-      if (AuthorizationPolicy.active(permission, systems)
+      if (AuthorizationPolicy.planned(permission, systems)
           && !allowedPermissionIds.contains(permission.id())) {
         return false;
       }

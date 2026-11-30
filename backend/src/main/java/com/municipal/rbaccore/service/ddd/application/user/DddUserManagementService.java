@@ -238,7 +238,7 @@ public class DddUserManagementService implements UserManagementUseCase {
 
   /** 授予子集按完整权限编号比较，而非可执行API。 */
   private Set<Long> subset(AuthorizationFacts operator) {
-    return AuthorizationPolicy.directPermissions(operator, applications.codes()).stream()
+    return AuthorizationPolicy.plannedPermissions(operator, applications.codes()).stream()
         .map(Permission::id)
         .collect(Collectors.toUnmodifiableSet());
   }

@@ -73,6 +73,6 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
 
   /** 已登记目录的计划授权子集独立于API可达性，包含无API菜单、按钮和身份标记。 */
   public List<PermissionEntity> assignablePermissions(Long userId) {
-    return permissions.directPermissions(userId, applicableRoleIds(userId), applications.codes());
+    return permissions.plannedPermissions(userId, applicableRoleIds(userId), applications.codes());
   }
 }

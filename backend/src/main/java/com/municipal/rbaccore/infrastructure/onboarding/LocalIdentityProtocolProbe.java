@@ -38,7 +38,9 @@ public class LocalIdentityProtocolProbe implements IdentityProtocolProbe {
             new OnboardingReport.Check(
                 "LOGIN",
                 "FAIL",
-                status == 403 ? "应用未启用或测试账号没有登录资格；待接入应用预期拒绝，启用后复检" : "测试登录未通过，请核对专用账号及身份服务",
+                status == 403
+                    ? "应用当前不可登录，或测试账号没有登录资格"
+                    : "测试登录未通过，请核对专用账号及身份服务",
                 status));
         return checks;
       }

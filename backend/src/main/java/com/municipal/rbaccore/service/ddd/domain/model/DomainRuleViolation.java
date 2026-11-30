@@ -9,6 +9,7 @@ public final class DomainRuleViolation extends RuntimeException {
     INVALID_MAPPING,
     INVALID_TREE,
     INVALID_CHILD,
+    ONBOARDING_INVALID,
     DEPARTMENT_ROOT_REQUIRED,
     DEPARTMENT_NOT_EMPTY,
     DEPARTMENT_NAME_CONFLICT

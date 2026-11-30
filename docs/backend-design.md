@@ -233,14 +233,14 @@ StructuredUserManagementService在事务内组织根锁、锁后重验、人员�
 
 ### 9.1 事务边界
 
-产品和离线导入在 Hikari 配置中明确使用 `TRANSACTION_READ_COMMITTED`，六个回归专库的配置也相同。表中隔离级别适用于从对应入口新建的事务。普通 `@Transactional` 入口使用数据源默认隔离。应用接入的 `complete` 写方法明确使用 `READ_COMMITTED`，覆盖同类查询的 `REPEATABLE_READ`。其他管理写和首次导入、授权沿用池默认隔离。
+产品和离线导入在 Hikari 配置中明确使用 `TRANSACTION_READ_COMMITTED`，六个回归专库的配置也相同。表中隔离级别适用于从对应入口新建的事务。普通 `@Transactional` 入口使用数据源默认隔离。应用配置的 `save` 和兼容入口 `complete` 明确使用 `READ_COMMITTED`，覆盖同类查询的 `REPEATABLE_READ`。其他管理写和首次导入、授权沿用池默认隔离。
 
 | 场景及两策略对应入口 | 新建事务 | 一致性要求 |
 | --- | --- | --- |
 | `UserQueryService.list/tree`、`UserManagementService.assignableRoles`、`RoleService.list`、`ResourceService.searchSystems/apis` | `REQUIRED`，`REPEATABLE_READ` | 同一次查询中的范围、筛选、总数、条目及已装配的角色信息使用同一快照。 |
 | `DepartmentService.list`、`OverviewService.overview` | `REQUIRED`，`REPEATABLE_READ` | 范围、部门树和参与聚合的人数来自同一快照。 |
 | `ApplicationIdentityService` 的登录、本人、权限与操作鉴权、用户查询和目录 | `REQUIRED`，`REPEATABLE_READ` | 应用状态、账号、角色、权限及操作目录共同参与判定，使用同一请求的数据库快照。目录计数与条目保持一致。退出只撤销进程内会话。 |
-| `OnboardingService` 的快照、导入预览与检查 | `REQUIRED`，`REPEATABLE_READ` | 配置、引用和指纹读取保持一致。可选探测调用独立的 HTTP 身份入口，由该入口重新读取授权。 |
+| `OnboardingService` 的快照、导入预览与诊断 | `REQUIRED`，`REPEATABLE_READ` | 配置、引用和指纹读取保持一致。可选探测调用独立的 HTTP 身份入口，由该入口重新读取授权。 |
 | `InitialAuthorizationService.preview` | `REQUIRED`，`REPEATABLE_READ` | 核对来源、目录和回执；预检路径只生成清单。随后单独调用的 `initialAdminUsername` 使用池默认隔离。 |
 | 管理认证、常规详情、权限与范围守卫、日志查询 | `REQUIRED`，`READ_COMMITTED` | 管理预检和切面中的独立服务调用各自读已提交事实。日志分页靠稳定 ID 上界，应用筛选目录按当前数据读。 |
 | 人员、角色、部门、资源及应用管理写，首次角色发布 | `REQUIRED`，`READ_COMMITTED` | 取共同根锁后重读身份、API、范围和目标，写后在原事务中检查 K。根锁与维护者保护的 `MANDATORY` 加入该事务。 |
@@ -603,7 +603,7 @@ DDD：`DddManagementAccess`，领域仓储/模型及策略边界如下。
 
 两个Service均实现`ApplicationIdentityUseCase`。structured从当前适用角色和JPA仓储读取直接权限，DDD从领域仓储读取授权事实并由`ApplicationAuthorizationPolicy`筛选。`IdentityDirectoryGateway`与`ApiOperationCatalog`为共享端口。
 
-#### 应用接入配置（onboarding）
+#### 应用配置（onboarding）
 
 ![structured接入配置](design/class-structured-onboarding.png)
 
@@ -959,21 +959,21 @@ structured的Service执行exportable筛选并投影角色/短码；DDD由Applica
 
 #### 应用资料与生命周期（application-lifecycle）
 
-structured直接对ApplicationSystemEntity作可选字段映射；DDD调用ApplicationSystem.revise返回新领域值。新增构造默认PENDING，移除仅enabled=false。共同的HTTP校验、根锁、锁后鉴权、提交及维护者保护不重复绘图；分页复用user-query模式。
+structured直接维护ApplicationSystemEntity，DDD调用ApplicationSystem.revise返回新领域值。外部应用新增为enabled=false、PENDING。启用时校验已保存配置并同时写入enabled=true、CONNECTED，停用时同步写入enabled=false、PENDING。共同的HTTP校验、根锁、锁后鉴权、提交及维护者保护不重复绘图；分页复用user-query模式。
 
 ![structured 应用生命周期差异](design/sequence-application-lifecycle-structured.png)
 
 ![DDD 应用生命周期差异](design/sequence-application-lifecycle-ddd.png)
 
-#### 接入配置校验与发布（onboarding-publication）
+#### 应用配置校验与保存（onboarding-publication）
 
-structured在事务脚本中校验树、映射和角色子集，由`persist`差量保存实体关联。DDD由`ApplicationOnboarding`校验并返回新的接入配置，再交领域仓储持久化。
+Structured在事务脚本中校验树、映射和角色子集，由 `persist` 差量保存实体关联。DDD由 `ApplicationOnboarding.configure` 校验并返回新的配置值，再交领域仓储持久化。`activate=false`保存配置并保留状态，兼容入口的 `activate=true` 在同一事务内校验新配置并启用应用。
 
-![structured接入发布差异](design/sequence-onboarding-publication-structured.png)
+![Structured应用配置保存差异](design/sequence-onboarding-publication-structured.png)
 
 [structured SVG](design/sequence-onboarding-publication-structured.svg)
 
-![DDD接入发布差异](design/sequence-onboarding-publication-ddd.png)
+![DDD应用配置保存差异](design/sequence-onboarding-publication-ddd.png)
 
 [DDD SVG](design/sequence-onboarding-publication-ddd.svg)
 
@@ -1022,13 +1022,13 @@ structured在事务脚本中校验树、映射和角色子集，由`persist`差�
 | `GET /auth/departments/{departmentId}/users` | `ApplicationIdentityUseCase.departmentUsers` | application-projection | 实际API门禁复用身份投影；指定有效部门的直属人员查询与五字段投影共用IdentityDirectoryGateway。 |
 | `GET /auth/api-permissions/{operationId}` | `ApplicationIdentityUseCase.apiAllowed` | application-projection | ApiOperationCatalog定位、permissionRoles和路由匹配算法相同，仅current投影依两套实现。 |
 | `POST /api/systems` | `ResourceUseCase.createSystem` | application-lifecycle | Entity字段修改与不可变ApplicationSystem.revise；新增构造和逻辑移除使用同一生命周期边界，公共事务不重复画。 |
-| `PATCH /api/systems/{id}` | `ResourceUseCase.patchSystem` | application-lifecycle | Entity字段修改与不可变ApplicationSystem.revise；新增构造和逻辑移除使用同一生命周期边界，公共事务不重复画。 |
+| `PATCH /api/systems/{id}` | `ResourceUseCase.patchSystem` | application-lifecycle | Structured以事务脚本校验保存的配置后更新实体；DDD以配置聚合生成启用态并保存领域值。 |
 | `DELETE /api/systems/{id}` | `ResourceUseCase.removeSystem` | application-lifecycle | Entity字段修改与不可变ApplicationSystem.revise；新增构造和逻辑移除使用同一生命周期边界，公共事务不重复画。 |
 | `GET /api/systems/page` | `ResourceUseCase.searchSystems` | user-query（分页模式复用） | 同快照筛选分页的技术/领域边界，复用分页模式。 |
-| `GET /api/systems/{id}/onboarding` | `OnboardingUseCase.snapshot` | onboarding-publication（同一接入配置边界） | 结构化独立事务脚本校验和JPA读写；DDD聚合problems/connect与领域仓储。解析、指纹和真实HTTP协议探测为共用技术，不绘制重复流程。 |
-| `POST /api/systems/{id}/onboarding/import` | `OnboardingUseCase.preview` | onboarding-publication（同一接入配置边界） | 结构化独立事务脚本校验和JPA读写；DDD聚合problems/connect与领域仓储。解析、指纹和真实HTTP协议探测为共用技术，不绘制重复流程。 |
-| `POST /api/systems/{id}/onboarding/check` | `OnboardingUseCase.check` | onboarding-publication | 结构化独立事务脚本校验和JPA读写；DDD聚合problems/connect与领域仓储。解析、指纹和真实HTTP协议探测为共用技术，不绘制重复流程。 |
-| `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.complete` | onboarding-publication | 结构化独立事务脚本校验和JPA读写；DDD聚合problems/connect与领域仓储。解析、指纹和真实HTTP协议探测为共用技术，不绘制重复流程。 |
+| `GET /api/systems/{id}/onboarding` | `OnboardingUseCase.snapshot` | 应用配置类图 | Structured从JPA读取配置，DDD从领域仓储读取聚合。指纹算法共用。 |
+| `POST /api/systems/{id}/onboarding/import` | `OnboardingUseCase.preview` | 应用配置类图与共用解析 | 两策略各自读取应用事实，OpenAPI解析为共用技术。 |
+| `POST /api/systems/{id}/onboarding/check` | `OnboardingUseCase.check` | onboarding-publication（复用校验差异） | Structured由事务脚本校验开放条件，DDD由聚合problems校验。真实HTTP诊断共用。 |
+| `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.save` | onboarding-publication | Structured校验后差量写入JPA。DDD经configure产生新领域值并交领域仓储保存。兼容的complete进入同一写流程。 |
 <!-- END: backend-coverage -->
 
 | 非HTTP入口/支撑 | 对应差异 | 共同部分 |
@@ -1061,17 +1061,17 @@ JWT签名、issuer及时间由标准JOSE/Nimbus校验，编解码器继续核对
 
 ## 19. 应用目录和部门角色职责
 
-ApplicationSystem增加独立Connection状态；角色Role记录Type、ownerDepartment及application。枚举在领域对象内部归口，传输端口使用对应协议枚举，JPA适配器显式转换。source_json只保存首次配置来源，不参与授权。
+ApplicationSystem保留Connection技术状态，外部应用启停写入时同步维护enabled和Connection。角色Role记录Type、ownerDepartment及application。枚举在领域对象内部归口，传输端口使用对应协议枚举，JPA适配器显式转换。source_json只保存首次配置来源，不参与授权。
 
 structured在StructuredUserManagementService直接读取实体、祖先事实和当前权限，数据库候选先过滤所属部门/目标适用范围及完整子集；整体保存只验锁后差集。DDD由Role.applicable、RoleAssignmentPolicy.departmental及OrganizationPolicy.ancestors表达适用与组织规则，AuthorizationFacts携带当前祖先事实；JpaAuthorizationRepositoryAdapter仅装配事实和执行明确筛选条件。Service事务中调动与不适用角色撤回一起提交，部门删除核对所属角色。
 
 StructuredRoleService与DddRoleService为角色读取提供受限部门范围，ManagementPreflight调用RoleUseCase.checkTarget在输入解析前核实；定义写入仍沿共同根门禁，部门定义额外要求有效五级。领导读取不开放角色选权、启停或归属变更。两种身份授权实现每次过滤不适用部门角色，再检查CONNECTED；角色导出同样过滤，不能借其他角色同名权限带出过期身份。
 
-部署首次配置只登记真实课程，原Excel中其余18项系统不进入运行目录；移除其批量初始化入口。新增应用通过数据库登记及向导完成方法/模板、operationId和对象规则验收，不增加应用代码白名单。课程前端和业务边界保持原样。
+部署首次配置只登记真实课程，原Excel中其余18项系统不进入运行目录；移除其批量初始化入口。新增应用从应用管理登记，停用期间可配置方法、路径模板、operationId和角色授权，保存后可启用。目录按数据库记录读取。课程对象规则由课程系统验证。
 
 ### 19.1 应用管理与独立登录
 
-ApplicationController适配应用管理四操作：分页、新增、PATCH、DELETE；ResourceController原GET /api/systems保持选择器数组。两策略分别实现searchSystems/createSystem/patchSystem/removeSystem，DDD仓储接收SearchCriteria.Systems、返回DomainPage<ApplicationSystem>；structured直接使用Spring Data Specification。两者分页均同一REPEATABLE_READ快照，新增待接入、稳定编码，移除/恢复保留关系，写入仍同根锁和维护者保护。
+ApplicationController适配分页、新增、PATCH和DELETE，ResourceController原GET /api/systems保持选择器数组。两策略分别实现searchSystems/createSystem/patchSystem/removeSystem。DDD仓储接收SearchCriteria.Systems并返回DomainPage<ApplicationSystem>，structured使用Spring Data Specification。两者分页均使用同一REPEATABLE_READ快照。新登记外部应用初始停用，编码稳定。PATCH启用在共同根锁内复核可信根直属有效五级及实际PATCH资格，并按当前已保存配置校验。两策略各自复用本策略的应用配置校验。停用保留资源和授权关系，接口继续执行完整维护者保护。
 
 管理准入以有效链覆盖POST /api/auth/login判断，初始rbac.login仅为稳定目录标识，不按某个code硬授权。只授登录的用户可进入空工作台；七个菜单显式映射页面读取API，各按钮独立映射真实操作。撤回登录资格后原JWT的管理本人查询也拒绝，退出保持幂等；维护者除K17及有效五级/可信根外还须有效LOGIN。课程对象权限继续由课程系统负责。
 
@@ -1079,10 +1079,10 @@ ApplicationController适配应用管理四操作：分页、新增、PATCH、DEL
 
 ## 20. 应用接入用例
 
-OnboardingController只做DTO形状校验及VO映射。四项实际API、可信根五级资格在预检与Service中执行；完成进入共同根锁，重读聚合/实体、资格、完整指纹和关联，角色子集变化另验选权API，写后维护者保护仍由统一写边界执行。HTTP解析、摘要和协议探测是共享技术端口，不承载两策略组织决策。
+OnboardingController校验DTO形状、映射VO，根据 `activate` 是否明确传入布尔值选择保存或兼容入口。端点预检与Service均核验实际API和可信根五级资格。`save` 和兼容的 `complete` 进入同一策略内的根锁写流程，锁后重读配置事实、资格、完整指纹和关联。角色子集实际变化时另验选权API，由统一写边界检查写后的维护者资格。HTTP解析、摘要和协议探测为共享技术端口。
 
-structured由StructuredOnboardingService直接读取JPA并独立执行树/映射/角色/保留规则，差量保存实体关联。DDD由DddOnboardingService编排ApplicationOnboarding.problems/connect及OnboardingRepository，JpaOnboardingRepositoryAdapter负责技术读写；领域仓储没有JPA、DTO或port模型。两策略保留相同事务与行为契约。共同身份/根锁/协议探测不画双份，新增发布差异图只展示独立事务脚本与领域聚合边界。
+StructuredOnboardingService直接读取JPA，在事务脚本中校验并差量保存实体关联。DddOnboardingService调用 `ApplicationOnboarding.problems` 和 `configure`，由OnboardingRepository的JPA适配器完成持久化。领域仓储只接收领域值。两策略共享事务与行为契约，差异图展示各自实际的校验和保存调用。
 
 DatabaseApiOperationCatalog逐请求读取api_operations及application_profiles；ConfiguredApiOperationCatalog只留离线文件校验，不作为运行bean或文件回退。IdentityWebConfiguration只给/auth/*开放固定来源及当前启用CONNECTED入口的精确Origin；不开放管理端跨域。LocalIdentityProtocolProbe通过@HttpExchange访问本机真实端点，finally清理本次会话；entryUrl从不作为抓取目标。
 
-[应用接入配置类图](#应用接入配置onboarding)与[接入配置校验与发布差异图](#接入配置校验与发布onboarding-publication)。
+[应用配置类图](#应用配置onboarding)与[应用配置校验与保存差异图](#应用配置校验与保存onboarding-publication)。

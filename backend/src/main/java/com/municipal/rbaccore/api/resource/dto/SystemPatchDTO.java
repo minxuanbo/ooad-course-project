@@ -11,7 +11,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
-/** 名称、启停和接入状态独立修改，空修改及无效状态由API拒绝。 */
+/** 修改应用名称或启用状态，兼容旧接入状态输入。 */
 @Getter
 @Setter
 @CopyTo(UpdateSystemCommand.class)

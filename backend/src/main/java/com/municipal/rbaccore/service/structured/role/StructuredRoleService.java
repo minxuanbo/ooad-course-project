@@ -19,6 +19,7 @@ import com.municipal.rbaccore.service.port.role.RoleUseCase;
 import com.municipal.rbaccore.service.port.role.UpdateRoleCommand;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
+import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import com.municipal.rbaccore.service.port.security.RequestContext;
 import com.municipal.rbaccore.service.structured.auth.StructuredAuthenticationService;
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
@@ -176,7 +177,8 @@ public class StructuredRoleService implements RoleUseCase {
                   .anyMatch(
                       permission ->
                           !permission.isEnabled()
-                              || !permission.getSystem().isEnabled()
+                              || RbacCatalog.SYSTEM_CODE.equals(permission.getSystem().getCode())
+                                  && !permission.getSystem().isEnabled()
                               || !applications
                                   .codes()
                                   .contains(permission.getSystem().getCode()))) {

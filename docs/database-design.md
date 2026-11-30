@@ -100,7 +100,7 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 | code | VARCHAR(100) | 否 | 稳定业务编码 |
 | name | VARCHAR(191) | 否 | 显示名称 |
 | enabled | BIT | 否 | 是否启用，影响实际有效性 |
-| connection_status | VARCHAR(16) | 否 | PENDING/CONNECTED，与enabled独立；CHECK兜底 |
+| connection_status | VARCHAR(16) | 否 | PENDING/CONNECTED，外部应用新写入的启停状态与enabled同步；CHECK约束枚举 |
 
 现有约束/索引：
 

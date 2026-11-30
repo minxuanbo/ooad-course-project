@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, notify, refreshSession, session } from '../api.js'
-import { errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
+import { applicationEnabled, errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
 import Modal from '../components/Modal.vue'
 import Pagination from '../components/Pagination.vue'
 import CollectionEditor from '../components/CollectionEditor.vue'
@@ -102,8 +102,10 @@ async function load(next = 0) {
     const registered = canReadSystems ? await api('/systems') : []
     if (!generation.current(version) || identity !== identityKey()) return
     systems.value = registered
-    if (!systems.value.some((item) => String(item.id) === systemId.value))
-      systemId.value = String(systems.value[0]?.id || '')
+    if (!registered.some((item) => String(item.id) === systemId.value)) {
+      const defaultSystem = registered.find((item) => item.code === 'rbac') || registered[0]
+      systemId.value = String(defaultSystem?.id || '')
+    }
     if (canReadSystems && !systemId.value) throw Error('尚未初始化RBAC资源目录。')
     if (requestedTab === 'permissions') {
       if (!canRoute('GET', '/permissions/tree', true)) throw Error('当前没有读取权限目录的权限。')
@@ -236,7 +238,7 @@ onUnmounted(() => {
       >
         <option v-if="!canRoute('GET', '/systems', true)" value="">当前RBAC系统</option>
         <option v-for="system in systems" :key="system.id" :value="String(system.id)">
-          {{ system.name }}{{ system.connectionStatus === 'PENDING' ? '（待接入）' : '' }}
+          {{ system.name }}{{ applicationEnabled(system) ? '' : '（已停用）' }}
         </option>
       </select>
     </form>

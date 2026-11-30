@@ -13,6 +13,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationP
 import com.municipal.rbaccore.infrastructure.web.IdentityWebConfiguration;
 import com.municipal.rbaccore.service.ddd.domain.model.ApplicationOnboarding;
 import com.municipal.rbaccore.service.ddd.domain.model.ApplicationSystem;
+import com.municipal.rbaccore.service.ddd.domain.model.DomainRuleViolation;
 import com.municipal.rbaccore.service.ddd.domain.model.Permission;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
@@ -86,10 +87,14 @@ class R20OnboardingMetadataBoundaryTest {
         new ApplicationOnboarding.Configuration(
             null, "LOGIN", List.of(), List.of(), List.of(), List.of());
     ApplicationOnboarding state = new ApplicationOnboarding(application, empty, List.of());
-    assertThrows(IllegalArgumentException.class, () -> state.connect(empty));
+    assertEquals(
+        DomainRuleViolation.Rule.ONBOARDING_INVALID,
+        assertThrows(DomainRuleViolation.class, () -> state.configure(empty, true)).rule());
     ApplicationOnboarding disabled =
         new ApplicationOnboarding(application.revise(null, false, null), empty, List.of());
-    assertThrows(IllegalArgumentException.class, () -> disabled.connect(empty));
+    assertEquals(
+        DomainRuleViolation.Rule.ONBOARDING_INVALID,
+        assertThrows(DomainRuleViolation.class, () -> disabled.configure(empty, true)).rule());
   }
 
 }

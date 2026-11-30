@@ -55,7 +55,7 @@ const navGroups = computed(() => {
     .filter((group) => group.items.length)
 })
 const currentNavigation = computed(() => /^\/applications\/\d+\/onboarding$/.test(route.path)
-  ? { label: '应用接入向导', group: '权限管理' }
+  ? { label: '应用配置', group: '权限管理' }
   : route.path === '/' && !canRoute('GET', '/overview')
   ? { label: '工作台', group: '工作台' }
   : navigation.find((item) => item.path === route.path))
@@ -63,7 +63,7 @@ const descriptions = {
   '/': '查看组织概况，从当前管理范围开始。',
   '/departments': '新增下级、修改名称、删除空部门，按组织范围维护。',
   '/users': '查看人员职位与已授角色，按组织范围调整授权。',
-  '/applications': '登记和维护受管应用，明确接入状态与访问边界。',
+  '/applications': '登记应用，配置完成后启用。',
   '/roles': '维护共享角色，明确每一项可执行能力。',
   '/resources': '连接菜单、按钮与实际受控接口。',
   '/logs': '检索登录与鉴权事件，追踪每一次访问判断。',

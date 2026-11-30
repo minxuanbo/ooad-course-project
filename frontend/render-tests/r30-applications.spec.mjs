@@ -5,7 +5,7 @@ import { setup } from './applications.fixture.mjs'
 test('TC-R30 应用只读账号保留灰色维护按钮且不发送写入', async ({ page }) => {
   const state = await setup(page, 'reader')
   await page.getByRole('navigation').getByRole('link', { name: '应用管理', exact: true }).click()
-  for (const name of ['新增应用', '编辑', '移除']) {
+  for (const name of ['新增应用', '编辑', '停用']) {
     const button = page.getByRole('button', { name, exact: true })
     await expect(button).toBeVisible(); await expect(button).toBeDisabled()
     await button.evaluate((element) => element.click())

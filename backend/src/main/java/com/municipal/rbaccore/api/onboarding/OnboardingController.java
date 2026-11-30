@@ -84,9 +84,14 @@ public class OnboardingController {
       @RequestBody
       @Valid
       OnboardingCompleteDTO dto) {
+    OnboardingPlan plan = command(dto.plan());
+    if (dto.activate() != null) {
+      return view(service.save(header, id, plan, dto.activate()));
+    }
     return view(
         service.complete(
-            header, id, command(dto.plan()), dto.businessConfirmed(), dto.revocationConfirmed()));
+            header, id, plan, Boolean.TRUE.equals(dto.businessConfirmed()),
+            Boolean.TRUE.equals(dto.revocationConfirmed())));
   }
 
   /** 嵌套集合元素类型不同，明确转换后组成共享命令。 */

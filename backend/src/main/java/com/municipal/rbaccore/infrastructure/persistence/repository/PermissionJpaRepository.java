@@ -24,6 +24,14 @@ public interface PermissionJpaRepository extends JpaRepository<PermissionEntity,
   List<PermissionEntity> directPermissions(
       Long userId, java.util.Set<Long> roleIds, java.util.Set<String> systems);
 
+  /** 计划授予外部应用角色时，停用不免除操作者持有相同权限的要求。 */
+  @Query(
+      "select distinct p from UserEntity u join u.roles r join r.permissions p where u.id=:userId"
+          + " and r.id in :roleIds and u.enabled=true and r.enabled=true and p.enabled=true and"
+          + " (p.system.enabled=true or p.system.code<>'rbac') and p.system.code in :systems order by p.id")
+  List<PermissionEntity> plannedPermissions(
+      Long userId, java.util.Set<Long> roleIds, java.util.Set<String> systems);
+
   /** 受限系统的小型权限树一次读取，按ID稳定组装且保留停用节点。 */
   @EntityGraph(attributePaths = {"system", "parent"})
   List<PermissionEntity> findBySystemIdOrderByIdAsc(Long systemId);
