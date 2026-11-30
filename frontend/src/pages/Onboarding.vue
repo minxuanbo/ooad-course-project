@@ -678,12 +678,14 @@ onUnmounted(() => {
         </div>
       </div>
       <label>独立登录资格
-        <select v-model="draft.loginPermissionCode" :disabled="!editable || busy">
+        <select v-model="draft.loginPermissionCode" :disabled="!editable || busy" aria-describedby="application-login-help">
           <option v-for="item in draft.permissions.filter(item => item.enabled && item.type !== 'API' && !item.apiKeys.length)"
             :key="item.code" :value="item.code">{{ item.name }} · {{ item.code }}</option>
         </select>
       </label>
-      <p class="muted">登录资格使用独立的菜单或按钮权限，需在「角色授权」中明确授给角色。</p>
+      <p id="application-login-help" class="muted">
+        登录资格是一项独立的菜单或按钮权限。请在「角色授权」中将它授给角色。员工凭有效账号和该权限，可通过 RBAC 对已启用应用的准入校验。
+      </p>
     </section>
 
     <section v-else-if="section === 'roles'" class="configuration-section" aria-labelledby="roles-heading">
@@ -694,12 +696,13 @@ onUnmounted(() => {
       <button v-if="pendingRole" ref="retryRoleRead" class="secondary"
         :disabled="busy || !canRead" @click="refreshCreatedRole">重新读取角色</button>
       <label>当前配置角色
-        <select ref="roleSelect" v-model="selectedRole" :disabled="busy">
+        <select ref="roleSelect" v-model="selectedRole" :disabled="busy" aria-describedby="application-role-code-help">
           <option v-for="role in snapshot.roles" :key="role.id" :value="String(role.id)">
             {{ role.name }} · {{ role.code }}{{ role.enabled ? '' : '（已停用）' }}
           </option>
         </select>
       </label>
+      <p id="application-role-code-help" class="muted">应用若要求指定角色编码，请核对编码。角色名称用于显示。</p>
       <fieldset v-if="grant">
         <legend>该角色在当前应用的权限</legend>
         <div class="grant-grid">
@@ -722,7 +725,7 @@ onUnmounted(() => {
       <p v-if="!canRoute('PUT', '/roles/{id}/permissions', true)" class="muted">
         当前账号没有配置角色权限的 API 资格。
       </p>
-      <p class="muted">人员角色分配在人员管理中完成。应用负责本地人员绑定和业务身份。</p>
+      <p class="muted">在「人员管理」中向员工分配角色。应用自行维护本地人员档案、账号绑定和业务访问范围。</p>
     </section>
 
     <details class="configuration-section application-options">

@@ -9,17 +9,29 @@ from pathlib import Path
 import time
 from urllib.error import HTTPError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener, urlopen
 import uuid
+
+from r25_course_login_probe import CourseLoginProbe
+
+
+class NoFixtureRedirects(HTTPRedirectHandler):
+    """避免本机夹具端点的重定向将认证请求带到其他地址。"""
+
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        """把重定向交给原调用按 HTTP 错误检查。"""
+        return None
 
 
 class Verification:
     """通过真实HTTP验证授权和老师既有教学功能，生成可核查的状态证据。"""
-    def __init__(self, rbac, course, password):
+    def __init__(self, rbac, course, password, open_request=urlopen):
         self.rbac, self.course, self.password = rbac, course, password
+        self.open_request = open_request
         self.evidence = []
 
-    def request(self, label, base, path, expected, method='GET', token=None, body=None, files=None):
+    def request(self, label, base, path, expected, method='GET', token=None, body=None, files=None,
+                expected_code=None):
         """支持JSON、原始下载和真实multipart上传，不打印口令与令牌。"""
         headers = {'Content-Type': 'application/json'}
         if token: headers['Authorization'] = 'Bearer '+token
@@ -32,18 +44,28 @@ class Verification:
                 chunks.extend([f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"; filename="{name}"\r\nContent-Type: {kind}\r\n\r\n'.encode(),content,b'\r\n'])
             chunks.append(f'--{boundary}--\r\n'.encode());data=b''.join(chunks)
         request = Request(base+path, headers=headers, method=method, data=data)
-        try: response=urlopen(request,timeout=30)
+        try: response=self.open_request(request,timeout=30)
         except HTTPError as error: response=error
         with response:
             status,raw,kind=response.status,response.read(),response.headers.get('Content-Type','')
-        passed=status in expected if isinstance(expected,(tuple,list)) else status==expected
-        self.evidence.append({'step':label,'method':method,'path':path,'status':status,'expected':expected,'pass':passed})
+        check = {'step': label, 'method': method, 'path': path, 'status': status, 'expected': expected}
+        try:
+            result = json.loads(raw) if raw and 'json' in kind else raw if raw else None
+        except ValueError:
+            check.update({'validJson': False, 'pass': False})
+            self.evidence.append(check)
+            raise AssertionError(f'{label}: HTTP {status}, expected {expected}, invalid JSON') from None
+        code = result.get('code') if isinstance(result, dict) else None
+        status_matches = status in expected if isinstance(expected, (tuple, list)) else status == expected
+        passed = status_matches and (expected_code is None or code == expected_code)
+        check['pass'] = passed
+        if expected_code is not None:
+            check.update(code=code, expectedCode=expected_code)
+        self.evidence.append(check)
         if not passed:
-            code=''
-            try: code=json.loads(raw).get('code','')
-            except (ValueError,AttributeError): pass
-            raise AssertionError(f'{label}: HTTP {status}, expected {expected}, code={code}')
-        return json.loads(raw) if raw and 'json' in kind else raw if raw else None
+            raise AssertionError(f'{label}: HTTP {status}, expected {expected}, '
+                                 f'code={code}, expected code={expected_code}')
+        return result
 
     @contextmanager
     def temporary_permissions(self, admin):
@@ -223,13 +245,34 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fixture',action='store_true',required=True)
     parser.add_argument('--rbac',default='http://127.0.0.1:8081');parser.add_argument('--course',default='http://127.0.0.1:8080')
+    parser.add_argument('--r25-only', action='store_true', help='只执行 R25 登录和绑定检查，使用新生成的 --r25 夹具')
+    parser.add_argument('--course-strategy', choices=('ddd', 'structured'), default='ddd',
+                        help='R25 课程后端策略，用于选择绑定约束错误契约')
     parser.add_argument('--report',required=True,type=Path);args=parser.parse_args()
-    if any(urlparse(value).hostname not in {'127.0.0.1','localhost'} for value in (args.rbac,args.course)):raise ValueError('只允许本机隔离联调')
+    origins = [urlparse(value) for value in (args.rbac, args.course)]
+    if any(origin.hostname not in {'127.0.0.1', 'localhost'} for origin in origins):
+        parser.error('只允许本机隔离联调')
+    open_request = urlopen
+    if args.r25_only:
+        if any(origin.scheme != 'http' or origin.username is not None or origin.path not in ('', '/')
+               or origin.params or origin.query or origin.fragment for origin in origins):
+            parser.error('R25 必须使用无凭据的本机 HTTP 源地址')
+        open_request = build_opener(ProxyHandler({}), NoFixtureRedirects()).open
     if not args.report.resolve().is_relative_to((Path(__file__).resolve().parents[1]/'.local').resolve()):raise ValueError('报告只允许.local目录')
     args.report.parent.mkdir(parents=True, exist_ok=True)
-    verification=Verification(args.rbac,args.course,os.environ['UI_FIXTURE_PASSWORD'])
-    try:verification.run()
-    finally:args.report.write_text(json.dumps(verification.evidence,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    verification = Verification(args.rbac.rstrip('/'), args.course.rstrip('/'),
+                                os.environ['UI_FIXTURE_PASSWORD'], open_request)
+    try:
+        if args.r25_only:
+            CourseLoginProbe(verification, args.course_strategy).run()
+        else:
+            verification.run()
+    except Exception as error:
+        if args.r25_only:
+            verification.evidence.append({'step': 'R25 验证未通过', 'errorType': type(error).__name__, 'pass': False})
+        raise
+    finally:
+        args.report.write_text(json.dumps(verification.evidence,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print('真实HTTP检查通过：',len(verification.evidence),'项；报告不含口令和令牌。')
 
 if __name__=='__main__':main()
