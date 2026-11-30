@@ -56,7 +56,7 @@ public record ApplicationOnboarding(
 
   /** 检查配置完整性，开放登录另需满足运行准入条件。 */
   public List<String> problems(Configuration desired, boolean activating) {
-    if (activating && !application.enabled()) return List.of("请先恢复已移除应用");
+    if (activating && !application.enabled()) return List.of("请先启用应用");
     Configuration current = configuration;
 
     List<String> errors = new ArrayList<>();

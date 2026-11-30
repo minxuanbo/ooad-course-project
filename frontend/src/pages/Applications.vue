@@ -30,9 +30,8 @@ function configure(system) {
   }
 }
 
-function loginStatus(system) {
-  if (!system.enabled) return '应用已停用'
-  return system.connectionStatus === 'CONNECTED' ? '登录已开放' : '登录未开放'
+function canLogin(system) {
+  return system.enabled && system.connectionStatus === 'CONNECTED'
 }
 
 /** 登记目录由数据库筛选计数并分页；晚响应不能覆盖已关闭页面。 */
@@ -65,7 +64,7 @@ function edit(system = null) {
   actionDenied.value = false
 }
 
-/** 新登记先关闭登录，应用资料提交和角色授权分别处理。 */
+/** 新应用可以先配置资源，再按需允许统一登录。 */
 async function save() {
   if (!editing.value || saving.value || actionDenied.value) return
   saving.value = true
@@ -92,7 +91,7 @@ async function save() {
   }
 }
 
-/** 移除与恢复均先显示影响，不能将目录行误当成可无痕删除的临时数据。 */
+/** 启用和停用前先显示对登录及权限请求的影响。 */
 function change(system) {
   if (saving.value || !may(system.enabled ? 'DELETE' : 'PATCH', '/systems/{id}')) return
   changing.value = system
@@ -100,7 +99,7 @@ function change(system) {
   actionDenied.value = false
 }
 
-/** 停用接入立即影响下一请求，恢复使用原编号和现存关系。 */
+/** 停用影响下一请求，重新启用使用原编号及现有授权。 */
 async function confirmChange() {
   if (saving.value || actionDenied.value) return
   saving.value = true
@@ -109,7 +108,7 @@ async function confirmChange() {
     await api('/systems/' + changing.value.id, changing.value.enabled ? 'DELETE' : 'PATCH',
       changing.value.enabled ? undefined : { enabled: true })
     changing.value = null
-    notify('应用可用状态已更新。')
+    notify('应用启用状态已更新。')
     await refreshSession()
     await load(page.value)
   } catch (e) {
@@ -136,41 +135,43 @@ onUnmounted(() => {
   <section class="card panel">
     <form class="toolbar" @submit.prevent="load(0)">
       <label>搜索应用<input v-model="q" maxlength="100" placeholder="系统名称或编码" /></label>
-      <label>管理状态<select v-model="enabled"><option value="">全部</option><option value="true">受管中</option><option value="false">已移除</option></select></label>
+      <label>启用状态<select v-model="enabled"><option value="">全部</option><option value="true">已启用</option><option value="false">已停用</option></select></label>
       <button class="primary" :disabled="busy || saving">查询</button>
     </form>
-    <p class="muted">新增应用后即可配置 API 和权限。移除会关闭访问并保留目录、原授权和历史日志。</p>
+    <p class="muted">新增应用后即可配置 API 和权限。应用显示「可登录」时，员工仍需获得该应用的登录资格。</p>
     <p v-if="error" class="error" role="alert">{{ error }}<button class="secondary" :disabled="busy" @click="load(page)">重试</button></p>
     <div class="table-scroll"><table>
-      <thead><tr><th>系统名称</th><th>稳定编码</th><th>登录状态</th><th>管理状态</th><th>操作</th></tr></thead>
+      <thead><tr><th>系统名称</th><th>稳定编码</th><th>启用状态</th><th>统一登录</th><th>操作</th></tr></thead>
       <tbody><tr v-for="system in rows" :key="system.id">
         <td>{{ system.name }}</td><td class="mono">{{ system.code }}</td>
-        <td><span class="badge" :class="{ green: system.enabled && system.connectionStatus === 'CONNECTED' }">{{ loginStatus(system) }}</span></td>
-        <td>{{ system.enabled ? '受管中' : '已移除' }}</td>
+        <td>{{ system.enabled ? '已启用' : '已停用' }}</td>
+        <td><span class="badge" :class="{ green: canLogin(system) }">{{ canLogin(system) ? '可登录' : '不可登录' }}</span></td>
         <td class="row-actions">
           <button class="text-button" :disabled="busy || saving || !canConfigure(system)" @click="configure(system)">
             {{ system.code === 'rbac' ? '资源与API' : '配置应用' }}
           </button>
           <button class="text-button" :disabled="saving || !may('PATCH', '/systems/{id}')" title="需具备应用资料维护权限" @click="edit(system)">编辑</button>
-          <button class="text-button" :class="{ danger: system.enabled }" :disabled="saving || !may(system.enabled ? 'DELETE' : 'PATCH', '/systems/{id}')" title="需具备对应移除或恢复权限" @click="change(system)">{{ system.enabled ? '移除' : '恢复' }}</button>
+          <button class="text-button" :class="{ danger: system.enabled }" :disabled="saving || !may(system.enabled ? 'DELETE' : 'PATCH', '/systems/{id}')" title="需具备对应启用或停用权限" @click="change(system)">{{ system.enabled ? '停用' : '启用' }}</button>
         </td>
       </tr><tr v-if="!rows.length"><td colspan="5" class="empty">{{ busy ? '正在读取应用…' : error ? '应用读取失败' : '暂无匹配应用' }}</td></tr></tbody>
     </table></div>
     <Pagination :page="page" :size="20" :total="total" :busy="busy || saving" @change="load" />
   </section>
-  <Modal v-if="editing" :title="editing.create ? '新增受管应用' : '编辑应用资料'" :busy="saving" @close="editing = null">
+  <Modal v-if="editing" :title="editing.create ? '新增应用' : '编辑应用资料'" :busy="saving" @close="editing = null">
     <form @submit.prevent="save">
       <label>系统编码<input v-model="form.code" required maxlength="100" pattern="[a-z0-9][a-z0-9_-]*" :disabled="!editing.create || saving" /></label>
       <label>系统名称<input v-model="form.name" required maxlength="191" :disabled="saving" /></label>
-      <p class="muted">应用编码创建后保持不变。登录状态在应用配置中单独维护。</p>
+      <p class="muted">应用编码创建后保持不变。统一登录在应用配置中单独设置。</p>
       <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
       <footer class="dialog-actions"><button type="button" class="secondary" :disabled="saving" @click="editing = null">取消</button><button class="primary" :disabled="saving || actionDenied || !form.name.trim()">保存</button></footer>
     </form>
   </Modal>
-  <Modal v-if="changing" :title="changing.enabled ? '移除受管应用' : '恢复受管应用'" :busy="saving" @close="changing = null">
+  <Modal v-if="changing" :title="changing.enabled ? '停用应用' : '启用应用'" :busy="saving" @close="changing = null">
     <p>{{ changing.name }} · {{ changing.code }}</p>
-    <p>{{ changing.enabled ? '将停用此应用接入，后续身份和权限请求立即拒绝。保留应用编号、原有授权关系和历史日志，可由获准人员恢复。' : '将恢复该应用，仍按现有角色、权限及接入状态鉴权，不恢复曾被人工撤销的授权。' }}</p>
+    <p>{{ changing.enabled
+      ? '停用后，后续身份和权限请求立即被拒绝。应用编号、原有授权和历史日志保留，可以重新启用。'
+      : '启用后，员工能否登录由应用的当前登录设置和员工授权决定。' }}</p>
     <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
-    <footer class="dialog-actions"><button class="secondary" :disabled="saving" @click="changing = null">取消</button><button class="primary" :disabled="saving || actionDenied" @click="confirmChange">{{ changing.enabled ? '确认移除' : '确认恢复' }}</button></footer>
+    <footer class="dialog-actions"><button class="secondary" :disabled="saving" @click="changing = null">取消</button><button class="primary" :disabled="saving || actionDenied" @click="confirmChange">{{ changing.enabled ? '确认停用' : '确认启用' }}</button></footer>
   </Modal>
 </template>

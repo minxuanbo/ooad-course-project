@@ -102,7 +102,7 @@ async function setup(page, mode = 'admin') {
         configurationValid: true, errors: [],
         protocolChecks: [{
           code: 'LOGIN', status: active ? 'PASS' : 'PENDING',
-          message: active ? '应用登录成功' : '未开放应用按预期拒绝登录',
+          message: active ? '应用登录成功' : '当前应用不可登录。允许登录后可重新诊断。',
           httpStatus: active ? 200 : 403,
         }],
       }

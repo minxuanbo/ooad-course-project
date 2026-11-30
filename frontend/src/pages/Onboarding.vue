@@ -61,11 +61,9 @@ const canCloseLogin = computed(() =>
   !dirty.value && !stale.value && !pendingRole.value &&
   snapshot.value?.system.connectionStatus === 'CONNECTED',
 )
-const loginStatus = computed(() => {
-  const system = snapshot.value.system
-  if (!system.enabled) return '应用已停用'
-  return system.connectionStatus === 'CONNECTED' ? '应用登录已开放' : '应用登录未开放'
-})
+const loginAvailable = computed(() =>
+  snapshot.value?.system.enabled && snapshot.value.system.connectionStatus === 'CONNECTED',
+)
 const changes = computed(() => {
   if (!draft.value || !baseline.value) return []
   const result = []
@@ -365,7 +363,7 @@ async function refreshCreatedRole() {
   }
 }
 
-/** 保存只提交明确选择，不隐式开放登录或执行诊断。 */
+/** 保存草稿和允许统一登录分别由各自按钮提交。 */
 async function save(activate = false) {
   if (activate ? !canOpenLogin.value : !canSave.value) return
   busy.value = true
@@ -374,7 +372,7 @@ async function save(activate = false) {
     const result = await api(prefix + '/complete', 'POST', { plan: planForRequest(), activate })
     if (!active) return
     acceptSnapshot(result)
-    notify(activate ? '应用登录已开放。' : '应用配置已保存。')
+    notify(activate ? '已允许应用登录。' : '应用配置已保存。')
   } catch (e) {
     if (active) {
       error.value = errorText(e)
@@ -392,7 +390,7 @@ async function save(activate = false) {
   }
 }
 
-/** 登录开放状态独立于应用目录的启停。 */
+/** 暂停统一登录时保留应用启用状态及授权配置。 */
 async function closeLogin() {
   if (!canCloseLogin.value) return
   busy.value = true
@@ -402,7 +400,7 @@ async function closeLogin() {
     if (!active) return
     snapshot.value.system = system
     stale.value = true
-    notify('应用登录已关闭。')
+    notify('已暂停应用登录。')
     const fresh = await api(prefix)
     if (active) acceptSnapshot(fresh)
   } catch (e) {
@@ -489,8 +487,9 @@ onUnmounted(() => {
       <div>
         <div class="application-label">
           <span class="mono">{{ snapshot.system.code }}</span>
-          <span class="badge" :class="{ green: snapshot.system.enabled && snapshot.system.connectionStatus === 'CONNECTED' }">
-            {{ loginStatus }}
+          <span v-if="!snapshot.system.enabled" class="badge">已停用</span>
+          <span class="badge" :class="{ green: loginAvailable }">
+            {{ loginAvailable ? '可登录' : '不可登录' }}
           </span>
         </div>
         <h2>{{ snapshot.system.name }}</h2>
@@ -729,18 +728,20 @@ onUnmounted(() => {
         当前登录资格为 <strong>{{ draft.loginPermissionCode }}</strong>。
       </p>
       <button v-if="snapshot.system.connectionStatus === 'PENDING'" class="primary"
-        :disabled="!canOpenLogin" @click="save(true)">开放登录</button>
-      <button v-else class="secondary" :disabled="!canCloseLogin" @click="closeLogin">关闭登录</button>
-      <p v-if="dirty || needsLoginSetup" class="muted">更改登录开放状态前，请先保存配置。</p>
-      <p v-else-if="snapshot.system.connectionStatus === 'PENDING' && !snapshot.system.enabled" class="muted">
-        请从应用列表恢复应用后再开放登录。
+        :disabled="!canOpenLogin" @click="save(true)">允许登录</button>
+      <button v-else class="secondary" :disabled="!canCloseLogin" @click="closeLogin">暂停登录</button>
+      <p v-if="dirty || needsLoginSetup" class="muted">更改登录设置前，请先保存配置。</p>
+      <p v-else-if="!snapshot.system.enabled" class="muted">
+        {{ snapshot.system.connectionStatus === 'PENDING'
+          ? '请先在应用列表启用应用，再允许登录。'
+          : '应用已停用。重新启用后，有登录资格的员工可以登录。需要更改这项设置时，可先暂停登录。' }}
       </p>
       <p v-else-if="snapshot.system.connectionStatus === 'PENDING' && !hasLoginGrant" class="muted">
         请先给至少一个启用的角色授予登录资格并保存。
       </p>
       <details v-if="may('/check')">
         <summary>可选接入诊断</summary>
-        <p class="muted">可检查草稿是否具备开放条件。专用账号用于诊断当前已保存配置的身份协议。</p>
+        <p class="muted">可检查当前草稿是否满足登录条件。填写专用账号后，也可验证已保存配置的统一登录。</p>
         <div class="configuration-fields">
           <label>诊断账号
             <input v-model="testAccount" maxlength="100" autocomplete="off" :disabled="busy" />
@@ -752,7 +753,7 @@ onUnmounted(() => {
         <button class="secondary" :disabled="busy" @click="check">开始诊断</button>
         <p v-if="report && !currentReport" class="muted">配置已修改，可重新诊断。</p>
         <div v-else-if="currentReport" class="check-results" role="status">
-          <p>{{ report.configurationValid ? '配置可开放登录' : '配置仍需修正' }}</p>
+          <p>{{ report.configurationValid ? '配置满足登录条件' : '配置待修正' }}</p>
           <ul v-if="report.errors.length"><li v-for="item in report.errors" :key="item">{{ item }}</li></ul>
           <p v-for="item in report.protocolChecks" :key="item.code">
             {{ item.message }} <small v-if="item.httpStatus">HTTP {{ item.httpStatus }}</small>

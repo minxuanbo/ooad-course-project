@@ -50,4 +50,16 @@ test('TC-R20 应用配置内新建角色并继续保存原草稿', async ({ page
   expect(saved.system.connectionStatus).toBe('PENDING')
   expect(saved.plan.apis).toEqual([{ method: 'GET', path: apiPath, enabled: true }])
   expect(saved.plan.roleGrants.find(item => item.roleId === role.id)?.permissionCodes).toEqual(['LOGIN'])
+
+  await button('登录设置').click()
+  await expect(page.getByText('不可登录', { exact: true })).toBeVisible()
+  await button('允许登录').click()
+  await expect(page.getByText('可登录', { exact: true })).toBeVisible()
+  expect((await api(page, prefix)).system.connectionStatus).toBe('CONNECTED')
+
+  await button('暂停登录').click()
+  await expect(page.getByText('不可登录', { exact: true })).toBeVisible()
+  const paused = await api(page, prefix)
+  expect(paused.system).toMatchObject({ enabled: true, connectionStatus: 'PENDING' })
+  expect(paused.plan.roleGrants.find(item => item.roleId === role.id)?.permissionCodes).toEqual(['LOGIN'])
 })

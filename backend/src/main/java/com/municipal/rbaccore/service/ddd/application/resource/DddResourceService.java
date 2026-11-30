@@ -72,7 +72,7 @@ public class DddResourceService implements ResourceUseCase {
                   : ApplicationSystem.Connection.valueOf(command.getConnectionStatus().name());
           if (!system.isRbac() && status == ApplicationSystem.Connection.CONNECTED
               && !system.connected()) {
-            throw BusinessException.bad("ONBOARDING_INVALID", "请在应用配置中开放登录");
+            throw BusinessException.bad("ONBOARDING_INVALID", "请在应用配置中选择「允许登录」");
           }
           return systemResult(
               systems.save(system.revise(command.getName(), command.getEnabled(), status)));

@@ -72,7 +72,7 @@ public class DddOnboardingService implements OnboardingUseCase {
                             ? new OnboardingReport.Check(
                                 check.code(),
                                 "PENDING",
-                                "当前尚未开放登录，可在开放后重新诊断",
+                                "当前应用不可登录。允许登录后可重新诊断。",
                                 check.httpStatus())
                             : check)
                 .toList();

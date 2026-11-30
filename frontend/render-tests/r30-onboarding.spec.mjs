@@ -11,7 +11,7 @@ test('TC-R30 只读应用配置保留操作入口并禁用写入', async ({ page
   await expect(page.getByRole('button', { name: '预览导入', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '登录设置', exact: true }).click()
   await expect(page.getByLabel('应用地址（可选）', { exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '开放登录', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '允许登录', exact: true })).toBeDisabled()
   expect(state.writes).toEqual([])
   expect(state.checks).toEqual([])
   expect(state.unexpected).toEqual([])

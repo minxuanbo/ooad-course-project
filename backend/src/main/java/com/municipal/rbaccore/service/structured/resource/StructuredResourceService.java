@@ -99,7 +99,7 @@ public class StructuredResourceService implements ResourceUseCase {
           if (!RbacCatalog.SYSTEM_CODE.equals(system.getCode())
               && command.getConnectionStatus() == ConnectionStatus.CONNECTED
               && system.getConnectionStatus() != ConnectionStatus.CONNECTED) {
-            throw BusinessException.bad("ONBOARDING_INVALID", "请在应用配置中开放登录");
+            throw BusinessException.bad("ONBOARDING_INVALID", "请在应用配置中选择「允许登录」");
           }
           CloneFactory.copyNotNull(system, command);
           system.setName(system.getName().trim());

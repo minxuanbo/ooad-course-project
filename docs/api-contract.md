@@ -169,10 +169,10 @@ GET /api/users/{id}/roles的lockedRoleIds表示按当前管理范围、人员保
 | 角色与权限、部门节点 | `PATCH /api/roles/{id}` | 改名或启停角色 | RolePatchDTO | RoleVO |
 | 角色与权限、部门节点 | `GET /api/roles/{id}/permissions` | 完整直接权限集合 | 路径/query/无body，见规范 | RolePermissionsVO |
 | 角色与权限、部门节点 | `PUT /api/roles/{id}/permissions` | 整体替换角色权限 | IdsDTO | RolePermissionsVO |
-| 应用管理 | `GET /api/systems/page` | 维护列表分页搜索和状态筛选 | SystemQueryDTO | SystemPageVO |
-| 应用管理 | `POST /api/systems` | 登记应用，初始登录未开放 | SystemCreateDTO | SystemVO |
-| 应用管理、应用配置 | `PATCH /api/systems/{id}` | 更新名称、启用状态或关闭应用登录 | SystemPatchDTO | SystemVO |
-| 应用管理 | `DELETE /api/systems/{id}` | 逻辑移除，保留历史 | 无body | SystemVO |
+| 应用管理 | `GET /api/systems/page` | 维护列表分页搜索和启用状态筛选 | SystemQueryDTO | SystemPageVO |
+| 应用管理 | `POST /api/systems` | 登记应用，初始启用且不可登录 | SystemCreateDTO | SystemVO |
+| 应用管理、应用配置 | `PATCH /api/systems/{id}` | 更新名称、启用应用或暂停登录 | SystemPatchDTO | SystemVO |
+| 应用管理 | `DELETE /api/systems/{id}` | 停用应用，保留历史 | 无body | SystemVO |
 | 资源与映射 | `GET /api/systems` | 已登记系统目录 | 路径/query/无body，见规范 | 数组 |
 | 资源与映射 | `GET /api/permissions/tree` | 权限树目录 | 路径/query/无body，见规范 | 数组 |
 | 资源与映射 | `GET /api/api-resources` | API候选分页 | 路径/query/无body，见规范 | ApiPageVO |

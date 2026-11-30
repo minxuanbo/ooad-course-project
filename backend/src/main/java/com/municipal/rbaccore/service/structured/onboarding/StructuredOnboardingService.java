@@ -85,7 +85,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
                             ? new OnboardingReport.Check(
                                 check.code(),
                                 "PENDING",
-                                "当前尚未开放登录，可在开放后重新诊断",
+                                "当前应用不可登录。允许登录后可重新诊断。",
                                 check.httpStatus())
                             : check)
                 .toList();
@@ -168,7 +168,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
   /** 检查配置完整性，开放登录另需满足运行准入条件。 */
   private List<String> problems(OnboardingSnapshot current, OnboardingPlan desired, boolean activating) {
     if (activating && !Boolean.TRUE.equals(current.system().getEnabled())) {
-      return List.of("请先恢复已移除应用");
+      return List.of("请先启用应用");
     }
     List<OnboardingSnapshot.RoleOption> roles = current.roles();
     List<String> errors = new ArrayList<>();

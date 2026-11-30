@@ -393,6 +393,10 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
         Map.of("plan", desired, "businessConfirmed", true, "revocationConfirmed", true),
         409);
     desired = plan(admin);
+    JsonNode disabled =
+        call(HttpMethod.POST, WIZARD + "/check", admin, Map.of("plan", desired), 200).path("data");
+    assertFalse(disabled.path("configurationValid").asBoolean());
+    assertEquals("请先启用应用", disabled.path("errors").get(0).asText());
     call(
         HttpMethod.POST,
         WIZARD + "/complete",
@@ -470,7 +474,9 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
                     ManagementContractFixture.PASSWORD),
                 200)
             .path("data");
-    assertEquals("PENDING", pending.path("protocolChecks").get(0).path("status").asText());
+    JsonNode loginCheck = pending.path("protocolChecks").get(0);
+    assertEquals("PENDING", loginCheck.path("status").asText());
+    assertEquals("当前应用不可登录。允许登录后可重新诊断。", loginCheck.path("message").asText());
     JsonNode blank =
         call(
                 HttpMethod.POST,
