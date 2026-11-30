@@ -165,7 +165,7 @@ GET /api/users/{id}/roles的lockedRoleIds表示按当前管理范围、人员保
 | 人员授权 | `PATCH /api/users/{id}/status` | 停用人员 | UserDisableDTO | UserWithRolesVO |
 | 人员授权 | `PUT /api/users/{id}/department` | 跨部门调动 | UserDepartmentDTO | UserWithRolesVO |
 | 角色与权限、部门节点 | `GET /api/roles` | 全组织目录或按当前节点精确筛选部门自定义角色 | 路径/query/无body，见规范 | RolePageVO |
-| 角色与权限、部门节点 | `POST /api/roles` | 在全组织页创建全局或部门自定义角色，在部门节点创建本节点部门角色 | RoleCreateDTO | RoleVO |
+| 角色与权限、部门节点、应用配置 | `POST /api/roles` | 全组织页可创建全局或部门自定义角色，部门节点创建本节点部门角色，应用配置创建全局自定义角色 | RoleCreateDTO | RoleVO |
 | 角色与权限、部门节点 | `PATCH /api/roles/{id}` | 改名或启停角色 | RolePatchDTO | RoleVO |
 | 角色与权限、部门节点 | `GET /api/roles/{id}/permissions` | 完整直接权限集合 | 路径/query/无body，见规范 | RolePermissionsVO |
 | 角色与权限、部门节点 | `PUT /api/roles/{id}/permissions` | 整体替换角色权限 | IdsDTO | RolePermissionsVO |
@@ -222,6 +222,7 @@ GET /api/users/{id}/roles的lockedRoleIds表示按当前管理范围、人员保
 | 应用配置 | 操作 | 请求 | 成功data |
 | --- | --- | --- | --- |
 | 当前配置 | GET /api/systems/{id}/onboarding | 路径id | OnboardingSnapshotVO |
+| 新增全局自定义角色 | POST /api/roles | RoleCreateDTO | RoleVO |
 | 只读导入 | POST /api/systems/{id}/onboarding/import | OnboardingImportDTO | OnboardingImportVO |
 | 可选诊断 | POST /api/systems/{id}/onboarding/check | OnboardingCheckDTO | OnboardingReportVO |
 | 保存配置或开放登录 | POST /api/systems/{id}/onboarding/complete | OnboardingCompleteDTO | OnboardingSnapshotVO |

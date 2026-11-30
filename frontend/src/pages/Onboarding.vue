@@ -1,10 +1,11 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { api, canRoute, notify, session, refreshSession } from '../api.js'
 import { errorText } from '../lib/presentation.js'
 import PageActions from '../components/PageActions.vue'
 import AppIcon from '../components/AppIcon.vue'
+import Modal from '../components/Modal.vue'
 
 const route = useRoute(), router = useRouter()
 const systemPath = '/systems/' + route.params.id
@@ -23,14 +24,19 @@ const openApiDocument = ref(''), preview = ref([]), importSelection = ref([]), o
 const selectedPermission = ref(0), selectedRole = ref(''), report = ref(null)
 const testAccount = ref(''), testPassword = ref(''), diagnosticPlan = ref('')
 const denied = ref(false), stale = ref(false), initialDraft = ref('')
+const roleForm = ref(null), roleError = ref(''), roleCreateDenied = ref(false)
+const pendingRole = ref(null), roleSelect = ref(null), retryRoleRead = ref(null)
 const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
 const apiForm = ref({ method: 'GET', path: '', operationId: '' })
 const copy = (value) => JSON.parse(JSON.stringify(value))
 const administrator = () => session.me?.user.managementLevel === 5
 const canRead = computed(() => administrator() && canRoute('GET', template, true))
 const may = (suffix) => canRead.value && canRoute('POST', template + suffix, true)
-const editable = computed(() => may('/complete') && !denied.value && !stale.value)
+const editable = computed(() =>
+  may('/complete') && !denied.value && !stale.value && !pendingRole.value,
+)
 const canWriteRoles = computed(() => editable.value && canRoute('PUT', '/roles/{id}/permissions', true))
+const canCreateRole = computed(() => canWriteRoles.value && canRoute('POST', '/roles', true) && !busy.value)
 const permission = computed(() => draft.value?.permissions[selectedPermission.value])
 const grant = computed(() =>
   draft.value?.roleGrants.find((item) => item.roleId === Number(selectedRole.value)),
@@ -52,7 +58,8 @@ const canOpenLogin = computed(() =>
 )
 const canCloseLogin = computed(() =>
   canRead.value && canRoute('PATCH', '/systems/{id}', true) && !busy.value &&
-  !dirty.value && !stale.value && snapshot.value?.system.connectionStatus === 'CONNECTED',
+  !dirty.value && !stale.value && !pendingRole.value &&
+  snapshot.value?.system.connectionStatus === 'CONNECTED',
 )
 const loginStatus = computed(() => {
   const system = snapshot.value.system
@@ -102,6 +109,7 @@ function acceptSnapshot(result) {
   testPassword.value = ''
   denied.value = false
   stale.value = false
+  pendingRole.value = null
 }
 
 /** 草稿仅留在页面内存中，重新读取前确认是否丢弃本地修改。 */
@@ -266,6 +274,95 @@ async function check() {
 
 function planForRequest() {
   return { ...copy(draft.value), entryUrl: draft.value.entryUrl?.trim() || null }
+}
+
+function openRoleForm() {
+  if (!canCreateRole.value) return
+  roleForm.value = { code: '', name: '' }
+  roleError.value = ''
+  roleCreateDenied.value = false
+}
+
+/** 角色定义立即创建，当前应用的选权仍由应用配置草稿提交。 */
+async function createRole() {
+  if (!canCreateRole.value || roleCreateDenied.value || !roleForm.value) return
+  const code = roleForm.value.code.trim()
+  const name = roleForm.value.name.trim()
+  if (!code || !name) return
+  busy.value = true
+  roleError.value = ''
+  let created
+  try {
+    created = await api('/roles', 'POST', { code, name, type: 'GLOBAL_CUSTOM' })
+  } catch (e) {
+    if (active) {
+      roleError.value = errorText(e)
+      roleCreateDenied.value = e.status === 403
+    }
+    return
+  } finally {
+    busy.value = false
+  }
+  if (!active) return
+  pendingRole.value = created
+  roleForm.value = null
+  await refreshCreatedRole()
+}
+
+/** 指纹包含完整配置和角色目录，只允许接纳本次新增空角色造成的差异。 */
+function configurationWithoutRole(result, roleId) {
+  return JSON.stringify({
+    system: result.system,
+    roles: result.roles.filter(role => role.id !== roleId),
+    plan: {
+      ...result.plan,
+      baseFingerprint: '',
+      roleGrants: result.plan.roleGrants.filter(grant => grant.roleId !== roleId),
+    },
+  })
+}
+
+/** 读取失败可重试读取。并发修改发生时保留草稿，交由原有重新读取流程处理。 */
+async function refreshCreatedRole() {
+  const created = pendingRole.value
+  if (!created || busy.value || !canRead.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const fresh = await api(prefix)
+    if (!active) return
+    const role = fresh.roles.find(role => role.id === created.id)
+    const createdGrant = fresh.plan.roleGrants.find(grant => grant.roleId === created.id)
+    if (!role || ['code', 'name', 'type', 'enabled'].some(field => role[field] !== created[field]) ||
+        !createdGrant ||
+        createdGrant.permissionCodes.length ||
+        configurationWithoutRole(fresh, created.id) !== configurationWithoutRole(snapshot.value)) {
+      pendingRole.value = null
+      stale.value = true
+      error.value = '角色已创建。配置已变化，请重新读取应用配置。'
+      return
+    }
+    const initial = JSON.parse(initialDraft.value)
+    for (const plan of [initial, draft.value]) {
+      plan.baseFingerprint = fresh.plan.baseFingerprint
+      plan.roleGrants.push(copy(createdGrant))
+    }
+    initialDraft.value = JSON.stringify(initial)
+    snapshot.value = fresh
+    pendingRole.value = null
+    selectedRole.value = String(created.id)
+    report.value = null
+    notify('角色已创建，可为其选择当前应用的权限。')
+  } catch (e) {
+    if (active) error.value = '角色已创建，读取角色失败。' + errorText(e)
+  } finally {
+    busy.value = false
+  }
+  if (active) {
+    await nextTick()
+    const target = pendingRole.value ? retryRoleRead : roleSelect
+    target.value?.focus()
+  }
 }
 
 /** 保存只提交明确选择，不隐式开放登录或执行诊断。 */
@@ -583,9 +680,14 @@ onUnmounted(() => {
     </section>
 
     <section v-else-if="section === 'roles'" class="configuration-section" aria-labelledby="roles-heading">
-      <h3 id="roles-heading">角色授权</h3>
+      <div class="section-heading">
+        <h3 id="roles-heading">角色授权</h3>
+        <button class="secondary" :disabled="!canCreateRole" @click="openRoleForm">新增角色</button>
+      </div>
+      <button v-if="pendingRole" ref="retryRoleRead" class="secondary"
+        :disabled="busy || !canRead" @click="refreshCreatedRole">重新读取角色</button>
       <label>当前配置角色
-        <select v-model="selectedRole" :disabled="busy">
+        <select ref="roleSelect" v-model="selectedRole" :disabled="busy">
           <option v-for="role in snapshot.roles" :key="role.id" :value="String(role.id)">
             {{ role.name }} · {{ role.code }}{{ role.enabled ? '' : '（已停用）' }}
           </option>
@@ -661,6 +763,25 @@ onUnmounted(() => {
   </section>
   <p v-else-if="busy" class="muted">正在读取应用配置…</p>
   <p v-else-if="!canRead" class="muted">当前账号没有读取应用配置的权限。</p>
+  <Modal v-if="roleForm" title="新增角色" :busy="busy" @close="roleForm = null">
+    <form @submit.prevent="createRole">
+      <label>角色编码
+        <input v-model="roleForm.code" required maxlength="100" :disabled="busy" />
+      </label>
+      <label>角色名称
+        <input v-model="roleForm.name" required maxlength="100" :disabled="busy" />
+      </label>
+      <p class="muted">创建全局自定义角色。创建后可以为它选择当前应用的权限。</p>
+      <p v-if="roleError" class="error" role="alert">{{ roleError }}</p>
+      <footer class="dialog-actions">
+        <button type="button" class="secondary" :disabled="busy" @click="roleForm = null">取消</button>
+        <button class="primary"
+          :disabled="!canCreateRole || roleCreateDenied || !roleForm.code.trim() || !roleForm.name.trim()">
+          保存角色
+        </button>
+      </footer>
+    </form>
+  </Modal>
 </template>
 
 <style scoped>

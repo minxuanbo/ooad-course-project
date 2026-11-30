@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 
-/** 通过真实 Vue 操作本地 HTTP 夹具，记录目录保存与可选诊断。 */
+/** 通过真实 Vue 操作本地 HTTP 夹具，记录角色建立、目录保存与可选诊断。 */
 async function setup(page, mode = 'admin') {
   const grants = [
     ['GET', '/api/systems/page'],
@@ -14,6 +14,7 @@ async function setup(page, mode = 'admin') {
       ['POST', '/api/systems/{id}/onboarding/complete'],
     )
     if (mode !== 'new') grants.push(['POST', '/api/systems/{id}/onboarding/check'])
+    if (mode !== 'no-role-create') grants.push(['POST', '/api/roles'])
   }
   const user = {
     id: 1, username: 'fixture', name: '示例管理员', managementLevel: 5, globalScope: true,
@@ -38,13 +39,16 @@ async function setup(page, mode = 'admin') {
     roleGrants: [{ roleId: 3, permissionCodes: mode === 'new' ? [] : ['LOGIN', 'DOC_MENU', 'DOC_READ'] }],
   }
   const roles = [{ id: 3, code: 'employee', name: '员工', type: 'SYSTEM_BUILTIN', enabled: true }]
-  const state = { writes: [], checks: [], previews: [], statuses: [], errors: [], unexpected: [], system, plan }
+  const state = {
+    writes: [], roleCreates: [], roleReadFailures: 0, checks: [], previews: [], statuses: [],
+    errors: [], unexpected: [], system, plan,
+  }
   page.on('pageerror', (error) => state.errors.push(error.message))
   await page.route('**/api/**', async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
     const method = request.method()
-    let data
+    let data, status = 200
     if (path === '/api/auth/login') {
       data = { token: 'fixture-token', user, expiresIn: 3600 }
     } else if (path === '/api/me') {
@@ -55,7 +59,25 @@ async function setup(page, mode = 'admin') {
       data = { user }
     } else if (path === '/api/systems/page') {
       data = { items: [state.system], total: 1, page: 0, size: 20 }
+    } else if (path === '/api/roles' && method === 'POST' && mode !== 'no-role-create' && mode !== 'reader') {
+      const body = request.postDataJSON()
+      state.roleCreates.push(body)
+      const role = { ...body, id: roles.at(-1).id + 1, enabled: true }
+      roles.push(role)
+      state.plan = {
+        ...state.plan,
+        entryUrl: mode === 'role-create-conflict' ? 'https://remote.example.com' : state.plan.entryUrl,
+        baseFingerprint: String(state.roleCreates.length).repeat(64),
+        roleGrants: [...state.plan.roleGrants, { roleId: role.id, permissionCodes: [] }],
+      }
+      status = 201
+      data = role
     } else if (path === '/api/systems/2/onboarding' && method === 'GET') {
+      if (mode === 'role-reload-failure' && state.roleCreates.length && !state.roleReadFailures) {
+        state.roleReadFailures++
+        await route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR', message: '配置暂时无法读取' } })
+        return
+      }
       data = { system: state.system, plan: state.plan, roles }
     } else if (path === '/api/systems/3/onboarding' && method === 'GET') {
       const otherSystem = { ...state.system, id: 3, code: 'reports', name: '报表系统' }
@@ -87,7 +109,7 @@ async function setup(page, mode = 'admin') {
     } else if (path.endsWith('/onboarding/complete') && method === 'POST') {
       const body = request.postDataJSON()
       state.writes.push(body)
-      if (mode === 'stale') {
+      if (mode === 'stale' || body.plan.baseFingerprint !== state.plan.baseFingerprint) {
         await route.fulfill({
           status: 409,
           json: { code: 'ONBOARDING_STALE', message: '配置已变化，请重新读取配置' },
@@ -102,7 +124,7 @@ async function setup(page, mode = 'admin') {
       await route.fulfill({ status: 404, json: { code: 'FIXTURE_UNEXPECTED_ROUTE', message: path } })
       return
     }
-    await route.fulfill({ json: { code: 'OK', data } })
+    await route.fulfill({ status, json: { code: 'OK', data } })
   })
   await page.goto('/login')
   await page.getByLabel('工号或手机号', { exact: true }).fill('fixture')

@@ -1,6 +1,122 @@
 import { test, expect } from '@playwright/test'
 import { openConfiguration } from './onboarding.fixture.mjs'
 
+async function submitNewRole(page) {
+  await page.getByRole('button', { name: '新增角色', exact: true }).click()
+  const form = page.getByRole('dialog', { name: '新增角色', exact: true })
+  await form.getByLabel('角色编码', { exact: true }).fill('document-reader')
+  await form.getByLabel('角色名称', { exact: true }).fill('文档查阅员')
+  await form.getByRole('button', { name: '保存角色', exact: true }).click()
+  return form
+}
+
+/** 页面内建立空权限角色，继续编辑原应用且保留同一份配置草稿。 */
+test('TC-R20 应用内新增角色后保留草稿并显式授予该应用权限', async ({ page }) => {
+  const state = await openConfiguration(page)
+  const save = page.getByRole('button', { name: '保存配置', exact: true })
+  const roleTab = page.getByRole('button', { name: '角色授权', exact: true })
+  const loginGrant = page.getByRole('checkbox', { name: '登录应用（LOGIN）', exact: true })
+  const readGrant = page.getByRole('checkbox', { name: '查询文档（DOC_READ）', exact: true })
+
+  await page.getByLabel('路径模板', { exact: true }).fill('/documents/export')
+  await page.getByRole('button', { name: '添加 API', exact: true }).click()
+  await roleTab.click()
+  await readGrant.uncheck()
+  const form = await submitNewRole(page)
+  await expect(form).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: /当前配置角色/ })).toHaveValue('4')
+  await expect(page).toHaveURL(/\/applications\/2\/onboarding$/)
+  await expect(loginGrant).not.toBeChecked()
+  await expect(readGrant).not.toBeChecked()
+  expect(state.roleCreates).toEqual([{ code: 'document-reader', name: '文档查阅员', type: 'GLOBAL_CUSTOM' }])
+  expect(state.plan.roleGrants.find((grant) => grant.roleId === 4)?.permissionCodes).toEqual([])
+  expect(state.writes).toEqual([])
+
+  await loginGrant.check()
+  await page.getByRole('button', { name: 'API 接口', exact: true }).click()
+  await expect(page.getByRole('table', { name: 'API 接口列表' })).toContainText('/documents/export')
+  await save.click()
+  await expect(page.locator('#notice')).toHaveText('应用配置已保存。')
+  expect(state.writes).toHaveLength(1)
+  expect(state.writes[0]).toMatchObject({
+    activate: false,
+    plan: {
+      baseFingerprint: '1'.repeat(64),
+      roleGrants: [
+        { roleId: 3, permissionCodes: ['LOGIN', 'DOC_MENU'] },
+        { roleId: 4, permissionCodes: ['LOGIN'] },
+      ],
+    },
+  })
+  expect(state.plan.apis).toContainEqual({ method: 'GET', path: '/documents/export', enabled: true })
+  expect(state.unexpected).toEqual([])
+  expect(state.errors).toEqual([])
+})
+
+/** 已有角色选权资格不授予新增角色资格。 */
+test('TC-R20 无角色新增资格时仍可编辑已有角色授权', async ({ page }) => {
+  const state = await openConfiguration(page, 'no-role-create')
+  await page.getByRole('button', { name: '角色授权', exact: true }).click()
+  const existing = page.getByRole('checkbox', { name: '查询文档（DOC_READ）', exact: true })
+  await expect(existing).toBeEnabled()
+  const create = page.getByRole('button', { name: '新增角色', exact: true })
+  await expect(create).toBeDisabled()
+
+  await existing.uncheck()
+  await page.getByRole('button', { name: '保存配置', exact: true }).click()
+  await expect(page.locator('#notice')).toHaveText('应用配置已保存。')
+  expect(state.roleCreates).toEqual([])
+  expect(state.plan.roleGrants).toEqual([{ roleId: 3, permissionCodes: ['LOGIN', 'DOC_MENU'] }])
+  expect(state.unexpected).toEqual([])
+})
+
+/** 角色已经建立，读取失败时保留配置草稿并只重试读取。 */
+test('TC-R20 新增角色后读取失败可重试并保留配置草稿', async ({ page }) => {
+  const state = await openConfiguration(page, 'role-reload-failure')
+  const save = page.getByRole('button', { name: '保存配置', exact: true })
+  await page.getByLabel('路径模板', { exact: true }).fill('/documents/export')
+  await page.getByRole('button', { name: '添加 API', exact: true }).click()
+  await page.getByRole('button', { name: '角色授权', exact: true }).click()
+  await submitNewRole(page)
+  const retry = page.getByRole('button', { name: '重新读取角色', exact: true })
+  await expect(retry).toBeEnabled()
+  await expect(save).toBeDisabled()
+  expect(state.roleReadFailures).toBe(1)
+  expect(state.roleCreates).toHaveLength(1)
+  expect(state.writes).toEqual([])
+
+  await retry.click()
+  await expect(page.getByRole('combobox', { name: /当前配置角色/ })).toHaveValue('4')
+  await expect(retry).toHaveCount(0)
+  await page.getByRole('button', { name: 'API 接口', exact: true }).click()
+  await expect(page.getByRole('table', { name: 'API 接口列表' })).toContainText('/documents/export')
+  await expect(save).toBeEnabled()
+  expect(state.roleCreates).toHaveLength(1)
+  expect(state.writes).toEqual([])
+  expect(state.unexpected).toEqual([])
+})
+
+/** 新角色和已有配置的并发变化分别处理，旧草稿仍受版本校验保护。 */
+test('TC-R20 新增角色期间的其他配置变化保留草稿并阻止旧配置保存', async ({ page }) => {
+  const state = await openConfiguration(page, 'role-create-conflict')
+  const save = page.getByRole('button', { name: '保存配置', exact: true })
+  const loginTab = page.getByRole('button', { name: '登录设置', exact: true })
+  const entry = page.getByLabel('应用地址（可选）', { exact: true })
+  await loginTab.click()
+  await entry.fill('https://draft.example.com')
+  await page.getByRole('button', { name: '角色授权', exact: true }).click()
+  await submitNewRole(page)
+  await expect(page.getByRole('alert')).toContainText('配置已变化')
+  await expect(save).toBeDisabled()
+
+  await loginTab.click()
+  await expect(entry).toHaveValue('https://draft.example.com')
+  expect(state.plan.entryUrl).toBe('https://remote.example.com')
+  expect(state.roleCreates).toHaveLength(1)
+  expect(state.writes).toEqual([])
+  expect(state.unexpected).toEqual([])
+})
+
 /** 保存和开放是显式操作，关闭登录时保留已配置的权限。 */
 test('TC-R20 新应用保存、开放和关闭登录均独立于接入诊断', async ({ page }) => {
   const state = await openConfiguration(page, 'new')
