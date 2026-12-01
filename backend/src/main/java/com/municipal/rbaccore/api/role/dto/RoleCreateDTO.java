@@ -38,13 +38,12 @@ public class RoleCreateDTO {
   @Max(ApiLimits.MAX_ID)
   private Long ownerDepartmentId;
 
-  /** 内置和应用预置只由独立初始化登记；部门角色必须明确所属部门。 */
+  /** 部门可用角色可以独立定义，旧客户端仍可提交兼容归属。 */
   @com.fasterxml.jackson.annotation.JsonIgnore
-  @AssertTrue(message = "仅可创建全局或部门自定义角色，部门角色必须指定所属部门")
+  @AssertTrue(message = "仅可创建自定义角色，所属部门仅用于兼容旧的部门角色")
   public boolean isScopeValid() {
     return type == RoleType.DEPARTMENT_CUSTOM
-        ? ownerDepartmentId != null
-        : type == RoleType.GLOBAL_CUSTOM && ownerDepartmentId == null;
+        || type == RoleType.GLOBAL_CUSTOM && ownerDepartmentId == null;
   }
 
   /** 归一后的编码同时用于数据库判重和保存，不另做大小写转换。 */

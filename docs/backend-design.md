@@ -465,6 +465,18 @@ DDD：`DddDepartmentService`，领域仓储/模型及策略边界如下。
 
 [DDD SVG](design/class-ddd-department.svg)
 
+#### 部门可用角色配置（department-role-policy）
+
+Structured 通过 JPA 查改目标角色关系。DDD 用 RoleRepository 读取角色条件、核对持有人和保存单条节点规则。两套 Service 都与人员授撤共用根锁。
+
+![Structured 部门可用角色配置](design/class-structured-department-role-policy.png)
+
+[Structured SVG](design/class-structured-department-role-policy.svg)
+
+![DDD 部门可用角色配置](design/class-ddd-department-role-policy.png)
+
+[DDD SVG](design/class-ddd-department-role-policy.svg)
+
 #### 范围总览（overview）
 
 structured：`StructuredOverviewService`，直接依赖`UserJpaRepository`及`StructuredDepartmentService`。
@@ -995,7 +1007,7 @@ Structured在事务脚本中校验树、映射和角色子集，由 `persist` �
 | `GET /api/users/{id}/assignable-roles` | `UserManagementUseCase.assignableRoles` | organization-scope / assignable-roles | 完整权限子集、有效级别、自定义资格及范围均在分页前过滤。 |
 | `PATCH /api/users/{id}/status` | `UserManagementUseCase.disable` | user-disable | 目标保护后实体修改与领域行为不同，原JWT停用即时拒绝相同。 |
 | `PUT /api/users/{id}/department` | `UserManagementUseCase.move` | user-transfer | 原部门和目标部门的双范围及不可变归属修改。 |
-| `GET /api/roles` | `RoleUseCase.list` | user-query（分页模式复用） | 按实际读取权查询全组织角色，type、ownerDepartmentId与其他查询条件组合后计数。 |
+| `GET /api/roles` | `RoleUseCase.list` | user-query（分页模式复用） | 全组织角色可按目标部门的可用与未配置关系分别筛选，在数据库计数。 |
 | `POST /api/roles` | `RoleUseCase.create` | role-create | 空权限角色构造及唯一约束翻译边界。 |
 | `PATCH /api/roles/{id}` | `RoleUseCase.patch` | role-update | 字段原地拷贝对领域Role.revise。 |
 | `GET /api/roles/{id}/permissions` | `RoleUseCase.selected` | 共同集合读取，不画 | 实际API读取权核实后查询指定角色的已选完整集合。仓储差异见角色类图。 |
@@ -1010,7 +1022,7 @@ Structured在事务脚本中校验树、映射和角色子集，由 `persist` �
 | `GET /api/authorization-logs` | `AuditLogUseCase.list` | global-scope / authorization | 日志准入复用；两套都调用同一AuditQueryGateway，游标/快照/脱敏流程相同，不画双份。 |
 | `GET /api/departments` | `DepartmentUseCase.list` | department-view | 与人员部门树采用相同全组织投影，管理操作标记继续单独计算。 |
 | `POST /api/departments` | `DepartmentUseCase.create` | department-create | 合法父子类型、同父重名及构造。 |
-| `PATCH /api/departments/{id}` | `DepartmentUseCase.rename` | department-rename | 保留组织身份及真实人数。 |
+| `PATCH /api/departments/{id}` | `DepartmentUseCase.rename` | department-rename / department-role-policy（类图） | 同一路由按补丁字段分派改名或配置，配置由两套 DepartmentRoleUseCase 实现。 |
 | `DELETE /api/departments/{id}` | `DepartmentUseCase.delete` | department-delete | 可信根和空节点保护后软删除。 |
 | `GET /api/overview` | `OverviewUseCase.overview` | overview / department-view | 同一管理子树快照聚合人数和直接下级分布；两策略投影边界不同。 |
 | `POST /auth/login` | `ApplicationIdentityUseCase.login` | credentials / application-projection | 登记应用检查及JWT签发相同；只画账号和有效投影差异。 |
@@ -1061,11 +1073,11 @@ JWT签名、issuer及时间由标准JOSE/Nimbus校验，编解码器继续核对
 
 ## 19. 应用目录和部门角色职责
 
-ApplicationSystem保留Connection技术状态，外部应用启停写入时同步维护enabled和Connection。角色Role记录Type、ownerDepartment及application。枚举在领域对象内部归口，传输端口使用对应协议枚举，JPA适配器显式转换。source_json只保存首次配置来源，不参与授权。
+ApplicationSystem保留Connection技术状态，外部应用启停写入时同步维护enabled和Connection。角色 Role 记录 Type、历史 ownerDepartment、application 和独立的 departmentRules。枚举在领域对象内部归口，传输端口使用对应协议枚举，JPA适配器显式转换。source_json只保存首次配置来源，不参与授权。
 
-structured在StructuredUserManagementService直接读取实体、祖先事实和当前权限，数据库候选先过滤所属部门/目标适用范围及完整子集；整体保存只验锁后差集。DDD由Role.applicable、RoleAssignmentPolicy.departmental及OrganizationPolicy.ancestors表达适用与组织规则，AuthorizationFacts携带当前祖先事实；JpaAuthorizationRepositoryAdapter仅装配事实和执行明确筛选条件。Service事务中调动与不适用角色撤回一起提交，部门删除核对所属角色。
+StructuredUserManagementService 读取目标任职、关系规则及当前权限，在数据库执行政策和完整子集筛选，整体保存只校验锁后差集。DDD 由 Role.applicable 和 RoleAssignmentPolicy 表达政策、历史兼容与范围规则。JpaAuthorizationRepositoryAdapter 使用明确的目标部门事实筛选。调动与不适用角色撤回共用事务；空部门墓碑与关系清理一起提交。
 
-StructuredRoleService与DddRoleService为角色读取提供受限部门范围，ManagementPreflight调用RoleUseCase.checkTarget在输入解析前核实；定义写入仍沿共同根门禁，部门定义额外要求有效五级。领导读取不开放角色选权、启停或归属变更。两种身份授权实现每次过滤不适用部门角色，再检查CONNECTED；角色导出同样过滤，不能借其他角色同名权限带出过期身份。
+角色列表按实际读取权查询全组织并可对指定部门按配置状态分页。StructuredDepartmentRoleService 和 DddDepartmentRoleService 在人员授撤共用的根锁内重验管理员及已有分配。配置和读取共享角色使用原有的部门修改及角色读取路由。运行期按用户当前任职和角色适用性过滤，再对目标应用分别检查登录、权限和 API 映射。
 
 部署首次配置只登记真实课程，原Excel中其余18项系统不进入运行目录；移除其批量初始化入口。新增应用从应用管理登记，停用期间可配置方法、路径模板、operationId和角色授权，保存后可启用。目录按数据库记录读取。课程对象规则由课程系统验证。
 

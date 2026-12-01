@@ -33,7 +33,10 @@ public interface UserJpaRepository
   long countByDepartmentIdInAndEnabledTrue(List<Long> ids);
 
   /** 部门删除需要同时包含启用和停用人员。 */
-  boolean existsByDepartmentId(Long id);
+  boolean existsByDepartmentId(Long departmentId);
+
+  /** 检查当前任职部门的所有现有分配，包含停用员工。 */
+  boolean existsByDepartmentIdAndRolesId(Long departmentId, Long roleId);
 
   /** 范围内按部门聚合全部人员，不在浏览器或Service下载万人后统计。 */
   @Query(

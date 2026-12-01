@@ -24,7 +24,8 @@ public record AuthorizationFacts(User user, Set<Long> ancestorIds) {
       int size,
       Set<String> systemCodes,
       Set<Long> manageableOwnerIds,
-      Set<Long> targetAncestorIds) {
+      Set<Long> targetAncestorIds,
+      Long targetDepartmentId) {
     /** 旧调用不开放任何部门角色。 */
     public AssignableRoleCriteria(
         int level,
@@ -43,7 +44,8 @@ public record AuthorizationFacts(User user, Set<Long> ancestorIds) {
           size,
           systemCodes,
           Set.of(),
-          Set.of());
+          Set.of(),
+          null);
     }
 
     /** 未扩展系统目录的调用维持原RBAC语义。 */

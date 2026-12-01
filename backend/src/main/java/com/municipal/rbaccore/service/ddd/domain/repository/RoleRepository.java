@@ -17,6 +17,12 @@ public interface RoleRepository {
   /** 列表仅装配当前页的角色摘要。 */
   DomainPage<Role> search(SearchCriteria.Roles criteria);
 
-  /** 保存角色的全部允许字段及直接关联。 */
+  /** 检查目标部门是否仍有持有人，包括停用员工。 */
+  boolean assignedInDepartment(Role.DepartmentRule rule);
+
+  /** 只变更目标节点对角色的配置关系。 */
+  void saveDepartmentRule(Role.DepartmentRule rule);
+
+  /** 保存角色的全部允许字段及直接权限。 */
   Role save(Role role);
 }

@@ -61,12 +61,21 @@ public final class RoleAssignmentPolicy {
   /** 部门角色必须由所属部门或其上级领导分配，目标仍处于角色适用子树。 */
   public static boolean departmental(
       Role role, int actorLevel, Set<Long> manageableOwners, Set<Long> targetAncestors) {
-    return actorLevel >= Role.FIRST_MANAGER_LEVEL
-        && role.type() == Role.Type.DEPARTMENT_CUSTOM
-        && role.ownerDepartment() != null
-        && !role.ownerDepartment().deleted()
-        && manageableOwners.contains(role.ownerDepartment().id())
-        && role.applicable(targetAncestors);
+    return departmental(role, actorLevel, manageableOwners, targetAncestors, null);
+  }
+
+  /** 节点配置由目标部门决定，只有历史配置仍需校验原归属范围。 */
+  private static boolean departmental(
+      Role role, int actorLevel, Set<Long> manageableOwners, Set<Long> targetAncestors,
+      Long targetDepartmentId) {
+    if (actorLevel < Role.FIRST_MANAGER_LEVEL || role.type() != Role.Type.DEPARTMENT_CUSTOM)
+      return false;
+    if (targetDepartmentId != null && role.departmentRules().containsKey(targetDepartmentId)) {
+      return manageableOwners.contains(targetDepartmentId)
+          && Boolean.TRUE.equals(role.departmentRules().get(targetDepartmentId));
+    }
+    return role.legacyApplies(targetAncestors)
+        && manageableOwners.contains(role.ownerDepartment().id());
   }
 
   /** 角色来源、当前适用范围与权限子集共同决定新增资格。 */
@@ -77,10 +86,13 @@ public final class RoleAssignmentPolicy {
       Set<Long> allowed,
       Set<String> systems,
       Set<Long> manageableOwners,
-      Set<Long> targetAncestors) {
+      Set<Long> targetAncestors,
+      Long targetDepartmentId) {
     return role.enabled()
-        && role.applicable(targetAncestors)
-        && canRemove(role, level, admin, allowed, systems, manageableOwners, targetAncestors);
+        && role.applicable(targetDepartmentId, targetAncestors)
+        && canRemove(
+            role, level, admin, allowed, systems, manageableOwners, targetAncestors,
+            targetDepartmentId);
   }
 
   /** 管理员可清理过期部门关联；局部领导只能撤回适用且在其范围内的定义。 */
@@ -91,8 +103,9 @@ public final class RoleAssignmentPolicy {
       Set<Long> allowed,
       Set<String> systems,
       Set<Long> manageableOwners,
-      Set<Long> targetAncestors) {
-    boolean custom = admin || departmental(role, level, manageableOwners, targetAncestors);
+      Set<Long> targetAncestors,
+      Long targetDepartmentId) {
+    boolean custom = admin || departmental(role, level, manageableOwners, targetAncestors, targetDepartmentId);
     return canRemove(role, level, custom, allowed, systems);
   }
 

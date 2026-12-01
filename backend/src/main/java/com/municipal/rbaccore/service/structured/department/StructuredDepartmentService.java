@@ -154,6 +154,7 @@ public class StructuredDepartmentService implements DepartmentUseCase {
               || roles.existsByOwnerDepartmentId(id)) {
             throw new BusinessException(409, "DEPARTMENT_NOT_EMPTY", "部门有人员或下级，不能删除");
           }
+          departments.deleteRoleRules(id);
           department.setDeleted(true);
           departments.saveAndFlush(department);
           return null;

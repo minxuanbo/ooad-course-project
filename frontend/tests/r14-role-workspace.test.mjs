@@ -2,63 +2,58 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { workspace } from './role-workspace.fixture.mjs'
 
-test('TC-R14 部门角色创建及查询固定为当前部门节点', async () => {
+test('TC-R14 部门读取自身可用角色并只写单条关系', async () => {
   const requests = []
   const run = workspace(async (path, method, body) => {
     requests.push({ path, method, body })
-    return { items: [], total: 0 }
+    return { items: [{ id: 17 }], total: 1 }
   }, { id: 2, name: '工程部' })
-  await run('edit()')
-  run("form.value = { code: ' dept-read ', name: ' 工程查看 ' }")
-  await run('save()')
-  assert.deepEqual(JSON.parse(JSON.stringify(requests.find(item => item.method === 'POST').body)), {
-    code: 'dept-read', name: '工程查看', type: 'DEPARTMENT_CUSTOM', ownerDepartmentId: 2,
-  })
-  run("roleType.value = 'APPLICATION_PRESET'")
   await run('load()')
-  const query = new URLSearchParams(requests.at(-1).path.split('?')[1])
+  let query = new URLSearchParams(requests.at(-1).path.split('?')[1])
   assert.equal(query.get('type'), 'DEPARTMENT_CUSTOM')
-  assert.equal(query.get('ownerDepartmentId'), '2')
+  assert.equal(query.get('availableToDepartmentId'), '2')
+  assert.equal(query.get('policyAllowed'), 'true')
+  await run('togglePolicyList()')
+  await run('configureDepartment({id: 17}, true)')
+  const patch = requests.find((item) => item.method === 'PATCH')
+  assert.equal(patch.path, '/departments/2')
+  assert.deepEqual(JSON.parse(JSON.stringify(patch.body)), { roleId: 17, roleAllowed: true })
+  query = new URLSearchParams(requests.at(-1).path.split('?')[1])
+  assert.equal(query.get('policyAllowed'), 'false')
+  assert.equal(requests.some(({ method }) => method === 'POST'), false)
 })
 
-test('TC-R14 全组织角色目录可筛选全部类型，默认新建全局自定义角色', async () => {
+test('TC-R14 全组织角色目录可筛选全部类型并默认新建共享角色', async () => {
   const requests = []
   const run = workspace(async (path, method, body) => {
     requests.push({ path, method, body })
     return { items: [], total: 0 }
   })
   run("roleType.value = 'APPLICATION_PRESET'")
-  await run('edit()')
-  run("form.value.code = 'global-read'; form.value.name = '全局查看'")
+  run('edit()')
+  run("form.value.code = ' global-read '; form.value.name = ' 全局查看 '")
   await run('save()')
   const query = new URLSearchParams(requests.at(-1).path.split('?')[1])
   assert.equal(query.get('type'), 'APPLICATION_PRESET')
-  assert.equal(query.has('ownerDepartmentId'), false)
+  assert.equal(query.has('availableToDepartmentId'), false)
   assert.deepEqual(JSON.parse(JSON.stringify(requests.find((item) => item.method === 'POST').body)), {
-    code: 'global-read', name: '全局查看', type: 'GLOBAL_CUSTOM',
+    code: 'global-read', name: '全局查看', type: 'DEPARTMENT_CUSTOM',
   })
+  assert.equal(requests.some(({ path }) => path.startsWith('/departments')), false)
 })
 
-test('TC-R14 全局新建部门角色要求有效所属部门，保存只发送明确归属', async () => {
+test('TC-R14 角色页仍可创建管理员专用角色', async () => {
   const writes = []
-  const run = workspace(async (path, method, body) => {
+  const run = workspace(async (_path, method, body) => {
     if (method === 'POST') writes.push(body)
-    if (path === '/departments/tree') return [
-      { id: 1, parentId: null, name: '总公司' },
-      { id: 2, parentId: 1, name: '工程部' },
-    ]
     return { items: [], total: 0 }
   })
-  await run('edit()')
-  run("form.value.code = 'dept-new'; form.value.name = '新建部门角色'")
-  await run("selectCreateType('DEPARTMENT_CUSTOM')")
+  run('edit()')
+  run("form.value.code = 'admin-only'; form.value.name = '管理员专用'; form.value.type = 'GLOBAL_CUSTOM'")
   await run('save()')
-  assert.deepEqual(writes, [])
-  run('form.value.ownerDepartmentId = 2')
-  await run('save()')
-  assert.deepEqual(JSON.parse(JSON.stringify(writes)), [{
-    code: 'dept-new', name: '新建部门角色', type: 'DEPARTMENT_CUSTOM', ownerDepartmentId: 2,
-  }])
+  assert.deepEqual(JSON.parse(JSON.stringify(writes)), [
+    { code: 'admin-only', name: '管理员专用', type: 'GLOBAL_CUSTOM' },
+  ])
 })
 
 test('TC-R14 部门角色定义资格与读取能力分开，局部领导没有写入口', () => {
@@ -79,56 +74,32 @@ test('TC-R14 全组织目录维护已有部门角色同样要求可信根和有�
   assert.equal(run(configuration), false)
 })
 
-test('TC-R14 部门目录读取失败后可重试，名称与编码始终保留', async () => {
-  let reads = 0
-  const run = workspace(async (path) => {
-    if (path === '/departments/tree') {
-      if (++reads === 1) throw Error('部门目录读取失败')
-      return [{ id: 1, parentId: null, name: '总公司' }]
-    }
-    return { items: [], total: 0 }
-  })
-  run('edit()')
-  run("form.value.code = 'dept-retry'; form.value.name = '归属查询重试'")
-  await run("selectCreateType('DEPARTMENT_CUSTOM')")
-  assert.match(run('ownerDirectoryError.value'), /部门目录读取失败/)
-  assert.equal(run('canSaveCreation()'), false)
-  await run('loadOwnerDepartments()')
-  assert.equal(run('ownerDirectoryError.value'), '')
-  assert.equal(run('currentOwnerDirectory().items[0].id'), 1)
-  assert.equal(run('form.value.code'), 'dept-retry')
-  assert.equal(run('form.value.name'), '归属查询重试')
+test('TC-R14 有持有者时保留部门角色并回显冲突', async () => {
+  const run = workspace(async (_path, method) => {
+    if (method === 'PATCH') throw Object.assign(Error('请先撤回该部门员工已持有的此角色'), { status: 409 })
+    return { items: [{ id: 17 }], total: 1 }
+  }, { id: 2, name: '工程部' })
+  await run('load()')
+  await run('configureDepartment({id: 17}, false)')
+  assert.match(run('policyError.value'), /请先撤回/)
+  assert.equal(run('rows.value[0].id'), 17)
+  assert.equal(run('saving.value'), false)
 })
 
-test('TC-R14 所属部门在提交前删除时刷新目录并允许重新选择', async () => {
-  let reads = 0
+test('TC-R14 同一个部门的在途配置不会重复发送', async () => {
   const writes = []
-  const run = workspace(async (path, method, body) => {
-    if (method === 'POST') {
-      writes.push(body)
-      if (body.ownerDepartmentId === 2) throw Object.assign(Error('所属部门不存在'), { status: 404 })
-    }
-    if (path === '/departments/tree') {
-      return ++reads === 1
-        ? [{ id: 2, parentId: null, name: '已删除部门' }]
-        : [{ id: 4, parentId: null, name: '现存部门' }]
-    }
-    return { items: [], total: 0 }
-  })
-  run('edit()')
-  run("form.value.code = 'dept-move'; form.value.name = '重新选部门'")
-  await run("selectCreateType('DEPARTMENT_CUSTOM')")
-  run('form.value.ownerDepartmentId = 2')
-  await run('save()')
-  assert.match(run('actionError.value'), /所属部门不存在/)
-  assert.equal(run('form.value.ownerDepartmentId'), '')
-  assert.equal(run('form.value.name'), '重新选部门')
-  assert.equal(run('currentOwnerDirectory().items[0].id'), 4)
-  assert.equal(run('canSaveCreation()'), false)
-  run('form.value.ownerDepartmentId = 4')
-  await run('save()')
-  assert.deepEqual(writes.map((body) => body.ownerDepartmentId), [2, 4])
-  assert.equal(run('editing.value'), null)
+  let finish
+  const run = workspace(async (_path, method, body) => {
+    if (method !== 'PATCH') return { items: [], total: 0 }
+    writes.push(body)
+    return new Promise((resolve) => { finish = resolve })
+  }, { id: 2, name: '工程部' })
+  const pending = run('configureDepartment({id: 17}, true)')
+  await run('configureDepartment({id: 17}, true)')
+  assert.equal(writes.length, 1)
+  finish()
+  await pending
+  assert.equal(run('saving.value'), false)
 })
 
 test('TC-R14 单独启停前不写入，确认后仅提交状态字段', async () => {

@@ -61,7 +61,8 @@ public class DddUserManagementService implements UserManagementUseCase {
                             allowed,
                             systemCodes,
                             owners,
-                            targetFacts.ancestorIds()))
+                            targetFacts.ancestorIds(),
+                            user.department().id()))
             .map(Role::id)
             .sorted()
             .toList();
@@ -76,7 +77,8 @@ public class DddUserManagementService implements UserManagementUseCase {
     CurrentIdentity actor = authentication.require(header);
     OrganizationFacts organization = scope.facts();
     AuthorizationFacts operator = operator(actor.id());
-    requireEditable(operator.user(), organization, target(actor, organization, id));
+    User target = target(actor, organization, id);
+    requireEditable(operator.user(), organization, target);
     DomainPage<Role> page =
         authorization.candidates(
             new AuthorizationFacts.AssignableRoleCriteria(
@@ -88,7 +90,8 @@ public class DddUserManagementService implements UserManagementUseCase {
                 query.getSize(),
                 applications.codes(),
                 scope.filter(organization, actor.departmentId(), null).departmentIds(),
-                operator(id).ancestorIds()));
+                OrganizationPolicy.ancestors(organization, target.department().id()),
+                target.department().id()));
     return new AssignableRolePageResult(
         page.items().stream().map(DddResults::role).toList(),
         page.total(),
@@ -129,7 +132,8 @@ public class DddUserManagementService implements UserManagementUseCase {
                               allowed,
                               systemCodes,
                               owners,
-                              targetFacts.ancestorIds()))
+                              targetFacts.ancestorIds(),
+                              target.department().id()))
               || !target.roles().stream()
                   .filter(role -> !ids.contains(role.id()))
                   .allMatch(
@@ -141,7 +145,8 @@ public class DddUserManagementService implements UserManagementUseCase {
                               allowed,
                               systemCodes,
                               owners,
-                              targetFacts.ancestorIds()))) {
+                              targetFacts.ancestorIds(),
+                              target.department().id()))) {
             throw BusinessException.scopeDenied();
           }
           return DddResults.updated(users.save(target.replaceRoles(selected)));
@@ -181,7 +186,7 @@ public class DddUserManagementService implements UserManagementUseCase {
           Set<Long> ancestors = OrganizationPolicy.ancestors(organization, department.id());
           Set<Role> retained =
               target.roles().stream()
-                  .filter(role -> role.applicable(ancestors))
+                  .filter(role -> role.applicable(department.id(), ancestors))
                   .collect(Collectors.toUnmodifiableSet());
           return DddResults.updated(users.save(target.transfer(department).replaceRoles(retained)));
         });

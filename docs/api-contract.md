@@ -6,7 +6,7 @@
 
 ## 1. 共用HTTP约定
 
-RBAC管理端成功/失败包含code、message、data、requestId；成功code=OK，失败data=null。POST创建角色或应用201，其余成功200；退出200/data=null。可信用户ID、权限、范围由服务端读取，不接受客户端actor/admin/scope字段。请求JSON类型严格，未知字段拒绝；DTO与VO分开，不返回JPA关系、哈希、手机号或完整原始导入资料；职位以只读字段返回。
+RBAC管理端成功/失败包含code、message、data、requestId；成功code=OK，失败data=null。POST 创建角色或应用 201，部门角色关系配置成功 204 无响应体，其余成功 200。退出为 200/data=null。可信用户ID、权限、范围由服务端读取，不接受客户端actor/admin/scope字段。请求JSON类型严格，未知字段拒绝；DTO与VO分开，不返回JPA关系、哈希、手机号或完整原始导入资料；职位以只读字段返回。
 
 不存在的端点返回404 ENDPOINT_NOT_FOUND；路径存在但HTTP方法不支持返回405 METHOD_NOT_ALLOWED，与业务对象不存在的404 RESOURCE_NOT_FOUND区分。部门父子类型错误为400 DEPARTMENT_TYPE_INVALID；删除根、删除非空节点及同级重名分别为409 DEPARTMENT_ROOT_REQUIRED、DEPARTMENT_NOT_EMPTY、DEPARTMENT_NAME_CONFLICT。以上均属于OpenAPI的Error.code枚举并保留requestId；离线导入/首次授权命令的错误不冒充HTTP接口契约。
 
@@ -38,9 +38,9 @@ GET /api/users在取得该实际API权限后查询全组织。departmentId、rol
 
 部门树返回全组织有效节点以及真实父子关系。本人部门及后代作为管理范围，用于总览、可授候选和相应写入。共同根必须来自核实的来源映射和完整组织覆盖，不根据名称或任意null父节点认定。
 
-资源维护、角色定义写入及日志要求共同根和具体API；部门角色定义/选权另限有效五级管理员。拥有相应读取API的主体可查询全组织角色列表或指定角色的已选权限。列表的type、ownerDepartmentId等条件在数据库分页前应用。单操作不要求整组权限或完整K。即使误授日志API，非共同根仍拒绝。
+资源维护、角色定义写入及日志要求共同根和具体API；部门角色定义/选权另限有效五级管理员。拥有相应读取API的主体可查询全组织角色列表或指定角色的已选权限。角色类型、启停、搜索及部门可用政策条件在数据库分页前应用。单操作不要求整组权限或完整K。即使误授日志API，非共同根仍拒绝。
 
-部门节点的自定义角色入口通过GET /api/roles组合筛选type=DEPARTMENT_CUSTOM和ownerDepartmentId=当前节点ID。两个入口均用POST /api/roles创建角色，部门节点从当前节点取得ownerDepartmentId，全组织角色页从获准读取的部门目录选择ownerDepartmentId。改名、启停和选权沿用既有角色ID端点和相同授权。人员的候选和授撤沿用人员授权接口。
+部门节点通过 GET /api/roles 的 availableToDepartmentId 查看当前节点可用角色，也可用 policyAllowed=false 查看待配置角色。角色页通过 POST /api/roles 创建共享定义，创建时可不带 ownerDepartmentId。PATCH /api/departments/{id} 接受 name，或互斥地接受 roleId 与 roleAllowed。角色配置要求可信根直属有效五级和部门 PATCH 权限。受影响节点仍有持有者时返回 409 ROLE_AVAILABILITY_IN_USE。改名、启停、跨应用选权和人员授撤沿用原角色 ID 与各自接口。
 
 ### 2.3 精确目录与管理员保护 K
 
@@ -56,8 +56,8 @@ RBAC目录包含34个独立操作权限/API资源及7个菜单。原17项K仍为
 | --- | --- |
 | 人员查询 | 部门/角色/q/状态AND组合，q查姓名/工号；部门筛选按所选节点的直属或子树人员计算；同谓词total，越末页空items但保留total。writable取当前管理范围及人员保护结果，具体写入另验对应操作权限 |
 | 人员角色 | 详情读取按实际API返回完整已保存角色，含停用或不可再授项。候选要求目标在管理范围且可维护，只列启用角色，比较授予级别和所有已登记应用的完整有效Permission ID子集（含无API菜单）。保存在根锁后按新增/删除差集重验，不可改项可原样保留 |
-| 人员保护 | 非系统管理员不能改本人、同级、上级；自定义角色不冻结持有人；全局/应用关联仍仅管理员增删，部门关联按所属部门、领导范围及权限子集授撤；系统管理员仍受实际API、范围与完整K限制。停用保留部门/角色，旧请求401，再登录LOGIN_FAILED；调动双范围，保持同一用户并同事务撤下不适用部门角色，其他角色保留 |
-| 角色定义 | 新建GLOBAL_CUSTOM或DEPARTMENT_CUSTOM启用空权限角色，省略type兼容GLOBAL_CUSTOM；部门类型必须ownerDepartmentId且有效，其他类型不得指定。内置及应用预置仅独立初始化；归属创建后不可改。编码稳定，唯一性按真实列比较规则；改名不改权限，停用保留关联；无删除/继承/审批/版本 |
+| 人员保护 | 非系统管理员不能改本人、同级、上级；自定义角色不冻结持有人；全局/应用关联仍仅管理员增删，部门关联按目标部门政策、领导范围及权限子集授撤；系统管理员仍受实际API、范围与完整K限制。停用保留部门/角色，旧请求401，再登录LOGIN_FAILED；调动双范围，保持同一用户并同事务撤下不适用部门角色，其他角色保留 |
+| 角色定义 | 新建GLOBAL_CUSTOM或DEPARTMENT_CUSTOM启用空权限角色，省略type兼容GLOBAL_CUSTOM；部门类型通常不指定 ownerDepartmentId；旧客户端仍可提交有效节点作为历史归属。内置及应用预置仅独立初始化。编码稳定，唯一性按真实列比较规则；改名不改权限，停用保留关联；无删除/继承/审批/版本 |
 | 角色选权 | 直接ids独立选择，不自动补祖先/后代；可组合所有已登记应用的启用权限，空集撤销，未知/重复/停用权限拒绝；Permission—API映射跨系统仍拒绝 |
 | 资源树 | 父子同系统、无环，仅MENU可有子；仅parentId/type/enabled，系统/code/name只读 |
 | API与映射 | method/path/system只读，只启停；映射完整读/整体替换，同系统可保留停用API但不贡献有效能力；影响全部引用 |
@@ -106,7 +106,7 @@ clientIp沿过滤器→最小安全事件→持久化→Result/VO完整传递；
 | 409 DATA_CONFLICT / LAST_ADMIN_REQUIRED | 唯一性/并发冲突或写后无完整维护者，全回滚 |
 | 500 INTERNAL_ERROR | 安全内部错误，带requestId，不泄露SQL/栈/请求体/秘密 |
 
-设计顺序是身份/账号→实际API→部门/根/系统范围→输入及关联→写后完整K。直接外系统目标/目录403；已获本系统目标但提交跨系统关联400；未知关联ID400，已获范围直接目标未知404。全局自定义及应用预置角色的候选及提交要求可信根有效五级；部门角色可由级别≥2领导在所属部门及上级范围内授撤，目标在所属部门子树并受严格人员保护。全部分类检查完整计划权限子集，已登记停用外部应用的启用权限也纳入检查。输入预检和提交时的服务端门禁分别执行。
+设计顺序是身份/账号→实际API→部门/根/系统范围→输入及关联→写后完整K。直接外系统目标/目录403；已获本系统目标但提交跨系统关联400；未知关联ID400，已获范围直接目标未知404。全局自定义及应用预置角色的候选及提交要求可信根有效五级；局部领导须在自己的管理范围内按目标任职部门的显式政策授撤，历史子树兼容项还须可管理历史所属节点。全部分类检查完整计划权限子集，已登记停用外部应用的启用权限也纳入检查。输入预检和提交时的服务端门禁分别执行。
 
 ## 5. 评审及变更
 
@@ -126,7 +126,7 @@ GET /api/overview在同一快照聚合范围人数、启停人数、有效组织
 
 八项可选端点为POST /auth/login、POST /auth/logout、GET /auth/me、GET /auth/permissions/{permission}、GET /auth/departments、GET /auth/departments/{departmentId}/users、GET /auth/api-permissions/{operationId}及GET /auth/users/{userId}。以APP_IDENTITY_ENABLED开启，成功响应不包装data，错误保持稳定code/message/requestId。账号本地工号/手机号规则沿用，systems只接收一个已登记外部应用；RBAC管理端仍使用原入口及准入。system响应字段为服务端受众，应用停用、账号停用或授权撤回均在下一请求生效。
 
-角色代码全局唯一，权限可跨应用。DEPARTMENT_CUSTOM仅适用于ownerDepartmentId及后代，实时授权重验当前归属。目录包含停用应用供维护。外部应用启停时同步写入enabled和connectionStatus，外部登录、短码及API路由逐请求同时检查enabled与CONNECTED。API类型权限须非空映射且所有路由同系统启用才导出短码。菜单、按钮可以不映射API，独立控制展示和登录资格。不同应用同名短码分别计算，受众隔离。RBAC完整维护者K仍覆盖原17项管理路由。
+角色代码全局唯一，权限可跨应用。DEPARTMENT_CUSTOM 优先使用当前部门显式政策，没有显式记录时只兼容既有有效历史归属子树。新角色空配置时只可维护定义。目录包含停用应用供维护。外部应用启停时同步写入enabled和connectionStatus，外部登录、短码及API路由逐请求同时检查enabled与CONNECTED。API类型权限须非空映射且所有路由同系统启用才导出短码。菜单、按钮可以不映射API，独立控制展示和登录资格。不同应用同名短码分别计算，受众隔离。RBAC完整维护者K仍覆盖原17项管理路由。
 
 GET /api/users/{id}/roles的lockedRoleIds表示按当前管理范围、人员保护及角色撤销资格锁定的已授项。角色替换API权限另行校验。整体替换在根锁后读库计算新增/删除，原样保留无需重新授予，任何非法变化使整次事务回滚。全局自定义和应用预置只由可信根有效五级管理员增删；部门角色按 R15 的范围和权限子集授撤。局部领导可在范围内停用或调动较低级人员，调动撤下不适用部门角色。
 
@@ -167,7 +167,7 @@ GET /api/users/{id}/roles的lockedRoleIds表示按当前管理范围、人员保
 | 人员授权 | `PATCH /api/users/{id}/status` | 停用人员 | UserDisableDTO | UserWithRolesVO |
 | 人员授权 | `PUT /api/users/{id}/department` | 跨部门调动 | UserDepartmentDTO | UserWithRolesVO |
 | 角色与权限、部门节点 | `GET /api/roles` | 全组织目录或按当前节点精确筛选部门自定义角色 | 路径/query/无body，见规范 | RolePageVO |
-| 角色与权限、部门节点、应用配置 | `POST /api/roles` | 全组织页可创建全局或部门自定义角色，部门节点创建本节点部门角色，应用配置创建全局自定义角色 | RoleCreateDTO | RoleVO |
+| 角色与权限、应用配置 | `POST /api/roles` | 创建共享角色定义；应用内创建保留原管理员专用标记 | RoleCreateDTO | RoleVO |
 | 角色与权限、部门节点 | `PATCH /api/roles/{id}` | 改名或启停角色 | RolePatchDTO | RoleVO |
 | 角色与权限、部门节点 | `GET /api/roles/{id}/permissions` | 完整直接权限集合 | 路径/query/无body，见规范 | RolePermissionsVO |
 | 角色与权限、部门节点 | `PUT /api/roles/{id}/permissions` | 整体替换角色权限 | IdsDTO | RolePermissionsVO |

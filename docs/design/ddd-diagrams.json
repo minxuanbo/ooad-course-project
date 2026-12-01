@@ -121,13 +121,14 @@
         "- type: Role.Type",
         "- ownerDepartment: Department",
         "- application: ApplicationSystem",
+        "- departmentRules: Map<Long, Boolean>",
         "- enabled: boolean",
         "- permissions: Set<Permission>"
       ],
       "methods": [
         "+ custom(code, name, enabled): Role {static}",
         "+ departmental(code, name, owner): Role {static}",
-        "+ applicable(ancestors): boolean",
+        "+ applicable(departmentId, legacyAncestors): boolean",
         "+ revise(name, enabled): Role",
         "+ replacePermissions(selected): Role"
       ],
@@ -217,6 +218,40 @@
       ],
       "adapter": "JpaOrganizationRepositoryAdapter",
       "repoRole": "departments"
+    },
+    {
+      "id": "department-role-policy",
+      "title": "部门可用角色配置",
+      "service": "DddDepartmentRoleService",
+      "port": "DepartmentRoleUseCase",
+      "repository": "RoleRepository",
+      "repoMethods": [
+        "+ find(key: Role.Key): Optional<Role>",
+        "+ assignedInDepartment(rule): boolean",
+        "+ saveDepartmentRule(rule): void"
+      ],
+      "model": "Role",
+      "fields": [
+        "- id: Long",
+        "- type: Role.Type",
+        "- ownerDepartment: Department",
+        "- departmentRules: Map<Long, Boolean>"
+      ],
+      "methods": [
+        "+ applicable(departmentId, legacyAncestors): boolean",
+        "+ legacyApplies(ancestors): boolean"
+      ],
+      "policy": "DddWrite",
+      "policyMethods": [
+        "+ scoped(header, change): T"
+      ],
+      "serviceMethods": [
+        "+ setAvailability(header, departmentId, roleId, allowed): void"
+      ],
+      "adapter": "JpaRoleRepositoryAdapter",
+      "repoRole": "roles",
+      "supportRole": "writes",
+      "supportInterface": false
     },
     {
       "id": "overview",
@@ -1257,7 +1292,7 @@
           [
             1,
             1,
-            "filter = assignableFilter(ownIds, operator, search, owners, ancestors)"
+            "filter = assignableFilter(ownIds, operator, search, owners, ancestors, departmentId)"
           ],
           [
             1,
@@ -2614,7 +2649,7 @@
         "path": "/api/roles",
         "useCase": "RoleUseCase.list",
         "fragments": "user-query（分页模式复用）",
-        "reason": "按实际读取权查询全组织角色，type、ownerDepartmentId与其他查询条件组合后计数。"
+        "reason": "全组织角色可按目标部门的可用与未配置关系分别筛选，在数据库计数。"
       },
       {
         "operationId": "createRole",
@@ -2733,8 +2768,8 @@
         "method": "PATCH",
         "path": "/api/departments/{id}",
         "useCase": "DepartmentUseCase.rename",
-        "fragments": "department-rename",
-        "reason": "保留组织身份及真实人数。"
+        "fragments": "department-rename / department-role-policy（类图）",
+        "reason": "同一路由按补丁字段分派改名或配置，配置由两套 DepartmentRoleUseCase 实现。"
       },
       {
         "operationId": "deleteDepartment",

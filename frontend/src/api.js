@@ -76,6 +76,7 @@ export async function api(path, method = 'GET', body) {
     throw error
   }
   if (session.token !== requestToken) throw Error('登录身份已改变，请重新加载。')
+  if (response.status === 204) return null
   if (data?.code !== 'OK' || !Object.hasOwn(data, 'data')) throw Error('接口响应格式不符合约定。')
   return data.data
 }

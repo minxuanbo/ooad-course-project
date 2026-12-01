@@ -25,12 +25,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 class R10DepartmentRoleDeletionHttpTest extends RoleManagementHttpFixture {
   /** 角色来源组合在API校验，所属角色也阻止软删除空部门。 */
   @Test
-  @DisplayName("TC-R10 部门角色必须有效归属且阻止所属部门软删除")
+  @DisplayName("TC-R10 旧角色历史归属仍需有效且保护所属部门")
   void R10_DepartmentRoleValidationAndDeletion() throws Exception {
     String admin = token("t09-admin");
     for (Map<String, Object> body :
         List.<Map<String, Object>>of(
-            Map.of("code", "bad-scope", "name", "无所属", "type", "DEPARTMENT_CUSTOM"),
             Map.of("code", "bad-global", "name", "多余所属", "ownerDepartmentId", childId),
             Map.of("code", "bad-built", "name", "冒充内置", "type", "SYSTEM_BUILTIN"))) {
       assertError(request("POST", ROLES, admin, body), 400, "INVALID_ARGUMENT");

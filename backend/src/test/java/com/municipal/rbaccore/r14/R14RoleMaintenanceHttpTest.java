@@ -70,7 +70,7 @@ class R14RoleMaintenanceHttpTest extends RoleManagementHttpFixture {
                 status -> {
                   JpaRoleRepositoryAdapter repository =
                       new com.municipal.rbaccore.infrastructure.persistence.ddd
-                          .JpaRoleRepositoryAdapter(roles, permissions, departments, systems);
+                          .JpaRoleRepositoryAdapter(roles, permissions, departments, systems, users);
                   ApplicationSystem source = new ApplicationSystem(systemId, "rbac", "权限系统", true);
                   Role role =
                       new Role(

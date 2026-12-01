@@ -1,14 +1,12 @@
 import { test } from '@playwright/test'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 
 const { createDemoModel, DEMO_PASSWORD } = require('../../prototype/model.js')
 
-const directory = new URL(
-  '../../.local/ui-prototype-alignment-20261124/',
-  import.meta.url,
-).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+const directory = fileURLToPath(new URL('../../.local/ui-prototype-alignment-20261124/', import.meta.url))
 
 /** 仅供页面渲染的168人虚构夹具，不连接部署环境或冒充真实业务回归。 */
 async function preview(page, allowed = null, eventOverride = null) {

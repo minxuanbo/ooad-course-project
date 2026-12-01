@@ -111,6 +111,7 @@
         "id",
         "type",
         "ownerDepartment",
+        "departmentRules",
         "application",
         "managementLevel",
         "enabled",
@@ -179,6 +180,33 @@
         "name",
         "type",
         "deleted"
+      ]
+    }
+  },
+  {
+    "id": "department-role-policy",
+    "name": "class-structured-department-role-policy",
+    "service": "StructuredDepartmentRoleService",
+    "repository": "RoleJpaRepository",
+    "support": "StructuredGlobalManagementAccess",
+    "model": "RoleEntity",
+    "port": "DepartmentRoleUseCase",
+    "selected": {
+      "repo": [
+        "findById",
+        "save"
+      ],
+      "model": [
+        "setDepartmentRule"
+      ],
+      "support": [
+        "write"
+      ],
+      "fields": [
+        "id",
+        "type",
+        "ownerDepartment",
+        "departmentRules"
       ]
     }
   },

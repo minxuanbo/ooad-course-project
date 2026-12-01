@@ -11,6 +11,8 @@ public class RoleQuery {
   private Boolean enabled;
   private RoleType type;
   private Long ownerDepartmentId;
+  private Long availableToDepartmentId;
+  private boolean policyAllowed = true;
   private int page;
   private int size;
 }

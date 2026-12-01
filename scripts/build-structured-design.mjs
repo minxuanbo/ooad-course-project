@@ -18,7 +18,7 @@ function methods(name,selected) {
   const code=source(name)
   return selected.map(method=>{
     const inherited=/extends\s+(?:JpaRepository|JpaSpecificationExecutor)/.test(code)&&
-      ['findById','findAll','findAllById','count','saveAndFlush','saveAllAndFlush'].includes(method)
+      ['findById','findAll','findAllById','count','save','saveAndFlush','saveAllAndFlush'].includes(method)
     const setter=method.startsWith('set')&&/@(?:lombok\.)?Setter\b/.test(code)&&
       new RegExp('\\b'+method[3].toLowerCase()+method.slice(4)+'\\s*[;=]').test(code)
     if(!code.includes(method+'(')&&!inherited&&!setter)throw Error('模块所选方法不存在：'+name+'/'+method)
@@ -44,6 +44,7 @@ const modules={
   role:['StructuredRoleService','roles','RoleJpaRepository','access','StructuredGlobalManagementAccess','RoleEntity'],
   resource:['StructuredResourceService','permissions','PermissionJpaRepository','access','StructuredGlobalManagementAccess','PermissionEntity'],
   department:['StructuredDepartmentService','departments','DepartmentJpaRepository','scope','StructuredDepartmentScopeService','DepartmentEntity'],
+  'department-role-policy':['StructuredDepartmentRoleService','roles','RoleJpaRepository','access','StructuredGlobalManagementAccess','RoleEntity'],
   overview:['StructuredOverviewService','users','UserJpaRepository','departments','StructuredDepartmentService','DepartmentResult'],
   audit:['StructuredAuditLogService','queries','AuditQueryGateway','scope','StructuredDepartmentScopeService','LogPageResult'],
   importing:['StructuredImportService','sources','ImportSourceJpaRepository','planner','SourceWorkbookReader','UserEntity'],
@@ -60,9 +61,10 @@ const slices={
  identity:{repo:['findByUsernameOrPhone','findById'],model:[],support:['canEnter','permissions'],fields:['id','username','passwordHash','enabled','department']},
  personnel:{repo:['findById','saveAndFlush'],model:['assignRole','removeRole','moveTo'],support:['snapshot','canManage','requireManage'],fields:['id','department','enabled','roles']},
  query:{repo:['count','findAll','withRoles'],model:[],support:['directoryIds','allowedIds'],fields:['id','username','name','department']},
- role:{repo:['existsByCode','findById','saveAndFlush'],model:['belongTo','grantPermission','revokePermission'],support:['require','write'],fields:['id','type','ownerDepartment','application','managementLevel','enabled','permissions']},
+ role:{repo:['existsByCode','findById','saveAndFlush'],model:['belongTo','grantPermission','revokePermission'],support:['require','write'],fields:['id','type','ownerDepartment','departmentRules','application','managementLevel','enabled','permissions']},
  resource:{repo:['findById','findAllById'],model:['changeType','moveTo','mapApi','unmapApi'],support:['require','write'],fields:['id','system','parent','type','enabled']},
  department:{repo:['siblingNameExists','existsByParentIdAndDeletedFalse','saveAndFlush'],model:['moveTo','setDeleted'],support:['allowedIds','trustedRootId','isGlobal'],fields:['id','parent','name','type','deleted']},
+ 'department-role-policy':{repo:['findById','save'],model:['setDepartmentRule'],support:['write'],fields:['id','type','ownerDepartment','departmentRules']},
  overview:{repo:['countByDepartmentIdInAndEnabledTrue'],model:[],support:['scopedList'],fields:['id','parentId','directUsers','totalUsers']},
  audit:{repo:['list'],model:[],support:['isGlobal'],fields:['items','total']},
  importing:{repo:['findAll','saveAllAndFlush'],model:['updateProfile'],support:['read'],fields:['username','passwordHash','department']},

@@ -4,6 +4,7 @@ import com.municipal.rbaccore.service.ddd.application.support.DddRequestAccess;
 import com.municipal.rbaccore.service.ddd.application.support.DddResults;
 import com.municipal.rbaccore.service.ddd.application.support.DddWrite;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
+import com.municipal.rbaccore.service.ddd.domain.model.policy.OrganizationPolicy;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.PermissionSelectionPolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.OrganizationRepository;
 import com.municipal.rbaccore.service.ddd.domain.repository.PermissionRepository;
@@ -57,6 +58,13 @@ public class DddRoleService implements RoleUseCase {
   @Transactional(isolation = Isolation.REPEATABLE_READ)
   public RolePageResult list(String header, RoleQuery query) {
     requests.require(header);
+    Long targetDepartment = query.getAvailableToDepartmentId();
+    Set<Long> ancestors = targetDepartment == null
+        ? Set.of()
+        : OrganizationPolicy.ancestors(organizations.load(), targetDepartment);
+    if (targetDepartment != null && !ancestors.contains(targetDepartment)) {
+      throw new BusinessException(404, "RESOURCE_NOT_FOUND", "部门不存在");
+    }
     DomainPage<Role> page =
         roles.search(
             new SearchCriteria.Roles(
@@ -65,7 +73,10 @@ public class DddRoleService implements RoleUseCase {
                 query.getPage(),
                 query.getSize(),
                 query.getType() == null ? null : Role.Type.valueOf(query.getType().name()),
-                query.getOwnerDepartmentId()));
+                query.getOwnerDepartmentId(),
+                targetDepartment,
+                ancestors,
+                query.isPolicyAllowed()));
     return new RolePageResult(
         page.items().stream().map(DddResults::role).toList(),
         page.total(),
@@ -90,10 +101,13 @@ public class DddRoleService implements RoleUseCase {
           if (command.getType() == RoleType.DEPARTMENT_CUSTOM) {
             requireDefinition(header, Role.Type.DEPARTMENT_CUSTOM);
             Department owner =
-                organizations
-                    .find(new Department.Key(command.getOwnerDepartmentId()))
-                    .filter(node -> !node.deleted())
-                    .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "所属部门不存在"));
+                command.getOwnerDepartmentId() == null
+                    ? null
+                    : organizations
+                        .find(new Department.Key(command.getOwnerDepartmentId()))
+                        .filter(node -> !node.deleted())
+                        .orElseThrow(
+                            () -> new BusinessException(404, "RESOURCE_NOT_FOUND", "所属部门不存在"));
             created = Role.departmental(command.getCode(), command.getName(), owner);
           } else created = Role.custom(command.getCode(), command.getName(), null);
           return DddResults.role(roles.save(created));

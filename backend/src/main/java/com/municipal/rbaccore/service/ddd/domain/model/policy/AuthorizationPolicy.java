@@ -34,7 +34,7 @@ public final class AuthorizationPolicy {
     if (!facts.user().enabled()) return Set.of();
     return facts.user().roles().stream()
         .filter(Role::enabled)
-        .filter(role -> role.applicable(facts.ancestorIds()))
+        .filter(role -> role.applicable(facts.user().department().id(), facts.ancestorIds()))
         .flatMap(role -> role.permissions().stream())
         .filter(eligible)
         .collect(Collectors.toUnmodifiableSet());

@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, notify, refreshSession, session } from '../api.js'
-import { errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
+import { errorText, RequestGeneration } from '../lib/presentation.js'
 import Modal from './Modal.vue'
 import Pagination from './Pagination.vue'
 import CollectionEditor from './CollectionEditor.vue'
@@ -15,20 +15,20 @@ defineEmits(['close'])
 const departmentRoleType = 'DEPARTMENT_CUSTOM'
 const globalRoleType = 'GLOBAL_CUSTOM'
 const members = ref(null), roleType = ref('')
-const typeNames = { SYSTEM_BUILTIN: '系统内置', APPLICATION_PRESET: '应用预置', DEPARTMENT_CUSTOM: '部门自定义', GLOBAL_CUSTOM: '全局自定义' }
+const policyAllowed = ref(true), policyError = ref('')
+const typeNames = { SYSTEM_BUILTIN: '系统内置', APPLICATION_PRESET: '应用预置', DEPARTMENT_CUSTOM: '部门可用角色', GLOBAL_CUSTOM: '管理员专用角色' }
 const isAdministrator = () => session.me?.user.globalScope && session.me?.user.managementLevel === 5
 
-/** 管理部门角色须具备可信根有效五级及对应API，节点入口还需校验角色归属。 */
+/** 共享角色定义的维护权限在两个入口相同。 */
 function canDefine(role, method, path) {
   if (!canRoute(method, path, true)) return false
-  if (props.department &&
-    (role.type !== departmentRoleType || role.ownerDepartmentId !== props.department.id)) return false
+  if (props.department && role.type !== departmentRoleType) return false
   return role.type !== departmentRoleType || isAdministrator()
 }
 
-/** 节点入口的创建对象为所属部门角色，要求可信根有效五级。 */
+/** 角色定义从全组织角色页创建。 */
 function canCreateRole() {
-  return canRoute('POST', '/roles', true) && (!props.department || isAdministrator())
+  return !props.department && canRoute('POST', '/roles', true)
 }
 
 const rows = ref([]),
@@ -43,8 +43,6 @@ const rows = ref([]),
   saving = ref(false)
 const form = ref({ code: '', name: '', enabled: true }),
   actionError = ref('')
-const ownerDirectory = ref(null)
-const ownerDirectoryError = ref('')
 const confirmChange = ref(false)
 const actionDenied = ref(false)
 const toggling = ref(null)
@@ -62,7 +60,8 @@ async function load(next = 0) {
     if (enabled.value !== '') query.set('enabled', enabled.value)
     if (props.department) {
       query.set('type', departmentRoleType)
-      query.set('ownerDepartmentId', String(props.department.id))
+      query.set('availableToDepartmentId', String(props.department.id))
+      query.set('policyAllowed', String(policyAllowed.value))
     } else if (roleType.value) {
       query.set('type', roleType.value)
     }
@@ -80,15 +79,12 @@ async function load(next = 0) {
 }
 function edit(role = null) {
   if (role ? !canDefine(role, 'PATCH', '/roles/{id}') : !canCreateRole()) return
-  ownerDirectory.value = null
-  ownerDirectoryError.value = ''
   editing.value = role || { create: true }
   form.value = {
     code: role?.code || '',
     name: role?.name || '',
     enabled: role?.enabled ?? true,
-    type: role?.type ?? (props.department ? departmentRoleType : globalRoleType),
-    ownerDepartmentId: '',
+    type: role?.type ?? (isAdministrator() ? departmentRoleType : globalRoleType),
   }
   actionError.value = ''
   actionDenied.value = false
@@ -97,58 +93,40 @@ function edit(role = null) {
 
 function closeEditor() {
   editing.value = null
-  ownerDirectory.value = null
 }
 
-/** 两个部门目录独立授权，优先使用部门树读取能力。 */
-function departmentDirectoryPath() {
-  if (canRoute('GET', '/departments/tree')) return '/departments/tree'
-  return canRoute('GET', '/departments') ? '/departments' : null
+/** 配置操作要求可信根有效五级和当前部门修改路由。 */
+function canConfigureDepartment() {
+  return !!props.department && isAdministrator() &&
+    canRoute('PATCH', '/departments/{id}', true)
 }
 
-function ownerLookupKey(path) {
-  return JSON.stringify([session.token, path])
+function togglePolicyList() {
+  policyAllowed.value = !policyAllowed.value
+  policyError.value = ''
+  return load(0)
 }
 
-function currentOwnerDirectory() {
-  const path = departmentDirectoryPath()
-  if (!path || !isAdministrator()) return null
-  return ownerDirectory.value?.key === ownerLookupKey(path) ? ownerDirectory.value : null
-}
-
-/** 仅当全局入口选中部门角色才查询所属部门，忽略旧弹窗和旧能力的晚响应。 */
-async function loadOwnerDepartments() {
-  const path = departmentDirectoryPath()
-  if (!path || !isAdministrator() || props.department ||
-    !editing.value?.create || form.value.type !== departmentRoleType) return
-  const current = currentOwnerDirectory()
-  if (current?.loading || current?.items) return
-
-  ownerDirectoryError.value = ''
-  ownerDirectory.value = { key: ownerLookupKey(path), items: null, loading: true }
-  const lookup = ownerDirectory.value
+/** 传递单个变更，避免覆盖其他管理员同时配置的角色。 */
+async function configureDepartment(role, allowed) {
+  if (!canConfigureDepartment() || saving.value || busy.value) return
+  saving.value = true
+  policyError.value = ''
   try {
-    const departments = await api(path)
-    if (currentOwnerDirectory() === lookup) lookup.items = organizationRows(departments)
+    await api(`/departments/${props.department.id}`, 'PATCH', {
+      roleId: role.id, roleAllowed: allowed,
+    })
+    notify(allowed ? '已设为部门可用。' : '已移除可用关系。')
+    await load(rows.value.length === 1 && page.value > 0 ? page.value - 1 : page.value)
   } catch (e) {
-    if (ownerDirectory.value === lookup) ownerDirectoryError.value = errorText(e)
+    policyError.value = errorText(e)
   } finally {
-    if (ownerDirectory.value === lookup) lookup.loading = false
+    saving.value = false
   }
 }
 
-function selectCreateType(type) {
-  form.value.type = type
-  form.value.ownerDepartmentId = ''
-  if (type === departmentRoleType) return loadOwnerDepartments()
-}
-
 function canSaveCreation() {
-  if (!canCreateRole()) return false
-  if (props.department || form.value.type !== departmentRoleType) return true
-  return currentOwnerDirectory()?.items?.some(
-    (department) => department.id === Number(form.value.ownerDepartmentId),
-  ) === true
+  return canCreateRole() && (form.value.type !== departmentRoleType || isAdministrator())
 }
 
 /** 自定义角色只能创建空权限定义，级别不接收用户输入。 */
@@ -163,8 +141,6 @@ async function save() {
   }
   saving.value = true
   actionError.value = ''
-  const departmental = props.department || form.value.type === departmentRoleType
-  const ownerDepartmentId = props.department?.id ?? Number(form.value.ownerDepartmentId)
   try {
     await api(
       creating ? '/roles' : `/roles/${role.id}`,
@@ -173,8 +149,7 @@ async function save() {
         ? {
             code: form.value.code.trim(),
             name: form.value.name.trim(),
-            type: departmental ? departmentRoleType : globalRoleType,
-            ...(departmental ? { ownerDepartmentId } : {}),
+            type: form.value.type,
           }
         : { name: form.value.name.trim(), enabled: form.value.enabled },
     )
@@ -187,10 +162,6 @@ async function save() {
     if (e.status === 403) {
       actionDenied.value = true
       await load(page.value)
-    } else if (creating && departmental && !props.department && e.status === 404) {
-      ownerDirectory.value = null
-      form.value.ownerDepartmentId = ''
-      await loadOwnerDepartments()
     }
   } finally {
     saving.value = false
@@ -238,24 +209,32 @@ function resetFilters() {
 onMounted(() => load())
 onUnmounted(() => {
   generation.cancel()
-  ownerDirectory.value = null
 })
 </script>
 <template>
   <component
     :is="department ? Modal : 'div'"
-    v-bind="department ? { title: department.name + ' · 部门自定义角色', drawer: true } : {}"
+    v-bind="department ? { title: department.name + ' · 可用角色', drawer: true } : {}"
     @close="$emit('close')"
   >
     <div :class="{ 'department-role-actions': department }">
       <PageActions :inline="!!department" :busy="busy || saving" @refresh="load(page)">
         <button
+          v-if="department"
+          class="primary"
+          :disabled="busy || saving || !canConfigureDepartment()"
+          @click="togglePolicyList"
+        >
+          {{ policyAllowed ? '选择已有角色' : '返回可用角色' }}
+        </button>
+        <button
+          v-else
           class="primary role-create"
           :disabled="busy || saving || !canCreateRole()"
           :title="!canCreateRole() ? '没有新建角色的权限' : ''"
           @click="edit()"
         >
-          <AppIcon name="plus" />{{ department ? '新建部门角色' : '新建角色' }}
+          <AppIcon name="plus" />新建角色
         </button>
       </PageActions>
     </div>
@@ -289,6 +268,7 @@ onUnmounted(() => {
         {{ error }}
         <button class="secondary" @click="load(page)">重试</button>
       </p>
+      <p v-if="policyError" class="error card panel" role="alert">{{ policyError }}</p>
       <div class="table-scroll">
         <table>
           <thead>
@@ -308,8 +288,8 @@ onUnmounted(() => {
               <td class="mono">{{ role.code }}</td>
               <td>
                 <span class="badge" :class="{ blue: role.managementLevel }">{{
-                  levels[role.managementLevel] || typeNames[role.type] || '全局自定义'
-                }}</span><small v-if="role.ownerDepartmentName" class="role-owner">{{ role.ownerDepartmentName }}及下级</small><small v-else-if="role.applicationName" class="role-owner">{{ role.applicationName }}</small>
+                  levels[role.managementLevel] || typeNames[role.type] || '自定义'
+                }}</span><small v-if="role.ownerDepartmentName" class="role-owner">历史范围 · {{ role.ownerDepartmentName }}及下级</small><small v-else-if="role.applicationName" class="role-owner">{{ role.applicationName }}</small>
               </td>
               <td>
                 <span class="role-status" :class="{ off: !role.enabled }">
@@ -317,6 +297,15 @@ onUnmounted(() => {
                 </span>
               </td>
               <td>
+                <button
+                  v-if="department && canConfigureDepartment()"
+                  class="text-button"
+                  :class="{ danger: policyAllowed }"
+                  :disabled="saving || busy"
+                  @click="configureDepartment(role, !policyAllowed)"
+                >
+                  {{ policyAllowed ? '移除可用关系' : '设为可用' }}
+                </button>
                 <button
                   class="text-button"
                   :disabled="saving || !canRoute('GET', '/users')"
@@ -365,14 +354,14 @@ onUnmounted(() => {
         <AppIcon
           name="info"
         />{{ department
-          ? '部门角色在所属部门及下级适用。获准的管理者可从员工名单调整人员角色。'
-          : '可在这里或从所属部门节点管理部门角色。角色改名不改变授予级别。' }}
+          ? policyAllowed ? '本节点可授的角色。新配置仅作用于本节点。' : '从共享定义中选择可在本节点授予的角色。'
+          : '部门可用角色可配置给多个节点。角色定义和权限在各节点共用。' }}
       </div>
     </section>
   </component>
   <Modal
     v-if="editing"
-    :title="editing.create ? (department ? '新建部门角色' : '新建空权限角色') : '编辑角色定义'"
+    :title="editing.create ? '新建空权限角色' : '编辑角色定义'"
     :busy="saving"
     @close="closeEditor"
   >
@@ -385,56 +374,15 @@ onUnmounted(() => {
         角色名称
         <input v-model="form.name" required maxlength="100" />
       </label>
-      <template v-if="editing.create && !department">
-        <label>
-          角色类型
-          <select :value="form.type" @change="selectCreateType($event.target.value)">
-            <option :value="globalRoleType">全局自定义</option>
-            <option
-              v-if="isAdministrator()"
-              :value="departmentRoleType"
-              :disabled="!departmentDirectoryPath()"
-            >
-              部门自定义
-            </option>
-          </select>
-        </label>
-        <p v-if="isAdministrator() && !departmentDirectoryPath()" class="muted">
-          新建部门角色需要部门目录读取权限。
-        </p>
-        <template v-if="form.type === departmentRoleType">
-          <label>
-            所属部门
-            <select v-model="form.ownerDepartmentId" required
-              :disabled="saving || !currentOwnerDirectory()?.items?.length">
-              <option value="" disabled>选择所属部门</option>
-              <option
-                v-for="item in currentOwnerDirectory()?.items || []"
-                :key="item.id"
-                :value="item.id"
-              >
-                {{ '　'.repeat(item.depth) + item.name }}
-              </option>
-            </select>
-          </label>
-          <p v-if="currentOwnerDirectory()?.loading" role="status">正在读取部门目录…</p>
-          <p v-if="ownerDirectoryError" class="error" role="alert">
-            {{ ownerDirectoryError }}
-          </p>
-          <p v-if="currentOwnerDirectory()?.items?.length === 0" class="muted">没有可选部门。</p>
-          <button
-            v-if="isAdministrator() && departmentDirectoryPath() &&
-              !currentOwnerDirectory()?.loading && !currentOwnerDirectory()?.items"
-            type="button"
-            class="secondary"
-            @click="loadOwnerDepartments"
-          >
-            读取所属部门
-          </button>
-        </template>
-      </template>
-      <p v-else-if="department || editing.type === departmentRoleType" class="muted">
-        所属部门 {{ department?.name ?? editing.ownerDepartmentName ?? editing.ownerDepartmentId }}
+      <label v-if="editing.create">
+        角色类型
+        <select v-model="form.type" :disabled="saving">
+          <option v-if="isAdministrator()" :value="departmentRoleType">部门可用角色</option>
+          <option :value="globalRoleType">管理员专用角色</option>
+        </select>
+      </label>
+      <p v-else-if="editing.ownerDepartmentName" class="muted">
+        历史归属 {{ editing.ownerDepartmentName }}
       </p>
       <label v-if="!editing.create" class="checkbox-label">
         <input v-model="form.enabled" type="checkbox" />
