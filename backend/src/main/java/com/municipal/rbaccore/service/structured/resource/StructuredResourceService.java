@@ -9,6 +9,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJ
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.resource.ApiPageResult;
 import com.municipal.rbaccore.service.port.resource.ApiQuery;
 import com.municipal.rbaccore.service.port.resource.ApiResult;
@@ -54,6 +55,7 @@ public class StructuredResourceService implements ResourceUseCase {
   private final ApplicationSystemJpaRepository systems;
   private final PermissionJpaRepository permissions;
   private final ApiResourceJpaRepository apis;
+  private final ApiOperationCatalog operations;
   private final StructuredGlobalManagementAccess access;
   private final StructuredPersonnelAuthority authority;
   private final StructuredOnboardingService onboarding;
@@ -158,13 +160,17 @@ public class StructuredResourceService implements ResourceUseCase {
         .toList();
   }
 
-  /** 同系统权限一次读取，按ID组合树，保留停用项且不补角色授权。 */
+  /** 同一事务快照读取树及登录配置，按稳定ID组装并保留停用节点。 */
+  @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public List<ResourcePermissionResult> tree(String header, Long systemId) {
     access.require(header);
     ApplicationSystemEntity system = selectSystem(systemId);
+    String loginCode = operations.loginCodeFor(system.getCode()).orElse(null);
     Map<Long, ResourcePermissionResult> indexed = new LinkedHashMap<>();
     for (PermissionEntity permission : permissions.findBySystemIdOrderByIdAsc(system.getId())) {
       ResourcePermissionResult result = permissionResult(permission);
+      result.setLogin(permission.getCode().equals(loginCode));
       result.setChildren(new ArrayList<>());
       indexed.put(permission.getId(), result);
     }

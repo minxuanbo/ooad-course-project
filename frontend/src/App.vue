@@ -1,64 +1,31 @@
 <script setup>
-import { watch, computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { session, api, setToken, notify, canRoute } from './api.js'
 import AppIcon from './components/AppIcon.vue'
-import { resourcePageAvailable } from './lib/presentation.js'
+import { canOpenWorkspace, overviewWorkspace, workspaceNavigation } from './lib/workspaces.js'
 const route = useRoute(),
   router = useRouter()
-const navigation = [
-  { path: '/', label: '总览', group: '工作台', icon: 'overview', capability: '/overview' },
-  { path: '/applications', label: '应用管理', group: '权限管理', icon: 'resource', capability: '/systems/page', global: true },
-  {
-    path: '/departments',
-    label: '部门管理',
-    group: '组织管理',
-    icon: 'building',
-    capability: '/departments',
-  },
-  { path: '/users', label: '人员管理', group: '组织管理', icon: 'users', capability: '/users' },
-  {
-    path: '/roles',
-    label: '角色与权限',
-    group: '权限管理',
-    icon: 'shield',
-    capability: '/roles',
-  },
-  {
-    path: '/resources',
-    label: '资源与API',
-    group: '权限管理',
-    icon: 'resource',
-    resource: true,
-    global: true,
-  },
-  {
-    path: '/logs',
-    label: '鉴权日志',
-    group: '安全审计',
-    icon: 'history',
-    capability: '/authorization-logs',
-    global: true,
-  },
-]
+const emptyWorkspace = { path: '/', label: '工作台', group: '工作台', icon: 'overview' }
 /** 分组只包含最新服务端能力允许的入口，撤权后不留下空分组。 */
 const navGroups = computed(() => {
-  const visible = navigation.filter((item) =>
-    item.resource
-      ? resourcePageAvailable(canRoute)
-      : !item.capability || canRoute('GET', item.capability, item.global),
-  )
+  const visible = workspaceNavigation.filter((item) => canOpenWorkspace(item, canRoute))
   if (!visible.some((item) => item.path === '/'))
-    visible.unshift({ path: '/', label: '工作台', group: '工作台', icon: 'overview' })
+    visible.unshift(emptyWorkspace)
   return ['工作台', '组织管理', '权限管理', '安全审计']
     .map((label) => ({ label, items: visible.filter((item) => item.group === label) }))
     .filter((group) => group.items.length)
 })
-const currentNavigation = computed(() => /^\/applications\/\d+\/onboarding$/.test(route.path)
-  ? { label: '应用配置', group: '权限管理' }
-  : route.path === '/' && !canRoute('GET', '/overview')
-  ? { label: '工作台', group: '工作台' }
-  : navigation.find((item) => item.path === route.path))
+const currentNavigation = computed(() => route.path === '/'
+  ? (canOpenWorkspace(overviewWorkspace, canRoute) ? overviewWorkspace : emptyWorkspace)
+  : route.meta.workspace)
+/** 当前入口失权时卸载已读取的数据，保留可返回工作台的管理外壳。 */
+const mayViewWorkspace = computed(() => !route.meta.workspace ||
+  canOpenWorkspace(route.meta.workspace, canRoute, session.me?.user))
+const unavailableHeading = ref(null)
+watch(mayViewWorkspace, (allowed) => {
+  if (!allowed) unavailableHeading.value?.focus()
+}, { flush: 'post' })
 const descriptions = {
   '/': '查看组织概况，从当前管理范围开始。',
   '/departments': '新增下级、修改名称、删除空部门，按组织范围维护。',
@@ -139,7 +106,12 @@ async function logout() {
           </div>
           <div id="page-actions" class="page-actions"></div>
         </div>
-        <RouterView :key="route.path" />
+        <RouterView v-if="mayViewWorkspace" :key="route.path" />
+        <section v-else class="card panel">
+          <h2 ref="unavailableHeading" tabindex="-1">当前页面不可用</h2>
+          <p>当前账号没有该页面的访问权限。</p>
+          <RouterLink to="/">返回工作台</RouterLink>
+        </section>
         <footer class="content-footer">
           市政公司统一权限管理系统
           <span>撤权即时生效 · 未授权访问默认拒绝</span>

@@ -35,14 +35,21 @@ public class DddInitialAuthorizationService implements AuthorizationBootstrapUse
           .collect(
               Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().getCode()));
   private static final List<BootstrapPlan.PermissionSeed> PERMISSIONS =
-      java.util.stream.Stream.concat(
+      permissionSeeds(RbacCatalog.menuRoutes());
+  private static final List<BootstrapPlan.PermissionSeed> RECEIPT_PERMISSIONS =
+      permissionSeeds(RbacCatalog.bootstrapReceiptMenuRoutes());
+
+  /** 同一权限定义生成首次发布计划和既有回执的摘要输入。 */
+  private static List<BootstrapPlan.PermissionSeed> permissionSeeds(
+      Map<String, List<RbacCatalog.Route>> menuRoutes) {
+    return java.util.stream.Stream.concat(
               RbacCatalog.menus().entrySet().stream()
                   .map(
                       entry ->
                           new BootstrapPlan.PermissionSeed(
                               entry.getKey(),
                               entry.getValue(),
-                              RbacCatalog.menuRoutes().get(entry.getKey()).stream()
+                              menuRoutes.get(entry.getKey()).stream()
                                   .map(route -> new ApiResource.Route(route.method(), route.path()))
                                   .toList(),
                               Set.of(
@@ -51,7 +58,7 @@ public class DddInitialAuthorizationService implements AuthorizationBootstrapUse
                                       "rbac.roles.menu",
                                       "rbac.overview.menu")
                                   .contains(entry.getKey()),
-                              null,
+                              RbacCatalog.LOGIN_CODE,
                               true)),
               RbacCatalog.definitions().entrySet().stream()
                   .map(
@@ -64,8 +71,9 @@ public class DddInitialAuthorizationService implements AuthorizationBootstrapUse
                                   .toList(),
                               RbacCatalog.PERSONNEL.contains(entry.getKey()),
                               RbacCatalog.parentCode(entry.getKey()),
-                              false)))
+                              RbacCatalog.LOGIN_CODE.equals(entry.getKey()))))
           .toList();
+  }
 
   private final SourceWorkbookReader source;
   private final InitializationRepository initialization;
@@ -128,7 +136,8 @@ public class DddInitialAuthorizationService implements AuthorizationBootstrapUse
 
   /** 原始文件只在写入前读取一次，保持预览的摘要与执行计划一致。 */
   private BootstrapPlan plan(ImportPlan input) {
-    return InitialAuthorizationPolicy.plan(DddImportManifest.from(input), PERMISSIONS, CODES);
+    return InitialAuthorizationPolicy.plan(
+        DddImportManifest.from(input), RECEIPT_PERMISSIONS, CODES);
   }
 
   /** 来源查询失败沿首次授权冲突契约。 */

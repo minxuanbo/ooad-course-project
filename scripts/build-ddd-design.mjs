@@ -450,6 +450,10 @@ for (const item of design.entries) {
       (!serviceSource.includes(`${administrator.type} ${administrator.role};`) ||
        !requireJava(administrator.type).includes('find(')))
     throw Error(`应用配置类图的管理员事实来源失效：${item.service}`)
+  if (item.loginCatalog &&
+      (!serviceSource.includes('ApiOperationCatalog operations;') ||
+       !requireJava('ApiOperationCatalog').includes('loginCodeFor(')))
+    throw Error(`图件登录配置来源失效：${item.service}`)
   requireJava(item.model)
   const adapterSource = requireJava(item.adapter)
   const adapterFields = [...adapterSource.matchAll(/private\s+final\s+([\w.<>?, ]+)\s+(\w+)\s*;/g)]
@@ -510,6 +514,7 @@ for (const item of design.entries) {
         `- ${item.repoRole || 'repository'}: ${item.repository}`,
         ...(item.supportRole ? [`- ${item.supportRole}: ${item.policy}`] : []),
         ...(administrator ? [`- ${administrator.role}: ${administrator.type}`] : []),
+        ...(item.loginCatalog ? ['- operations: ApiOperationCatalog'] : []),
       ],
       methods: item.serviceMethods,
       center: true,
@@ -623,6 +628,13 @@ for (const item of design.entries) {
     edges.push({ from: 'service', to: 'administrator', kind: 'association',
       points: [[1220, 680], [1275, 680], [1275, 930], [1330, 930]],
       role: [1260, 800, administrator.role, 16, 'end'] })
+  }
+  if (item.loginCatalog) {
+    boxes.push({ id: 'loginCatalog', x: 1330, y: 105, w: 450, h: 170,
+      title: '«interface» ApiOperationCatalog', methods: ['+ loginCodeFor(system): Optional<String>'] })
+    edges.push({ from: 'service', to: 'loginCatalog', kind: 'association',
+      points: [[1220, 447], [1275, 447], [1275, 190], [1330, 190]],
+      role: [1260, 325, 'operations', 16, 'end'] })
   }
   assertGeometry(boxes, edges)
   await emit(
@@ -756,8 +768,9 @@ for (const scenario of design.scenarios) {
     for(const note of data.notes || []) {
       const left=centers[note.who]+30, top=notesTop
       const height=30+note.lines.length*25
+      const noteWidth=note.width ?? 660
       if(top+height>=end-25)throw Error('说明压到执行条结尾：'+scenario.id)
-      body += `<rect x="${left}" y="${top}" width="660" height="${height}" fill="#fffbea" stroke="#b6a56d"/>${note.lines.map((line,i)=>text(left+12,top+25+i*25,line,16,'start',636)).join('')}`
+      body += `<rect x="${left}" y="${top}" width="${noteWidth}" height="${height}" fill="#fffbea" stroke="#b6a56d"/>${note.lines.map((line,i)=>text(left+12,top+25+i*25,line,16,'start',noteWidth-24)).join('')}`
     }
     let callNumber = 0
     for (let i = 0; i < data.calls.length; i++) {

@@ -1,6 +1,6 @@
 # API业务约束与接口阅读说明
 
-版本1.10.0。接口字段、方法、路径、必填、分页和响应模型的唯一机器规范为[api/openapi.yaml](../api/openapi.yaml)，[JSON](../api/openapi.json)由同一内容派生。37项RBAC操作及8项可选通用应用身份操作；核心首次授权仅RBAC，课程由独立首次配置接入，初始共两应用。应用目录从数据库登记事实读取，计划授权不等于实际通行。本文解释Schema不能独立表达的授权、范围、原子性和交互语义；文末页面对照仅作索引。
+版本 1.11.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 37 项 RBAC 操作和 8 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
 
 管理协议包含授予级别、人员目标保护、部门增删改名、范围总览及只读职位/角色摘要。GET /me增加最新实际routes、managementLevel、globalScope和departmentName，前端按路由能力与范围显示入口，不额外查询日志来探测权限。
 
@@ -35,6 +35,22 @@ account/password是一个入口，工号或手机号定位唯一用户，共用�
 GET /api/users在取得该实际API权限后查询全组织。departmentId、roleId、q和enabled采用AND组合。departmentScope默认SUBTREE；DIRECT必须同时指定departmentId且仅查该节点直属人员。指定未知或已删除部门返回404。roleId按保存的人员—角色关系过滤，停用角色仍保留成员，未知角色返回200空页。数据库使用同一谓词计数、分页，单一角色关联不重复返回多角色人员。
 
 沿启用用户→启用角色→启用权限→同系统启用API/系统，按服务端方法和路径模板判定。多角色/多权限OR，同一API可由多个权限覆盖；初始权限编码仅用于追溯，不是强制的授权入口。七个菜单显式映射各自读取API；父菜单或为导航补祖先不授予子按钮写API；父停用不级联撤销直接授予子项。
+
+`GET /api/permissions/tree` 的 `login` 标记所选应用登记的准入节点，RBAC 取 `rbac.login`，外部应用取已保存的登录资格编码。停用节点保留原状态，尚未登记登录资格的应用可以没有标记。响应的 `parentId` 与 `children` 表达已保存关系，界面按登录根归组和显示所选节点。保存仍提交明确勾选的权限 ID。根、祖先、展开和筛选没有自动授权含义。
+
+RBAC 首次授权为各菜单保存下列基础读取映射。
+
+| 菜单 | 实际读取映射 |
+| --- | --- |
+| 总览 | `GET /api/overview` |
+| 人员管理 | `GET /api/users`、`GET /api/departments/tree` |
+| 部门管理 | `GET /api/departments` |
+| 角色与权限 | `GET /api/roles` |
+| 应用管理 | `GET /api/systems`、`GET /api/systems/page` |
+| 资源与 API | `GET /api/permissions/tree`、`GET /api/api-resources` |
+| 鉴权日志 | `GET /api/authorization-logs` |
+
+部门节点的员工列表和部门角色操作各按实际能力显示。查看角色权限、查看可授角色以及新增、改名、停用、调动、授撤等交互按各自 API 校验。既有细粒度只读角色仍按其实际覆盖的 API 通行。已初始化的库在重复执行时保留已保存映射，缺少部门树映射的人员菜单可由有权维护者显式补齐。 [首次授权和兼容说明](initialization.md#7-权限中文展示名称)
 
 部门树返回全组织有效节点以及真实父子关系。本人部门及后代作为管理范围，用于总览、可授候选和相应写入。共同根必须来自核实的来源映射和完整组织覆盖，不根据名称或任意null父节点认定。
 

@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 /** 已评审的RBAC自身目录，与Excel中系统管理后台等业务系统分开。 */
 public final class RbacCatalog {
   public static final String SYSTEM_CODE = "rbac";
+  public static final String LOGIN_CODE = "rbac.login";
   public static final Route LOGIN_ROUTE = new Route("POST", "/api/auth/login");
   public static final Set<String> PERSONNEL =
       Set.of(
@@ -138,6 +139,14 @@ public final class RbacCatalog {
 
   /** 菜单显式映射页面的读取API，不包含该页写按钮，关联不是父子继承。 */
   public static Map<String, List<Route>> menuRoutes() {
+    Map<String, List<Route>> routes = new LinkedHashMap<>(bootstrapReceiptMenuRoutes());
+    routes.put(
+        "rbac.workspace", List.of(route("GET", "/api/users"), route("GET", "/api/departments/tree")));
+    return java.util.Collections.unmodifiableMap(routes);
+  }
+
+  /** DDD 首次授权回执使用已发布的旧菜单映射计算摘要。 */
+  public static Map<String, List<Route>> bootstrapReceiptMenuRoutes() {
     return Map.of(
         "rbac.overview.menu", List.of(route("GET", "/api/overview")),
         "rbac.workspace", List.of(route("GET", "/api/users")),
@@ -152,7 +161,7 @@ public final class RbacCatalog {
 
   /** 目录父级只组织展示，不参与权限继承或组织管理范围判定。 */
   public static String parentCode(String code) {
-    if (code.equals("rbac.login")) return null;
+    if (LOGIN_CODE.equals(code)) return null;
     if (code.equals("rbac.overview.read")) return "rbac.overview.menu";
     if (code.startsWith("rbac.systems.")) return "rbac.systems.menu";
     if (code.startsWith("rbac.users.") || code.equals("rbac.departments.tree.read"))

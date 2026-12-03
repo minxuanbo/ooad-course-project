@@ -18,7 +18,7 @@ test('TC-R19 左侧选择权限只读取该节点完整映射，搜索不覆盖�
   assert.equal(page.run('selected.value.id'), 2)
   assert.equal(page.run('permissionApis.value[0].path'), '/api/users')
   page.run("q.value = '找不到'")
-  assert.equal(page.run('visible.value.length'), 0)
+  assert.equal(page.run('visiblePermissionRows(rows.value, q.value, new Set()).length'), 0)
   assert.equal(page.run('selected.value.id'), 2)
   assert.equal(calls.filter((path) => path === '/systems').length, 1)
 })

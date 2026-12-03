@@ -1,12 +1,14 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, notify, refreshSession, session } from '../api.js'
-import { applicationEnabled, errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
+import { applicationEnabled, errorText, RequestGeneration } from '../lib/presentation.js'
+import { flattenPermissions, isLoginPermission, permissionKind, permissionRows } from '../lib/permission-tree.js'
 import Modal from '../components/Modal.vue'
 import Pagination from '../components/Pagination.vue'
 import CollectionEditor from '../components/CollectionEditor.vue'
 import AppIcon from '../components/AppIcon.vue'
 import PageActions from '../components/PageActions.vue'
+import PermissionTree from '../components/PermissionTree.vue'
 const systems = ref([]),
   systemId = ref(''),
   nodes = ref([]),
@@ -34,12 +36,7 @@ const selected = computed(() => nodes.value.find((node) => node.id === selectedI
 const selectedSystem = computed(() =>
   systems.value.find((system) => String(system.id) === systemId.value),
 )
-const typeLabels = { MENU: '菜单', BUTTON: '按钮', API: 'API权限' }
-const visible = computed(() =>
-  organizationRows(nodes.value, q.value, (item, query) =>
-    `${item.name} ${item.code}`.toLowerCase().includes(query),
-  ),
-)
+const rows = computed(() => permissionRows(nodes.value))
 /** 身份及可见根变化后，旧目录或映射不得继续填入当前工作区。 */
 function identityKey() {
   return JSON.stringify([
@@ -114,14 +111,9 @@ async function load(next = 0) {
           new URLSearchParams(systemId.value ? { systemId: systemId.value } : {}),
       )
       if (!generation.current(version) || identity !== identityKey()) return
-      const flatten = (items) =>
-        items.forEach((item) => {
-          nodes.value.push(item)
-          flatten(item.children || [])
-        })
-      flatten(roots)
+      nodes.value = flattenPermissions(roots)
       if (!nodes.value.some((node) => node.id === selectedId.value))
-        selectedId.value = nodes.value[0]?.id ?? null
+        selectedId.value = rows.value[0]?.node.id ?? null
       busy.value = false
       await loadPermissionApis()
     } else {
@@ -281,31 +273,33 @@ onUnmounted(() => {
           maxlength="100"
         />
       </div>
-      <div class="permission-tree" role="group" aria-label="权限目录节点">
-        <button
-          v-for="node in visible"
-          :key="node.id"
-          :class="{ selected: selectedId === node.id }"
-          :style="{ paddingLeft: 16 + node.depth * 20 + 'px' }"
-          :aria-current="selectedId === node.id ? 'true' : undefined"
-          :disabled="saving || busy"
-          @click="selectPermission(node)"
-        >
-          <AppIcon
-            :name="node.type === 'MENU' ? 'folder' : node.type === 'API' ? 'resource' : 'button'"
-          /><span>{{ node.name }}</span
-          ><small v-if="!node.enabled">停用</small>
-        </button>
-        <p v-if="!visible.length" class="empty">
-          {{ busy ? '正在读取权限…' : error ? '权限读取失败' : '没有匹配权限' }}
-        </p>
-      </div>
+      <PermissionTree
+        :key="systemId"
+        :rows="rows"
+        :query="q"
+        label="权限目录节点"
+        :empty-text="busy ? '正在读取权限…' : error ? '权限读取失败' : '没有匹配权限'"
+      >
+        <template #default="{ node }">
+          <button
+            class="permission-choice"
+            :class="{ selected: selectedId === node.id }"
+            :aria-current="selectedId === node.id ? 'true' : undefined"
+            :disabled="saving || busy"
+            @click="selectPermission(node)"
+          >
+            <AppIcon :name="isLoginPermission(node) ? 'shield' : node.type === 'MENU' ? 'folder' : 'button'" />
+            <span>{{ node.name }}</span>
+            <small>{{ permissionKind(node) }}{{ node.enabled ? '' : ' · 停用' }}</small>
+          </button>
+        </template>
+      </PermissionTree>
     </section>
     <section class="card permission-detail">
       <template v-if="selected"
         ><div class="resource-section-heading">
           <h2>{{ selected.name }}</h2>
-          <span class="badge blue">{{ typeLabels[selected.type] }}</span>
+          <span class="badge blue">{{ permissionKind(selected, true) }}</span>
         </div>
         <div class="permission-detail-body">
           <dl class="permission-fields">
@@ -588,9 +582,10 @@ onUnmounted(() => {
   overflow-y: auto;
   padding: 0 8px 16px;
 }
-.permission-tree button {
+.permission-choice {
   display: flex;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 8px;
   padding: 12px 10px;
@@ -600,29 +595,29 @@ onUnmounted(() => {
   background: transparent;
   min-height: 40px;
 }
-.permission-tree button:hover {
+.permission-choice:hover {
   background: #f7f9fd;
 }
-.permission-tree button.selected {
+.permission-choice.selected {
   background: #edf3ff;
   color: #3865ef;
 }
 .resource-tabs button:disabled,
-.permission-tree button:disabled {
+.permission-choice:disabled {
   color: #8993a1;
   background: #f0f2f5;
   box-shadow: none;
 }
-.permission-tree button :deep(.ui-icon) {
+.permission-choice :deep(.ui-icon) {
   width: 14px;
   height: 14px;
   color: #a3b9db;
 }
-.permission-tree button span {
+.permission-choice span {
   flex: 1;
   overflow-wrap: anywhere;
 }
-.permission-tree button small {
+.permission-choice small {
   font-size: 10px;
 }
 .permission-detail {

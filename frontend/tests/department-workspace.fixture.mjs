@@ -4,8 +4,8 @@ import {
   organizationRows,
   RequestGeneration,
   errorText,
-  resourcePageAvailable,
 } from '../src/lib/presentation.js'
+import { canOpenWorkspace, overviewWorkspace, workspaceNavigation } from '../src/lib/workspaces.js'
 
 /** 运行真实部门页面脚本，用受控响应验证选中节点与授权变化，避免复制页面算法。 */
 function workspace(api, canRoute = () => true) {
@@ -89,17 +89,20 @@ const departments = [
 function navigation(permissions, globalScope) {
   const allowed = new Set(permissions)
   const context = vm.createContext({
+    ref: (value) => ({ value }),
     computed: (read) => ({
       get value() {
         return read()
       },
     }),
     watch() {},
-    useRoute: () => ({ path: '/departments' }),
+    useRoute: () => ({ path: '/departments', meta: {} }),
     useRouter: () => ({}),
     session: {},
     canRoute: (method, path, global) => allowed.has(path) && (!global || globalScope),
-    resourcePageAvailable,
+    canOpenWorkspace,
+    overviewWorkspace,
+    workspaceNavigation,
   })
   const source = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
     .match(/<script setup>([\s\S]*?)<\/script>/)[1]

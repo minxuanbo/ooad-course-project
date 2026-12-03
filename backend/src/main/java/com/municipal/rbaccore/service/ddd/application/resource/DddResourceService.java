@@ -5,6 +5,7 @@ import com.municipal.rbaccore.service.ddd.domain.model.*;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.PermissionTreePolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.*;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.resource.*;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.security.ManagementAccessUseCase;
@@ -26,6 +27,7 @@ public class DddResourceService implements ResourceUseCase {
   private final ApiResourceRepository apis;
   private final OnboardingRepository onboarding;
   private final UserRepository users;
+  private final ApiOperationCatalog operations;
   private final ManagementAccessUseCase access;
   private final DddWrite writes;
 
@@ -132,13 +134,17 @@ public class DddResourceService implements ResourceUseCase {
         .toList();
   }
 
-  /** 按稳定ID组装父子层级，停用节点仍出现在维护目录。 */
+  /** 同一事务快照读取树及登录配置，按稳定ID组装并保留停用节点。 */
   @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public List<ResourcePermissionResult> tree(String header, Long systemId) {
     access.require(header);
+    ApplicationSystem system = selectSystem(systemId);
+    String loginCode = operations.loginCodeFor(system.code()).orElse(null);
     Map<Long, ResourcePermissionResult> nodes = new LinkedHashMap<>();
-    for (Permission permission : permissions.tree(selectSystem(systemId))) {
+    for (Permission permission : permissions.tree(system)) {
       ResourcePermissionResult result = result(permission);
+      result.setLogin(permission.code().equals(loginCode));
       result.setChildren(new ArrayList<>());
       nodes.put(permission.id(), result);
     }

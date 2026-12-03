@@ -1,6 +1,7 @@
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
-import { organizationRows, RequestGeneration, errorText } from '../src/lib/presentation.js'
+import { RequestGeneration, errorText } from '../src/lib/presentation.js'
+import { flattenPermissions, permissionRows, visiblePermissionRows } from '../src/lib/permission-tree.js'
 
 /** 执行真实资源页面脚本，映射响应独立可控以检查切换节点和系统的晚响应。 */
 function workspace(api, canRoute = () => true) {
@@ -23,7 +24,9 @@ function workspace(api, canRoute = () => true) {
     session,
     notify() {},
     refreshSession: async () => {},
-    organizationRows,
+    flattenPermissions,
+    permissionRows,
+    visiblePermissionRows,
     RequestGeneration,
     errorText,
     URLSearchParams,

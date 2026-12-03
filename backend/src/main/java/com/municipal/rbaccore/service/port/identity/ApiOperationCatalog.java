@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.service.port.identity;
 
+import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import java.util.Optional;
 import java.util.Set;
 
@@ -11,6 +12,13 @@ public interface ApiOperationCatalog {
   /** 未显式配置登录项时保留原接入语义。 */
   default Optional<String> loginPermission(String system) {
     return Optional.empty();
+  }
+
+  /** 权限目录使用固定的管理准入编码或外部应用已保存的登录配置。 */
+  default Optional<String> loginCodeFor(String system) {
+    return RbacCatalog.SYSTEM_CODE.equals(system)
+        ? Optional.of(RbacCatalog.LOGIN_CODE)
+        : loginPermission(system);
   }
 
   /** 无全局权限要求的操作只跳过全局门禁，对象权限仍由业务系统处理。 */

@@ -53,7 +53,7 @@ export async function api(path, method = 'GET', body) {
     }
   }
   if (!response.ok) {
-    if (response.status === 401 && path !== '/auth/login' && session.token === requestToken) {
+    if (response.status === 401 && !['/auth/login', '/me'].includes(path) && session.token === requestToken) {
       setToken('')
       notify('登录已失效或账号已停用，请重新登录。')
     }
@@ -88,8 +88,13 @@ export async function refreshSession() {
     if (session.token === token && version === refreshVersion) session.me = me
     return me
   } catch (error) {
-    if (session.token === token && version === refreshVersion && session.me) {
-      session.me = { ...session.me, user: { ...session.me.user, routes: [] } }
+    if (session.token === token && version === refreshVersion) {
+      if (error.status === 401 || (error.status === 403 && error.code === 'MANAGEMENT_ACCESS_DENIED')) {
+        setToken('')
+        notify(error.message)
+      } else if (session.me) {
+        session.me = { ...session.me, user: { ...session.me.user, routes: [] } }
+      }
     }
     throw error
   }

@@ -29,7 +29,7 @@ async function setup(page, mode = 'admin') {
   const plan = {
     baseFingerprint: 'a'.repeat(64),
     entryUrl: null,
-    loginPermissionCode: mode === 'new' ? null : 'LOGIN',
+    loginPermissionCode: mode === 'new' ? null : mode === 'tree' ? 'ENTER_DOC' : 'LOGIN',
     apis: mode === 'new' ? [] : [{ method: 'GET', path: '/documents', enabled: true }],
     permissions: mode === 'new' ? [] : [
       { code: 'LOGIN', name: '登录应用', type: 'BUTTON', parentCode: null, enabled: true, apiKeys: [] },
@@ -38,6 +38,14 @@ async function setup(page, mode = 'admin') {
     ],
     operations: [],
     roleGrants: [{ roleId: 3, permissionCodes: mode === 'new' ? [] : ['LOGIN', 'DOC_MENU', 'DOC_READ'] }],
+  }
+  if (mode === 'tree') {
+    plan.permissions.push({
+      ...plan.permissions.shift(),
+      code: 'ENTER_DOC',
+    })
+    plan.permissions.find(item => item.code === 'DOC_READ').type = 'API'
+    plan.roleGrants[0].permissionCodes = []
   }
   const roles = [{ id: 3, code: 'employee', name: '员工', type: 'SYSTEM_BUILTIN', enabled: true }]
   const state = {

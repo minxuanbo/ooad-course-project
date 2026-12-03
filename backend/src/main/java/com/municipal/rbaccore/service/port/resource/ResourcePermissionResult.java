@@ -15,5 +15,6 @@ public class ResourcePermissionResult {
   private String code;
   private String name;
   private Boolean enabled;
+  private Boolean login;
   private List<ResourcePermissionResult> children;
 }

@@ -128,6 +128,7 @@
     "port": "ResourceUseCase",
     "selected": {
       "repo": [
+        "findBySystemIdOrderByIdAsc",
         "findById",
         "findAllById"
       ],

@@ -108,6 +108,7 @@
       "title": "共享角色及直接权限",
       "service": "DddRoleService",
       "port": "RoleUseCase",
+      "loginCatalog": true,
       "repository": "RoleRepository",
       "repoMethods": [
         "+ find(key: Role.Key): Optional<Role>",
@@ -136,6 +137,7 @@
         "+ replace(role, selected, requested, systems): Role {static}"
       ],
       "serviceMethods": [
+        "+ selected(header, id): RolePermissionsResult",
         "+ create(header, command): RoleResult",
         "+ replacePermissions(header, id, command): RolePermissionsResult",
         "+ patch(header, id, command): RoleResult"
@@ -148,8 +150,10 @@
       "title": "权限树及API映射",
       "service": "DddResourceService",
       "port": "ResourceUseCase",
+      "loginCatalog": true,
       "repository": "PermissionRepository",
       "repoMethods": [
+        "+ tree(system: ApplicationSystem): List<Permission>",
         "+ find(key: Permission.Key): Optional<Permission>",
         "+ save(value: Permission): Permission"
       ],
@@ -172,6 +176,7 @@
         "+ map(current, resources, requested): Permission {static}"
       ],
       "serviceMethods": [
+        "+ tree(header, systemId): List<ResourcePermissionResult>",
         "+ patchPermission(header, id, command): ResourcePermissionResult",
         "+ patchApi(header, id, command): ApiResult",
         "+ replaceMapping(header, id, command): PermissionApisResult"
@@ -2234,6 +2239,17 @@
             1,
             "catalog = createCatalog()"
           ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "width": 420,
+            "lines": [
+              "createCatalog 先通过 JPA 建立权限节点。",
+              "取得登录节点后，用 moveTo 将菜单",
+              "逐个挂到登录节点下。"
+            ]
+          }
         ]
       },
       "ddd": {
@@ -2251,7 +2267,7 @@
           [
             1,
             2,
-            "plan = plan(manifest, permissions, codes)"
+            "plan = plan(manifest, RECEIPT_PERMISSIONS, CODES)"
           ],
           [
             1,
@@ -2266,6 +2282,17 @@
         ],
         "meta": [
           2
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "width": 420,
+            "lines": [
+              "规划按既有回执的权限定义生成摘要。",
+              "发布传入当前权限种子，菜单的",
+              "parentCode 指向登录节点。"
+            ]
+          }
         ]
       }
     },

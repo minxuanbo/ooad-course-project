@@ -19,6 +19,7 @@ public class PermissionTreeVO {
   private String code;
   private String name;
   private Boolean enabled;
+  private Boolean login;
 
   @CopyFrom.Exclude(ResourcePermissionResult.class)
   private List<PermissionTreeVO> children;
