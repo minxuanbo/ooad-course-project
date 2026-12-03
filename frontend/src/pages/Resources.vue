@@ -37,6 +37,11 @@ const selectedSystem = computed(() =>
   systems.value.find((system) => String(system.id) === systemId.value),
 )
 const rows = computed(() => permissionRows(nodes.value))
+const directoryReads = computed((previous) => session.authorizationUnavailable ? previous : {
+  permissions: canRoute('GET', '/permissions/tree', true),
+  apis: canRoute('GET', '/api-resources', true),
+  mappings: canRoute('GET', '/permissions/{id}/apis', true),
+})
 /** 身份及可见根变化后，旧目录或映射不得继续填入当前工作区。 */
 function identityKey() {
   return JSON.stringify([
@@ -68,7 +73,8 @@ async function loadPermissionApis() {
       mappingGeneration.current(version) &&
       identity === identityKey() &&
       system === systemId.value &&
-      selectedId.value === node.id
+      selectedId.value === node.id &&
+      canRoute('GET', '/permissions/{id}/apis', true)
     )
       permissionApis.value = value.items
   } catch (e) {
@@ -151,7 +157,8 @@ function edit(node, api = false) {
 }
 /** 显式null表示根权限；父级和类型规则仍由后端事务独立检查。 */
 async function save() {
-  if (actionDenied.value || saving.value) return
+  const item = editing.value
+  if (!item || actionDenied.value || saving.value) return
   if (!confirmChange.value) {
     confirmChange.value = true
     return
@@ -160,9 +167,9 @@ async function save() {
   actionError.value = ''
   try {
     await api(
-      editing.value.api ? `/api-resources/${editing.value.id}` : `/permissions/${editing.value.id}`,
+      item.api ? `/api-resources/${item.id}` : `/permissions/${item.id}`,
       'PATCH',
-      editing.value.api
+      item.api
         ? { enabled: form.value.enabled }
         : {
             parentId: form.value.parentId === '' ? null : Number(form.value.parentId),
@@ -172,13 +179,15 @@ async function save() {
     )
     editing.value = null
     notify('资源属性已保存。')
+    const savedTab = tab.value
     await refreshSession()
-    await load(page.value)
+    if (tab.value === savedTab) await load(page.value)
   } catch (e) {
+    if (editing.value !== item) return
     actionError.value = errorText(e)
     if (e.status === 403) {
       actionDenied.value = true
-      await load(page.value)
+      if (!session.authorizationUnavailable) await load(page.value)
     }
   } finally {
     saving.value = false
@@ -186,8 +195,9 @@ async function save() {
 }
 async function saved() {
   mapping.value = null
+  const savedTab = tab.value
   await refreshSession()
-  load()
+  if (tab.value === savedTab) load()
 }
 async function selectTab(value) {
   tab.value = value
@@ -206,6 +216,25 @@ watch(identityKey, () => {
   selectedId.value = null
   mapping.value = null
   clearMapping()
+})
+/** 只有确认失权才清理目录和表单；仍有另一项读取权时切换到对应目录。 */
+watch(directoryReads, ({ permissions, apis: readApis, mappings }, previous) => {
+  if (!permissions) {
+    nodes.value = []
+    selectedId.value = null
+  }
+  if (!readApis) {
+    apis.value = []
+    page.value = 0
+    total.value = 0
+  }
+  if (editing.value && !(editing.value.api ? readApis : permissions)) editing.value = null
+  if (!permissions || !mappings) clearMapping()
+  if (!permissions || !mappings || (previous?.apis && !readApis)) mapping.value = null
+  if (tab.value === 'permissions' ? permissions : readApis) return
+  generation.cancel()
+  busy.value = false
+  if (permissions || readApis) selectTab(permissions ? 'permissions' : 'apis')
 })
 onMounted(() => {
   if (!canRoute('GET', '/permissions/tree', true) && canRoute('GET', '/api-resources', true))

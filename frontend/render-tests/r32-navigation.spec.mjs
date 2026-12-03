@@ -202,3 +202,60 @@ test('TC-R32 重新核验确认撤销角色权限读取时，只关闭原授权�
   await expect(page.getByRole('button', { name: '查看权限', exact: true })).toBeDisabled()
   await expect(page.locator('dialog')).toHaveCount(0)
 })
+
+for (const revoked of ['菜单与按钮', 'API资源']) {
+  test(`TC-R32 资源页撤销${revoked}读取后清除旧内容并切换到可读目录`, async ({ page }) => {
+    const revokesTree = revoked === '菜单与按钮'
+    const revokedRead = revokesTree ? 'GET /api/permissions/tree' : 'GET /api/api-resources'
+    const grants = [
+      'GET /api/permissions/tree', 'GET /api/api-resources',
+      'PATCH /api/permissions/{id}', 'PATCH /api/api-resources/{id}',
+    ]
+    const state = await fixture(page, grants)
+    await page.getByRole('navigation').getByRole('link', { name: '资源与API', exact: true }).click()
+    if (!revokesTree) await page.getByRole('button', { name: 'API资源', exact: true }).click()
+
+    const oldContent = revokesTree
+      ? page.getByRole('heading', { name: '测试菜单', exact: true })
+      : page.getByRole('row').filter({ hasText: '/fixture' })
+    await expect(oldContent).toBeVisible()
+    await page.getByRole('button', { name: revokesTree ? '编辑属性' : '启停设置', exact: true }).click()
+    await page.route(revokesTree ? '**/api/permissions/9' : '**/api/api-resources/11', (route) => {
+      grants.splice(grants.indexOf(revokedRead), 1)
+      return route.fulfill({
+        status: 403, json: { code: 'PERMISSION_DENIED', message: '测试目录读取权已撤销' },
+      })
+    })
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '保存', exact: true }).click()
+    await dialog.getByRole('button', { name: '确认保存共享配置', exact: true }).click()
+
+    await expect(page.locator('dialog')).toHaveCount(0)
+    await expect(oldContent).toHaveCount(0)
+    await expect(page.getByRole('button', { name: revoked, exact: true })).toBeDisabled()
+    const remaining = revokesTree ? 'API资源' : '菜单与按钮'
+    await expect(page.getByRole('button', { name: remaining, exact: true })).toHaveAttribute('aria-pressed', 'true')
+    if (revokesTree) await expect(page.getByRole('row').filter({ hasText: '/fixture' })).toBeVisible()
+    else await expect(page.getByRole('heading', { name: '测试菜单', exact: true })).toBeVisible()
+    expect(state.denied).toEqual([])
+    expect(state.errors).toEqual([])
+  })
+}
+
+test('TC-R32 撤销映射读取时关闭旧映射编辑器并清除关联详情', async ({ page }) => {
+  const mappingRead = 'GET /api/permissions/{id}/apis'
+  const grants = ['GET /api/permissions/tree', mappingRead]
+  const state = await fixture(page, grants)
+  await page.getByRole('navigation').getByRole('link', { name: '资源与API', exact: true }).click()
+  const currentMapping = page.locator('.mapped-api').filter({ hasText: '/fixture' })
+  await expect(currentMapping).toBeVisible()
+  grants.splice(grants.indexOf(mappingRead), 1)
+  await page.getByRole('button', { name: '查看映射', exact: true }).click()
+
+  await expect(page.getByRole('button', { name: '查看映射', exact: true })).toBeDisabled()
+  await expect(page.locator('dialog')).toHaveCount(0)
+  await expect(currentMapping).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '已映射API —' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '测试菜单', exact: true })).toBeVisible()
+  expect(state.errors).toEqual([])
+})
