@@ -12,6 +12,7 @@ import com.municipal.rbaccore.service.port.audit.LogPageResult;
 import com.municipal.rbaccore.service.port.audit.LogQuery;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.shared.ManagementHttpFixture;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -40,34 +41,136 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R29AuditSearchHttpTest extends ManagementHttpFixture {
-  /** 真实日志筛选按主体及真假决定，序列化和摘要提供者故障都不能产生无绑定快照。 */
+  private static final String BATCH_FIXTURE = "r29-batch-fixture";
+  private static final String EMPTY_FILTER = "?username=r29-no-matching-logs";
+  private static final String COMBINED_FILTER_FIXTURE = "r29-combined-filter";
+  private static final String OTHER_USERNAME = "r29-other-username";
+
+  /** 用超过最大批量的数据检验默认值、合法端点及继续页边界。 */
   @Test
-  @DisplayName("TC-R29 日志按主体和拒绝结果筛选，指纹生成失败不返回分页数据")
-  void R29_AuditFiltersAndFingerprintFailures() throws Exception {
-    Long admin = jdbc.queryForObject("SELECT id FROM users WHERE username='admin'", Long.class);
-    auditWriter.record(
-        new AuditEvent(
-            admin,
-            "admin",
-            "AUTHORIZATION",
-            false,
-            "r16-boundary",
-            "PERMISSION_DENIED",
-            "GET",
-            USERS,
-            403));
-    JsonNode result =
-        body(request(
-                "GET",
-                LOGS + "?userId=" + admin + "&allowed=false&username=admin",
-                token("admin", ADMIN_PASSWORD),
-                null))
-            .path("data");
-    assertTrue(result.path("total").asLong() > 0);
-    for (JsonNode entry : result.path("items")) {
-      assertEquals(admin.longValue(), entry.path("userId").asLong());
-      assertFalse(entry.path("allowed").asBoolean());
+  @DisplayName("TC-R29-A 默认 100 条，支持 limit=1 和 500，最后一页返回一个剩余项")
+  void R29_UsesDefaultAndInclusiveBatchLimits() throws Exception {
+    String token = token("admin", ADMIN_PASSWORD);
+    String filter = "?username=" + BATCH_FIXTURE;
+    List<Object[]> rows = new ArrayList<>();
+    for (int i = 0; i < 501; i++) {
+      rows.add(new Object[] {BATCH_FIXTURE, "r29-batch-" + i});
     }
+    try {
+      jdbc.batchUpdate(
+          "INSERT INTO authorization_logs(occurred_at,username,app_code,allowed,request_id,reason,"
+              + "event_type,http_method,request_path,http_status)"
+              + " VALUES('2026-01-01 00:00:00',?,'rbac',1,?,'OK','AUTHORIZATION','GET','/api/users',200)",
+          rows);
+      List<Long> descending = jdbc.queryForList(
+          "SELECT id FROM authorization_logs WHERE username=? ORDER BY id DESC",
+          Long.class,
+          BATCH_FIXTURE);
+      assertEquals(501, descending.size());
+
+      JsonNode defaultPage = auditPage(filter, token);
+      assertEquals(descending.subList(0, 100), auditIds(defaultPage));
+      assertAuditPage(defaultPage, 501, true);
+      JsonNode minimum = auditPage(filter + "&limit=1", token);
+      assertEquals(descending.subList(0, 1), auditIds(minimum));
+      assertAuditPage(minimum, 501, true);
+
+      String maxFilter = filter + "&limit=500";
+      JsonNode maximum = auditPage(maxFilter, token);
+      assertEquals(descending.subList(0, 500), auditIds(maximum));
+      assertAuditPage(maximum, 501, true);
+      JsonNode last = auditPage(maxFilter + "&cursor=" + maximum.get("nextCursor").asText(), token);
+      assertEquals(descending.subList(500, 501), auditIds(last));
+      assertAuditPage(last, 501, false);
+      assertEquals(maximum.get("snapshotId"), last.get("snapshotId"));
+    } finally {
+      jdbc.update("DELETE FROM authorization_logs WHERE username=?", BATCH_FIXTURE);
+    }
+  }
+
+  /** 空筛选结果仍带数据库快照上界，且没有可继续翻页的游标。 */
+  @Test
+  @DisplayName("TC-R29-A 无匹配日志返回零条和快照 ID，继续游标显式为 null")
+  void R29_EmptyFilterRetainsSnapshotWithoutCursor() throws Exception {
+    String token = token("admin", ADMIN_PASSWORD);
+    Long snapshot = jdbc.queryForObject("SELECT MAX(id) FROM authorization_logs", Long.class);
+    assertNotNull(snapshot);
+    JsonNode page = auditPage(EMPTY_FILTER, token);
+    assertTrue(page.get("items").isArray());
+    assertTrue(page.get("items").isEmpty());
+    assertEquals(snapshot.longValue(), page.get("snapshotId").asLong());
+    assertAuditPage(page, 0, false);
+  }
+
+  /** 读取分页需要通过真实 Controller 及契约响应，不直接调用查询适配器。 */
+  private JsonNode auditPage(String query, String token) throws Exception {
+    ResponseEntity<String> response = request("GET", LOGS + query, token, null);
+    assertEquals(200, response.getStatusCode().value());
+    return body(response).get("data");
+  }
+
+  /** 提取有序主键以与相同筛选条件下的持久化日志对照。 */
+  private List<Long> auditIds(JsonNode page) {
+    List<Long> ids = new ArrayList<>();
+    page.get("items").forEach(item -> ids.add(item.get("id").asLong()));
+    return ids;
+  }
+
+  /** 检查快照总数、后续页标记及是否提供可继续的游标。 */
+  private void assertAuditPage(JsonNode page, long total, boolean hasMore) {
+    assertEquals(total, page.get("total").asLong());
+    assertEquals(hasMore, page.get("hasMore").asBoolean());
+    JsonNode cursor = page.get("nextCursor");
+    if (hasMore) {
+      assertTrue(cursor.isTextual());
+      assertFalse(cursor.asText().isBlank());
+    } else {
+      assertTrue(cursor.isNull());
+    }
+  }
+
+  /** 每次改变一个条件，真实查询只保留同时匹配全部条件的持久化行。 */
+  @Test
+  @DisplayName("TC-R29-B 所有筛选条件同时生效，时间区间含起点且不含终点")
+  void R29_CombinesAuditFiltersWithHalfOpenTimeBounds() throws Exception {
+    long admin = id("admin");
+    String start = "2026-01-01 00:00:00.000";
+    List<Object[]> rows = List.of(
+        new Object[] {start, admin, COMBINED_FILTER_FIXTURE, "rbac", false, "r29-match", "AUTHORIZATION"},
+        new Object[] {start, departmentManagerId, COMBINED_FILTER_FIXTURE, "rbac", false, "r29-user-id", "AUTHORIZATION"},
+        new Object[] {start, admin, OTHER_USERNAME, "rbac", false, "r29-username", "AUTHORIZATION"},
+        new Object[] {start, admin, COMBINED_FILTER_FIXTURE, "another-app", false, "r29-app", "AUTHORIZATION"},
+        new Object[] {start, admin, COMBINED_FILTER_FIXTURE, "rbac", true, "r29-decision", "AUTHORIZATION"},
+        new Object[] {start, admin, COMBINED_FILTER_FIXTURE, "rbac", false, "r29-event", "PERMISSION_CHECK"},
+        new Object[] {"2025-12-31 23:59:59.999", admin, COMBINED_FILTER_FIXTURE, "rbac", false,
+            "r29-before-start", "AUTHORIZATION"},
+        new Object[] {"2026-01-01 00:00:01.000", admin, COMBINED_FILTER_FIXTURE, "rbac", false,
+            "r29-at-end", "AUTHORIZATION"});
+    try {
+      jdbc.batchUpdate(
+          "INSERT INTO authorization_logs(occurred_at,user_id,username,app_code,allowed,request_id,"
+              + "reason,event_type,http_method,request_path,http_status)"
+              + " VALUES(?,?,?,?,?,?,'PERMISSION_DENIED',?,'GET','/api/users',403)",
+          rows);
+      String query = "?userId=" + admin + "&username=" + COMBINED_FILTER_FIXTURE
+          + "&appCode=rbac&allowed=false&event=AUTHORIZATION"
+          + "&from=2026-01-01T00:00:00Z&to=2026-01-01T00:00:01Z";
+      JsonNode result = auditPage(query, token("admin", ADMIN_PASSWORD));
+      assertAuditPage(result, 1, false);
+      assertEquals(1, result.path("items").size());
+      JsonNode match = result.path("items").get(0);
+      assertEquals("r29-match", match.path("requestId").asText());
+      assertEquals(admin, match.path("userId").asLong());
+      assertFalse(match.path("allowed").asBoolean());
+    } finally {
+      jdbc.update("DELETE FROM authorization_logs WHERE username IN (?,?)", COMBINED_FILTER_FIXTURE, OTHER_USERNAME);
+    }
+  }
+
+  /** 序列化与摘要故障不能产生没有筛选绑定的快照。 */
+  @Test
+  @DisplayName("TC-R29-D 指纹生成失败时返回内部错误且不生成游标")
+  void R29_FingerprintFailuresDoNotReturnUnboundPages() throws Exception {
     ObjectMapper broken = org.mockito.Mockito.mock(ObjectMapper.class);
     org.mockito.Mockito.when(broken.writeValueAsBytes(org.mockito.ArgumentMatchers.any()))
         .thenThrow(new com.fasterxml.jackson.core.JsonProcessingException("serializer failure") {});
@@ -120,24 +223,29 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
     do {
       next = body(request("GET", LOGS + filter + "&cursor=" + cursor, token, null)).get("data");
       assertEquals(5, next.get("total").asLong());
+      assertEquals(first.get("snapshotId"), next.get("snapshotId"));
       next.get("items").forEach(item -> assertTrue(seen.add(item.get("id").asLong())));
       cursor = next.get("nextCursor").isNull() ? null : next.get("nextCursor").asText();
     } while (cursor != null);
     assertEquals(5, seen.size());
     assertFalse(next.get("hasMore").asBoolean());
-    assertEquals(
-        400,
-        request(
-                "GET",
-                LOGS
-                    + "?username=t05-log-fixture&limit=3&cursor="
-                    + first.get("nextCursor").asText(),
-                token,
-                null)
-            .getStatusCode()
-            .value());
-    assertEquals(
-        400, request("GET", LOGS + "?cursor=invalid-cursor", token, null).getStatusCode().value());
+    String firstCursor = first.get("nextCursor").asText();
+    String signed = new String(Base64.getUrlDecoder().decode(firstCursor), StandardCharsets.UTF_8);
+    int signatureStart = signed.lastIndexOf(':') + 1;
+    char replacement = signed.charAt(signatureStart) == 'A' ? 'B' : 'A';
+    String changedSignature =
+        signed.substring(0, signatureStart) + replacement + signed.substring(signatureStart + 1);
+    String tamperedCursor =
+        Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(changedSignature.getBytes(StandardCharsets.UTF_8));
+    for (String invalid : List.of(
+        "?username=t05-log-fixture&limit=3&cursor=" + firstCursor,
+        EMPTY_FILTER + "&limit=2&cursor=" + firstCursor,
+        filter + "&cursor=" + tamperedCursor)) {
+      ResponseEntity<String> response = request("GET", LOGS + invalid, token, null);
+      assertEquals(400, response.getStatusCode().value());
+      assertEquals("INVALID_CURSOR", body(response).get("code").asText());
+    }
     assertEquals(
         0,
         body(request(
@@ -217,11 +325,19 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
         List.of(
             "?limit=0",
             "?limit=501",
+            "?limit=1.5",
+            "?limit=2147483648",
             "?allowed=yes",
             "?userId=0",
             "?from=today",
-            "?from=2026-01-01T00:00:00Z&to=2026-01-01T00:00:00Z")) {
-      assertEquals(400, request("GET", LOGS + query, admin, null).getStatusCode().value());
+            "?from=2026-01-01T08:00:00%2B08:00",
+            "?from=2026-01-01T00:00:00Z&to=2026-01-01T00:00:00Z",
+            "?from=2026-01-01T00:00:01Z&to=2026-01-01T00:00:00Z")) {
+      ResponseEntity<String> response = request("GET", LOGS + query, admin, null);
+      assertEquals(400, response.getStatusCode().value(), query);
+      JsonNode result = body(response);
+      assertEquals("INVALID_ARGUMENT", result.get("code").asText(), query);
+      assertTrue(result.get("data").isNull(), query);
     }
     assertEquals(404, request("POST", LOGS + "/archive", admin, Map.of()).getStatusCode().value());
   }

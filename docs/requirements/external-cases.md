@@ -34,9 +34,11 @@
 | --- | --- | --- |
 | TC-R24-A | `GET /auth/departments` 省略 `parentId`，再用可信根和分支 B 的 ID 分别展开。 | 第一次只返回可信根，随后每级只返回对应父节点的直接下级。跨到 B 仍返回 200。每条含 `id`、`code`、`name`、`parentId` 和 `hasChildren`。 |
 | TC-R24-B | `GET /auth/departments/{departmentId}/users` 查询 B，分别提交命中和无结果的关键词。 | 只返回 B 的直属员工，`total` 精确反映当前关键词下的直属员工数。合法无匹配返回 200、空 `items` 和 `total=0`。人员项含 `userId`、`no`、`name`、`departmentId`、`departmentName`。 |
-| TC-R24-C | 在两个目录接口分别准备空集、1 条和多页数据。省略分页字段或使用 `page=1`、`pageSize=1`、`pageSize=100`，再查末页、末页后第一页和 `page=2147483647`。 | 省略时响应为第 1 页、大小 20。合法分页保持同一筛选的 `total`，末页返回剩余记录，超末页 `items` 为空。空集返回 200、空 `items` 和 `total=0`。 |
-| TC-R24-D | 分别传 `page=0`、负数、非整数、`page=2147483648`，`pageSize=0`、`101`、非整数或关键词超过 100 个字符。以正数但不存在或已删除的部门 ID 查询。 | 参数格式和范围错误返回 400。具备对应目录权限时，部门不存在或已删除返回 404 `IDENTITY_DEPARTMENT_NOT_FOUND`。 |
+| TC-R24-C | 在两个目录接口分别准备空集、1 条和多页数据。省略分页字段或使用 `page=1`、`pageSize=1`、`pageSize=100`，再查末页、末页后第一页和 `page=2147483647`。另用 100 字符的合法关键词筛选。 | 省略时响应为第 1 页、大小 20。合法分页保持同一筛选的 `total`，末页返回剩余身份，超末页和最大页码返回空 `items`。有效空部门或匹配为空时返回 200、空 `items` 和 `total=0`。 |
+| TC-R24-D | 对两个目录分别传 `page=0`、负数、非整数或 `2147483648`，以及 `pageSize=0`、负数、非整数、`101` 或 `2147483648`。另传 101 字符关键词，并分别查询正数但不存在或已删除的部门 ID。 | 参数格式和范围错误返回 400 `INVALID_ARGUMENT`。具备对应目录权限时，部门不存在或已删除返回 404 `IDENTITY_DEPARTMENT_NOT_FOUND`。 |
 | TC-R24-E | 分别仅授部门目录、直属员工和独立查人其中一个 API，逐项查询；再使用无令牌请求。 | 每个令牌仅对自己持有实际映射的接口有权，另两项返回 403。无令牌返回 401。独立查人结果只含 `userId`、`no`、`name`，未知合法 ID 返回 404。 |
+
+[两个目录的真实 HTTP 用例](../../backend/src/test/java/com/municipal/rbaccore/r24/R24ExternalIdentityContractTest.java)
 
 ## TC-R25 · 课程统一登录
 

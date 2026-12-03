@@ -1,6 +1,6 @@
 # RBAC 需求说明
 
-本文按使用者要完成的事情组织。需求按 R01–R38 连续编号。表内每条给出可观察结果，同时列出主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。各项执行状态和覆盖缺口见[测试与验收](testing-acceptance.md)。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
+本文按使用者要完成的事情组织。需求按 R01–R38 连续编号。表内每条给出可观察结果，同时列出整份主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。[逐条覆盖核验](requirements/coverage.md)记录场景、实际入口、断言与缺口，[测试与验收](testing-acceptance.md)记录执行结果。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
 
 Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.10.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
 
@@ -9,10 +9,10 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
 | R01 | 工号或手机号登录 | 启用且有管理登录权的账号提交正确凭据后，系统签发 RBAC 令牌。两种合法登录标识对应同一用户。 | [认证与会话用例](requirements/authentication-cases.md) | [工号和手机号 HTTP](../backend/src/test/java/com/municipal/rbaccore/r01/R01ManagementLoginHttpTest.java) · [登录页面](../frontend/render-tests/r01-login-render.spec.mjs) |
-| R02 | 拒绝无效凭据 | 不存在、密码错误、停用或标识歧义返回 401 LOGIN_FAILED 且不签发令牌；非法请求字段返回 400。 | [认证与会话用例](requirements/authentication-cases.md) | [无效凭据及字段 HTTP](../backend/src/test/java/com/municipal/rbaccore/r02/R02ManagementLoginRejectionHttpTest.java) · [BCrypt 输入边界](../backend/src/test/java/com/municipal/rbaccore/r02/R02PasswordHashingBoundaryTest.java) |
+| R02 | 拒绝无效凭据 | 管理和外部登录均以 401 LOGIN_FAILED 拒绝未知账号、错误密码、停用账号和歧义标识。非法字段返回 400。拒绝响应不含令牌，使用请求标识可读回一条对应的拒绝日志。 | [认证与会话用例](requirements/authentication-cases.md) | [管理登录拒绝 HTTP](../backend/src/test/java/com/municipal/rbaccore/r02/R02ManagementLoginRejectionHttpTest.java) · [外部登录拒绝 HTTP](../backend/src/test/java/com/municipal/rbaccore/r02/R02ExternalIdentityContractTest.java) · [BCrypt 输入边界](../backend/src/test/java/com/municipal/rbaccore/r02/R02PasswordHashingBoundaryTest.java) |
 | R03 | 应用准入 | 管理端要求独立 RBAC 登录权。外部应用须登记并启用，运行时同时核对 enabled、CONNECTED 和账号的目标应用登录权。仅有 RBAC 登录权时可查询本人，业务请求另验。 | [认证与会话用例](requirements/authentication-cases.md) | [管理准入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r03/R03ManagementAdmissionHttpTest.java) · [外部应用准入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r03/R03ExternalIdentityContractTest.java) |
 | R04 | 验证会话与退出 | Bearer 令牌仅在对应受众有效；退出撤销当前会话。失效、伪造、错误签发者或错误受众不得访问受控接口。 | [认证与会话用例](requirements/authentication-cases.md) | [退出 HTTP](../backend/src/test/java/com/municipal/rbaccore/r04/R04ManagementSessionHttpTest.java) · [JWT 校验](../backend/src/test/java/com/municipal/rbaccore/r04/R04JwtCodecTest.java) · [会话存储](../backend/src/test/java/com/municipal/rbaccore/r04/R04JwtIdentityStoreTest.java) |
-| R05 | 提交后权限生效 | 人员、角色、权限、API 或应用状态改变提交后，后续请求使用原令牌按新状态判断。任一有效授权来源仍成立时保留访问。 | [认证与会话用例](requirements/authentication-cases.md) | [原令牌授权重判 HTTP](../backend/src/test/java/com/municipal/rbaccore/r05/R05ManagementAuthorizationHttpTest.java) · [授权数据装载](../backend/src/test/java/com/municipal/rbaccore/r05/R05AuthorizationLoadingTest.java) |
+| R05 | 提交后权限生效 | 人员、角色、权限、API 或应用状态改变提交后，后续请求使用原令牌按新状态判断。任一有效授权来源仍成立时保留访问。 | [认证与会话用例](requirements/authentication-cases.md) | [管理授权重判 HTTP](../backend/src/test/java/com/municipal/rbaccore/r05/R05ManagementAuthorizationHttpTest.java) · [外部授权重判 HTTP](../backend/src/test/java/com/municipal/rbaccore/r05/R05ExternalIdentityContractTest.java) · [授权数据装载](../backend/src/test/java/com/municipal/rbaccore/r05/R05AuthorizationLoadingTest.java) |
 
 ## 2. 组织与人员管理
 
@@ -59,7 +59,7 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
-| R27 | 记录认证与鉴权结果 | 对真实登录、未认证访问、授权及外部权限查询记录对应事件；同一事件不重复；业务状态与鉴权判定分开。 | [审计与交付用例](requirements/platform-cases.md) | [审计写入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r27/R27AuditRecordingHttpTest.java) · [审计判定与业务状态](../backend/src/test/java/com/municipal/rbaccore/r27/R27ManagedAuditTest.java) |
+| R27 | 记录认证与鉴权结果 | 对真实登录、未认证访问、授权及外部权限查询记录对应事件；同一事件不重复；业务状态与鉴权判定分开。 | [审计与交付用例](requirements/platform-cases.md) | [审计写入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r27/R27AuditRecordingHttpTest.java) · [外部身份审计 HTTP](../backend/src/test/java/com/municipal/rbaccore/r27/R27ExternalIdentityContractTest.java) · [审计判定与业务状态](../backend/src/test/java/com/municipal/rbaccore/r27/R27ManagedAuditTest.java) |
 | R28 | 控制日志可见性并脱敏 | 仅有实际日志权限的可信根账号可读。日志保存约定的最少字段，口令、令牌和原始查询串不得落入结果或存储。 | [审计与交付用例](requirements/platform-cases.md) | [日志读取门禁 HTTP](../backend/src/test/java/com/municipal/rbaccore/r28/R28AuditVisibilityHttpTest.java) · [可信来源 IP](../backend/src/test/java/com/municipal/rbaccore/infrastructure/web/R28ClientIpTest.java) · [日志写故障脱敏](../backend/src/test/java/com/municipal/rbaccore/r28/R28AuditWriterBoundaryTest.java) |
 | R29 | 日志筛选与快照游标 | 日志按 ID 倒序，按用户、应用、事件、判定及时间组合筛选。limit 默认 100，范围 1 至 500，继续页保持快照 total。 | [审计与交付用例](requirements/platform-cases.md) | [日志筛选与快照 HTTP](../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditSearchHttpTest.java) · [游标边界](../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditCursorBoundaryTest.java) |
 
