@@ -52,21 +52,23 @@ public class StructuredDepartmentService implements DepartmentUseCase {
   public List<DepartmentResult> list(String header) {
     CurrentIdentity actor = auth.require(header);
     Long rootId = scope.trustedRootId();
-    return project(actor, rootId, scope.directoryIds(rootId));
+    return project(actor, rootId, scope.directoryIds(rootId), scope.allowedIds(actor));
   }
 
   /** 总览继续仅计算本部门及下级，调用方持有一致快照。 */
   public List<DepartmentResult> scopedList(CurrentIdentity actor) {
-    return project(actor, actor.departmentId(), scope.allowedIds(actor));
+    List<Long> managedIds = scope.allowedIds(actor);
+    return project(actor, actor.departmentId(), managedIds, managedIds);
   }
 
   /** 以请求指定根连续输出子树，一次聚合直属人数并递归累计。 */
-  private List<DepartmentResult> project(CurrentIdentity actor, Long rootId, List<Long> ids) {
+  private List<DepartmentResult> project(
+      CurrentIdentity actor, Long rootId, List<Long> ids, List<Long> managedIds) {
     Map<Long, Long> counts = new HashMap<>();
     for (Object[] row : users.departmentCounts(ids)) {
       counts.put((Long) row[0], (Long) row[1]);
     }
-    NodeCapabilities capabilities = capabilities(actor);
+    NodeCapabilities capabilities = capabilities(actor, managedIds);
     Map<Long, DepartmentResult> indexed = new LinkedHashMap<>();
     for (DepartmentEntity department : departments.findAllById(ids)) {
       DepartmentResult result = result(actor, department, capabilities);
@@ -219,11 +221,11 @@ public class StructuredDepartmentService implements DepartmentUseCase {
 
   /** 返回节点只读属性及当前操作能力，API授权仍在每次写时检查。 */
   private DepartmentResult result(CurrentIdentity actor, DepartmentEntity department) {
-    return result(actor, department, capabilities(actor));
+    return result(actor, department, capabilities(actor, scope.allowedIds(actor)));
   }
 
   /** 目录查询只计算一次范围和实际路由，避免每个部门重复读取权限链。 */
-  private NodeCapabilities capabilities(CurrentIdentity actor) {
+  private NodeCapabilities capabilities(CurrentIdentity actor, List<Long> managedIds) {
     int level = authority.level(actor);
     Set<RbacCatalog.Route> routes = permissions.routes(actor.id());
     return new NodeCapabilities(
@@ -234,7 +236,7 @@ public class StructuredDepartmentService implements DepartmentUseCase {
         routes.contains(new RbacCatalog.Route("DELETE", "/api/departments/{id}")),
         scope.trustedRootId(),
         roles.ownerDepartmentIds(),
-        Set.copyOf(scope.allowedIds(actor)));
+        Set.copyOf(managedIds));
   }
 
   /** 共同字段用CloneFactory，关系及权限派生属性显式补充。 */

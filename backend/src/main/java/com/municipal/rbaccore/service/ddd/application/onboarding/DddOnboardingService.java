@@ -2,9 +2,12 @@ package com.municipal.rbaccore.service.ddd.application.onboarding;
 
 import com.municipal.rbaccore.service.ddd.application.support.DddWrite;
 import com.municipal.rbaccore.service.ddd.domain.model.ApplicationOnboarding;
+import com.municipal.rbaccore.service.ddd.domain.model.ApplicationSystem;
 import com.municipal.rbaccore.service.ddd.domain.model.Permission;
+import com.municipal.rbaccore.service.ddd.domain.model.Role;
+import com.municipal.rbaccore.service.ddd.domain.model.User;
 import com.municipal.rbaccore.service.ddd.domain.repository.OnboardingRepository;
-import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
+import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.onboarding.*;
 import com.municipal.rbaccore.service.port.resource.*;
@@ -21,7 +24,7 @@ import org.springframework.transaction.annotation.*;
 public class DddOnboardingService implements OnboardingUseCase {
   private final OnboardingRepository repository;
   private final ManagementAccessUseCase access;
-  private final AuthenticationUseCase authentication;
+  private final UserRepository users;
   private final ManagementAuthorization authorization;
   private final DddWrite writes;
   private final OnboardingCodec codec;
@@ -31,16 +34,18 @@ public class DddOnboardingService implements OnboardingUseCase {
   /** 当前API、可信根和有效五级资格分别检查，不接受页面传来的管理员标记。 */
   @Override
   public void checkTarget(String header, Long id) {
-    access.require(header);
-    if (!Integer.valueOf(5).equals(authentication.me(header).getManagementLevel()))
-      throw BusinessException.scopeDenied();
-    if (id != null) select(id);
+    requireAdministrator(access.require(header));
+    if (id != null) {
+      requireExternal(
+          repository.findSystem(new ApplicationOnboarding.Key(id))
+              .orElseThrow(BusinessException::scopeDenied));
+    }
   }
 
   /** RR快照的指纹不缓存授权，仅防止旧草稿覆盖当前配置。 */
   @Override
   public OnboardingSnapshot snapshot(String header, Long id) {
-    checkTarget(header, id);
+    requireAdministrator(access.require(header));
     return view(select(id));
   }
 
@@ -55,7 +60,7 @@ public class DddOnboardingService implements OnboardingUseCase {
   @Override
   public OnboardingReport check(
       String header, Long id, OnboardingPlan plan, String account, String password) {
-    checkTarget(header, id);
+    requireAdministrator(access.require(header));
     ApplicationOnboarding current = select(id);
     match(current, plan);
     List<String> errors = current.problems(configuration(plan), true);
@@ -102,10 +107,10 @@ public class DddOnboardingService implements OnboardingUseCase {
   /** 锁后用同一配置真值比较指纹和角色差集，领域聚合通过后保存差量。 */
   private OnboardingSnapshot publish(
       String header, Long id, OnboardingPlan plan, boolean activate, boolean confirmed) {
-    return writes.global(
+    return writes.globalAsActor(
         header,
-        () -> {
-          checkTarget(header, id);
+        actor -> {
+          requireAdministrator(actor);
           ApplicationOnboarding current = select(id);
           match(current, plan);
           ApplicationOnboarding.Configuration desired = configuration(plan);
@@ -114,12 +119,19 @@ public class DddOnboardingService implements OnboardingUseCase {
           }
           ApplicationOnboarding updated = current.configure(desired, activate);
           if (grantsChanged(current.configuration(), desired)
-              && !authorization.allows(
-                  authentication.require(header).id(), "PUT", "/api/roles/{id}/permissions"))
+              && !authorization.allows(actor.id(), "PUT", "/api/roles/{id}/permissions"))
             throw BusinessException.forbidden();
           repository.save(updated);
           return view(select(id));
         });
+  }
+
+  /** 直接按领域账号的有效基础角色检查五级，避免为校验构造本人展示结果。 */
+  private void requireAdministrator(CurrentIdentity actor) {
+    User user = users.find(new User.Key(actor.id()))
+        .filter(User::enabled)
+        .orElseThrow(BusinessException::unauthorized);
+    if (user.level() != Role.ADMIN_LEVEL) throw BusinessException.scopeDenied();
   }
 
   /** RBAC自身通过既有资源页维护，外部向导不改变管理端协议。 */
@@ -128,9 +140,14 @@ public class DddOnboardingService implements OnboardingUseCase {
         repository
             .find(new ApplicationOnboarding.Key(id))
             .orElseThrow(BusinessException::scopeDenied);
-    if (value.application().isRbac())
-      throw new BusinessException(409, "ONBOARDING_RBAC_RESERVED", "RBAC自身请在资源与API中维护");
+    requireExternal(value.application());
     return value;
+  }
+
+  /** 预检与实际用例都保留RBAC自身目录的维护边界。 */
+  private void requireExternal(ApplicationSystem system) {
+    if (system.isRbac())
+      throw new BusinessException(409, "ONBOARDING_RBAC_RESERVED", "RBAC自身请在资源与API中维护");
   }
 
   /** 比较完整当前配置，不使用客户端自报的检查通过状态。 */

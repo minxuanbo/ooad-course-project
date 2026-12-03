@@ -44,10 +44,9 @@ public class DddRoleService implements RoleUseCase {
     }
   }
 
-  /** 部门角色定义只能由可信根有效五级管理员维护。 */
-  private void requireDefinition(String header, Role.Type type) {
+  /** 根门禁已在锁后校验，部门角色定义另查当前有效五级。 */
+  private void requireDefinition(CurrentIdentity actor, Role.Type type) {
     if (type != Role.Type.DEPARTMENT_CUSTOM) return;
-    CurrentIdentity actor = requests.require(header);
     if (users.find(new User.Key(actor.id())).orElseThrow(BusinessException::unauthorized).level()
         != Role.ADMIN_LEVEL) throw BusinessException.scopeDenied();
   }
@@ -83,12 +82,12 @@ public class DddRoleService implements RoleUseCase {
   /** 自定义角色从空权限开始，编码唯一由数据库兜底。 */
   @Override
   public RoleResult create(String header, CreateRoleCommand command) {
-    return writes.global(
+    return writes.globalAsActor(
         header,
-        () -> {
+        actor -> {
           Role created;
           if (command.getType() == RoleType.DEPARTMENT_CUSTOM) {
-            requireDefinition(header, Role.Type.DEPARTMENT_CUSTOM);
+            requireDefinition(actor, Role.Type.DEPARTMENT_CUSTOM);
             Department owner =
                 organizations
                     .find(new Department.Key(command.getOwnerDepartmentId()))
@@ -103,11 +102,11 @@ public class DddRoleService implements RoleUseCase {
   /** 更名及启停不修改固定级别或现有权限集合。 */
   @Override
   public RoleResult patch(String header, Long id, UpdateRoleCommand command) {
-    return writes.global(
+    return writes.globalAsActor(
         header,
-        () -> {
+        actor -> {
           Role current = role(id);
-          requireDefinition(header, current.type());
+          requireDefinition(actor, current.type());
           return DddResults.role(
               roles.save(current.revise(command.getName(), command.getEnabled())));
         });
@@ -117,11 +116,11 @@ public class DddRoleService implements RoleUseCase {
   @Override
   public RolePermissionsResult replacePermissions(
       String header, Long id, ReplaceRolePermissionsCommand command) {
-    return writes.global(
+    return writes.globalAsActor(
         header,
-        () -> {
+        actor -> {
           Role role = role(id);
-          requireDefinition(header, role.type());
+          requireDefinition(actor, role.type());
           Set<Permission> selected =
               permissions.select(new Permission.Selection(Set.copyOf(command.getIds())));
           return selection(

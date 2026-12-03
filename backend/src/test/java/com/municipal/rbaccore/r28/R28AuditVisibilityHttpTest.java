@@ -83,6 +83,10 @@ class R28AuditVisibilityHttpTest extends ManagementHttpFixture {
       assertEquals(403, scopeDenied.getStatusCode().value());
       assertEquals("MANAGEMENT_SCOPE_DENIED", body(scopeDenied).get("code").asText());
       assertOneLog(scopeDenied, "AUTHORIZATION", false);
+      ResponseEntity<String> invalidOutOfScope = request("GET", LOGS + "?limit=0", local, null);
+      assertEquals(403, invalidOutOfScope.getStatusCode().value());
+      assertEquals("MANAGEMENT_SCOPE_DENIED", body(invalidOutOfScope).get("code").asText());
+      assertOneLog(invalidOutOfScope, "AUTHORIZATION", false);
       long rootLogOnly = fixture("t05-root-log", "00123456780", null, PASSWORD);
       try {
         jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", rootLogOnly, logRole);
@@ -95,11 +99,20 @@ class R28AuditVisibilityHttpTest extends ManagementHttpFixture {
     } finally {
       removeRole(logRole);
     }
-    ResponseEntity<String> anonymous = request("GET", USERS, null, null);
+    ResponseEntity<String> anonymous = request("GET", USERS + "?size=0", null, null);
     assertEquals(401, anonymous.getStatusCode().value());
     assertOneLog(anonymous, "UNAUTHENTICATED", false);
+    String admin = token("admin", ADMIN_PASSWORD);
+    ResponseEntity<String> invalid = request("GET", LOGS + "?limit=0", admin, null);
+    assertEquals(400, invalid.getStatusCode().value());
+    assertEquals(
+        0L,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM authorization_logs WHERE request_id=?",
+            Long.class,
+            invalid.getHeaders().getFirst("X-Request-Id")));
     ResponseEntity<String> allowed =
-        request("GET", USERS + "?q=do-not-store-this-query", token("admin", ADMIN_PASSWORD), null);
+        request("GET", USERS + "?q=do-not-store-this-query", admin, null);
     assertEquals(200, allowed.getStatusCode().value());
     assertOneLog(allowed, "AUTHORIZATION", true);
     assertEquals(

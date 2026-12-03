@@ -5,9 +5,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.ExternalIdentityContractFixture;
+import jakarta.persistence.EntityManagerFactory;
+import java.util.Arrays;
 import java.util.Map;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.annotation.DirtiesContext;
@@ -25,6 +30,31 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-resource-test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R23ExternalIdentityContractTest extends ExternalIdentityContractFixture {
+  @Autowired
+  private EntityManagerFactory entityManagerFactory;
+
+  /** 同一个操作判定应复用本次取得的组织授权事实。 */
+  @Test
+  @DisplayName("TC-R23 外部操作每次请求只查询一次人员所属组织祖先")
+  void R23_OperationReadsAuthorizationFactsOnce() {
+    String token = courseLogin();
+    Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    boolean previouslyEnabled = statistics.isStatisticsEnabled();
+    statistics.setStatisticsEnabled(true);
+    statistics.clear();
+    try {
+      assertTrue(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+      long ancestorQueries =
+          Arrays.stream(statistics.getQueries())
+              .filter(query -> query.startsWith("with recursive ancestors"))
+              .mapToLong(query -> statistics.getQueryStatistics(query).getExecutionCount())
+              .sum();
+      assertEquals(1L, ancestorQueries);
+    } finally {
+      statistics.setStatisticsEnabled(previouslyEnabled);
+    }
+  }
+
   /** 不能用同一短码把已停用的一条路由重新放行；菜单检查也必须读取当前值。 */
   @Test
   @DisplayName("TC-R23 多路由短码要求全部映射有效，菜单撤回即时生效")

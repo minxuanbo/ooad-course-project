@@ -10,4 +10,10 @@ public record ApplicationIdentityResult(
     List<String> roles,
     List<String> permissions,
     String system,
-    Map<String, List<RbacCatalog.Route>> permissionApis) {}
+    Map<String, List<RbacCatalog.Route>> permissionApis) {
+  /** 用本次应用投影中有效路由的实际方法和路径精确匹配。 */
+  public boolean allowsRoute(String method, String path) {
+    RbacCatalog.Route route = new RbacCatalog.Route(method, path);
+    return permissionApis.values().stream().anyMatch(routes -> routes.contains(route));
+  }
+}

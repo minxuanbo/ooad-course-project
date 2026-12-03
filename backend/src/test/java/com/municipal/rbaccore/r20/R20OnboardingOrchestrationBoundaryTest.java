@@ -9,22 +9,27 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.ddd.application.onboarding.DddOnboardingService;
 import com.municipal.rbaccore.service.ddd.domain.model.ApplicationOnboarding;
 import com.municipal.rbaccore.service.ddd.domain.model.ApplicationSystem;
+import com.municipal.rbaccore.service.ddd.domain.model.Department;
+import com.municipal.rbaccore.service.ddd.domain.model.Role;
+import com.municipal.rbaccore.service.ddd.domain.model.User;
 import com.municipal.rbaccore.service.ddd.domain.repository.OnboardingRepository;
-import com.municipal.rbaccore.service.port.auth.*;
+import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.onboarding.*;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.security.*;
 import com.municipal.rbaccore.service.structured.onboarding.StructuredOnboardingService;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
+import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 端口故障的纯技术分类，不替代真实MySQL事务与协议契约。 */
 class R20OnboardingOrchestrationBoundaryTest {
-  /** 待接入只把明确403分类为PENDING，网络无状态和401都须保留失败。 */
+  /** 待接入只把明确403分类为PENDING，分类和校验共用一次读取的配置。 */
   @Test
   @DisplayName("TC-R20 待接入协议失败按实际状态分类，不能把网络或口令错误当成预期拒绝")
   void R20_ProbeStatusClassification() {
@@ -33,10 +38,11 @@ class R20OnboardingOrchestrationBoundaryTest {
     ReflectionTestUtils.setField(row, "id", 2L);
     row.setConnectionStatus(ConnectionStatus.PENDING);
     when(systems.findById(2L)).thenReturn(Optional.of(row));
-    AuthenticationUseCase auth = mock(AuthenticationUseCase.class);
-    IdentityResult identity = new IdentityResult();
-    identity.setManagementLevel(5);
-    when(auth.me("header")).thenReturn(identity);
+    CurrentIdentity actor = new CurrentIdentity(1L, "admin", 1L);
+    StructuredGlobalManagementAccess structuredAccess = mock(StructuredGlobalManagementAccess.class);
+    when(structuredAccess.require("header")).thenReturn(actor);
+    StructuredPersonnelAuthority authority = mock(StructuredPersonnelAuthority.class);
+    when(authority.level(actor)).thenReturn(5);
     OnboardingCodec codec = mock(OnboardingCodec.class);
     when(codec.fingerprint(any(), any())).thenReturn("fingerprint");
     IdentityProtocolProbe probe = mock(IdentityProtocolProbe.class);
@@ -56,8 +62,8 @@ class R20OnboardingOrchestrationBoundaryTest {
             mock(ApplicationProfileJpaRepository.class),
             mock(ApiOperationJpaRepository.class),
             new OperationMetadataJson(new com.fasterxml.jackson.databind.ObjectMapper()),
-            mock(StructuredGlobalManagementAccess.class),
-            auth,
+            structuredAccess,
+            authority,
             mock(ManagementAuthorization.class),
             codec,
             mock(OpenApiReader.class),
@@ -76,11 +82,19 @@ class R20OnboardingOrchestrationBoundaryTest {
                     List.of(
                         new ApplicationOnboarding.RoleOption(
                             3L, "employee", "员工", "SYSTEM_BUILTIN", true)))));
+    ManagementAccessUseCase dddAccess = mock(ManagementAccessUseCase.class);
+    when(dddAccess.require("header")).thenReturn(actor);
+    UserRepository users = mock(UserRepository.class);
+    Department root = new Department(1L, "HQ", "本部", null, Department.Type.HEADQUARTERS, false);
+    Role admin = new Role(1L, "admin", "管理员", Role.ADMIN_LEVEL, true, Set.of());
+    when(users.find(new User.Key(actor.id())))
+        .thenReturn(Optional.of(new User(1L, "admin", "hash", "管理员", null, null,
+            root, true, Set.of(admin))));
     DddOnboardingService ddd =
         new DddOnboardingService(
             repository,
-            mock(ManagementAccessUseCase.class),
-            auth,
+            dddAccess,
+            users,
             mock(ManagementAuthorization.class),
             null,
             codec,
@@ -108,5 +122,10 @@ class R20OnboardingOrchestrationBoundaryTest {
           List.of("FAIL", "FAIL", "PENDING"),
           report.protocolChecks().stream().map(OnboardingReport.Check::status).toList());
     }
+    verify(structuredAccess).require("header");
+    verify(dddAccess).require("header");
+    verify(systems).findById(2L);
+    verify(repository).find(new ApplicationOnboarding.Key(2L));
+    verify(repository, never()).findSystem(any());
   }
 }

@@ -26,6 +26,37 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R05ManagementAuthorizationHttpTest extends ManagementHttpFixture {
+  /** 人员查询的请求参数不能先于管理身份和当前API权限判定。 */
+  @Test
+  @DisplayName("TC-R05 人员查询先验证登录和实际读取权，再校验分页参数")
+  void R05_PersonnelListChecksAccessBeforeInvalidPagination() throws Exception {
+    String invalidPage = USERS + "?size=0";
+    long account = fixture("t05-denied-list", null, null, PASSWORD);
+    long role = createRole("t05-login-only-list", "rbac.login");
+    try {
+      jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", account, role);
+      String noRead = token("t05-denied-list", PASSWORD);
+      assertEquals(401, request("GET", invalidPage, null, null).getStatusCode().value());
+      ResponseEntity<String> denied = request("GET", invalidPage, noRead, null);
+      assertEquals(403, denied.getStatusCode().value());
+      String requestId = denied.getHeaders().getFirst("X-Request-Id");
+      assertNotNull(requestId);
+      assertEquals(
+          1,
+          jdbc.queryForObject(
+              "SELECT count(*) FROM authorization_logs WHERE request_id=?"
+                  + " AND event_type='AUTHORIZATION' AND http_status=403 AND allowed=0"
+                  + " AND reason='PERMISSION_DENIED'",
+              Integer.class,
+              requestId));
+      String admin = token("admin", ADMIN_PASSWORD);
+      assertEquals(400, request("GET", invalidPage, admin, null).getStatusCode().value());
+    } finally {
+      removeFixture(account);
+      removeRole(role);
+    }
+  }
+
   /** 撤回管理准入后，本人查询、管理请求和再次登录均按当前授权拒绝。 */
   @Test
   @DisplayName("TC-R05 角色撤回与名称变化不绕过实际授权")

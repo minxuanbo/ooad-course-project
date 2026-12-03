@@ -8,7 +8,6 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
-import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.resource.ApiPageResult;
 import com.municipal.rbaccore.service.port.resource.ApiQuery;
@@ -25,11 +24,14 @@ import com.municipal.rbaccore.service.port.resource.SystemResult;
 import com.municipal.rbaccore.service.port.resource.UpdateApiCommand;
 import com.municipal.rbaccore.service.port.resource.UpdatePermissionCommand;
 import com.municipal.rbaccore.service.port.resource.UpdateSystemCommand;
+import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import com.municipal.rbaccore.service.structured.onboarding.StructuredOnboardingService;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
+import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
@@ -53,7 +55,7 @@ public class StructuredResourceService implements ResourceUseCase {
   private final PermissionJpaRepository permissions;
   private final ApiResourceJpaRepository apis;
   private final StructuredGlobalManagementAccess access;
-  private final AuthenticationUseCase authentication;
+  private final StructuredPersonnelAuthority authority;
   private final StructuredOnboardingService onboarding;
 
   /** 使用同一数据库谓词完成筛选、计数和分页，越末页保留真实总数。 */
@@ -97,9 +99,9 @@ public class StructuredResourceService implements ResourceUseCase {
   /** 根锁内检查已保存配置，统一维护外部应用的启用状态。 */
   @Override
   public SystemResult patchSystem(String header, Long id, UpdateSystemCommand command) {
-    return write(
+    return writeAsActor(
         header,
-        () -> {
+        actor -> {
           ApplicationSystemEntity system = selectSystem(id);
           if (RbacCatalog.SYSTEM_CODE.equals(system.getCode())) {
             CloneFactory.copyNotNull(system, command);
@@ -107,8 +109,7 @@ public class StructuredResourceService implements ResourceUseCase {
           } else {
             Boolean enabled = requestedAvailability(command);
             if (Boolean.TRUE.equals(enabled)) {
-              if (!Integer.valueOf(5).equals(authentication.me(header).getManagementLevel()))
-                throw BusinessException.scopeDenied();
+              if (authority.level(actor) != 5) throw BusinessException.scopeDenied();
               onboarding.requireReady(system);
             }
             if (enabled != null) {
@@ -299,8 +300,13 @@ public class StructuredResourceService implements ResourceUseCase {
 
   /** 所有资源写入共用根锁；拿锁后再读身份/授权，数据库错误在实际保存边界翻译。 */
   private <T> T write(String header, Supplier<T> change) {
+    return writeAsActor(header, actor -> change.get());
+  }
+
+  /** 复用锁后身份执行状态规则，资源写冲突保持统一语义。 */
+  private <T> T writeAsActor(String header, Function<CurrentIdentity, T> change) {
     try {
-      return access.write(header, change);
+      return access.writeAsActor(header, change);
     } catch (DataAccessException | TransactionException exception) {
       throw new BusinessException(409, "DATA_CONFLICT", "资源保存冲突，请刷新后重试");
     }

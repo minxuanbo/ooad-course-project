@@ -105,7 +105,7 @@
       ],
       "support": [
         "require",
-        "write"
+        "writeAsActor"
       ],
       "fields": [
         "id",
@@ -139,7 +139,7 @@
       ],
       "support": [
         "require",
-        "write"
+        "writeAsActor"
       ],
       "fields": [
         "id",
@@ -323,7 +323,7 @@
       ],
       "support": [
         "require",
-        "write"
+        "writeAsActor"
       ],
       "fields": [
         "id",
@@ -433,7 +433,14 @@
         "code",
         "enabled",
         "connectionStatus"
-      ]
+      ],
+      "administrator": {
+        "role": "authority",
+        "type": "StructuredPersonnelAuthority",
+        "methods": [
+          "level"
+        ]
+      }
     }
   }
 ]

@@ -265,7 +265,7 @@
       "methods": [],
       "policy": "ManagementAccessUseCase",
       "policyMethods": [
-        "+ require(header: String): void"
+        "+ require(header: String): CurrentIdentity"
       ],
       "serviceMethods": [
         "+ list(header, query): LogPageResult"
@@ -480,7 +480,7 @@
         "+ global(facts, departmentId): boolean {static}"
       ],
       "serviceMethods": [
-        "+ require(header): void"
+        "+ require(header): CurrentIdentity"
       ],
       "adapter": "JpaOrganizationRepositoryAdapter",
       "repoRole": "scope",
@@ -493,7 +493,8 @@
       "port": "OnboardingUseCase",
       "repository": "OnboardingRepository",
       "repoMethods": [
-        "+ find(key: ApplicationOnboarding.Key): Optional<ApplicationOnboarding>",
+        "+ findSystem(key): Optional<ApplicationSystem>",
+        "+ find(key): Optional<ApplicationOnboarding>",
         "+ save(value: ApplicationOnboarding): void"
       ],
       "model": "ApplicationOnboarding",
@@ -511,6 +512,7 @@
         "+ fingerprint(plan, facts): String"
       ],
       "serviceMethods": [
+        "+ checkTarget(header, id): void",
         "+ snapshot(header, id): OnboardingSnapshot",
         "+ save(header, id, plan, activate): OnboardingSnapshot",
         "+ check(header, id, plan, account, password): OnboardingReport",
@@ -518,7 +520,12 @@
       ],
       "adapter": "JpaOnboardingRepositoryAdapter",
       "repoRole": "repository",
-      "supportRole": "codec"
+      "supportRole": "codec",
+      "administratorRepository": {
+        "role": "users",
+        "type": "UserRepository",
+        "method": "+ find(key: User.Key): Optional<User>"
+      }
     }
   ],
   "scenarios": [
@@ -1931,8 +1938,16 @@
           [
             1,
             3,
-            "enabled = countByDepartmentIdInAndEnabledTrue(scopeIds)"
+            "enabled = countByDepartmentIdInAndEnabledTrue(departmentIds)"
           ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "从已装配的组织树提取 departmentIds，再查询启用人数。"
+            ]
+          }
         ]
       },
       "ddd": {

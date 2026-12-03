@@ -13,6 +13,7 @@ import com.municipal.rbaccore.service.ddd.domain.model.SearchCriteria;
 import com.municipal.rbaccore.service.port.user.UserQuery;
 import com.municipal.rbaccore.shared.OrganizationManagementHttpFixture;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -80,6 +81,31 @@ class R06OrganizationDirectoryHttpTest extends OrganizationManagementHttpFixture
                       .isEmpty());
               jdbc.update("UPDATE departments SET deleted=1 WHERE id=3");
               assertTrue(directory.department(3L).isEmpty());
+              status.setRollbackOnly();
+            });
+  }
+
+  /** 按当前父子关系分别读祖先和后代，遇到墓碑中断遍历。 */
+  @Test
+  @DisplayName("TC-R06 部门递归查询包含自身和有效路径，墓碑阻断遍历")
+  void R06_RecursiveDepartmentQueriesStopAtTombstones() {
+    new TransactionTemplate(transactions)
+        .executeWithoutResult(
+            status -> {
+              jdbc.update(
+                  "INSERT INTO departments(id,code,name,parent_id)"
+                      + " VALUES(4,'peer-dept','兄弟部门',1)");
+              assertEquals(Set.of(1L, 2L, 3L), departmentRows.ancestorIds(3L));
+              assertEquals(List.of(2L, 3L), departmentRows.subtreeIds(2L).stream().sorted().toList());
+              assertEquals(List.of(3L), departmentRows.subtreeIds(3L));
+              assertTrue(departmentRows.ancestorIds(99999L).isEmpty());
+              assertTrue(departmentRows.subtreeIds(99999L).isEmpty());
+
+              jdbc.update("UPDATE departments SET deleted=1 WHERE id=2");
+              assertEquals(Set.of(3L), departmentRows.ancestorIds(3L));
+              assertEquals(List.of(1L, 4L), departmentRows.subtreeIds(1L).stream().sorted().toList());
+              assertTrue(departmentRows.ancestorIds(2L).isEmpty());
+              assertTrue(departmentRows.subtreeIds(2L).isEmpty());
               status.setRollbackOnly();
             });
   }
