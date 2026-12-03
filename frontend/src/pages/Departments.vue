@@ -210,7 +210,8 @@ function canReadDepartmentRoles() {
   return canRoute('GET', '/departments') && canRoute('GET', '/roles')
 }
 /** 身份或目录能力变化时清除旧目录与成员弹窗，重新读取组织。 */
-watch(identityKey, () => {
+const directoryIdentity = computed((previous) => session.authorizationUnavailable ? previous : identityKey())
+watch(directoryIdentity, () => {
   generation.cancel()
   nodes.value = []
   selectedId.value = null
@@ -221,7 +222,10 @@ watch(identityKey, () => {
   else busy.value = false
 })
 /** 角色目录失去读权限时关闭抽屉，写资格变化由当前表单处理。 */
-watch([() => session.token, canReadDepartmentRoles], ([token, readable], [previousToken]) => {
+const departmentRolesReadable = computed((previous) => session.authorizationUnavailable
+  ? previous
+  : canReadDepartmentRoles())
+watch([() => session.token, departmentRolesReadable], ([token, readable], [previousToken]) => {
   if (!roleDepartment.value || (token === previousToken && readable)) return
   roleDepartment.value = null
   if (token && token === previousToken) notify('部门或角色目录读取权限已变化，请刷新后重试。')

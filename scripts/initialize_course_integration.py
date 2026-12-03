@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def manifest(snapshot, configuration, catalog):
     """回执绑定不可变来源与接入规则，不绑定后续角色、启停或显示名调整。"""
     payload = {
-        'configuration': configuration, 'catalog': catalog,
+        'configuration': {key: value for key, value in configuration.items() if key != 'permissionParents'},
+        'catalog': catalog,
         'users': sorted(user['id'] for user in snapshot['users']),
         'sources': sorted(snapshot['sources'], key=lambda item: (item['kind'], item['key'])),
     }
@@ -207,6 +208,27 @@ def operation_catalog_sql(system_variable, system, operations, login_code):
     return statements
 
 
+def permission_parents(configuration, codes, routes):
+    """验证首次目录的每条分支都通过已登记菜单连到登录根。"""
+    login = configuration['admissionPermission']
+    menus = set(configuration['menuCodes']) | {login}
+    configured = configuration.get('permissionParents', {})
+    if (not isinstance(configured, dict) or not menus.issubset(codes)
+            or menus.intersection(routes) or login in configured
+            or any(child not in codes or not isinstance(parent, str) or parent not in menus
+                   for child, parent in configured.items())):
+        raise ValueError('COURSE_PERMISSION_TREE_INVALID')
+    parents = {code: configured.get(code, login) for code in codes if code != login}
+    for menu in menus - {login}:
+        visited = set()
+        while menu != login:
+            if menu in visited:
+                raise ValueError('COURSE_PERMISSION_TREE_INVALID')
+            visited.add(menu)
+            menu = parents[menu]
+    return parents
+
+
 def rbac_initialization_sql(plan, configuration, catalog, operations=None):
     """根锁内一次发布接入目录、角色、权限、人员关系与回执，不改变五角色级别。"""
     roles = plan['role_codes']
@@ -220,18 +242,23 @@ def rbac_initialization_sql(plan, configuration, catalog, operations=None):
         statements.append('SET @course_' + key + '=LAST_INSERT_ID();')
     routes = catalog['routes']
     codes = catalog['display'] + sorted(routes)
-    if len(set(codes)) != len(codes) or configuration['admissionPermission'] not in codes:
+    login = configuration['admissionPermission']
+    if len(set(codes)) != len(codes) or login not in codes:
         raise ValueError('CATALOG_INVALID')
+    parents = permission_parents(configuration, codes, routes)
+    menus = set(configuration['menuCodes']) | {login}
+    label_suffixes = {'MENU': '菜单', 'API': '接口', 'BUTTON': ''}
     api_variables = {}
     for code in codes:
         entries = routes.get(code, [])
-        kind = 'API' if code in routes else 'MENU' if code in configuration['menuCodes'] else 'BUTTON'
+        kind = 'API' if code in routes else 'MENU' if code in menus else 'BUTTON'
+        name = catalog['names'][code].removesuffix(label_suffixes[kind]) or catalog['names'][code]
         statements.append('INSERT INTO permissions(system_id,parent_id,code,name,type,enabled) VALUES(@course_system,NULL,'
-                          + ','.join(sql_text(value) for value in (code, catalog['names'][code], kind)) + ',1);')
+                          + ','.join(sql_text(value) for value in (code, name, kind)) + ',1);')
         statements.append('SET @course_permission=LAST_INSERT_ID();')
         for ident in plan['admin_role_ids']:
             statements.append(f'INSERT INTO role_permissions VALUES({ident},@course_permission);')
-        if code == configuration['admissionPermission']:
+        if code == login:
             statements.append('INSERT INTO role_permissions VALUES(@course_teacher,@course_permission),(@course_student,@course_permission);')
         else:
             statements.append('INSERT INTO role_permissions VALUES(@course_administrator,@course_permission);')
@@ -244,13 +271,18 @@ def rbac_initialization_sql(plan, configuration, catalog, operations=None):
                                   + sql_text(method) + ',' + sql_text(route) + ',1);')
                 statements.append('SET ' + variable + '=LAST_INSERT_ID();')
             statements.append('INSERT INTO permission_apis VALUES(@course_permission,' + api_variables[pair] + ');')
+    for child, parent in parents.items():
+        statements.append('UPDATE permissions child JOIN permissions parent ON parent.system_id=child.system_id'
+                          ' AND parent.code=' + sql_text(parent)
+                          + ' SET child.parent_id=parent.id WHERE child.system_id=@course_system'
+                          ' AND child.code=' + sql_text(child) + ';')
     for key in ('teachers', 'students', 'administrators'):
         variable = {'teachers': '@course_teacher', 'students': '@course_student',
                     'administrators': '@course_administrator'}[key]
         for ident in plan[key]:
             statements.append(f'INSERT INTO user_roles VALUES({ident},{variable});')
     if operations is not None:
-        statements.extend(operation_catalog_sql('@course_system', plan['system'], operations, configuration['admissionPermission']))
+        statements.extend(operation_catalog_sql('@course_system', plan['system'], operations, login))
     statements.append('INSERT INTO bootstrap_receipts(seed_key,manifest_sha256,completed_at) VALUES('
                       + sql_text(configuration['seedKey']) + ',' + sql_text(plan['manifest']) + ',UTC_TIMESTAMP(3));')
     return '\n'.join(statements + ['COMMIT;'])

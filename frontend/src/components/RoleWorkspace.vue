@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { api, canRoute, notify, refreshSession, session } from '../api.js'
 import { errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
 import Modal from './Modal.vue'
@@ -235,6 +235,13 @@ function resetFilters() {
   roleType.value = ''
   load(0)
 }
+/** 本人能力确认撤回时关闭已读权限表单；临时暂停仍保留草稿。 */
+watch(
+  [() => session.authorizationUnavailable, () => canRoute('GET', '/roles/{id}/permissions')],
+  ([suspended, readable]) => {
+    if (!suspended && !readable) assigning.value = null
+  },
+)
 onMounted(() => load())
 onUnmounted(() => {
   generation.cancel()

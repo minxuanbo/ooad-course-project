@@ -16,6 +16,7 @@ import com.municipal.rbaccore.service.port.resource.ApiResult;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.CreateSystemCommand;
 import com.municipal.rbaccore.service.port.resource.PermissionApisResult;
+import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.resource.ReplacePermissionApisCommand;
 import com.municipal.rbaccore.service.port.resource.ResourcePermissionResult;
 import com.municipal.rbaccore.service.port.resource.ResourceUseCase;
@@ -171,6 +172,8 @@ public class StructuredResourceService implements ResourceUseCase {
     for (PermissionEntity permission : permissions.findBySystemIdOrderByIdAsc(system.getId())) {
       ResourcePermissionResult result = permissionResult(permission);
       result.setLogin(permission.getCode().equals(loginCode));
+      result.setIncludedInMenu(
+          RbacCatalog.SYSTEM_CODE.equals(system.getCode()) && includedInMenu(permission));
       result.setChildren(new ArrayList<>());
       indexed.put(permission.getId(), result);
     }
@@ -184,6 +187,21 @@ public class StructuredResourceService implements ResourceUseCase {
       }
     }
     return roots;
+  }
+
+  /** 基础读取只有被启用的对应菜单完整映射时，才从新增选权候选中收起。 */
+  private boolean includedInMenu(PermissionEntity permission) {
+    PermissionEntity parent = permission.getParent();
+    if (parent == null || parent.getType() != PermissionType.MENU || !parent.isEnabled()
+        || permission.getType() != PermissionType.BUTTON
+        || !RbacCatalog.isMenuBaseRead(permission.getCode(), parent.getCode())
+        || permission.getApis().isEmpty()) {
+      return false;
+    }
+    Set<Long> menuApiIds = new HashSet<>();
+    parent.getApis().forEach(api -> menuApiIds.add(api.getId()));
+    return permission.getApis().stream()
+        .allMatch(api -> "GET".equals(api.getHttpMethod()) && menuApiIds.contains(api.getId()));
   }
 
   /** 同一个系统及搜索谓词负责范围、分页和总数，极大越末页不进入JPA偏移转换。 */

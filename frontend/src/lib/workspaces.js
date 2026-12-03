@@ -1,5 +1,7 @@
 import { resourcePageAvailable } from './presentation.js'
 
+export const suspendedWorkspaceKey = Symbol('suspendedWorkspace')
+
 export const overviewWorkspace = {
   path: '/', label: '总览', group: '工作台', icon: 'overview', capability: '/overview',
 }

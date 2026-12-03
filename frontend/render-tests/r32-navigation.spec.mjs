@@ -35,6 +35,29 @@ test('TC-R32 旧人员列表只读授权不依赖新增的菜单基础读取集�
   expect(state.denied).toEqual([])
 })
 
+for (const canReadResources of [true, false]) {
+  test(`TC-R32 直达RBAC应用配置时按资源目录读取权${canReadResources ? '跳转' : '拒绝跳转'}`, async ({ page }) => {
+    const grants = ['GET /api/systems/{id}/onboarding']
+    if (canReadResources) grants.push('GET /api/permissions/tree')
+    const state = await fixture(page, grants)
+    await page.route('**/api/systems/41/onboarding', (route) => route.fulfill({
+      status: 409,
+      json: { code: 'ONBOARDING_RBAC_RESERVED', message: 'RBAC自身请在资源与API中维护' },
+    }))
+
+    await page.goto('/applications/41/onboarding')
+    if (canReadResources) {
+      await expect(page).toHaveURL(/\/resources$/)
+      await expect(page.getByRole('heading', { name: '资源与API', level: 1 })).toBeVisible()
+    } else {
+      await expect(page).toHaveURL(/\/applications\/41\/onboarding$/)
+      await expect(page.getByRole('alert')).toContainText('RBAC自身请在资源与API中维护')
+      expect(state.calls.some(({ path }) => path === '/api/permissions/tree')).toBe(false)
+    }
+    expect(state.denied).toEqual([])
+  })
+}
+
 test('TC-R32 失去当前菜单后隐藏旧工作区和已读数据', async ({ page }) => {
   const grants = ['GET /api/users', 'PATCH /api/users/{id}/status']
   const state = await fixture(page, grants, { revokeStatus: true })
@@ -94,4 +117,61 @@ test('TC-R32 撤销登录资格后退出当前工作区并清理本机令牌', a
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(await page.evaluate(() => sessionStorage.getItem('rbacToken'))).toBeNull()
   expect(state.calls.filter(({ path }) => path === '/api/users')).toHaveLength(listReads)
+})
+
+test('TC-R32 候选读取被拒且本人核验超时时暂停页面，恢复后仍可提交跨应用草稿', async ({ page }) => {
+  const state = await fixture(page, [
+    'GET /api/roles', 'GET /api/roles/{id}/permissions', 'PUT /api/roles/{id}/permissions',
+    'GET /api/systems', 'GET /api/permissions/tree',
+  ])
+  const applications = [{ id: 1, name: '管理应用' }, { id: 2, name: '课程应用' }]
+  const firstApplication = [
+    { id: 9, name: '测试菜单', type: 'MENU', enabled: true },
+    { id: 10, name: '查看管理资料', type: 'BUTTON', enabled: true },
+  ]
+  const secondApplication = [{ id: 20, name: '查看课程资料', type: 'MENU', enabled: true }]
+  let identityTimeout = false
+  let draftSaved
+  await page.route('**/api/systems', (route) =>
+    route.fulfill({ json: { code: 'OK', data: applications } }))
+  await page.route('**/api/me', (route) =>
+    identityTimeout ? route.abort('timedout') : route.fallback())
+  await page.route('**/api/permissions/tree?*', (route) => {
+    const systemId = new URL(route.request().url()).searchParams.get('systemId')
+    if (systemId === '2' && identityTimeout) {
+      return route.fulfill({
+        status: 403, json: { code: 'PERMISSION_DENIED', message: '测试候选访问被拒绝' },
+      })
+    }
+    return route.fulfill({ json: { code: 'OK', data: systemId === '2' ? secondApplication : firstApplication } })
+  })
+  await page.route('**/api/roles/7/permissions', (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    draftSaved = route.request().postDataJSON().ids
+    return route.fulfill({ json: { code: 'OK', data: { roleId: 7, ids: draftSaved } } })
+  })
+
+  await page.getByRole('navigation').getByRole('link', { name: '角色与权限', exact: true }).click()
+  await page.getByRole('button', { name: '配置权限', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('checkbox', { name: /查看管理资料/ }).check()
+
+  identityTimeout = true
+  await dialog.getByRole('combobox', { name: '所属系统' }).selectOption('2')
+  const paused = page.getByRole('heading', { name: '暂时无法核验权限', exact: true })
+  await expect(paused).toBeFocused()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '保存完整集合', exact: true })).toHaveCount(0)
+  expect(draftSaved).toBeUndefined()
+
+  identityTimeout = false
+  await page.getByRole('button', { name: '重新核验权限', exact: true }).click()
+  await expect(dialog.getByRole('combobox', { name: '所属系统' })).toHaveValue('2')
+  await dialog.getByRole('button', { name: '重试候选', exact: true }).click()
+  await dialog.getByRole('checkbox', { name: /查看课程资料/ }).check()
+  await dialog.getByRole('button', { name: '保存完整集合', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(draftSaved).toEqual([9, 10, 20])
+  expect(state.errors).toEqual([])
 })

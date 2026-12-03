@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { api, canRoute, notify, session, refreshSession } from '../api.js'
-import { applicationEnabled, errorText } from '../lib/presentation.js'
+import { applicationEnabled, errorText, resourcePageAvailable } from '../lib/presentation.js'
 import PageActions from '../components/PageActions.vue'
 import AppIcon from '../components/AppIcon.vue'
 import Modal from '../components/Modal.vue'
@@ -47,11 +47,11 @@ const apiKey = (item) => item.method + ' ' + item.path
 const baseline = computed(() => snapshot.value?.plan)
 const rows = computed(() => {
   const permissions = draft.value?.permissions || []
-  const indexes = new Map(permissions.map((item, index) => [item.code, index]))
   return permissionRows(permissions.map((item, index) => ({
     ...item,
-    id: index,
-    parentId: indexes.get(item.parentCode) ?? null,
+    id: item.code,
+    index,
+    parentId: item.parentCode,
     login: item.code === draft.value.loginPermissionCode,
   })))
 })
@@ -94,7 +94,7 @@ function acceptSnapshot(result) {
   if (!draft.value.loginPermissionCode) {
     if (!draft.value.permissions.some((item) => item.code === 'LOGIN')) {
       draft.value.permissions.push({
-        code: 'LOGIN', name: '登录应用', type: 'BUTTON', parentCode: null, enabled: true, apiKeys: [],
+        code: 'LOGIN', name: '登录应用', type: 'MENU', parentCode: null, enabled: true, apiKeys: [],
       })
     }
     draft.value.loginPermissionCode = 'LOGIN'
@@ -131,6 +131,8 @@ async function load() {
       apiForm.value = { method: 'GET', path: '', operationId: '' }
     }
   } catch (e) {
+    if (active && e.code === 'ONBOARDING_RBAC_RESERVED' && resourcePageAvailable(canRoute))
+      await router.replace('/resources')
     if (active) error.value = errorText(e)
   } finally {
     busy.value = false
@@ -668,8 +670,8 @@ onUnmounted(() => {
           >
             <template #default="{ node }">
               <button type="button" class="permission-choice"
-                :class="{ selected: selectedPermission === node.id }"
-                :aria-pressed="selectedPermission === node.id" @click="selectedPermission = node.id">
+                :class="{ selected: selectedPermission === node.index }"
+                :aria-pressed="selectedPermission === node.index" @click="selectedPermission = node.index">
                 {{ node.name }}<small>{{ permissionKind(node, true) }} · {{ node.code }}</small>
               </button>
             </template>

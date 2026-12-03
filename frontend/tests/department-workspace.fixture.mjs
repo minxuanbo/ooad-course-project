@@ -5,7 +5,9 @@ import {
   RequestGeneration,
   errorText,
 } from '../src/lib/presentation.js'
-import { canOpenWorkspace, overviewWorkspace, workspaceNavigation } from '../src/lib/workspaces.js'
+import {
+  canOpenWorkspace, overviewWorkspace, suspendedWorkspaceKey, workspaceNavigation,
+} from '../src/lib/workspaces.js'
 
 /** 运行真实部门页面脚本，用受控响应验证选中节点与授权变化，避免复制页面算法。 */
 function workspace(api, canRoute = () => true) {
@@ -90,6 +92,7 @@ function navigation(permissions, globalScope) {
   const allowed = new Set(permissions)
   const context = vm.createContext({
     ref: (value) => ({ value }),
+    provide() {},
     computed: (read) => ({
       get value() {
         return read()
@@ -102,6 +105,7 @@ function navigation(permissions, globalScope) {
     canRoute: (method, path, global) => allowed.has(path) && (!global || globalScope),
     canOpenWorkspace,
     overviewWorkspace,
+    suspendedWorkspaceKey,
     workspaceNavigation,
   })
   const source = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')

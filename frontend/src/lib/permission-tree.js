@@ -53,15 +53,24 @@ export function permissionRows(nodes) {
   return result.map(row => ({ ...row, hasChildren: branches.has(row.node.id) }))
 }
 
-/** 搜索暂时打开匹配路径，清除搜索恢复原折叠状态。 */
-export function visiblePermissionRows(rows, search, collapsed) {
+/** 隐藏项仍可用其名称搜索到祖先；折叠只使用当前展示的层级。 */
+export function visiblePermissionRows(rows, search, collapsed, hiddenIds) {
+  const displayed = hiddenIds?.size ? withoutHiddenRows(rows, hiddenIds) : rows
   const query = search.trim().toLowerCase()
-  if (!query) return rows.filter(row => row.ancestors.every(id => !collapsed.has(id)))
+  if (!query) return displayed.filter(row => row.ancestors.every(id => !collapsed.has(id)))
   const matching = new Set()
   for (const { node, ancestors } of rows) {
     if (!`${node.name} ${node.code}`.toLowerCase().includes(query)) continue
     matching.add(node.id)
     for (const id of ancestors) matching.add(id)
   }
-  return rows.filter(({ node }) => matching.has(node.id))
+  return displayed.filter(({ node }) => matching.has(node.id))
+}
+
+/** 隐藏祖先时保留下级路径，只有仍有可见子项的节点才可折叠。 */
+function withoutHiddenRows(rows, hiddenIds) {
+  const visible = rows.filter(({ node }) => !hiddenIds.has(node.id))
+    .map(({ node, ancestors }) => ({ node, ancestors: ancestors.filter(id => !hiddenIds.has(id)) }))
+  const parents = new Set(visible.flatMap(({ ancestors }) => ancestors.slice(-1)))
+  return visible.map(row => ({ ...row, hasChildren: parents.has(row.node.id) }))
 }

@@ -18,7 +18,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'saved', 'invalidated'])
 const selected = ref(new Set()),
   locked = ref(new Set()),
-  savedKinds = ref(new Map()),
+  savedPermissions = ref(new Map()),
   labels = ref(new Map()),
   ready = ref(false),
   loading = ref(false),
@@ -39,27 +39,31 @@ const initialGeneration = new RequestGeneration(),
   candidateGeneration = new RequestGeneration()
 const canBrowseCandidates = computed(() =>
   props.kind === 'permissions'
-    ? canRoute('GET', '/permissions/tree', true)
+    ? !props.readonly && canRoute('GET', '/permissions/tree', true)
     : !props.readonly || props.browseReadonly,
 )
 const summarizeCurrentSystem = computed(() =>
   props.kind === 'permissions' && canBrowseCandidates.value,
 )
 const candidateRows = computed(() => permissionRows(candidates.value))
+/** 仍可撤销历史直接授权，菜单覆盖的基础读取不提供重复的新增入口。 */
+const hiddenCandidateIds = computed(() => new Set(candidates.value
+  .filter(item => item.includedInMenu && !selected.value.has(item.id))
+  .map(item => item.id)))
 /** 有目录时按树序展示当前应用已选项，只读摘要按已有权限信息展示。 */
 const displayedSelected = computed(() => {
   if (!summarizeCurrentSystem.value) {
     return [...selected.value].sort((left, right) =>
-      Number(savedKinds.value.get(right) === '登录资格') -
-      Number(savedKinds.value.get(left) === '登录资格'),
+      Number(savedPermissions.value.get(right)?.login === true) -
+      Number(savedPermissions.value.get(left)?.login === true),
     )
   }
   return candidateRows.value.map(({ node }) => node.id).filter(id => selected.value.has(id))
 })
-const candidateKinds = computed(() =>
-  new Map(candidates.value.map(item => [item.id, permissionKind(item)])),
-)
-const displayedKinds = computed(() => summarizeCurrentSystem.value ? candidateKinds.value : savedKinds.value)
+const displayedKinds = computed(() => {
+  const items = summarizeCurrentSystem.value ? candidates.value : savedPermissions.value.values()
+  return new Map(Array.from(items, item => [item.id, permissionKind(item)]))
+})
 /** 完整已保存集合读取成功前，不展示可覆盖保存的空白编辑器。 */
 async function loadInitial() {
   const version = initialGeneration.next()
@@ -71,8 +75,8 @@ async function loadInitial() {
     if (!initialGeneration.current(version)) return
     selected.value = new Set(value.ids || value.roles?.map((item) => item.id) || [])
     locked.value = new Set(value.lockedRoleIds || [])
-    savedKinds.value = new Map(
-      props.kind === 'permissions' ? (value.items || []).map(item => [item.id, permissionKind(item)]) : [],
+    savedPermissions.value = new Map(
+      props.kind === 'permissions' ? (value.items || []).map(item => [item.id, item]) : [],
     )
     for (const item of value.items || value.roles || [])
       labels.value.set(item.id, item.name || `${item.method} ${item.path}`)
@@ -225,7 +229,7 @@ onUnmounted(() => {
         当前可移除已选权限。新增权限需要读取权限树。
       </p>
       <div class="candidate-workspace">
-        <form class="toolbar chooser-filters" @submit.prevent="loadCandidates(0)">
+        <form class="toolbar chooser-filters" @submit.prevent="kind !== 'permissions' && loadCandidates(0)">
           <label v-if="kind !== 'roles'">
             所属系统
             <select
@@ -242,7 +246,7 @@ onUnmounted(() => {
             搜索候选
             <input v-model="q" :disabled="!canBrowseCandidates || accessDenied || saving" maxlength="100" placeholder="名称或编码" />
           </label>
-          <button class="secondary" :disabled="!canBrowseCandidates || accessDenied || saving || loading || candidateBusy">查询</button>
+          <button v-if="kind !== 'permissions'" class="secondary" :disabled="!canBrowseCandidates || accessDenied || saving || loading || candidateBusy">查询</button>
         </form>
         <p v-if="candidateError" class="error" role="alert">
           {{ candidateError }}
@@ -253,6 +257,7 @@ onUnmounted(() => {
           <PermissionTree
             v-if="kind === 'permissions' && !candidateError"
             :rows="candidateRows"
+            :hidden-ids="hiddenCandidateIds"
             :query="q"
             label="候选权限树"
           >

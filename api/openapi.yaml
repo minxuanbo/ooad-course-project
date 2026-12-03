@@ -2860,6 +2860,9 @@ components:
         login:
           type: boolean
           description: 是否为当前应用登记的登录资格。标记不表示该节点已启用或调用者已获授权。
+        includedInMenu:
+          type: boolean
+          description: 是否为已被父菜单的实际映射完整覆盖的 RBAC 基础读取项。角色选权可收起该项的新增选择，已选和技术维护保持可见。
         children:
           type: array
           items:
@@ -2873,6 +2876,7 @@ components:
       - name
       - enabled
       - login
+      - includedInMenu
       - children
     SystemVO:
       type: object

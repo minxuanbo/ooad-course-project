@@ -49,6 +49,7 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
     assertTrue(login.path("login").booleanValue());
     long loginId = login.get("id").longValue();
     Set<String> menus = new HashSet<>();
+    Set<String> menuReads = new HashSet<>();
     login
         .get("children")
         .forEach(
@@ -63,6 +64,10 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
                       button -> {
                         assertTrue(button.path("login").isBoolean());
                         assertFalse(button.get("login").booleanValue());
+                        assertTrue(button.path("includedInMenu").isBoolean());
+                        if (button.get("includedInMenu").booleanValue()) {
+                          menuReads.add(button.get("code").asText());
+                        }
                       });
             });
     assertEquals(
@@ -75,6 +80,19 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
             "rbac.logs.menu",
             "rbac.departments.menu"),
         menus);
+    assertEquals(
+        Set.of(
+            "rbac.overview.read",
+            "rbac.departments.read",
+            "rbac.departments.tree.read",
+            "rbac.users.read",
+            "rbac.systems.read",
+            "rbac.systems.page.read",
+            "rbac.resources.read",
+            "rbac.apis.read",
+            "rbac.roles.read",
+            "rbac.logs.read"),
+        menuReads);
   }
 
   /** 外部应用沿既有保存字段识别登录项，无配置时树节点全部标记为普通权限。 */
@@ -265,6 +283,15 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
               .orElseThrow();
       assertEquals("BUTTON", login.get("type").asText());
       assertTrue(login.path("login").booleanValue());
+      JsonNode legacyTreeRead =
+          roots.valueStream()
+              .filter(node -> PERSONNEL_MENU.equals(node.path("code").asText()))
+              .flatMap(node -> node.path("children").valueStream())
+              .filter(child -> "rbac.departments.tree.read".equals(child.path("code").asText()))
+              .findFirst()
+              .orElseThrow();
+      assertTrue(legacyTreeRead.path("includedInMenu").isBoolean());
+      assertFalse(legacyTreeRead.get("includedInMenu").booleanValue());
     } finally {
       jdbc.update("UPDATE permissions SET type=? WHERE id=?", loginType, loginId);
       menuIds.forEach(

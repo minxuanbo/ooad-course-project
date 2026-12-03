@@ -37,7 +37,14 @@ public class DddInitialAuthorizationService implements AuthorizationBootstrapUse
   private static final List<BootstrapPlan.PermissionSeed> PERMISSIONS =
       permissionSeeds(RbacCatalog.menuRoutes());
   private static final List<BootstrapPlan.PermissionSeed> RECEIPT_PERMISSIONS =
-      permissionSeeds(RbacCatalog.bootstrapReceiptMenuRoutes());
+      permissionSeeds(receiptMenuRoutes());
+
+  /** 延用已发布回执中的人员菜单映射，以便重复执行时保留实际目录。 */
+  private static Map<String, List<RbacCatalog.Route>> receiptMenuRoutes() {
+    Map<String, List<RbacCatalog.Route>> routes = new HashMap<>(RbacCatalog.menuRoutes());
+    routes.put("rbac.workspace", List.of(new RbacCatalog.Route("GET", "/api/users")));
+    return routes;
+  }
 
   /** 同一权限定义生成首次发布计划和既有回执的摘要输入。 */
   private static List<BootstrapPlan.PermissionSeed> permissionSeeds(

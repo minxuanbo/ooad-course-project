@@ -19,7 +19,7 @@ RBAC与老师课程工程是两个独立业务系统。RBAC提供通用授权目
 | --- | --- |
 | [catalog.json](../integrations/course/catalog.json) | 应用、角色、中文权限名、短码与全部必要路由 |
 | [operations.json](../integrations/course/operations.json) | operationId、方法/模板及全局门禁适用角色；由独立首次脚本导入api_operations，后续在应用配置中维护 |
-| [initialization.json](../integrations/course/initialization.json) | `roles` 定义首次接入使用的 `teacher`、`student`、`course-admin` 稳定角色编码，`admissionPermission` 定义课程应用准入短码 `LOGIN`。首次接入脚本据此创建应用预置角色并分配给人员。 |
+| [initialization.json](../integrations/course/initialization.json) | `roles` 定义首次接入使用的 `teacher`、`student`、`course-admin` 稳定角色编码，`admissionPermission` 定义课程应用准入短码 `LOGIN`。`permissionParents` 定义首次接入时 RBAC 权限目录中的菜单与下级。 |
 
 ## 2. 身份与授权链
 
@@ -42,6 +42,8 @@ RBAC 准入成功后，课程以统一身份 `subject` 查询本地 Teacher 和 
 单一身份直接打开教师课程 `/teacher/courses` 或学生课程 `/student/courses`。有两种身份时显示“选择工作台”，可从工作区返回入口选择另一种身份。无档案时页面显示“已登录”并提示联系课程管理员核对绑定。访问工作区路由时，课程页面重新读取 `/me` 核对对应档案。管理页面另查现有权限。 [课程构建副本补丁及测试](../integrations/course/course-unified-login.patch)
 
 在 RBAC“人员管理”可核对账号角色，在“角色与权限”可核对这些角色是否授予课程 `LOGIN`。首次接入的“课程教师资格”和“课程学生资格”继续提供 `LOGIN`，其 `teacher` 和 `student` 编码仍属于 RBAC 角色配置。`course-admin` 是首次接入预置的管理权限集合。实际管理请求检查对应操作短码，例如全局课程读取检查 `CV`，新建学期检查 `TC`。具体课程对象仍遵循各自的业务访问条件。 [首次接入配置](../integrations/course/initialization.json) · [课程权限短码目录](../integrations/course/catalog.json)
+
+首次接入的 RBAC 权限树以 `LOGIN` 为根，按课程、学期、教师和日志四个业务菜单组织操作。例如 `TC` 新建学期在 `MTR` 学期管理下。`IDR`、`IDU` 是应用级组织目录权限，直接挂在登录根下。父级仅表达目录关系，各短码继续独立授权。布局配置用于首次生成目录，现有回执的计算与重试仍沿用原有输入。已接入的应用可由获准管理员在应用配置中维护现有节点关系。 [首次接入配置](../integrations/course/initialization.json)
 
 首次接入脚本只建立初始数据中的档案绑定。课程名册新增或导入时新建的学生档案以 `user_id=NULL` 保存。RBAC 登录标识恰好与学号相同的账号可以通过应用准入，但只有匹配可信绑定后才会获得学生工作区。该账号没有其他已绑定身份时，登录后显示待分配状态。当前课程系统没有为后续学生建立或调整统一账号绑定的在线入口，该能力属于独立的课程名册维护工作。 [首次身份分配与恢复](#4-首次身份分配与恢复)
 
