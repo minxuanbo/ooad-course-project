@@ -4,7 +4,6 @@ import com.municipal.rbaccore.service.ddd.application.support.DddWrite;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.PermissionTreePolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.*;
-import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.resource.*;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
@@ -26,7 +25,7 @@ public class DddResourceService implements ResourceUseCase {
   private final PermissionRepository permissions;
   private final ApiResourceRepository apis;
   private final OnboardingRepository onboarding;
-  private final AuthenticationUseCase authentication;
+  private final UserRepository users;
   private final ManagementAccessUseCase access;
   private final DddWrite writes;
 
@@ -65,9 +64,9 @@ public class DddResourceService implements ResourceUseCase {
   /** 根锁内用已保存配置核实启用资格，再保存同一目录事实。 */
   @Override
   public SystemResult patchSystem(String header, Long id, UpdateSystemCommand command) {
-    return writes.global(
+    return writes.globalAsActor(
         header,
-        () -> {
+        actor -> {
           ApplicationSystem system = selectSystem(id);
           ApplicationSystem.Connection status =
               command.getConnectionStatus() == null
@@ -79,8 +78,11 @@ public class DddResourceService implements ResourceUseCase {
           }
           Boolean enabled = requestedAvailability(command.getEnabled(), status);
           if (Boolean.TRUE.equals(enabled)) {
-            if (!Integer.valueOf(5).equals(authentication.me(header).getManagementLevel()))
-              throw BusinessException.scopeDenied();
+            User user =
+                users.find(new User.Key(actor.id()))
+                    .filter(User::enabled)
+                    .orElseThrow(BusinessException::unauthorized);
+            if (user.level() != Role.ADMIN_LEVEL) throw BusinessException.scopeDenied();
             ApplicationOnboarding saved =
                 onboarding.find(new ApplicationOnboarding.Key(system.id()))
                     .orElseThrow(BusinessException::scopeDenied);

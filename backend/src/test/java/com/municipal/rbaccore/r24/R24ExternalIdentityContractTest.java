@@ -133,6 +133,14 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     assertEquals(
         "MANAGEMENT_SCOPE_DENIED",
         request(DIRECTORY, HttpMethod.GET, token, null, 403).path("code").asText());
+    assertEquals(
+        1,
+        jdbc.queryForObject(
+            "SELECT count(*) FROM authorization_logs WHERE request_path=?"
+                + " AND event_type='AUTHORIZATION' AND http_status=403 AND allowed=0"
+                + " AND reason='MANAGEMENT_SCOPE_DENIED'",
+            Integer.class,
+            DIRECTORY));
     request(DIRECTORY + "?parentId=3", HttpMethod.GET, token, null, 200);
     jdbc.update("DELETE FROM import_sources WHERE source_key='总公司'");
     assertEquals(

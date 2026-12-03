@@ -15,6 +15,7 @@ import com.municipal.rbaccore.shared.StructuredOrganizationFixture;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -45,9 +46,9 @@ class R15StructuredPersonnelRoleBoundaryTest extends StructuredOrganizationFixtu
   void R15_roleApplicationBoundariesAreExplicit() {
     Fixture f = new Fixture();
     StructuredGlobalManagementAccess access = mock(StructuredGlobalManagementAccess.class);
-    doAnswer(invocation -> ((java.util.function.Supplier<?>) invocation.getArgument(1)).get())
+    doAnswer(invocation -> invocation.<Function<CurrentIdentity, ?>>getArgument(1).apply(f.actor))
         .when(access)
-        .write(any(), any());
+        .writeAsActor(any(), any());
     PermissionJpaRepository permissions = mock(PermissionJpaRepository.class);
     StructuredRoleService service =
         new StructuredRoleService(

@@ -64,7 +64,7 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 ### 3.3 一个请求的包路径
 
-身份及requestId过滤→操作预检→DTO校验/Controller→AOP实际门禁→选定用例实现的事务→仓储/适配器→MySQL。请求追踪通过RequestContext传递，认证技术经IdentityTokenStore和PasswordHashing隔离；预检不替代实际门禁与写锁后重验。
+管理业务请求经请求标识过滤器和 MVC 入口门禁后，解析 DTO 并调用 Controller。切面关联入口授权与最终审计，选定的用例在事务内通过仓储读写 MySQL。请求追踪沿 `RequestContext` 传递，认证技术由 `IdentityTokenStore` 和 `PasswordHashing` 封装。写入在共同根锁内独立重验。 [入口与审计](#102-请求入口业务复核与审计)
 
 ## 4. 双实现选择方式
 
@@ -242,7 +242,7 @@ StructuredUserManagementService在事务内组织根锁、锁后重验、人员�
 | `ApplicationIdentityService` 的登录、本人、权限与操作鉴权、用户查询和目录 | `REQUIRED`，`REPEATABLE_READ` | 应用状态、账号、角色、权限及操作目录共同参与判定，使用同一请求的数据库快照。目录计数与条目保持一致。退出只撤销进程内会话。 |
 | `OnboardingService` 的快照、导入预览与诊断 | `REQUIRED`，`REPEATABLE_READ` | 配置、引用和指纹读取保持一致。可选探测调用独立的 HTTP 身份入口，由该入口重新读取授权。 |
 | `InitialAuthorizationService.preview` | `REQUIRED`，`REPEATABLE_READ` | 核对来源、目录和回执；预检路径只生成清单。随后单独调用的 `initialAdminUsername` 使用池默认隔离。 |
-| 管理认证、常规详情、权限与范围守卫、日志查询 | `REQUIRED`，`READ_COMMITTED` | 管理预检和切面中的独立服务调用各自读已提交事实。日志分页靠稳定 ID 上界，应用筛选目录按当前数据读。 |
+| 管理认证、常规详情、权限与范围守卫、日志查询 | `REQUIRED`，`READ_COMMITTED` | 入口预检和业务用例各在自身边界读取已提交事实。日志分页靠稳定 ID 上界，应用筛选目录按当前数据读。 |
 | 人员、角色、部门、资源及应用管理写，首次角色发布 | `REQUIRED`，`READ_COMMITTED` | 取共同根锁后重读身份、API、范围和目标，写后在原事务中检查 K。根锁与维护者保护的 `MANDATORY` 加入该事务。 |
 | 首次资料导入 | `REQUIRED`，`READ_COMMITTED` | 来源、组织与账号在同一个导入事务中保存。 |
 | `JpaAuditWriter.record` | `REQUIRES_NEW`，`READ_COMMITTED` | 日志独立提交，故障以运维事件记录。 |
@@ -265,6 +265,10 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 写步骤：开始应用事务→DDD由DddMaintenanceGuard通过领域仓储、structured由StructuredMaintenanceGuard通过JPA仓储，锁定同一来源证据核实的根→重新读取身份/启用状态、当前实际API、范围和必要级别→加载目标及所需领域事实→调用模型/策略→适配器保存→按修改后的状态重算K→提交。发生拒绝、唯一/FK冲突、死锁或保存故障，全事务回滚。取锁前的MVC预检不替代锁后检查。
 
+应用配置保存用 `StructuredGlobalManagementAccess.writeAsActor` 或 `DddWrite.globalAsActor` 在根锁后核验当前会话、实际操作及可信根，再把已核验的操作人传给用例。用例核实有效五级和目标应用，读取一份保存前配置校验指纹，按实际角色选权差集决定是否检查额外的 PUT 权限。原实现又在同一锁内调用 `checkTarget` 检查同一个实际 API 与根，还构造本人身份视图并重复选择目标。DDD 提前预检和导入预览只查目标应用，保存成功后的聚合回读仍用于构造真实响应。根锁、写事务隔离与写后完整 K 检查均保留。
+
+应用启用和部门角色定义也使用锁后操作人，直接读取有效五级。启用继续校验已保存配置，部门角色继续校验当前定义及所属部门。Structured 总览用本次取得的管理子树生成操作标记，并用同一棵已装配树的部门 ID 统计启用人员，省去用于标记及计数的重复子树读取。DDD 总览继续在一次部门视图构建中复用组织事实。这些查询仍使用既有事务隔离。
+
 K校验必须看见本事务的待提交变更。适配器保存时同步完整关联；只有确实需要在写边界捕获约束或让后续K查询看见写入，才使用saveAndFlush，不额外裸flush。不能在未同步的JPA旧实体图上或独立事务中检查K。检索候选维护者可按页批量取事实，一人完整成立即可；不缓存“曾经有管理员”。最后保留者必须启用、直属可信根、有效基础级别5，且其一个人的有效API覆盖原17项K。
 
 读/写不把授权存入Bearer或跨请求缓存；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志继续独立REQUIRES_NEW及脱敏/去重，业务日志写失败不能改变授权结论。
@@ -284,6 +288,27 @@ OpenAPI定义45个操作（37项管理操作，含部门及总览5项扩展；�
 认证技术共用IdentityTokenStore、PasswordHashing、RequestContext，业务链独立：UserRepository按同一输入精确匹配工号/手机号→AuthenticationPolicy要求唯一、启用、口令符合→AuthorizationPolicy计算当前有效路由，DddAuthorizationService要求覆盖POST /api/auth/login→发令牌。未知/歧义/停用/错口令仍401 LOGIN_FAILED，正确口令但无管理准入仍403；不新增会话实体，也不依赖另一个统一身份提供方。
 
 领域异常DomainViolation只包含领域原因和可公开提示，不携HTTP、SQL或JPA对象；application.support的DddFailureTranslator翻译为既有BusinessException及现行HTTP错误；通用应用准入错误为APPLICATION_ACCESS_DENIED，API Advice保持共用。基础设施在保存发生处把数据库冲突翻译为既有错误，不在全局Advice按表名判断。框架路由404/405仍沿共用Advice；离线初始化错误保持既有CLI语义。
+
+### 10.2 请求入口、业务复核与审计
+
+管理接口以 Spring 已匹配的 HandlerMethod、HTTP 方法和路由模板为准。33 个 `@Managed` 操作在 MVC 参数解析前检查当前管理身份、登录资格和对应实际 API。提前校验的目标从路由变量或特定目录查询参数读取，业务对象与请求体引用由用例继续核对。`ManagedAspect` 复用同一请求中相同方法和模板的预检结论，缺少匹配结论时执行现场鉴权，按实际处理结果写审计。预检只作用于当次 HTTP 入口，写事务在共同根锁后重新读库。下面的接口路径以 `/api` 为前缀。
+
+| 管理路由 | 目标、范围及事务内检查 |
+| --- | --- |
+| `GET /users`、`GET /departments/tree` | 用实际读取 API 获准后查全组织。部门筛选和统计标记在查询快照中装配。 |
+| `GET /overview` | 用例按操作者部门子树聚合，保留总览范围。 |
+| `GET /authorization-logs` | 用例核实可信根资格，按独立的日志可见性和游标规则读取。 |
+| `GET /users/{id}/roles`、`GET /users/{id}/assignable-roles`、`PUT /users/{id}/roles`、`PATCH /users/{id}/status`、`PUT /users/{id}/department` | 角色详情按全组织读取。候选和写入预检目标管理范围与人员保护。写入在根锁后核对当前源部门、目标及实际增删，最后检查维护者。 |
+| `GET/POST /departments`、`PATCH/DELETE /departments/{id}` | 读取全树。写入预检部门维护资格及已知目标，根锁后重查父子关系、范围、重复和删除条件。 |
+| `GET/POST /roles`、`GET/PUT /roles/{id}/permissions`、`PATCH /roles/{id}` | 目录与选权读取按实际 API，定义与选权写需共同根资格。锁后校验当前目标、选权子集及维护者。 |
+| `GET /systems`、`GET /systems/page`、`POST /systems`、`PATCH/DELETE /systems/{id}` | 共同根门禁。已知目录目标提前核实，锁后重查应用、启停的附加条件及维护者。 |
+| `GET /permissions/tree`、`GET /api-resources`、`GET/PUT /permissions/{id}/apis`、`PATCH /permissions/{id}`、`PATCH /api-resources/{id}` | 共同根门禁及对应目标应用边界。锁后重新取权限、API 和关联事实，验证树、映射及维护者。 |
+| `GET /systems/{id}/onboarding`、同路径的 `POST /import`、`POST /check`、`POST /complete` | 共同根有效五级及目标应用预检。保存流程在根锁后核实当前身份、该操作、应用、角色选权写权限、指纹及维护者。 |
+| `POST /auth/login`、`POST /auth/logout`、`GET /me`、`GET /me/permissions` | 管理身份由认证用例处理。登录验证凭据及有效 LOGIN，退出保留原会话语义，本人查询复核当前有效 LOGIN。 |
+
+外部应用走独立 `/auth` 协议。登录核对应用启用与接入状态、凭据和当前应用授权。退出仅撤该令牌。本人与权限短码查询重读有效授权。`GET /auth/users/{userId}`、`GET /auth/departments`、`GET /auth/departments/{departmentId}/users` 先按固定的真实 GET 路由检查本应用的有效 API，再读目标或目录。`GET /auth/api-permissions/{operationId}` 从本应用登记的操作解析方法与模板，再按角色条件和对应映射决定放行。课程对象权限仍由课程系统判断。外部鉴权/目录用例在原 `REPEATABLE_READ` 事务中读取同一次授权投影，复用其中的同应用有效路由，全新的请求重新读取。
+
+匿名 401 由过滤器记录。可识别的入口拒绝由预检记录，进入用例的最终授权结果由切面记录。已记录的请求使用同一请求标识跳过过滤器回填，避免同次拒绝写两条。已获准但在 MVC 层校验失败的 400 无拒绝鉴权事件。外部身份和目录使用过滤器记录，权限码和操作检查记录独立的权限核验结果。外部目录通过路由门禁后，若最终范围校验返回 403，审计以最终拒绝及稳定错误码为准。 [认证与会话用例](requirements/authentication-cases.md) · [外部应用用例](requirements/external-cases.md) · [验收记录](testing-acceptance.md)
 
 ## 11. 测试方案
 

@@ -3,14 +3,15 @@ package com.municipal.rbaccore.service.structured.onboarding;
 import com.municipal.rbaccore.infrastructure.onboarding.OperationMetadataJson;
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
-import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.onboarding.*;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.resource.SystemResult;
+import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
+import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
@@ -34,7 +35,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
   private final OperationMetadataJson json;
 
   private final StructuredGlobalManagementAccess access;
-  private final AuthenticationUseCase authentication;
+  private final StructuredPersonnelAuthority authority;
   private final ManagementAuthorization authorization;
   private final OnboardingCodec codec;
   private final OpenApiReader reader;
@@ -43,16 +44,14 @@ public class StructuredOnboardingService implements OnboardingUseCase {
   /** 当前操作实际API、可信根与有效五级都必须成立。 */
   @Override
   public void checkTarget(String header, Long id) {
-    access.require(header);
-    if (!Integer.valueOf(5).equals(authentication.me(header).getManagementLevel()))
-      throw BusinessException.scopeDenied();
+    requireAdministrator(access.require(header));
     if (id != null) select(id);
   }
 
   /** 快照在同一RR事务内，指纹覆盖将要维护的完整配置。 */
   @Override
   public OnboardingSnapshot snapshot(String header, Long id) {
-    checkTarget(header, id);
+    requireAdministrator(access.require(header));
     return current(select(id));
   }
 
@@ -67,7 +66,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
   @Override
   public OnboardingReport check(
       String header, Long id, OnboardingPlan desired, String account, String password) {
-    checkTarget(header, id);
+    requireAdministrator(access.require(header));
     ApplicationSystemEntity system = select(id);
     OnboardingSnapshot current = current(system);
     match(current.plan(), desired);
@@ -116,10 +115,10 @@ public class StructuredOnboardingService implements OnboardingUseCase {
   private OnboardingSnapshot publish(
       String header, Long id, OnboardingPlan desired, boolean activate, boolean confirmed) {
     try {
-      return access.write(
+      return access.writeAsActor(
           header,
-          () -> {
-            checkTarget(header, id);
+          actor -> {
+            requireAdministrator(actor);
             ApplicationSystemEntity system = select(id);
             OnboardingSnapshot before = current(system);
             match(before.plan(), desired);
@@ -130,8 +129,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
             if (!errors.isEmpty())
               throw BusinessException.bad("ONBOARDING_INVALID", String.join("；", errors));
             if (grantsChanged(before.plan(), desired)
-                && !authorization.allows(
-                    authentication.require(header).id(), "PUT", "/api/roles/{id}/permissions"))
+                && !authorization.allows(actor.id(), "PUT", "/api/roles/{id}/permissions"))
               throw BusinessException.forbidden();
             persist(system, desired, activate);
             return current(system);
@@ -139,6 +137,11 @@ public class StructuredOnboardingService implements OnboardingUseCase {
     } catch (DataAccessException | TransactionException exception) {
       throw new BusinessException(409, "DATA_CONFLICT", "接入配置保存冲突，请刷新重试");
     }
+  }
+
+  /** 接入维护要求当前有效五级，使用最近一次门禁校验得到的账号。 */
+  private void requireAdministrator(CurrentIdentity actor) {
+    if (authority.level(actor) != 5) throw BusinessException.scopeDenied();
   }
 
   /** 当前应用及系统角色是事实，不接受客户端自报管理员标记。 */

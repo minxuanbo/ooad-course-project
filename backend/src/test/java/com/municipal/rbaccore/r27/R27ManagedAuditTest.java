@@ -4,12 +4,22 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.municipal.rbaccore.infrastructure.security.ManagedAspect;
+import com.municipal.rbaccore.infrastructure.web.ManagementPreflight;
+import com.municipal.rbaccore.infrastructure.web.RequestAuditFilter;
 import com.municipal.rbaccore.service.port.audit.AuditEvent;
 import com.municipal.rbaccore.service.port.audit.AuditWriter;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
+import com.municipal.rbaccore.service.port.department.DepartmentUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.onboarding.OnboardingUseCase;
+import com.municipal.rbaccore.service.port.resource.ResourceUseCase;
+import com.municipal.rbaccore.service.port.role.RoleUseCase;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
+import com.municipal.rbaccore.service.port.security.Managed;
+import com.municipal.rbaccore.service.port.security.ManagementAccessUseCase;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
+import com.municipal.rbaccore.service.port.user.UserManagementUseCase;
+import jakarta.servlet.DispatcherType;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,13 +27,131 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
 
-/** R16区分访问控制结果与业务执行结果，只验证切面责任而不模拟数据库业务。 */
+/** 区分访问控制结果与业务执行结果，验证切面及入口衔接。 */
 class R27ManagedAuditTest {
   private static final String ROLES = "/api/roles";
+
+  /** 切面复用本次入口的主体和实际路由结论，只产生一条真实结果。 */
+  @Test
+  @DisplayName("TC-R27 MVC入口与切面共用一次入口读取并保留锁后范围拒绝")
+  void R27_ReusesMatchedEntryAndAuditsFinalDenialOnce() throws Throwable {
+    AuthenticationUseCase auth = mock(AuthenticationUseCase.class);
+    ManagementAuthorization permissions = mock(ManagementAuthorization.class);
+    AuditWriter audit = mock(AuditWriter.class);
+    ProceedingJoinPoint point = mock(ProceedingJoinPoint.class);
+    HandlerMethod handler =
+        new HandlerMethod(new ManagedMethodFixture(), ManagedMethodFixture.class.getMethod("read"));
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", ROLES);
+    request.addHeader("Authorization", "Bearer test");
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, ROLES);
+    request.setAttribute("requestId", "entry-test");
+    when(auth.require("Bearer test"))
+        .thenAnswer(
+            call -> {
+              RequestAuditFilter.actor(1L, "admin");
+              return new CurrentIdentity(1L, "admin", 1L);
+            });
+    when(permissions.allows(1L, "GET", ROLES)).thenReturn(true);
+    when(point.proceed()).thenThrow(BusinessException.scopeDenied());
+    ManagementPreflight preflight = preflight(auth, permissions, audit);
+    RequestAttributes previous = RequestContextHolder.getRequestAttributes();
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+    try {
+      assertTrue(preflight.preHandle(request, new MockHttpServletResponse(), handler));
+      assertEquals(
+          403,
+          assertThrows(BusinessException.class,
+              () -> new ManagedAspect(auth, permissions, audit).authorize(point)).getStatus());
+      verify(auth).require("Bearer test");
+      verify(permissions).allows(1L, "GET", ROLES);
+      verify(point).proceed();
+      ArgumentCaptor<AuditEvent> event = ArgumentCaptor.forClass(AuditEvent.class);
+      verify(audit).record(event.capture());
+      assertFalse(event.getValue().allowed());
+      assertEquals("MANAGEMENT_SCOPE_DENIED", event.getValue().reason());
+      assertEquals("entry-test", event.getValue().requestId());
+      assertEquals(1L, event.getValue().userId());
+    } finally {
+      RequestContextHolder.setRequestAttributes(previous);
+    }
+  }
+
+  /** 请求方法、匹配模板或派发改变后，切面必须重新校验实际路由。 */
+  @ParameterizedTest
+  @ValueSource(strings = {"method", "template", "dispatch"})
+  @DisplayName("TC-R27 实际方法或模板不匹配及错误派发均不复用入口授权")
+  void R27_ChangedOperationRechecksAccess(String input) throws Throwable {
+    AuthenticationUseCase auth = mock(AuthenticationUseCase.class);
+    ManagementAuthorization permissions = mock(ManagementAuthorization.class);
+    AuditWriter audit = mock(AuditWriter.class);
+    ProceedingJoinPoint point = mock(ProceedingJoinPoint.class);
+    HandlerMethod handler =
+        new HandlerMethod(new ManagedMethodFixture(), ManagedMethodFixture.class.getMethod("read"));
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", ROLES);
+    request.addHeader("Authorization", "Bearer test");
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, ROLES);
+    when(auth.require("Bearer test"))
+        .thenAnswer(
+            call -> {
+              RequestAuditFilter.actor(1L, "admin");
+              return new CurrentIdentity(1L, "admin", 1L);
+            });
+    when(permissions.allows(1L, "GET", ROLES)).thenReturn(true, false);
+    RequestAttributes previous = RequestContextHolder.getRequestAttributes();
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+    try {
+      assertTrue(preflight(auth, permissions, audit)
+          .preHandle(request, new MockHttpServletResponse(), handler));
+      if (input.equals("method")) request.setMethod("POST");
+      if (input.equals("template")) {
+        request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/overview");
+      }
+      if (input.equals("dispatch")) request.setDispatcherType(DispatcherType.ERROR);
+      assertEquals(
+          403,
+          assertThrows(BusinessException.class,
+              () -> new ManagedAspect(auth, permissions, audit).authorize(point)).getStatus());
+      verify(auth, times(2)).require("Bearer test");
+      verify(permissions, times(input.equals("dispatch") ? 2 : 1))
+          .allows(
+              1L,
+              request.getMethod(),
+              (String) request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+      verifyNoInteractions(point);
+    } finally {
+      RequestContextHolder.setRequestAttributes(previous);
+    }
+  }
+
+  /** 仅模拟授权依赖，入口选择与切面使用生产代码。 */
+  private ManagementPreflight preflight(
+      AuthenticationUseCase auth, ManagementAuthorization permissions, AuditWriter audit) {
+    return new ManagementPreflight(
+        auth,
+        permissions,
+        mock(ManagementAccessUseCase.class),
+        mock(OnboardingUseCase.class),
+        mock(ResourceUseCase.class),
+        mock(UserManagementUseCase.class),
+        mock(DepartmentUseCase.class),
+        mock(RoleUseCase.class),
+        audit);
+  }
+
+  /** 只在方法级标记管理的服务端处理器。 */
+  static class ManagedMethodFixture {
+    /** 提供MVC可识别的管理方法。 */
+    @Managed
+    public void read() {}
+  }
+
   /** 无HTTP上下文时不能绕开门禁调用控制器，也不能虚构日志主体。 */
   @Test
   @DisplayName("TC-R27 无请求上下文拒绝，401业务拒绝不能记作允许")

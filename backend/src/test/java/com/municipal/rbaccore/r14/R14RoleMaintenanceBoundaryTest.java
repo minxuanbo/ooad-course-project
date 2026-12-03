@@ -47,11 +47,10 @@ class R14RoleMaintenanceBoundaryTest extends RoleBoundaryFixture {
 
   /** 根范围读取资格不等于部门定义资格，删除墓碑也不能成为新所属。 */
   @Test
-  @DisplayName("TC-R14 structured部门角色定义必须是有效管理员且所属未删除")
+  @DisplayName("TC-R14 Structured部门角色写入只鉴权一次并核查当前五级和所属部门")
   void R14_structuredDefinitionIsAdministratorOnly() {
     StructuredFixture f = new StructuredFixture();
-    when(f.authority.snapshot(f.actor))
-        .thenReturn(new StructuredPersonnelAuthority.AuthoritySnapshot(1L, 4, false));
+    when(f.authority.level(f.actor)).thenReturn(4);
     CreateRoleCommand command = create();
     assertCode("MANAGEMENT_SCOPE_DENIED", () -> f.service.create(HEADER, command));
     when(f.roles.findById(9L)).thenReturn(Optional.of(entityRole(f.owner)));
@@ -61,11 +60,13 @@ class R14RoleMaintenanceBoundaryTest extends RoleBoundaryFixture {
     selection.setIds(List.of());
     assertCode(
         "MANAGEMENT_SCOPE_DENIED", () -> f.service.replacePermissions(HEADER, 9L, selection));
-    when(f.authority.snapshot(f.actor))
-        .thenReturn(new StructuredPersonnelAuthority.AuthoritySnapshot(1L, 5, true));
+    when(f.authority.level(f.actor)).thenReturn(5);
     f.owner.setDeleted(true);
     assertCode("RESOURCE_NOT_FOUND", () -> f.service.create(HEADER, command));
     verify(f.roles, never()).saveAndFlush(any());
+    verify(f.auth, times(4)).require(HEADER);
+    verify(f.scope, times(4)).isGlobal(f.actor);
+    verify(f.authority, times(4)).level(f.actor);
   }
 
   /** DDD读取按实际API检查角色存在，定义部门角色仍重读当前管理员资格。 */
@@ -78,8 +79,13 @@ class R14RoleMaintenanceBoundaryTest extends RoleBoundaryFixture {
     when(f.roles.find(new Role.Key(9L))).thenReturn(Optional.of(role(department(9L, 1L, false))));
     assertDoesNotThrow(() -> f.service.selected(HEADER, 9L));
     verifyNoInteractions(f.users, f.organizations);
+    clearInvocations(f.requests);
     when(f.users.find(new User.Key(1L))).thenReturn(Optional.of(user(child, Set.of())));
     assertCode("MANAGEMENT_SCOPE_DENIED", () -> f.service.create(HEADER, create()));
+    assertCode("MANAGEMENT_SCOPE_DENIED", () -> f.service.patch(HEADER, 9L, new UpdateRoleCommand()));
+    ReplaceRolePermissionsCommand selection = new ReplaceRolePermissionsCommand();
+    selection.setIds(List.of());
+    assertCode("MANAGEMENT_SCOPE_DENIED", () -> f.service.replacePermissions(HEADER, 9L, selection));
     when(f.users.find(new User.Key(1L))).thenReturn(Optional.empty());
     assertCode("SESSION_INVALID", () -> f.service.create(HEADER, create()));
     when(f.users.find(new User.Key(1L)))
@@ -89,5 +95,6 @@ class R14RoleMaintenanceBoundaryTest extends RoleBoundaryFixture {
         .thenReturn(Optional.of(department(2L, 1L, true)));
     assertCode("RESOURCE_NOT_FOUND", () -> f.service.create(HEADER, create()));
     verify(f.roles, never()).save(any());
+    verify(f.requests, times(5)).require(HEADER);
   }
 }

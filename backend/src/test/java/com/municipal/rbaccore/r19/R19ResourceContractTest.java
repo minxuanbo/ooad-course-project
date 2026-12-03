@@ -274,4 +274,15 @@ class R19ResourceContractTest extends ResourceContractFixture {
     assertError(
         request("PATCH", APIS + "/" + foreign[1], admin, Map.of()), 400, "INVALID_ARGUMENT");
   }
+
+  /** 预检和 MVC 绑定使用同一种数字解释，空白不改变该应用的范围判定。 */
+  @Test
+  @DisplayName("TC-R19 正常绑定的目标应用须先于非法分页核对范围")
+  void R19_MatchesMvcNumberBindingForTargetScope() throws Exception {
+    String token = token("t07-admin");
+    assertError(
+        request("GET", APIS + "?systemId=%20999999999%20&size=0", token, null),
+        403,
+        "MANAGEMENT_SCOPE_DENIED");
+  }
 }

@@ -6,7 +6,6 @@ import com.municipal.rbaccore.service.port.department.*;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.user.DepartmentResult;
 import com.municipal.rbaccore.service.structured.auth.StructuredAuthenticationService;
-import com.municipal.rbaccore.service.structured.security.StructuredDepartmentScopeService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -18,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class StructuredOverviewService implements OverviewUseCase {
   private final StructuredAuthenticationService auth;
-  private final StructuredDepartmentScopeService scope;
   private final StructuredDepartmentService departments;
   private final UserJpaRepository users;
 
@@ -35,7 +33,8 @@ public class StructuredOverviewService implements OverviewUseCase {
     OverviewResult result = CloneFactory.copy(new OverviewResult(), root);
     result.setDepartmentId(root.getId());
     result.setDepartmentName(root.getName());
-    result.setEnabledUsers(users.countByDepartmentIdInAndEnabledTrue(scope.allowedIds(actor)));
+    List<Long> departmentIds = tree.stream().map(DepartmentResult::getId).toList();
+    result.setEnabledUsers(users.countByDepartmentIdInAndEnabledTrue(departmentIds));
     result.setDisabledUsers(result.getTotalUsers() - result.getEnabledUsers());
     result.setTotalDepartments(tree.size());
     result.setDistribution(

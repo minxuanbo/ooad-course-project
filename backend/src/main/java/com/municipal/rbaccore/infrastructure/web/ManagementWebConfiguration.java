@@ -5,29 +5,15 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** 资源、角色及人员管理请求共用提前鉴权，执行期仍进入原Controller AOP。 */
+/** 由控制器的管理标记统一选择需要提前鉴权的请求。 */
 @Configuration(proxyBeanMethods = false)
 @RequiredArgsConstructor
 public class ManagementWebConfiguration implements WebMvcConfigurer {
   private final ManagementPreflight preflight;
 
-  /** preHandle早于请求体解析和Bean Validation，目标再由处理器类型精确限定。 */
+  /** preHandle早于请求参数解析，管理入口由处理器上的注解判定。 */
   @Override
   public void addInterceptors(InterceptorRegistry registry) {
-    registry
-        .addInterceptor(preflight)
-        .addPathPatterns(
-            "/api/departments",
-            "/api/departments/*",
-            "/api/systems",
-            "/api/systems/**",
-            "/api/permissions/**",
-            "/api/api-resources/**",
-            "/api/roles",
-            "/api/roles/**",
-            "/api/users/*/roles",
-            "/api/users/*/assignable-roles",
-            "/api/users/*/status",
-            "/api/users/*/department");
+    registry.addInterceptor(preflight);
   }
 }

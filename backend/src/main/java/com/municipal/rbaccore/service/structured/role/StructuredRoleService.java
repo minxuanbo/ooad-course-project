@@ -29,7 +29,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataAccessException;
@@ -123,14 +123,13 @@ public class StructuredRoleService implements RoleUseCase {
   public RoleResult create(String header, CreateRoleCommand command) {
     return write(
         header,
-        () -> {
+        actor -> {
           if (roles.existsByCode(command.getCode())) {
             throw new BusinessException(409, "DATA_CONFLICT", "角色编码已存在");
           }
           RoleEntity created = new RoleEntity(command.getCode(), command.getName());
+          requireDefinition(actor, command.getType());
           if (command.getType() == RoleType.DEPARTMENT_CUSTOM) {
-            if (!authority.snapshot(auth.require(header)).administrator())
-              throw BusinessException.scopeDenied();
             created.belongTo(
                 departments
                     .findById(command.getOwnerDepartmentId())
@@ -146,11 +145,9 @@ public class StructuredRoleService implements RoleUseCase {
   public RoleResult patch(String header, Long id, UpdateRoleCommand command) {
     return write(
         header,
-        () -> {
+        actor -> {
           RoleEntity role = role(id);
-          if (role.getType() == RoleType.DEPARTMENT_CUSTOM
-              && !authority.snapshot(auth.require(header)).administrator())
-            throw BusinessException.scopeDenied();
+          requireDefinition(actor, role.getType());
           CloneFactory.copyNotNull(role, command);
           return result(roles.saveAndFlush(role));
         });
@@ -161,11 +158,9 @@ public class StructuredRoleService implements RoleUseCase {
       String header, Long id, ReplaceRolePermissionsCommand command) {
     return write(
         header,
-        () -> {
+        actor -> {
           RoleEntity role = role(id);
-          if (role.getType() == RoleType.DEPARTMENT_CUSTOM
-              && !authority.snapshot(auth.require(header)).administrator())
-            throw BusinessException.scopeDenied();
+          requireDefinition(actor, role.getType());
           if (role.getPermissions().stream()
               .anyMatch(
                   permission -> !applications.codes().contains(permission.getSystem().getCode()))) {
@@ -194,10 +189,17 @@ public class StructuredRoleService implements RoleUseCase {
         });
   }
 
+  /** 根门禁已在锁后校验，部门角色定义另查当前有效五级。 */
+  private void requireDefinition(CurrentIdentity actor, RoleType type) {
+    if (type == RoleType.DEPARTMENT_CUSTOM && authority.level(actor) != 5) {
+      throw BusinessException.scopeDenied();
+    }
+  }
+
   /** 和T07共用同一锁，拿锁后重新鉴权；保存错误就地翻译且整个事务回滚。 */
-  private <T> T write(String header, Supplier<T> change) {
+  private <T> T write(String header, Function<CurrentIdentity, T> change) {
     try {
-      return access.write(header, change);
+      return access.writeAsActor(header, change);
     } catch (DataIntegrityViolationException | ConcurrencyFailureException exception) {
       throw new BusinessException(409, "DATA_CONFLICT", "角色保存冲突，请刷新后重试");
     } catch (DataAccessException exception) {
