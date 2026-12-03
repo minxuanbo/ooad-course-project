@@ -833,7 +833,7 @@ structured原地更新ApiResourceEntity；DDD调用ApiResource.changeAvailabilit
 
 #### 权限与API的同系统映射（permission-mapping）
 
-structured逐项更改Entity关系差集；DDD用PermissionTreePolicy.map核实完整同系统集合并返回新Permission。
+Structured 在事务脚本内核对 API 数量和应用归属，再逐项更新 `PermissionEntity` 的关系差集。DDD 把已装载的 API 和请求数量交给 `Permission.replaceApis`，由权限对象核对自身应用边界并返回新的权限状态，应用服务经 `PermissionRepository` 保存。
 
 源码：`service/structured/resource/StructuredResourceService.java`的`replaceMapping`；DDD：`DddResourceService.replaceMapping`。
 
@@ -967,7 +967,7 @@ structured直接维护ApplicationSystemEntity，DDD调用ApplicationSystem.revis
 
 #### 应用配置校验与保存（onboarding-publication）
 
-Structured在事务脚本中校验树、映射和角色子集，由 `persist` 差量保存实体关联。DDD由 `ApplicationOnboarding.configure` 校验并返回新的配置值，再交领域仓储持久化。`activate=false`保存配置并保留状态，兼容入口的 `activate=true` 在同一事务内校验新配置并启用应用。
+同一个 `POST /api/systems/{id}/onboarding/complete` 进入两套保存用例。Structured 在事务脚本中校验树、映射、角色子集和受控操作的放行条件，由 `persist` 差量保存实体关联。DDD 由 `ApplicationOnboarding.configure` 校验完整配置并返回新的配置值，经 `OnboardingRepository` 持久化。`activate=false` 保存配置并保留状态，`activate=true` 在同一事务内校验启用条件和新配置后启用应用。两条链的请求、状态及拒绝回读见[双策略 API 对照与演示](#20-双策略-api-对照与演示)。
 
 ![Structured应用配置保存差异](design/sequence-onboarding-publication-structured.png)
 
@@ -1006,7 +1006,7 @@ Structured在事务脚本中校验树、映射和角色子集，由 `persist` �
 | `PATCH /api/permissions/{id}` | `ResourceUseCase.patchPermission` | permission-tree | 父级显式null、类型及循环/同系统不变量。 |
 | `PATCH /api/api-resources/{id}` | `ResourceUseCase.patchApi` | api-availability | API启停的实体状态对不可变领域值。 |
 | `GET /api/permissions/{id}/apis` | `ResourceUseCase.mapping` | 共同集合读取，不画 | 读取完整映射、包含停用项并排序；不重复画与getRolePermissions相同的关联读取模式。 |
-| `PUT /api/permissions/{id}/apis` | `ResourceUseCase.replaceMapping` | permission-mapping | 差集关联对完整同系统映射领域策略。 |
+| `PUT /api/permissions/{id}/apis` | `ResourceUseCase.replaceMapping` | permission-mapping | Structured校验后更新托管关联；DDD由Permission自身校验并返回新映射，再由领域仓储保存。 |
 | `GET /api/authorization-logs` | `AuditLogUseCase.list` | global-scope / authorization | 日志准入复用；两套都调用同一AuditQueryGateway，游标/快照/脱敏流程相同，不画双份。 |
 | `GET /api/departments` | `DepartmentUseCase.list` | department-view | 与人员部门树采用相同全组织投影，管理操作标记继续单独计算。 |
 | `POST /api/departments` | `DepartmentUseCase.create` | department-create | 合法父子类型、同父重名及构造。 |
@@ -1077,12 +1077,44 @@ ApplicationController适配分页、新增、PATCH和DELETE，ResourceController
 
 外部身份目录使用Spring Data JPA专用投影和同条件计数；JpaIdentityDirectoryGateway不再直接持有EntityManager或拼接动态JPQL。投影属于技术读模型，不把DTO或JPA类型泄漏到领域仓储。装配选择器只扫描所选策略；StructuredImportService没有组件注解，须保留显式导入，不能误认为被重复注册。
 
-## 20. 应用接入用例
+## 20. 双策略 API 对照与演示
 
-OnboardingController校验DTO形状、映射VO，根据 `activate` 是否明确传入布尔值选择保存或兼容入口。端点预检与Service均核验实际API和可信根五级资格。`save` 和兼容的 `complete` 进入同一策略内的根锁写流程，锁后重读配置事实、资格、完整指纹和关联。角色子集实际变化时另验选权API，由统一写边界检查写后的维护者资格。HTTP解析、摘要和协议探测为共享技术端口。
+### 20.1 保存应用配置
 
-StructuredOnboardingService直接读取JPA，在事务脚本中校验并差量保存实体关联。DddOnboardingService调用 `ApplicationOnboarding.problems` 和 `configure`，由OnboardingRepository的JPA适配器完成持久化。领域仓储只接收领域值。两策略共享事务与行为契约，差异图展示各自实际的校验和保存调用。
+`POST /api/systems/{id}/onboarding/complete` 接收从配置快照编辑而来的 `plan`，对应权限短码 `rbac.systems.onboarding.complete`。应用停用时提交 `activate=false`，配置成功落库，应用仍为停用。受控操作需要对应的登记 API。请求启用时还要检查有效的 `LOGIN` 授权，以及已启用的受控 API 是否有有效权限映射，失败返回 `400 ONBOARDING_INVALID`。指纹已过期时返回 `409 ONBOARDING_STALE`，另一个管理员已保存的配置保持原值。
 
-DatabaseApiOperationCatalog逐请求读取api_operations及application_profiles；ConfiguredApiOperationCatalog只留离线文件校验，不作为运行bean或文件回退。IdentityWebConfiguration只给/auth/*开放固定来源及当前启用CONNECTED入口的精确Origin；不开放管理端跨域。LocalIdentityProtocolProbe通过@HttpExchange访问本机真实端点，finally清理本次会话；entryUrl从不作为抓取目标。
+| 观察点 | Structured | DDD |
+| --- | --- | --- |
+| 当前配置 | `StructuredOnboardingService` 在事务脚本内读取应用及 JPA 资源，重算指纹。 | `DddOnboardingService` 通过 `OnboardingRepository` 装载 `ApplicationOnboarding`，应用服务比较指纹。 |
+| 配置规则 | `problems` 执行树、映射和允许选择的角色检查。若请求启用，再校验登录授权及受控操作映射。 | `ApplicationOnboarding.configure` 使用 `problems` 检查同一组业务规则。只有有效配置才能产生新的聚合状态，启用决定同时反映在新 `ApplicationSystem` 中。 |
+| 保存结果 | `persist` 直接以实体及关联差量写库，保留原有资源 ID。 | 应用服务把新 `ApplicationOnboarding` 交给 `OnboardingRepository.save`，由 JPA 适配器计算关系差集。 |
 
-[应用配置类图](#应用配置onboarding)与[应用配置校验与保存差异图](#应用配置校验与保存onboarding-publication)。
+在两套策略中执行同一 [R18 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r18/R18OnboardingContractTest.java) 和 [R20 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r20/R20OnboardingContractTest.java)，对照保存后的 API 记录、登录权限关联和应用状态，验证非法配置及过期指纹返回前后数据一致。界面从「应用管理」打开配置，保存请求由 `Onboarding.vue` 发送 `activate=false`。启用按钮单独调用 `PATCH /api/systems/{id}`，使用已保存的配置。带旧确认字段的兼容请求由 `OnboardingController.complete` 进入同一策略的保存流程。 [应用配置类图](#应用配置onboarding) · [应用配置差异图](#应用配置校验与保存onboarding-publication) · [页面调用](../frontend/src/pages/Onboarding.vue)
+
+`DatabaseApiOperationCatalog` 逐请求读取 `api_operations` 和 `application_profiles`。`ConfiguredApiOperationCatalog` 只用于离线文件校验。`IdentityWebConfiguration` 为 `/auth/*` 限定固定来源及已启用应用入口的精确 Origin。`entryUrl` 用于登记浏览器来源。可选诊断复用各策略的配置校验，由 `LocalIdentityProtocolProbe` 通过 `@HttpExchange` 调用本机协议端点并清理探测会话。
+
+### 20.2 替换权限的 API 映射
+
+`PUT /api/permissions/{id}/apis` 用 `ids` 替换一个权限节点的整个 API 集合。写入和读取分别对应 `rbac.resources.apis.write` 和 `rbac.resources.apis.read`。测试先保留原 API 并加入同应用的另一项，随后重复提交并用 GET 读回映射。在非法场景，请求中的 API ID 不存在或包含其他应用的 API 会得到 `400 INVALID_ARGUMENT`，原关联保持。通过完整维护者保护时，提交空集合可清空映射。 [实际权限目录](../backend/src/main/java/com/municipal/rbaccore/service/port/security/RbacCatalog.java)
+
+| 观察点 | Structured | DDD |
+| --- | --- | --- |
+| 决策位置 | `StructuredResourceService.replaceMapping` 查询 JPA 实体，比较已找到数量与请求数量，并逐个核对应用归属。 | `DddResourceService.replaceMapping` 通过 `ApiResourceRepository` 取得领域值，`Permission.replaceApis` 用权限自身的应用和请求数校验完整替换并产生新状态。 |
+| 落库位置 | 对 `PermissionEntity` 执行 `unmapApi` 和 `mapApi`，由 JPA 事务跟踪关系变化。 | 应用服务把新 `Permission` 交给 `PermissionRepository.save`，JPA 适配器同步关系。领域对象拒绝不完整或跨应用的替换。 |
+
+R19 检查重复保存、映射读取和空集合。R21 校验跨应用请求被拒且原关联保留，R37 校验关系写入故障时回滚及重试后保存的具体 API ID。R05 复用同一个 Bearer 验证实际权限变化，有其他映射来源时人员查询仍返回 200，撤销最后一个有效来源后返回 403。界面从「资源与API」的权限详情进入「配置映射」，独立检查读取和整体替换资格。 [R19](../backend/src/test/java/com/municipal/rbaccore/r19/R19ResourceContractTest.java) · [R21](../backend/src/test/java/com/municipal/rbaccore/r21/R21ResourceContractTest.java) · [R37](../backend/src/test/java/com/municipal/rbaccore/r37/R37ResourceContractTest.java) · [R05](../backend/src/test/java/com/municipal/rbaccore/r05/R05ResourceContractTest.java) · [权限与 API 类图](#权限树及api映射resource) · [映射差异图](#权限与api的同系统映射permission-mapping) · [页面调用](../frontend/src/pages/Resources.vue)
+
+### 20.3 演示入口鉴权和根锁复核
+
+1. **从页面到 HTTP。** `App.vue` 用 `canRoute` 决定侧栏入口，Vue Router 的 `beforeEach` 分别核对登录与目标路由能力。页面再按实际 GET、POST 或 PUT 能力决定是否允许保存。即使用户手工发起请求，服务器也会独立检查真实 HTTP 方法和匹配的路径模板。 [侧栏](../frontend/src/App.vue) · [路由守卫](../frontend/src/main.js) · [能力判断](../frontend/src/api.js)
+2. **入口所用的注解。** `ManagementPreflight` 处理相应管理入口的提前检查。Controller 上的 `@Managed` 由 `ManagedAspect` 拦截，读取 Bearer、请求方法及 `BEST_MATCHING_PATTERN_ATTRIBUTE`，并校验当前账号的有效 API。`@RequiredArgsConstructor` 为 `final` 依赖生成构造器，Spring 在启动时注入所选策略的用例实现。两策略共用 Controller、端口及 DTO/VO。配置 DTO 的同名、同类型字段沿用真实 CloneFactory 0.0.2 的构造器映射，Controller 接收返回的新值并组装外层命令。 [提前检查](../backend/src/main/java/com/municipal/rbaccore/infrastructure/web/ManagementPreflight.java) · [入口切面](../backend/src/main/java/com/municipal/rbaccore/infrastructure/security/ManagedAspect.java) · [Controller](../backend/src/main/java/com/municipal/rbaccore/api/onboarding/OnboardingController.java) · [映射依据](#141-领域及不可变对象映射)
+3. **事务内的决定。** Service 上的 `@Transactional` 使配置写入、关联变更及维护者校验进入同一事务。Structured 由 `StructuredGlobalManagementAccess.write` 取根锁后复核实际权限，DDD 由 `DddWrite.global` 取同一根锁后复核。应用保存继续检查目标和管理员资格，实际改变角色选权时再检查该写入 API。映射写入校验应用归属。两个用例都在提交前检查最后维护者，失败时整体回滚。 [Structured 根锁写入](../backend/src/main/java/com/municipal/rbaccore/service/structured/security/StructuredGlobalManagementAccess.java) · [DDD 根锁写入](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/support/DddWrite.java)
+4. **现场核对。** 先用 `R20_RejectBeforeParsing` 或 `R19_ChecksAccessBeforeInvalidInput` 展示入口拒绝顺序。再调试 `R19_PersistsNodeAndMappingChanges` 的同一个 PUT 请求，依次观察 `ManagedAspect.authorize`、目标策略的 `replaceMapping`、`StructuredGlobalManagementAccess.write` 或 `DddWrite.global`，以及锁后的实际权限校验。继续执行后用 GET 读取映射。R16 另外使用 `PATCH /api/permissions/{id}` 演示共享全局写边界在等待根锁期间发生撤权时的拒绝结果。差异顺序图展示各实现自己的决策与持久化调用，共用入口、事务、根锁及回读按本节和覆盖表讲解。 [R16 资源并发用例](../backend/src/test/java/com/municipal/rbaccore/r16/R16ResourceContractTest.java)
+
+按[隔离 MySQL 配置](../backend/README.md#2-本地回归与隔离)准备专库和测试凭据。用 `APP_BACKEND_STRATEGY=structured` 与 `APP_BACKEND_STRATEGY=ddd` 各执行一次，分别使用新测试库。HTTP 用例向真实 Controller 发请求，并通过响应、重读及落库断言核对结果。聚合单元测试直接调用 `Permission.replaceApis` 核对领域约束。
+
+```powershell
+mvn -B -f backend/pom.xml '-Djacoco.skip=true' '-DfailIfNoTests=true' '-Dtest=R05ResourceContractTest,R16ResourceContractTest,R18OnboardingContractTest,R19OnboardingContractTest,R19ResourceContractTest,R19PermissionMappingAggregateTest,R20OnboardingContractTest,R21ResourceContractTest,R37ResourceContractTest' test
+```
+
+这两条链的入口、事务和 JPA 边界以当前 `main` 实现为准。入口覆盖、重复读库与三处原生查询的专题整改另见 [Issue #84](https://github.com/minxuanbo/ooad-course-project/issues/84)。

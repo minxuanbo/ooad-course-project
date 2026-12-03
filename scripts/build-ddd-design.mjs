@@ -437,6 +437,9 @@ for (const item of design.entries) {
   const serviceSource = requireJava(item.service)
   const repositorySource = requireJava(item.repository)
   const supportSource = requireJava(item.policy)
+  const showsApiSelection = item.id === 'resource'
+  if (showsApiSelection && !/\bApiResourceRepository\s+apis\s*;/.test(serviceSource))
+    throw Error(`图件字段不对应实际Service：${item.service}/apis`)
   requireJava(item.model)
   const adapterSource = requireJava(item.adapter)
   const adapterFields = [...adapterSource.matchAll(/private\s+final\s+([\w.<>?, ]+)\s+(\w+)\s*;/g)]
@@ -495,6 +498,7 @@ for (const item of design.entries) {
       title: item.service,
       fields: [
         `- ${item.repoRole || 'repository'}: ${item.repository}`,
+        ...(showsApiSelection ? ['- apis: ApiResourceRepository'] : []),
         ...(item.supportRole ? [`- ${item.supportRole}: ${item.policy}`] : []),
       ],
       methods: item.serviceMethods,
@@ -602,6 +606,20 @@ for (const item of design.entries) {
   if (item.repositoryInterface === false) {
     boxes.pop()
     edges.pop()
+  }
+  if (showsApiSelection) {
+    if (!requireJava('ApiResourceRepository').includes('select('))
+      throw Error('图件方法已失效：ApiResourceRepository/select')
+    boxes.push({
+      id: 'apiRepo', x: 1330, y: 850, w: 450, h: 190,
+      title: '«interface» ApiResourceRepository', fields: [],
+      methods: ['+ select(keys: Set<ApiResource.Key>): Set<ApiResource>'],
+    })
+    edges.push({
+      from: 'service', to: 'apiRepo', kind: 'association',
+      points: [[1220, 665], [1270, 665], [1270, 930], [1330, 930]],
+      role: [1260, 790, 'apis', 16, 'end'],
+    })
   }
   assertGeometry(boxes, edges)
   await emit(

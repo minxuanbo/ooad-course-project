@@ -1,6 +1,5 @@
 package com.municipal.rbaccore.service.ddd.domain.model.policy;
 
-import com.municipal.rbaccore.service.ddd.domain.model.ApiResource;
 import com.municipal.rbaccore.service.ddd.domain.model.DomainRuleViolation;
 import com.municipal.rbaccore.service.ddd.domain.model.Permission;
 import java.util.HashSet;
@@ -8,7 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/** 权限树与API关联的约束，使用完整的当前节点事实判定。 */
+/** 权限树拓扑约束，使用完整的当前节点事实判定。 */
 public final class PermissionTreePolicy {
   private PermissionTreePolicy() {}
 
@@ -35,15 +34,6 @@ public final class PermissionTreePolicy {
       }
     }
     return current.revise(parentId, null, resultType, enabled);
-  }
-
-  /** 映射允许保留停用API，但批量ID必须完整且属于同一个系统。 */
-  public static Permission map(Permission current, Set<ApiResource> resources, int requested) {
-    if (resources.size() != requested
-        || resources.stream().anyMatch(api -> !api.system().id().equals(current.system().id()))) {
-      throw new DomainRuleViolation(DomainRuleViolation.Rule.INVALID_MAPPING, "API不存在或不属于当前系统");
-    }
-    return current.replaceApis(resources);
   }
 
   /** 树违反业务约束时给出统一的可翻译失败原因。 */

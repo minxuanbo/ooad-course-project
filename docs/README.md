@@ -6,7 +6,7 @@
 | --- | --- |
 | 业务要求与来源 | [需求、用例及测试源码](requirements.md)、[资料来源](requirements/sources.md) |
 | 领域与数据库 | [领域模型](domain-model.md)、[概念模型及完整物理字典](database-design.md) |
-| 双策略与页面 | [后端及差异UML](backend-design.md)、[前端设计](frontend-design.md)、[可编辑图件](design/README.md) |
+| 双策略与页面 | [后端及差异UML](backend-design.md)、[双策略 API 演示](backend-design.md#20-双策略-api-对照与演示)、[前端设计](frontend-design.md)、[可编辑图件](design/README.md) |
 | 接口与接入 | [业务契约及全部页面API对照](api-contract.md)、[OpenAPI](../api/openapi.yaml)、[课程接入边界](course-integration.md) |
 | 初始化与运行 | [首次初始化及完整本地复现](initialization.md)、[服务器部署](../deploy/README.md)、[监控](../deploy/monitoring.md) |
 | 验证与操作 | [测试方法、当前状态及自定义角色操作方案](testing-acceptance.md)、[最终JaCoCo](reports/jacoco/final-rbac/README.md) |
