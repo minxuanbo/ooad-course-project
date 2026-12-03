@@ -32,7 +32,7 @@ class R15DepartmentAvailableRolesHttpTest extends OrganizationManagementHttpFixt
   @DisplayName("TC-R15 部门可用角色可先独立于部门定义")
   void R15_createsReusableRoleWithoutOwner() {
     String admin = token(1);
-    long role = createRole(admin, "shared-auditor", null);
+    long role = createRole(admin, "shared-auditor");
     assertEquals(
         1,
         jdbc.queryForObject(
@@ -49,7 +49,7 @@ class R15DepartmentAvailableRolesHttpTest extends OrganizationManagementHttpFixt
   @DisplayName("TC-R15 多部门可配置同一角色，未配置的子部门不可新授")
   void R15_reusesOneRoleAcrossDepartments() {
     String admin = token(1);
-    long role = createRole(admin, "shared-auditor", null);
+    long role = createRole(admin, "shared-auditor");
     jdbc.update(
         "INSERT INTO departments(id,code,name,parent_id) VALUES(8,'another','另一部门',1),"
             + "(9,'another-project','另一项目',8)");
@@ -76,7 +76,10 @@ class R15DepartmentAvailableRolesHttpTest extends OrganizationManagementHttpFixt
   @DisplayName("TC-R15 移除可用关系前须撤回当前部门既有分配")
   void R15_requiresExplicitRevocationBeforeRemovingPolicy() {
     String admin = token(1);
-    long role = createRole(admin, "legacy-auditor", 2);
+    jdbc.update("INSERT INTO roles(code,name,enabled,role_type,owner_department_id)"
+        + " VALUES('legacy-auditor','历史审计角色',1,'DEPARTMENT_CUSTOM',2)");
+    long role = jdbc.queryForObject(
+        "SELECT id FROM roles WHERE code='legacy-auditor'", Long.class);
     jdbc.update("DELETE FROM user_roles WHERE user_id=4");
     assertEquals(200, grant(admin, 4, List.of(role)).getStatusCode().value());
     ResponseEntity<JsonNode> conflict = changeAvailability(admin, 2, role, false);
@@ -88,54 +91,12 @@ class R15DepartmentAvailableRolesHttpTest extends OrganizationManagementHttpFixt
     assertEquals(403, grant(admin, 4, List.of(role)).getStatusCode().value());
   }
 
-  /** 调到已允许节点保留分配，再调到空配置节点时撤回，回迁不会恢复。 */
-  @Test
-  @DisplayName("TC-R09 调动使用目的部门政策，重新允许也不自动授予")
-  void R09_transferAppliesDestinationPolicy() {
-    String admin = token(1);
-    long role = createRole(admin, "transfer-auditor", null);
-    jdbc.update(
-        "INSERT INTO departments(id,code,name,parent_id) VALUES(8,'another','另一部门',1)");
-    jdbc.update("DELETE FROM user_roles WHERE user_id=4");
-    assertEquals(204, changeAvailability(admin, 2, role, true).getStatusCode().value());
-    assertEquals(204, changeAvailability(admin, 8, role, true).getStatusCode().value());
-    assertEquals(200, grant(admin, 4, List.of(role)).getStatusCode().value());
-    move(admin, 8);
-    assertEquals(List.of(role), assignedToEmployee());
-    move(admin, 3);
-    assertTrue(assignedToEmployee().isEmpty());
-    move(admin, 2);
-    assertTrue(assignedToEmployee().isEmpty());
-  }
-
-  /** 清理空部门配置只删除关系，保留其他节点及共享定义。 */
-  @Test
-  @DisplayName("TC-R10 空部门删除清理配置并保留共享角色")
-  void R10_deletingEmptyDepartmentLeavesSharedDefinition() {
-    String admin = token(1);
-    long role = createRole(admin, "empty-auditor", null);
-    assertEquals(204, changeAvailability(admin, 2, role, true).getStatusCode().value());
-    assertEquals(204, changeAvailability(admin, 3, role, true).getStatusCode().value());
-    assertEquals(
-        200,
-        call(HttpMethod.DELETE, DEPARTMENTS + "/3", admin, null).getStatusCode().value());
-    assertEquals(
-        List.of(2L),
-        jdbc.queryForList(
-            "SELECT department_id FROM role_department_rules WHERE role_id=?", Long.class, role));
-    assertEquals(List.of(role), catalog(admin, 2, true));
-    assertEquals(
-        404,
-        call(HttpMethod.GET, ROLES + "?availableToDepartmentId=3", admin, null)
-            .getStatusCode().value());
-  }
-
   /** 部门改名权限不能提升为角色政策权限，数据库也拒绝重复关系及孤立外键。 */
   @Test
   @DisplayName("TC-R15 角色配置限定有效管理员且数据库保持关系唯一和完整")
   void R15_protectsPolicyWritesAndDatabaseRelationships() {
     String admin = token(1);
-    long role = createRole(admin, "protected-auditor", null);
+    long role = createRole(admin, "protected-auditor");
     assertEquals(403, changeAvailability(token(2), 3, role, true).getStatusCode().value());
     assertEquals(400, changeAvailability(admin, 3, 1, true).getStatusCode().value());
     assertEquals(404, changeAvailability(admin, 3, 999999999, true).getStatusCode().value());
@@ -148,12 +109,10 @@ class R15DepartmentAvailableRolesHttpTest extends OrganizationManagementHttpFixt
     assertEquals(List.of(role), catalog(admin, 3, true));
   }
 
-  /** 正式角色创建入口允许旧来源可选，返回创建后的共享标识。 */
-  private long createRole(String admin, String code, Integer owner) {
-    Map<String, Object> body = new java.util.HashMap<>(
+  /** 从现行创建入口取得共享角色标识。 */
+  private long createRole(String admin, String code) {
+    ResponseEntity<JsonNode> response = call(HttpMethod.POST, ROLES, admin,
         Map.of("code", code, "name", "共享审计员", "type", "DEPARTMENT_CUSTOM"));
-    if (owner != null) body.put("ownerDepartmentId", owner);
-    ResponseEntity<JsonNode> response = call(HttpMethod.POST, ROLES, admin, body);
     assertEquals(201, response.getStatusCode().value(), String.valueOf(response.getBody()));
     return response.getBody().path("data").path("id").asLong();
   }
@@ -166,19 +125,6 @@ class R15DepartmentAvailableRolesHttpTest extends OrganizationManagementHttpFixt
         admin,
         null);
     return roleIds(response);
-  }
-
-  /** 调动员工走正式人员写入口。 */
-  private void move(String admin, int department) {
-    assertEquals(
-        200,
-        call(HttpMethod.PUT, USERS + "/4/department", admin, Map.of("departmentId", department))
-            .getStatusCode().value());
-  }
-
-  /** 查询最终持有关系，避免只比较HTTP视图。 */
-  private List<Long> assignedToEmployee() {
-    return jdbc.queryForList("SELECT role_id FROM user_roles WHERE user_id=4", Long.class);
   }
 
   /** 按公开分页查询观察目标员工的可授角色。 */

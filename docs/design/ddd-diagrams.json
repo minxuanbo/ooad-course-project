@@ -108,6 +108,7 @@
       "title": "共享角色及直接权限",
       "service": "DddRoleService",
       "port": "RoleUseCase",
+      "loginCatalog": true,
       "repository": "RoleRepository",
       "repoMethods": [
         "+ find(key: Role.Key): Optional<Role>",
@@ -127,7 +128,7 @@
       ],
       "methods": [
         "+ custom(code, name, enabled): Role {static}",
-        "+ departmental(code, name, owner): Role {static}",
+        "+ departmental(code, name): Role {static}",
         "+ applicable(departmentId, legacyAncestors): boolean",
         "+ revise(name, enabled): Role",
         "+ replacePermissions(selected): Role"
@@ -137,6 +138,7 @@
         "+ replace(role, selected, requested, systems): Role {static}"
       ],
       "serviceMethods": [
+        "+ selected(header, id): RolePermissionsResult",
         "+ create(header, command): RoleResult",
         "+ replacePermissions(header, id, command): RolePermissionsResult",
         "+ patch(header, id, command): RoleResult"
@@ -149,8 +151,10 @@
       "title": "权限树及API映射",
       "service": "DddResourceService",
       "port": "ResourceUseCase",
+      "loginCatalog": true,
       "repository": "PermissionRepository",
       "repoMethods": [
+        "+ tree(system: ApplicationSystem): List<Permission>",
         "+ find(key: Permission.Key): Optional<Permission>",
         "+ save(value: Permission): Permission"
       ],
@@ -173,6 +177,7 @@
         "+ map(current, resources, requested): Permission {static}"
       ],
       "serviceMethods": [
+        "+ tree(header, systemId): List<ResourcePermissionResult>",
         "+ patchPermission(header, id, command): ResourcePermissionResult",
         "+ patchApi(header, id, command): ApiResult",
         "+ replaceMapping(header, id, command): PermissionApisResult"
@@ -300,7 +305,7 @@
       "methods": [],
       "policy": "ManagementAccessUseCase",
       "policyMethods": [
-        "+ require(header: String): void"
+        "+ require(header: String): CurrentIdentity"
       ],
       "serviceMethods": [
         "+ list(header, query): LogPageResult"
@@ -515,7 +520,7 @@
         "+ global(facts, departmentId): boolean {static}"
       ],
       "serviceMethods": [
-        "+ require(header): void"
+        "+ require(header): CurrentIdentity"
       ],
       "adapter": "JpaOrganizationRepositoryAdapter",
       "repoRole": "scope",
@@ -528,7 +533,8 @@
       "port": "OnboardingUseCase",
       "repository": "OnboardingRepository",
       "repoMethods": [
-        "+ find(key: ApplicationOnboarding.Key): Optional<ApplicationOnboarding>",
+        "+ findSystem(key): Optional<ApplicationSystem>",
+        "+ find(key): Optional<ApplicationOnboarding>",
         "+ save(value: ApplicationOnboarding): void"
       ],
       "model": "ApplicationOnboarding",
@@ -546,6 +552,7 @@
         "+ fingerprint(plan, facts): String"
       ],
       "serviceMethods": [
+        "+ checkTarget(header, id): void",
         "+ snapshot(header, id): OnboardingSnapshot",
         "+ save(header, id, plan, activate): OnboardingSnapshot",
         "+ check(header, id, plan, account, password): OnboardingReport",
@@ -553,7 +560,12 @@
       ],
       "adapter": "JpaOnboardingRepositoryAdapter",
       "repoRole": "repository",
-      "supportRole": "codec"
+      "supportRole": "codec",
+      "administratorRepository": {
+        "role": "users",
+        "type": "UserRepository",
+        "method": "+ find(key: User.Key): Optional<User>"
+      }
     }
   ],
   "scenarios": [
@@ -1390,7 +1402,8 @@
       "structured": {
         "lifelines": [
           "service: StructuredUserManagementService",
-          "target: UserEntity"
+          "target: UserEntity",
+          "StructuredEffectivePermissionService"
         ],
         "calls": [
           [
@@ -1405,8 +1418,13 @@
           ],
           [
             1,
+            3,
+            "sourceApplicable = applicable(role, sourceId, sourceAncestors)"
+          ],
+          [
             1,
-            "valid = applicable(role, ancestors)"
+            3,
+            "targetApplicable = applicable(role, departmentId, ancestors)"
           ],
           [
             1,
@@ -1423,15 +1441,23 @@
           {
             "first": 3,
             "last": 3,
-            "text": "[角色不适用新部门]"
+            "text": "[角色适用原节点]"
+          },
+          {
+            "first": 4,
+            "last": 4,
+            "text": "[原节点或目的节点不适用]"
           }
         ],
         "loops": [
           {
             "first": 2,
-            "last": 3,
+            "last": 4,
             "text": "[遍历人员现有角色]"
           }
+        ],
+        "meta": [
+          3
         ]
       },
       "ddd": {
@@ -1462,7 +1488,12 @@
           [
             1,
             4,
-            "applicable(ancestors)"
+            "applicable(target.department().id(), targetFacts.ancestorIds())"
+          ],
+          [
+            1,
+            4,
+            "applicable(department.id(), ancestors)"
           ],
           [
             1,
@@ -1487,8 +1518,15 @@
         "loops": [
           {
             "first": 3,
-            "last": 3,
+            "last": 4,
             "text": "[过滤人员现有角色]"
+          }
+        ],
+        "opts": [
+          {
+            "first": 4,
+            "last": 4,
+            "text": "[角色适用原节点]"
           }
         ]
       }
@@ -1966,8 +2004,16 @@
           [
             1,
             3,
-            "enabled = countByDepartmentIdInAndEnabledTrue(scopeIds)"
+            "enabled = countByDepartmentIdInAndEnabledTrue(departmentIds)"
           ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "从已装配的组织树提取 departmentIds，再查询启用人数。"
+            ]
+          }
         ]
       },
       "ddd": {
@@ -2254,6 +2300,17 @@
             1,
             "catalog = createCatalog()"
           ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "width": 420,
+            "lines": [
+              "createCatalog 先通过 JPA 建立权限节点。",
+              "取得登录节点后，用 moveTo 将菜单",
+              "逐个挂到登录节点下。"
+            ]
+          }
         ]
       },
       "ddd": {
@@ -2271,7 +2328,7 @@
           [
             1,
             2,
-            "plan = plan(manifest, permissions, codes)"
+            "plan = plan(manifest, RECEIPT_PERMISSIONS, CODES)"
           ],
           [
             1,
@@ -2286,6 +2343,17 @@
         ],
         "meta": [
           2
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "width": 420,
+            "lines": [
+              "规划按既有回执的权限定义生成摘要。",
+              "发布传入当前权限种子，菜单的",
+              "parentCode 指向登录节点。"
+            ]
+          }
         ]
       }
     },

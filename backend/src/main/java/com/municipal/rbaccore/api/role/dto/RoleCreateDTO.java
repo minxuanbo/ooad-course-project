@@ -1,21 +1,22 @@
 package com.municipal.rbaccore.api.role.dto;
 
 import cn.edu.xmu.clonefactory.CopyTo;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.municipal.rbaccore.api.role.support.RoleText;
-import com.municipal.rbaccore.api.shared.ApiLimits;
 import com.municipal.rbaccore.service.port.role.CreateRoleCommand;
 import com.municipal.rbaccore.service.port.role.RoleType;
 import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Null;
 import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 
-/** 新建全局或部门角色，校验编码、名称、类型及所属部门，首尾空白在请求边界归一。 */
+/** 校验共享角色定义，部门可用关系由部门配置接口维护。 */
 @Getter
 @Setter
 @CopyTo(CreateRoleCommand.class)
@@ -31,19 +32,17 @@ public class RoleCreateDTO {
   private String name;
 
   @NotNull
-
   private RoleType type = RoleType.GLOBAL_CUSTOM;
 
-  @Positive
-  @Max(ApiLimits.MAX_ID)
+  @JsonSetter(nulls = Nulls.FAIL)
+  @Null(message = "请在部门节点配置可用角色")
   private Long ownerDepartmentId;
 
-  /** 部门可用角色可以独立定义，旧客户端仍可提交兼容归属。 */
-  @com.fasterxml.jackson.annotation.JsonIgnore
-  @AssertTrue(message = "仅可创建自定义角色，所属部门仅用于兼容旧的部门角色")
+  /** 内置角色与应用预置由首次初始化入口创建。 */
+  @JsonIgnore
+  @AssertTrue(message = "仅可创建自定义角色")
   public boolean isScopeValid() {
-    return type == RoleType.DEPARTMENT_CUSTOM
-        || type == RoleType.GLOBAL_CUSTOM && ownerDepartmentId == null;
+    return type == RoleType.DEPARTMENT_CUSTOM || type == RoleType.GLOBAL_CUSTOM;
   }
 
   /** 归一后的编码同时用于数据库判重和保存，不另做大小写转换。 */

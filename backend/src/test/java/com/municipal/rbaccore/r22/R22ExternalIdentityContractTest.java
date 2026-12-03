@@ -26,6 +26,34 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-resource-test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R22ExternalIdentityContractTest extends ExternalIdentityContractFixture {
+  /** 节点显式允许的角色同时进入身份投影和该角色控制的操作门禁。 */
+  @Test
+  @DisplayName("TC-R22 部门角色编码与按角色核验的 API 权限一致")
+  void R22_UsesCurrentDepartmentRoleForConditionalOperation() {
+    String admin = adminLogin();
+    long role =
+        request("/api/roles", HttpMethod.POST, admin,
+            Map.of("code", "shared-term-reviewer", "name", "学期审核", "type", "DEPARTMENT_CUSTOM"),
+            201).path("data").path("id").asLong();
+    String selected = "/api/roles/" + role + "/permissions";
+    request(selected, HttpMethod.PUT, admin, Map.of("ids", List.of(101L)), 200);
+    request("/api/departments/1", HttpMethod.PATCH, admin,
+        Map.of("roleId", role, "roleAllowed", true), 204);
+    request(USER_ROLES, HttpMethod.PUT, admin, Map.of("ids", List.of(2L, role)), 200);
+    jdbc.update("DELETE FROM role_permissions WHERE role_id=2 AND permission_id=103");
+    jdbc.update(
+        "UPDATE api_operations SET requires_permission=1,permission_roles=?"
+            + " WHERE system_id=2 AND operation_id='createTerm'",
+        "[\"shared-term-reviewer\"]");
+
+    String token = courseLogin();
+    assertFalse(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+    assertTrue(request(ME, HttpMethod.GET, token, null, 200).path("roles").valueStream()
+        .anyMatch(value -> "shared-term-reviewer".equals(value.asText())));
+    request(selected, HttpMethod.PUT, admin, Map.of("ids", List.of(101L, 103L)), 200);
+    assertTrue(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+  }
+
   /** 新登记应用无须更改代码；角色码和权限码均来自数据，令牌受众不能跨应用。 */
   @Test
   @DisplayName("TC-R22 任意登记应用的身份角色权限与即时停用")

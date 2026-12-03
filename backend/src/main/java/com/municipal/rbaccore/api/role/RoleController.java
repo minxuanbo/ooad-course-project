@@ -114,6 +114,11 @@ public class RoleController {
 
   /** 结果对象与对外VO分离，直接权限ID保持既定顺序。 */
   private RolePermissionsVO permissionsView(RolePermissionsResult result) {
-    return CloneFactory.copy(new RolePermissionsVO(), result);
+    RolePermissionsVO view = CloneFactory.copy(new RolePermissionsVO(), result);
+    view.setItems(
+        result.getItems().stream()
+            .map(item -> CloneFactory.copy((RolePermissionsVO.Item) null, item))
+            .toList());
+    return view;
   }
 }

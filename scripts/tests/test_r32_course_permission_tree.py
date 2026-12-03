@@ -1,0 +1,83 @@
+"""R32 覆盖课程首次发布的登录根、业务分组和旧回执。"""
+import json
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from initialize_course_integration import initialize, manifest, plan_initialization, rbac_initialization_sql, sql_text
+
+if __package__:
+    from .course_initialization_fixture import CourseInitializationFixture
+else:
+    from course_initialization_fixture import CourseInitializationFixture
+
+
+class R32CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase):
+    def setUp(self):
+        """读取仓库的真实课程目录，只使用测试夹具人员和来源。"""
+        super().setUp()
+        directory = Path(__file__).resolve().parents[2] / 'integrations/course'
+        self.configuration = json.loads((directory / 'initialization.json').read_text(encoding='utf-8'))
+        self.catalog = json.loads((directory / 'catalog.json').read_text(encoding='utf-8'))
+        self.operations = json.loads((directory / 'operations.json').read_text(encoding='utf-8'))['operations']
+
+    def test_tc_r32_course_initialization_organizes_existing_permissions_without_new_grants(self):
+        """新目录的登录、菜单和操作关系与当前课程导航一致。"""
+        plan = plan_initialization(self.snapshot, self.configuration, self.catalog)
+        sql = rbac_initialization_sql(plan, self.configuration, self.catalog, self.operations)
+        permissions = [line for line in sql.splitlines() if line.startswith('INSERT INTO permissions(')]
+        groups = {
+            'LOGIN': ('MCO', 'MTR', 'MTE', 'MLG', 'IDR', 'IDU'),
+            'MCO': ('MCOR', 'MCOE', 'MCOD', 'MCOT', 'CV', 'CR', 'CE', 'CD', 'CC', 'CTM'),
+            'MTR': ('MTRC', 'MTRE', 'MTRD', 'MTRM', 'TC', 'TE', 'TD', 'TCM'),
+            'MTE': ('MTEC', 'MTEE', 'MTED', 'MTEL', 'TV', 'TEC', 'TEE', 'TED', 'UL'),
+            'MLG': ('AV',),
+        }
+        self.assertEqual(len(self.catalog['display']) + len(self.catalog['routes']), len(permissions))
+        self.assertIn(','.join(map(sql_text, ('LOGIN', '应用登录资格', 'MENU'))), permissions[0])
+        self.assertTrue(any(','.join(map(sql_text, ('MCO', '课程管理', 'MENU'))) in line for line in permissions))
+        self.assertTrue(any(','.join(map(sql_text, ('MCOR', '审核课程按钮', 'BUTTON'))) in line for line in permissions))
+        self.assertTrue(any(','.join(map(sql_text, ('CR', '审核课程', 'API'))) in line for line in permissions))
+        self.assertEqual(len(permissions) - 1, sql.count('UPDATE permissions child'))
+        for parent, children in groups.items():
+            for child in children:
+                with self.subTest(parent=parent, child=child):
+                    self.assertIn('AND parent.code=' + sql_text(parent)
+                                  + ' SET child.parent_id=parent.id WHERE child.system_id=@course_system'
+                                  + ' AND child.code=' + sql_text(child), sql)
+        self.assertEqual(1, sql.count('VALUES(@course_teacher,@course_permission),(@course_student,@course_permission)'))
+        route_count = len({tuple(route) for entries in self.catalog['routes'].values() for route in entries})
+        self.assertEqual(route_count, sql.count('INSERT INTO api_resources('))
+        self.assertEqual(sum(map(len, self.catalog['routes'].values())), sql.count('INSERT INTO permission_apis'))
+        self.assertIn('VALUES(@course_system,' + sql_text('LOGIN') + ');', sql)
+
+    def test_tc_r32_bootstrap_reuses_receipt_generated_before_tree_configuration(self):
+        """旧回执匹配时跳过两库写入，避免既有目录和授权被重置。"""
+        previous_configuration = dict(self.configuration)
+        previous_configuration.pop('permissionParents')
+        old_receipt = manifest(self.snapshot, previous_configuration, {**self.catalog, 'operations': self.operations})
+        rbac = Mock()
+        rbac.rows.return_value = [{'hash': old_receipt}]
+        course = Mock()
+        with patch('initialize_course_integration.read_snapshot', return_value=self.snapshot):
+            result = initialize(rbac, course, self.configuration, self.catalog, True, self.operations)
+        self.assertTrue(result['skipped'])
+        self.assertFalse(result['applied'])
+        rbac.execute.assert_not_called()
+        course.rows.assert_not_called()
+        course.execute.assert_not_called()
+
+    def test_tc_r32_invalid_menu_tree_is_rejected_before_publication(self):
+        """任何目录环、错误父级或外部节点都不能进入首次 SQL。"""
+        plan = plan_initialization(self.snapshot, self.configuration, self.catalog)
+        for parents in ({'MCO': 'MCO'}, {'MCO': 'MTR', 'MTR': 'MCO'}, {'TC': 'TE'},
+                        {'missing': 'MCO'}, {'LOGIN': 'MCO'}):
+            with self.subTest(parents=parents), self.assertRaisesRegex(ValueError, 'COURSE_PERMISSION_TREE_INVALID'):
+                config = {**self.configuration, 'permissionParents': parents}
+                rbac_initialization_sql(plan, config, self.catalog, self.operations)
+
+
+if __name__ == '__main__':
+    unittest.main()

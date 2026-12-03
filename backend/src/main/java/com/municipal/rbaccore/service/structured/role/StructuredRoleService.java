@@ -9,6 +9,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJp
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleDepartmentPredicates;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.role.CreateRoleCommand;
 import com.municipal.rbaccore.service.port.role.ReplaceRolePermissionsCommand;
 import com.municipal.rbaccore.service.port.role.RolePageResult;
@@ -26,11 +27,15 @@ import com.municipal.rbaccore.service.structured.auth.StructuredAuthenticationSe
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
 import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataAccessException;
@@ -56,6 +61,7 @@ public class StructuredRoleService implements RoleUseCase {
   private final RequestContext requests;
   private final StructuredPersonnelAuthority authority;
   private final DepartmentJpaRepository departments;
+  private final ApiOperationCatalog operations;
 
   /** 读取按实际 API 鉴权，角色定义继续使用可信根门禁。 */
   @Override
@@ -124,6 +130,7 @@ public class StructuredRoleService implements RoleUseCase {
   }
 
   /** 返回保存真值而非有效权限投影，停用项仍可识别和移除。 */
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public RolePermissionsResult selected(String header, Long id) {
     requireRead(header);
     return selectedResult(role(id));
@@ -133,22 +140,14 @@ public class StructuredRoleService implements RoleUseCase {
   public RoleResult create(String header, CreateRoleCommand command) {
     return write(
         header,
-        () -> {
+        actor -> {
           if (roles.existsByCode(command.getCode())) {
             throw new BusinessException(409, "DATA_CONFLICT", "角色编码已存在");
           }
           RoleEntity created = new RoleEntity(command.getCode(), command.getName());
+          requireDefinition(actor, command.getType());
           if (command.getType() == RoleType.DEPARTMENT_CUSTOM) {
-            if (!authority.snapshot(auth.require(header)).administrator())
-              throw BusinessException.scopeDenied();
-            created.belongTo(
-                command.getOwnerDepartmentId() == null
-                    ? null
-                    : departments
-                        .findById(command.getOwnerDepartmentId())
-                        .filter(node -> !node.isDeleted())
-                        .orElseThrow(
-                            () -> new BusinessException(404, "RESOURCE_NOT_FOUND", "所属部门不存在")));
+            created.belongTo(null);
           }
           return result(roles.saveAndFlush(created));
         });
@@ -158,11 +157,9 @@ public class StructuredRoleService implements RoleUseCase {
   public RoleResult patch(String header, Long id, UpdateRoleCommand command) {
     return write(
         header,
-        () -> {
+        actor -> {
           RoleEntity role = role(id);
-          if (role.getType() == RoleType.DEPARTMENT_CUSTOM
-              && !authority.snapshot(auth.require(header)).administrator())
-            throw BusinessException.scopeDenied();
+          requireDefinition(actor, role.getType());
           CloneFactory.copyNotNull(role, command);
           return result(roles.saveAndFlush(role));
         });
@@ -173,11 +170,9 @@ public class StructuredRoleService implements RoleUseCase {
       String header, Long id, ReplaceRolePermissionsCommand command) {
     return write(
         header,
-        () -> {
+        actor -> {
           RoleEntity role = role(id);
-          if (role.getType() == RoleType.DEPARTMENT_CUSTOM
-              && !authority.snapshot(auth.require(header)).administrator())
-            throw BusinessException.scopeDenied();
+          requireDefinition(actor, role.getType());
           if (role.getPermissions().stream()
               .anyMatch(
                   permission -> !applications.codes().contains(permission.getSystem().getCode()))) {
@@ -206,10 +201,17 @@ public class StructuredRoleService implements RoleUseCase {
         });
   }
 
+  /** 根门禁已在锁后校验，部门角色定义另查当前有效五级。 */
+  private void requireDefinition(CurrentIdentity actor, RoleType type) {
+    if (type == RoleType.DEPARTMENT_CUSTOM && authority.level(actor) != 5) {
+      throw BusinessException.scopeDenied();
+    }
+  }
+
   /** 和T07共用同一锁，拿锁后重新鉴权；保存错误就地翻译且整个事务回滚。 */
-  private <T> T write(String header, Supplier<T> change) {
+  private <T> T write(String header, Function<CurrentIdentity, T> change) {
     try {
-      return access.write(header, change);
+      return access.writeAsActor(header, change);
     } catch (DataIntegrityViolationException | ConcurrencyFailureException exception) {
       throw new BusinessException(409, "DATA_CONFLICT", "角色保存冲突，请刷新后重试");
     } catch (DataAccessException exception) {
@@ -231,8 +233,22 @@ public class StructuredRoleService implements RoleUseCase {
 
   /** 固定ID顺序，不加入祖先菜单或衍生权限。 */
   private RolePermissionsResult selectedResult(RoleEntity role) {
-    return new RolePermissionsResult(
-        role.getId(),
-        role.getPermissions().stream().map(PermissionEntity::getId).sorted().toList());
+    Map<String, Optional<String>> loginCodes = new HashMap<>();
+    List<RolePermissionsResult.Item> items =
+        role.getPermissions().stream()
+            .sorted(Comparator.comparing(PermissionEntity::getId))
+            .map(
+                permission -> {
+                  Optional<String> login = loginCodes.computeIfAbsent(
+                      permission.getSystem().getCode(), operations::loginCodeFor);
+                  return new RolePermissionsResult.Item(
+                      permission.getId(),
+                      permission.getSystem().getId(),
+                      permission.getName(),
+                      permission.getType(),
+                      login.filter(permission.getCode()::equals).isPresent());
+                })
+            .toList();
+    return new RolePermissionsResult(role.getId(), items);
   }
 }

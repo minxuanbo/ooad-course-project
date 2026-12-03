@@ -105,7 +105,7 @@
       ],
       "support": [
         "require",
-        "write"
+        "writeAsActor"
       ],
       "fields": [
         "id",
@@ -129,6 +129,7 @@
     "port": "ResourceUseCase",
     "selected": {
       "repo": [
+        "findBySystemIdOrderByIdAsc",
         "findById",
         "findAllById"
       ],
@@ -140,7 +141,7 @@
       ],
       "support": [
         "require",
-        "write"
+        "writeAsActor"
       ],
       "fields": [
         "id",
@@ -200,7 +201,7 @@
         "setDepartmentRule"
       ],
       "support": [
-        "write"
+        "writeAsActor"
       ],
       "fields": [
         "id",
@@ -351,7 +352,7 @@
       ],
       "support": [
         "require",
-        "write"
+        "writeAsActor"
       ],
       "fields": [
         "id",
@@ -461,7 +462,14 @@
         "code",
         "enabled",
         "connectionStatus"
-      ]
+      ],
+      "administrator": {
+        "role": "authority",
+        "type": "StructuredPersonnelAuthority",
+        "methods": [
+          "level"
+        ]
+      }
     }
   }
 ]

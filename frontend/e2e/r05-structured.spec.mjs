@@ -17,7 +17,7 @@ test('TC-R05 角色权限非空/空集合、启停与授权即时失效', async 
   await search(page, '搜索角色', 'ui-extra-05')
   await page.getByRole('button', { name: '配置权限' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('checkbox', { name: /rbac.overview.read/ }).check()
+  await dialog.getByRole('checkbox', { name: /查看总览/ }).check()
   await saveCollection(page)
   expect((await api(page, '/roles/5/permissions')).ids).toEqual([1])
   const observer = await context.newPage()

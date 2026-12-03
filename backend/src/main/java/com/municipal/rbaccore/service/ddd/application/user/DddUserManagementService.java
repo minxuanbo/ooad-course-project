@@ -186,6 +186,7 @@ public class DddUserManagementService implements UserManagementUseCase {
           Set<Long> ancestors = OrganizationPolicy.ancestors(organization, department.id());
           Set<Role> retained =
               target.roles().stream()
+                  .filter(role -> role.applicable(target.department().id(), targetFacts.ancestorIds()))
                   .filter(role -> role.applicable(department.id(), ancestors))
                   .collect(Collectors.toUnmodifiableSet());
           return DddResults.updated(users.save(target.transfer(department).replaceRoles(retained)));

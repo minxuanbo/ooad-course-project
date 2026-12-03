@@ -11,10 +11,17 @@ import com.municipal.rbaccore.service.ddd.domain.repository.PermissionRepository
 import com.municipal.rbaccore.service.ddd.domain.repository.RoleRepository;
 import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.role.*;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.ManagementAccessUseCase;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -34,6 +41,7 @@ public class DddRoleService implements RoleUseCase {
   private final DddRequestAccess requests;
   private final UserRepository users;
   private final OrganizationRepository organizations;
+  private final ApiOperationCatalog operations;
 
   /** 读取按实际 API 鉴权，角色定义继续使用可信根门禁。 */
   @Override
@@ -45,10 +53,9 @@ public class DddRoleService implements RoleUseCase {
     }
   }
 
-  /** 部门角色定义只能由可信根有效五级管理员维护。 */
-  private void requireDefinition(String header, Role.Type type) {
+  /** 根门禁已在锁后校验，部门角色定义另查当前有效五级。 */
+  private void requireDefinition(CurrentIdentity actor, Role.Type type) {
     if (type != Role.Type.DEPARTMENT_CUSTOM) return;
-    CurrentIdentity actor = requests.require(header);
     if (users.find(new User.Key(actor.id())).orElseThrow(BusinessException::unauthorized).level()
         != Role.ADMIN_LEVEL) throw BusinessException.scopeDenied();
   }
@@ -86,6 +93,7 @@ public class DddRoleService implements RoleUseCase {
 
   /** 读回已选的显式权限，停用项目也可用于识别与撤销。 */
   @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public RolePermissionsResult selected(String header, Long id) {
     requests.require(header);
     return selection(role(id));
@@ -94,21 +102,13 @@ public class DddRoleService implements RoleUseCase {
   /** 自定义角色从空权限开始，编码唯一由数据库兜底。 */
   @Override
   public RoleResult create(String header, CreateRoleCommand command) {
-    return writes.global(
+    return writes.globalAsActor(
         header,
-        () -> {
+        actor -> {
           Role created;
           if (command.getType() == RoleType.DEPARTMENT_CUSTOM) {
-            requireDefinition(header, Role.Type.DEPARTMENT_CUSTOM);
-            Department owner =
-                command.getOwnerDepartmentId() == null
-                    ? null
-                    : organizations
-                        .find(new Department.Key(command.getOwnerDepartmentId()))
-                        .filter(node -> !node.deleted())
-                        .orElseThrow(
-                            () -> new BusinessException(404, "RESOURCE_NOT_FOUND", "所属部门不存在"));
-            created = Role.departmental(command.getCode(), command.getName(), owner);
+            requireDefinition(actor, Role.Type.DEPARTMENT_CUSTOM);
+            created = Role.departmental(command.getCode(), command.getName());
           } else created = Role.custom(command.getCode(), command.getName(), null);
           return DddResults.role(roles.save(created));
         });
@@ -117,11 +117,11 @@ public class DddRoleService implements RoleUseCase {
   /** 更名及启停不修改固定级别或现有权限集合。 */
   @Override
   public RoleResult patch(String header, Long id, UpdateRoleCommand command) {
-    return writes.global(
+    return writes.globalAsActor(
         header,
-        () -> {
+        actor -> {
           Role current = role(id);
-          requireDefinition(header, current.type());
+          requireDefinition(actor, current.type());
           return DddResults.role(
               roles.save(current.revise(command.getName(), command.getEnabled())));
         });
@@ -131,11 +131,11 @@ public class DddRoleService implements RoleUseCase {
   @Override
   public RolePermissionsResult replacePermissions(
       String header, Long id, ReplaceRolePermissionsCommand command) {
-    return writes.global(
+    return writes.globalAsActor(
         header,
-        () -> {
+        actor -> {
           Role role = role(id);
-          requireDefinition(header, role.type());
+          requireDefinition(actor, role.type());
           Set<Permission> selected =
               permissions.select(new Permission.Selection(Set.copyOf(command.getIds())));
           return selection(
@@ -154,7 +154,22 @@ public class DddRoleService implements RoleUseCase {
 
   /** 按稳定顺序返回持久化的完整编号。 */
   private RolePermissionsResult selection(Role role) {
-    return new RolePermissionsResult(
-        role.id(), role.permissions().stream().map(Permission::id).sorted().toList());
+    Map<String, Optional<String>> loginCodes = new HashMap<>();
+    List<RolePermissionsResult.Item> items =
+        role.permissions().stream()
+            .sorted(Comparator.comparing(Permission::id))
+            .map(
+                permission -> {
+                  Optional<String> login = loginCodes.computeIfAbsent(
+                      permission.system().code(), operations::loginCodeFor);
+                  return new RolePermissionsResult.Item(
+                      permission.id(),
+                      permission.system().id(),
+                      permission.name(),
+                      PermissionType.valueOf(permission.type().name()),
+                      login.filter(permission.code()::equals).isPresent());
+                })
+            .toList();
+    return new RolePermissionsResult(role.id(), items);
   }
 }

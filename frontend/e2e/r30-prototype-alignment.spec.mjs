@@ -68,7 +68,7 @@ test('TC-R30 仅授API目录或权限树读取时有可用资源入口，无隐�
     await expect(isolated.getByLabel('所属系统')).toBeDisabled()
     if (capability.includes('api-resources'))
       await expect(isolated.locator('tbody tr')).toHaveCount(20)
-    else await expect(isolated.locator('.permission-tree button')).toHaveCount(30)
+    else await expect(isolated.locator('.permission-tree .permission-choice')).toHaveCount(30)
     await expect(isolated.getByRole('alert')).toHaveCount(0)
     expect(requests.some((item) => item.path === '/systems')).toBe(false)
     await context.close()

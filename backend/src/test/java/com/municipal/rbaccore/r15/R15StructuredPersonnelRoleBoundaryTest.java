@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.port.department.*;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.role.ReplaceRolePermissionsCommand;
 import com.municipal.rbaccore.service.port.security.*;
 import com.municipal.rbaccore.service.port.user.*;
@@ -15,6 +16,7 @@ import com.municipal.rbaccore.shared.StructuredOrganizationFixture;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -45,9 +47,9 @@ class R15StructuredPersonnelRoleBoundaryTest extends StructuredOrganizationFixtu
   void R15_roleApplicationBoundariesAreExplicit() {
     Fixture f = new Fixture();
     StructuredGlobalManagementAccess access = mock(StructuredGlobalManagementAccess.class);
-    doAnswer(invocation -> ((java.util.function.Supplier<?>) invocation.getArgument(1)).get())
+    doAnswer(invocation -> invocation.<Function<CurrentIdentity, ?>>getArgument(1).apply(f.actor))
         .when(access)
-        .write(any(), any());
+        .writeAsActor(any(), any());
     PermissionJpaRepository permissions = mock(PermissionJpaRepository.class);
     StructuredRoleService service =
         new StructuredRoleService(
@@ -59,7 +61,8 @@ class R15StructuredPersonnelRoleBoundaryTest extends StructuredOrganizationFixtu
             f.permissions,
             f.requests,
             f.authority,
-            f.departments);
+            f.departments,
+            mock(ApiOperationCatalog.class));
     RoleEntity role = new RoleEntity("sample", "样例");
     ApplicationSystemEntity foreign = application(9L, "foreign", true);
     PermissionEntity outside = permission(9L, foreign);

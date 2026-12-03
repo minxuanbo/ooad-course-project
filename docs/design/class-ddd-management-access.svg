@@ -6,11 +6,11 @@
   <path d="M580,448H1220 M580,496H1220" stroke="#223046"/>
   <text x="900" y="432" font-size="23" text-anchor="middle" fill="#223046">DddManagementAccess</text>
   <text x="593" y="476" font-size="18" text-anchor="start" fill="#223046">- scope: DddScope</text>
-  <text x="593" y="522" font-size="18" text-anchor="start" fill="#223046">+ require(header): void</text><rect x="580" y="105" width="640" height="190" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="593" y="522" font-size="18" text-anchor="start" fill="#223046">+ require(header): CurrentIdentity</text><rect x="580" y="105" width="640" height="190" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M580,153H1220 M580,201H1220" stroke="#223046"/>
   <text x="900" y="137" font-size="23" text-anchor="middle" fill="#223046">«interface» ManagementAccessUseCase</text>
   <text x="593" y="181" font-size="18" text-anchor="start" fill="#223046">—</text>
-  <text x="593" y="227" font-size="18" text-anchor="start" fill="#223046">+ require(header): void</text><rect x="20" y="405" width="450" height="285" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="593" y="227" font-size="18" text-anchor="start" fill="#223046">+ require(header): CurrentIdentity</text><rect x="20" y="405" width="450" height="285" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M20,453H470 M20,501H470" stroke="#223046"/>
   <text x="245" y="437" font-size="23" text-anchor="middle" fill="#223046">DddScope</text>
   <text x="33" y="481" font-size="18" text-anchor="start" fill="#223046">—</text>

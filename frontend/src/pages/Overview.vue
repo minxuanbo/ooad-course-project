@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, session } from '../api.js'
 import { errorText, RequestGeneration, formatBeijingTime } from '../lib/presentation.js'
 import { authorizationResultLabel } from '../lib/presentation.js'
-import { resourcePageAvailable } from '../lib/presentation.js'
+import { canOpenWorkspace, workspaceNavigation } from '../lib/workspaces.js'
 import AppIcon from '../components/AppIcon.vue'
 import PageActions from '../components/PageActions.vue'
 import MemberList from '../components/MemberList.vue'
@@ -53,30 +53,9 @@ const metrics = computed(() =>
 const maximum = computed(() =>
   Math.max(1, ...(result.value?.distribution || []).map((item) => item.totalUsers)),
 )
-const shortcuts = computed(() =>
-  [
-    { path: '/departments', capability: '/departments', name: '部门管理', icon: 'building' },
-    { path: '/users', capability: '/users', name: '人员管理', icon: 'users' },
-    { path: '/roles', capability: '/roles', name: '角色与权限', icon: 'shield' },
-    { path: '/applications', capability: '/systems/page', name: '应用管理', icon: 'resource', global: true },
-    {
-      path: '/resources',
-      resource: true,
-      name: '资源与API',
-      icon: 'resource',
-      global: true,
-    },
-    {
-      path: '/logs',
-      capability: '/authorization-logs',
-      name: '鉴权日志',
-      icon: 'history',
-      global: true,
-    },
-  ].filter((item) =>
-    item.resource ? resourcePageAvailable(canRoute) : canRoute('GET', item.capability, item.global),
-  ),
-)
+const shortcutItems = ['/departments', '/users', '/roles', '/applications', '/resources', '/logs']
+  .map((path) => workspaceNavigation.find((item) => item.path === path))
+const shortcuts = computed(() => shortcutItems.filter((item) => canOpenWorkspace(item, canRoute)))
 /** 主统计与辅助日志分开反馈；日志失败不能阻塞或清除已取得的范围统计。 */
 async function load() {
   const version = generation.next()
@@ -209,7 +188,7 @@ onUnmounted(() => {
         </div>
         <div class="overview-shortcut-grid">
           <RouterLink v-for="item in shortcuts" :key="item.path" :to="item.path"
-            ><span><AppIcon :name="item.icon" /></span><strong>{{ item.name }}</strong
+            ><span><AppIcon :name="item.icon" /></span><strong>{{ item.label }}</strong
             ><AppIcon name="chevron"
           /></RouterLink>
         </div>

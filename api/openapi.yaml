@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 市政公司统一权限管理系统 API
-  version: 1.11.0
+  version: 1.12.0
   description: structured/DDD共享37项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的人员、部门、角色和外部目录读取覆盖全组织，总览、可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，登录单独开放。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
 servers:
 - url: /
@@ -478,7 +478,7 @@ paths:
       tags:
       - 人员授权
       summary: 跨部门调动
-      description: 原/目标部门都须在本人子树，保持同一用户，同事务撤下不再适用的部门角色，其余角色保留，调回不自动恢复，后续范围随归属变化；非管理员本人/同级/上级保护及双范围校验，根锁后重验。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员；全局/应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
+      description: 原/目标部门都须在本人子树，保持同一用户，同事务只保留原节点和目标节点均适用的部门角色，调回不自动恢复，后续范围随归属变化；非管理员本人/同级/上级保护及双范围校验，根锁后重验。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员；全局/应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
       responses:
         '200':
           description: 成功
@@ -925,7 +925,7 @@ paths:
       tags:
       - 资源与映射
       summary: 权限树目录
-      description: 返回嵌套children并保留停用节点便于维护；同系统id稳定排序，选择父级不隐含子API授权。
+      description: 返回已保存的父子关系和停用节点。login 标记当前应用登记的准入节点，供界面组织权限树；授权按显式选中的权限及实际 API 映射判断。
       responses:
         '200':
           description: 成功
@@ -2880,6 +2880,12 @@ components:
           maxLength: 191
         enabled:
           type: boolean
+        login:
+          type: boolean
+          description: 是否为当前应用登记的登录资格。标记不表示该节点已启用或调用者已获授权。
+        includedInMenu:
+          type: boolean
+          description: 是否为已被父菜单的实际映射完整覆盖的 RBAC 基础读取项。角色选权可收起该项的新增选择，已选和技术维护保持可见。
         children:
           type: array
           items:
@@ -2892,6 +2898,8 @@ components:
       - code
       - name
       - enabled
+      - login
+      - includedInMenu
       - children
     SystemVO:
       type: object
@@ -3067,9 +3075,43 @@ components:
             type: integer
             minimum: 1
             maximum: 9007199254740991
+        items:
+          type: array
+          description: 已保存权限的业务标签，与 ids 对应并保持相同顺序。
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id:
+                type: integer
+                minimum: 1
+                maximum: 9007199254740991
+              systemId:
+                type: integer
+                minimum: 1
+                maximum: 9007199254740991
+              name:
+                type: string
+                maxLength: 191
+              type:
+                type: string
+                enum:
+                - MENU
+                - BUTTON
+                - API
+              login:
+                type: boolean
+                description: 是否为所属应用已登记的登录资格。
+            required:
+            - id
+            - systemId
+            - name
+            - type
+            - login
       required:
       - roleId
       - ids
+      - items
     PermissionApisVO:
       type: object
       additionalProperties: false
@@ -3345,30 +3387,10 @@ components:
           enum:
           - GLOBAL_CUSTOM
           - DEPARTMENT_CUSTOM
-        ownerDepartmentId:
-          deprecated: true
-          type:
-          - integer
-          - 'null'
-          minimum: 1
-          maximum: 9007199254740991
       required:
       - code
       - name
-      description: 创建管理员专用 GLOBAL_CUSTOM 或可供部门配置的 DEPARTMENT_CUSTOM。后者由可信根有效五级管理员定义。ownerDepartmentId 仅兼容旧客户端，新角色通常无历史归属。
-      oneOf:
-      - properties:
-          type:
-            const: GLOBAL_CUSTOM
-          ownerDepartmentId:
-            type: 'null'
-        type: object
-      - properties:
-          type:
-            const: DEPARTMENT_CUSTOM
-        required:
-        - type
-        type: object
+      description: 创建管理员专用 GLOBAL_CUSTOM 或可供部门配置的 DEPARTMENT_CUSTOM。后者由可信根有效五级管理员定义。部门可用关系经部门配置入口设置，历史归属字段仅用于已存在角色的读取和筛选。
     RolePatchDTO:
       type: object
       additionalProperties: false

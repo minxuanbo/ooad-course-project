@@ -8,5 +8,35 @@
     "administrator": "course-admin"
   },
   "admissionPermission": "LOGIN",
-  "menuCodes": ["MCO", "MTR", "MTE", "MLG"]
+  "menuCodes": ["MCO", "MTR", "MTE", "MLG"],
+  "permissionParents": {
+    "MCOR": "MCO",
+    "MCOE": "MCO",
+    "MCOD": "MCO",
+    "MCOT": "MCO",
+    "CV": "MCO",
+    "CR": "MCO",
+    "CE": "MCO",
+    "CD": "MCO",
+    "CC": "MCO",
+    "CTM": "MCO",
+    "MTRC": "MTR",
+    "MTRE": "MTR",
+    "MTRD": "MTR",
+    "MTRM": "MTR",
+    "TC": "MTR",
+    "TE": "MTR",
+    "TD": "MTR",
+    "TCM": "MTR",
+    "MTEC": "MTE",
+    "MTEE": "MTE",
+    "MTED": "MTE",
+    "MTEL": "MTE",
+    "TV": "MTE",
+    "TEC": "MTE",
+    "TEE": "MTE",
+    "TED": "MTE",
+    "UL": "MTE",
+    "AV": "MLG"
+  }
 }

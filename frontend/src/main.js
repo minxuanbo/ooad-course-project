@@ -11,44 +11,35 @@ import AuditLogs from './pages/AuditLogs.vue'
 import Applications from './pages/Applications.vue'
 import Onboarding from './pages/Onboarding.vue'
 import { session, refreshSession, notify, canRoute } from './api.js'
-import { resourcePageAvailable } from './lib/presentation.js'
+import { applicationSetupWorkspace, canOpenWorkspace, workspaceNavigation } from './lib/workspaces.js'
 import './style.css'
+const workspacePages = {
+  '/applications': Applications,
+  '/departments': Departments,
+  '/users': Users,
+  '/roles': Roles,
+  '/resources': Resources,
+  '/logs': AuditLogs,
+}
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: Home, meta: { title: '工作总览' } },
     { path: '/login', component: Login },
-    { path: '/users', component: Users, meta: { title: '人员管理', capability: '/users' } },
+    ...workspaceNavigation
+      .filter(({ path }) => path !== '/')
+      .map((workspace) => ({
+        path: workspace.path,
+        component: workspacePages[workspace.path],
+        meta: { title: workspace.label, workspace },
+      })),
     {
-      path: '/applications/:id/onboarding',
+      path: applicationSetupWorkspace.path,
       component: Onboarding,
       meta: {
-        title: '应用配置',
-        capability: '/systems/{id}/onboarding',
-        global: true,
-        administrator: true,
+        title: applicationSetupWorkspace.label,
+        workspace: applicationSetupWorkspace,
       },
-    },
-    { path: '/applications', component: Applications, meta: { title: '应用管理', capability: '/systems/page', global: true } },
-    {
-      path: '/departments',
-      component: Departments,
-      meta: { title: '部门管理', capability: '/departments' },
-    },
-    {
-      path: '/roles',
-      component: Roles,
-      meta: { title: '角色与权限', capability: '/roles' },
-    },
-    {
-      path: '/resources',
-      component: Resources,
-      meta: { title: '资源与API', resource: true },
-    },
-    {
-      path: '/logs',
-      component: AuditLogs,
-      meta: { title: '鉴权日志', capability: '/authorization-logs', global: true },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
@@ -59,11 +50,7 @@ router.beforeEach(async function (to) {
   if (!session.token) return '/login'
   try {
     await refreshSession()
-    if (
-      (to.meta.resource && !resourcePageAvailable(canRoute)) ||
-      (to.meta.administrator && session.me?.user.managementLevel !== 5) ||
-      (to.meta.capability && !canRoute('GET', to.meta.capability, to.meta.global))
-    ) {
+    if (to.meta.workspace && !canOpenWorkspace(to.meta.workspace, canRoute, session.me?.user)) {
       notify('当前账号没有该页面的访问权限。')
       return '/'
     }

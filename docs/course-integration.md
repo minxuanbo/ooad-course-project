@@ -2,7 +2,7 @@
 
 RBAC与老师课程工程是两个独立业务系统。RBAC提供通用授权目录和身份协议；课程系统保留教师/学生业务身份、user_id绑定、课程对象规则及生产Vue。本文说明接入职责与执行边界；实测版本和成绩见[测试与验收](testing-acceptance.md)。
 
-课程前端全部采用老师原始源码，不改菜单和业务页面。固定来源990cea2在2026-11-23重新获取远端后仍为最新；普通教师缺管理权限时隐藏管理组是原始实现，不另改为“全部显示、无权置灰”。当前保留已确认后端接入和部署修复并使用DDD，发现实际问题后再评估structured，不能把用户允许备用策略理解为已经切换。
+课程原工程固定在老师提交 `990cea2`。接入调整在独立构建副本中应用，包括课程统一登录、工作区选择与路由守卫。授课、选课、作业等业务页面保留老师实现，教师管理菜单仍按课程权限显示。线上运行版本见 [验收证据](testing-acceptance.md)。
 
 ## 1. 系统与配置边界
 
@@ -13,13 +13,13 @@ RBAC与老师课程工程是两个独立业务系统。RBAC提供通用授权目
 | 独立接入支撑 | 实时身份转接、课程短码完整路由投影、独立业务审计及必要的只读对象上下文 |
 | 接入初始化 | 核对员工来源与组织事实，创建课程绑定，再发布通用角色目录及授权回执 |
 
-课程身份不加入RBAC领域。`teacher`、`student`、`course-admin`是配置角色编码，不是RBAC内置身份；角色可跨应用拥有权限，但Permission—ApiResource必须同应用。默认万人初始化只登记RBAC，身份开关不自动授课程角色。
+课程身份留在课程系统。RBAC 按登记的应用、角色和权限数据提供身份投影，角色可跨应用拥有权限，Permission 和 ApiResource 必须同应用。默认万人初始化只登记 RBAC，课程应用和角色由独立的首次接入流程登记与分配。
 
 | 文件 | 设计用途 |
 | --- | --- |
 | [catalog.json](../integrations/course/catalog.json) | 应用、角色、中文权限名、短码与全部必要路由 |
 | [operations.json](../integrations/course/operations.json) | operationId、方法/模板及全局门禁适用角色；由独立首次脚本导入api_operations，后续在应用配置中维护 |
-| [initialization.json](../integrations/course/initialization.json) | 本部教师、其他学生及同账号管理员的首次分配规则 |
+| [initialization.json](../integrations/course/initialization.json) | `roles` 定义首次接入使用的 `teacher`、`student`、`course-admin` 稳定角色编码，`admissionPermission` 定义课程应用准入短码 `LOGIN`。`permissionParents` 定义首次接入时 RBAC 权限目录中的菜单与下级。 |
 
 ## 2. 身份与授权链
 
@@ -33,9 +33,30 @@ RBAC实现8项统一身份鉴权，清单和字段见[OpenAPI](../api/openapi.ya
 
 当前课程目录含23项真实API、25条短码映射。CTM覆盖课程组长、教学班教师、教学班读取及建班四条路由；`createClasses`对课程管理员执行该全局门禁，普通教师继续由课程对象规则判断。首次目录及现有库均须保留`POST /courses/{courseId}/classes`与CTM的映射，启用应用时校验启用的受控操作均有有效映射。
 
+### 课程统一登录与工作区
+
+教师、学生和课程管理员使用同一个账号密码表单。课程 `POST /login` 提交 `account`、`password`，由 RBAC 验证账号和有效课程 `LOGIN`。账号可使用 RBAC 认可的登录标识，例如登记工号或手机号。旧请求可继续传入 `role`，服务器按已认证的主体确定本地身份。
+
+RBAC 准入成功后，课程以统一身份 `subject` 查询本地 Teacher 和 Student 的 `user_id`，忽略已删除的教师档案。`POST /login` 的 `user` 与 `GET /me` 返回统一 `userId`，并分别返回本地 `teacherId`、`studentId`。无本地档案时，本地姓名和编号也为空。登录与工作区选择只读取现有绑定。 [统一登录用例](requirements/course-login-cases.md)
+
+单一身份直接打开教师课程 `/teacher/courses` 或学生课程 `/student/courses`。有两种身份时显示“选择工作台”，可从工作区返回入口选择另一种身份。无档案时页面显示“已登录”并提示联系课程管理员核对绑定。访问工作区路由时，课程页面重新读取 `/me` 核对对应档案。管理页面另查现有权限。 [课程构建副本补丁及测试](../integrations/course/course-unified-login.patch)
+
+在 RBAC“人员管理”可核对账号角色，在“角色与权限”可核对这些角色是否授予课程 `LOGIN`。首次接入的“课程教师资格”和“课程学生资格”继续提供 `LOGIN`，其 `teacher` 和 `student` 编码仍属于 RBAC 角色配置。`course-admin` 是首次接入预置的管理权限集合。实际管理请求检查对应操作短码，例如全局课程读取检查 `CV`，新建学期检查 `TC`。具体课程对象仍遵循各自的业务访问条件。 [首次接入配置](../integrations/course/initialization.json) · [课程权限短码目录](../integrations/course/catalog.json)
+
+首次接入的 RBAC 权限树以 `LOGIN` 为根，按课程、学期、教师和日志四个业务菜单组织操作。例如 `TC` 新建学期在 `MTR` 学期管理下。`IDR`、`IDU` 是应用级组织目录权限，直接挂在登录根下。父级仅表达目录关系，各短码继续独立授权。布局配置用于首次生成目录，现有回执的计算与重试仍沿用原有输入。已接入的应用可由获准管理员在应用配置中维护现有节点关系。 [首次接入配置](../integrations/course/initialization.json)
+
+首次接入脚本只建立初始数据中的档案绑定。课程名册新增或导入时新建的学生档案以 `user_id=NULL` 保存。RBAC 登录标识恰好与学号相同的账号可以通过应用准入，但只有匹配可信绑定后才会获得学生工作区。该账号没有其他已绑定身份时，登录后显示待分配状态。当前课程系统没有为后续学生建立或调整统一账号绑定的在线入口，该能力属于独立的课程名册维护工作。 [首次身份分配与恢复](#4-首次身份分配与恢复)
+
+| 课程登录响应 | 排查位置 |
+| --- | --- |
+| 401 `UNAUTHORIZED`，提示账号或密码错误 | 核对员工登录标识、账号状态和口令。RBAC 登录日志对应 401 `LOGIN_FAILED`。 |
+| 403 `FORBIDDEN` | 核对课程应用是否启用，以及员工是否从有效角色取得课程 `LOGIN`。RBAC 登录日志对应 403 `APPLICATION_ACCESS_DENIED`。 |
+| 200，页面提示身份未分配 | 核对课程档案是否已关联当前统一身份 `subject`。名册中有同号条目时，仍须确认 `user_id` 的实际关联。导入或新增过程中创建的学生档案初始未绑定，当前课程界面尚无在线关联入口。 |
+| 200，能进入工作区但某项业务请求返回 403 | 检查该操作所需的当前短码和课程对象访问条件，例如教学班任课或有效选课关系。 |
+
 ### 身份日志与课程业务日志
 
-RBAC记录/auth/login的凭据及应用准入结果，使用course-project-management归属；课程随后检查教师/学生绑定，因此RBAC认证成功不保证课程业务登录成功。日志列表按快照倒序分页，需选择课程系统及身份认证事件重新查询，不能只看最新一页RBAC管理记录。
+RBAC 的 `/auth/login` 记录凭据校验和应用准入的结果，日志归属 `course-project-management`。“鉴权日志”选择课程系统和身份认证事件后重新查询。查看课程 `/login` 或 `/me` 的本地档案 ID，可确认会话能进入哪些工作区。
 
 老师后端主要通过/auth/me读取当前短码后自行执行课程对象规则，并不为每次功能调用都请求/auth/api-permissions。RBAC能记录实际收到的权限查询和门禁，无法从一次身份投影推断未上报的业务操作或最终结果。PERMISSION_CHECK为查询真假结果，课程业务审计仍由独立支撑持久化，课程日志页展示；不把两类日志混入同一数据表。
 
@@ -84,11 +105,23 @@ python scripts/initialize_course_integration.py --mysql <mysql.exe绝对路径> 
 | 补丁 | 内容 |
 | --- | --- |
 | [course-local-fixes.patch](../integrations/course/course-local-fixes.patch) | structured组长关联差集保存、有效已选课学生读取开放里程碑、已有CV/CTM管理员读取教学班 |
-| [course-deployment-fixes.patch](../integrations/course/course-deployment-fixes.patch) | DDD对等修复、当前学期唯一标记释放顺序、两策略安全日志及回归；不改pom、Flyway或Vue业务源码 |
+| [course-deployment-fixes.patch](../integrations/course/course-deployment-fixes.patch) | DDD对等修复、当前学期唯一标记释放顺序、两策略安全日志及回归 |
+| [course-unified-login.patch](../integrations/course/course-unified-login.patch) | 两策略统一登录和档案解析、课程入口与路由守卫、同源课程 OpenAPI YAML 与 JSON、登录和分流测试 |
+
+课程接口契约随副本保存在 `api/openapi.yaml`、`api/openapi.json`。本次课程 `/login` 与 `/me` 的契约更新由统一登录补丁提供，RBAC 接口继续使用本仓库的通用身份契约。 [RBAC OpenAPI](../api/openapi.yaml)
 
 服务器两个后端均DDD，课程公开80、RBAC公开8088，支撑8085及数据库/Actuator/Prometheus留内网。容器DNS、业务端口与内部管理端口不同，精确路由以[Stack](../deploy/stack.yml)和[部署步骤](../deploy/README.md)为准。CloneFactory固定真实0.0.2来源，见[依赖安装](../deploy/README.md#本机依赖安装)。
 
 本机可以分别选择两策略，但不得同时写同一验收库；课程来源与补丁使用上述准备脚本，初始化命令见第4节。RBAC开启APP_IDENTITY_ENABLED，独立首次脚本将operations.json显式导入api_operations，运行不配置旧operations文件路径；后续在应用配置中维护。课程Vue关闭mock，分别设置课程API和身份支撑地址。运行配置和检查见[本地复现](initialization.md#reproduction-6-课程系统本地联调)。
+
+复现 R25 时，用 `UI_FIXTURE_PASSWORD` 提供虚构账号口令。先在 `.local` 的新目录生成 R25 专用 SQL，再分别导入新建的本机 RBAC 和课程专库。连通课程、RBAC 和本机身份支撑后，运行 `--r25-only`。各策略组合使用新夹具，便于核对应用准入、档案分流及原绑定。 [夹具生成](../scripts/course_integration_fixture.py) · [HTTP 联调入口](../scripts/verify_course_integration.py)
+
+```powershell
+python scripts/course_integration_fixture.py --r25 --output-dir .local/r25-ddd
+python scripts/verify_course_integration.py --fixture --r25-only --rbac http://127.0.0.1:8081 --course http://127.0.0.1:8080 --report .local/r25-ddd/http.json
+```
+
+课程前端构建并启动后，使用同一套 R25 专用夹具运行 `node scripts/verify_course_browser.mjs --r25-only`，核对统一表单、工作台分流及返回入口后的会话。前端或 API 使用其他本机地址时，通过 `COURSE_WEB_URL` 和 `COURSE_API_URL` 指定浏览器实际访问的地址。 [课程浏览器验证](../scripts/verify_course_browser.mjs)
 
 ### 本机浏览器入口与跨域配置
 

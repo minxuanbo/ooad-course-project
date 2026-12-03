@@ -27,29 +27,25 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("core-role-test")
 @Import(RoleManagementHttpFixture.LockFixtures.class)
 class R14RoleMaintenanceHttpTest extends RoleManagementHttpFixture {
+  /** 角色新建与部门可用关系写入分别使用各自接口。 */
+  @Test
+  @DisplayName("TC-R14 新建共享角色拒绝直接指定历史归属")
+  void R14_NewRoleRejectsLegacyOwner() throws Exception {
+    assertError(
+        request("POST", ROLES, token("t09-admin"), Map.of(
+            "code", "owner-at-create", "name", "共享角色",
+            "type", "DEPARTMENT_CUSTOM", "ownerDepartmentId", childId)),
+        400, "INVALID_ARGUMENT");
+    assertEquals(0, jdbc.queryForObject(
+        "SELECT COUNT(*) FROM roles WHERE code='owner-at-create'", Integer.class));
+  }
+
   /** 所属筛选在数据库分页前生效，应用预置通过领域仓储保存后完整往返。 */
   @Test
   @DisplayName("TC-R14 角色所属筛选及应用预置来源真实MySQL往返")
   void R14_RoleOwnershipAndPresetRoundTrip() throws Exception {
     String admin = token("t09-admin");
-    long departmentRole =
-        success(
-                request(
-                    "POST",
-                    ROLES,
-                    admin,
-                    Map.of(
-                        "code",
-                        "r28-dept",
-                        "name",
-                        "部门角色",
-                        "type",
-                        "DEPARTMENT_CUSTOM",
-                        "ownerDepartmentId",
-                        childId)),
-                201)
-            .path("id")
-            .asLong();
+    long departmentRole = legacyDepartmentRole("r28-dept", "部门角色", childId);
     JsonNode page =
         success(request("GET", ROLES + "?ownerDepartmentId=" + childId, admin, null), 200);
     assertEquals(1, page.path("total").asLong());
@@ -342,9 +338,9 @@ class R14RoleMaintenanceHttpTest extends RoleManagementHttpFixture {
             denied.getHeaders().getFirst("X-Request-Id")));
   }
 
-  /** 管理员显式建立所属部门角色，类型和归属由持久化真值读回。 */
+  /** 共享定义的类型由持久化读回，部门可用关系随后独立配置。 */
   @Test
-  @DisplayName("TC-R14 部门自定义角色具有明确类型和所属部门，默认空权限且不提升级别")
+  @DisplayName("TC-R14 部门可用角色无历史归属，默认空权限且不提升级别")
   void R14_CreatesDepartmentRole() throws Exception {
     String admin = token("t09-admin");
     JsonNode created =
@@ -359,12 +355,10 @@ class R14RoleMaintenanceHttpTest extends RoleManagementHttpFixture {
                     "name",
                     "工程资料查看",
                     "type",
-                    "DEPARTMENT_CUSTOM",
-                    "ownerDepartmentId",
-                    childId)),
+                    "DEPARTMENT_CUSTOM")),
             201);
     assertEquals("DEPARTMENT_CUSTOM", created.path("type").asText());
-    assertEquals(childId, created.path("ownerDepartmentId").asLong());
+    assertTrue(created.path("ownerDepartmentId").isNull());
     assertTrue(created.path("managementLevel").isNull());
     assertEquals(
         0,
@@ -398,12 +392,7 @@ class R14RoleMaintenanceHttpTest extends RoleManagementHttpFixture {
     account("t09-local-reader", childId,
         List.of(permission, permissionIds.get("rbac.roles.permissions.read")));
     String reader = token("t09-local-reader");
-    JsonNode role = success(request("POST", ROLES, admin, Map.of(
-        "code", "t09-root-role",
-        "name", "总部部门角色",
-        "type", "DEPARTMENT_CUSTOM",
-        "ownerDepartmentId", rootId)), 201);
-    long id = role.path("id").asLong();
+    long id = legacyDepartmentRole("t09-root-role", "总部部门角色", rootId);
     success(request("PUT", selected(id), admin, Map.of("ids", List.of(permission))), 200);
     JsonNode page = success(request("GET", ROLES + "?type=DEPARTMENT_CUSTOM&ownerDepartmentId="
         + rootId, reader, null), 200);

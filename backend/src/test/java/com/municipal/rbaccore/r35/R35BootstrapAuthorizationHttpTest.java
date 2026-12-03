@@ -11,9 +11,11 @@ import java.util.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.*;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -30,6 +32,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R35BootstrapAuthorizationHttpTest extends ManagementHttpFixture {
+  @Autowired
+  private PasswordEncoder passwordEncoder;
+
   /** 回执存在也要核实当前来源，不能将损坏数据解释为重新初始化的依据。 */
   @Test
   @DisplayName("TC-R35 首次授权预检对来源损坏稳定拒绝，独立管理员名来自实际来源")
@@ -63,19 +68,38 @@ class R35BootstrapAuthorizationHttpTest extends ManagementHttpFixture {
     }
   }
 
-  /** 已执行回执防止重授，后续人工撤回与资源停用不能被启动修复。 */
+  /** 匹配回执仍保留后来提交的账号、角色及资源调整。 */
   @Test
-  @DisplayName("TC-R35 批量初始化重复执行保留人工撤权和资源调整")
+  @DisplayName("TC-R35 重复授权保留已调整的口令、启停、部门、角色和资源")
   void R35_DoesNotRestoreAdjustedGrants() {
     long roleId =
         jdbc.queryForObject(
             "SELECT role_id FROM user_roles WHERE user_id=?", Long.class, departmentManagerId);
+    String personQuery = "SELECT password_hash,enabled,department_id FROM users WHERE id=?";
+    Map<String, Object> original = jdbc.queryForMap(personQuery, departmentManagerId);
+    long root =
+        jdbc.queryForObject(
+            "SELECT department_id FROM import_sources"
+                + " WHERE source_type='ORGANIZATION' AND source_key='总公司'",
+            Long.class);
+    assertNotEquals(root, ((Number) original.get("department_id")).longValue());
+    String adjustedHash = passwordEncoder.encode("r35-fixture-updated-password");
     try {
+      jdbc.update(
+          "UPDATE users SET password_hash=?,enabled=0,department_id=? WHERE id=?",
+          adjustedHash,
+          root,
+          departmentManagerId);
       jdbc.update("DELETE FROM user_roles WHERE user_id=?", departmentManagerId);
       jdbc.update("UPDATE permissions SET enabled=0 WHERE code='rbac.users.disable'");
       BootstrapReport report = bootstrap.initialize(TestProjectPaths.sources());
       assertTrue(report.alreadyInitialized());
       assertEquals(0, report.createdAssignments());
+      Map<String, Object> preserved = jdbc.queryForMap(personQuery, departmentManagerId);
+      assertTrue(adjustedHash.equals(preserved.get("password_hash")), "重跑保留调整后的口令哈希");
+      assertEquals(false, preserved.get("enabled"));
+      assertEquals(root, ((Number) preserved.get("department_id")).longValue());
+      assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM bootstrap_receipts", Integer.class));
       assertEquals(
           0,
           jdbc.queryForObject(
@@ -87,6 +111,12 @@ class R35BootstrapAuthorizationHttpTest extends ManagementHttpFixture {
           jdbc.queryForObject(
               "SELECT enabled FROM permissions WHERE code='rbac.users.disable'", Boolean.class));
     } finally {
+      jdbc.update(
+          "UPDATE users SET password_hash=?,enabled=?,department_id=? WHERE id=?",
+          original.get("password_hash"),
+          original.get("enabled"),
+          original.get("department_id"),
+          departmentManagerId);
       jdbc.update(
           "INSERT IGNORE INTO user_roles(user_id,role_id) VALUES(?,?)",
           departmentManagerId,

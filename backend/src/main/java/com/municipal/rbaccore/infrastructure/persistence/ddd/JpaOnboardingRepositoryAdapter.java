@@ -27,6 +27,12 @@ public class JpaOnboardingRepositoryAdapter implements OnboardingRepository {
   private final ApiOperationJpaRepository operations;
   private final OperationMetadataJson json;
 
+  /** 提前检查和导入预览只读取应用自身。 */
+  @Override
+  public Optional<ApplicationSystem> findSystem(ApplicationOnboarding.Key key) {
+    return systems.findById(key.systemId()).map(JpaDomainMapper::system);
+  }
+
   /** 装配完整当前领域事实，应用是否允许编辑由应用服务判断。 */
   @Override
   public Optional<ApplicationOnboarding> find(ApplicationOnboarding.Key key) {

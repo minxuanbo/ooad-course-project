@@ -40,11 +40,23 @@ structured与ddd共用同一逻辑表结构、首次初始化来源及协议；�
 
 完整字段、索引、运行支撑与初始化顺序见[物理模型](database-design.md#physical-model)及[部署说明](../deploy/README.md)。
 
+### JPA 原生查询
+
+常规列表和统计使用 Spring Data JPA 查询、投影和分页。以下三处原生查询通过 JPA 仓储执行。DDD 由基础设施适配器取得领域所需事实，Structured 直接使用 JPA 仓储。
+
+| 查询 | 实际用途与保留依据 |
+| --- | --- |
+| `DepartmentJpaRepository.ancestorIds` | 权限判定和人员管理读取任职部门及有效祖先。递归成员按 `departments.id` 主键查上一级，过滤删除节点，并通过 `UNION DISTINCT` 去重。标准 JPQL 无递归表达式，逐级投影会增加数据库往返。 |
+| `DepartmentJpaRepository.subtreeIds` | Structured 的管理范围、目录过滤和首次授权检查按 `parent_id` 遍历有效后代，只返回 ID。`uk_department_sibling_name(parent_id,active_name)` 的首列支持查找直属下级。组织写入维持无环，递归成员沿有效父子关系展开，墓碑及其分支退出遍历。Hibernate HQL 的递归 CTE 仍依赖数据库提供递归能力。 |
+| `UserJpaRepository.countBinaryLoginColumns` | 导入和首次授权读取当前库 `information_schema.columns`，核对 `users.username` 和 `users.phone` 的实际排序规则均为 `utf8mb4_0900_bin`。JPA `validate` 检查映射结构，字段排序规则需查询数据库元数据。两列的比较语义影响数据库唯一索引、工号和手机号查找及导入判重。 |
+
+两条部门递归查询各在一条 SQL 内读完路径，直接复用调用方事务的可见性。管理写入仍在共同根锁后重新判断有效授权及范围。部门范围和字段排序规则用例在真实隔离 MySQL 上运行。 [部门范围用例](../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java) · [导入排序规则用例](../backend/src/test/java/com/municipal/rbaccore/r34/R34ImportJpaContractTest.java)
+
 ## 5. 设计取舍与扩展限制
 
 MENU/BUTTON树表达导航和显式选权，API类型权限表达通用API短码；ApiResource独立表达方法/路径；多对多映射允许一个动作由多个有效权限覆盖。部门树表达人员任职和管理范围。节点角色资格来自独立配置，旧子树兼容只在该节点没有显式规则时启用。所有实际授权仍需 user_roles 关联。五角色是首次清单，不在数据库设计中固化为管理员类型。
 
-启停仅改变有效性，不物理删除用户、角色及历史关联。部门提供删除空节点接口并保留内部来源墓碑，其他实体没有删除接口；外键不设置级联删除，避免共享授权及日志来源被误清理。完整K、真实根和子集校验由业务事务实现，不能伪称SQL单行约束已覆盖跨对象规则。
+启停改变有效性，保留用户、角色及历史关联。部门删除保留来源墓碑，并在应用事务中显式清理该节点的可用关系。数据库物理删除时只有可用关系的两个外键级联清理配置行。完整 K、真实根和授权子集由业务事务校验。
 
 后续双实现沿同一概念/关系模型，领域聚合不与每张表一一对应。真正新增需求须先更新模型及评审。若未来需要保留已有部署数据，再另行设计迁移；当前首次SQL不承担旧库升级，不用DDL自动更新旧业务库。
 

@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from course_integration_fixture import rbac_sql
+from course_integration_fixture import rbac_sql, teacher_sql
 
 
 class R25CourseIntegrationFixtureTest(unittest.TestCase):
@@ -22,6 +22,39 @@ class R25CourseIntegrationFixtureTest(unittest.TestCase):
         apis = re.findall(r"INSERT INTO api_resources VALUES\(\d+,2,'([^']+)','([^']+)'", sql)
         self.assertEqual(23, len(apis))
         self.assertEqual(23, len(set(apis)))
+
+    def test_tc_r25_dedicated_fixtures_separate_admission_and_profile_bindings(self):
+        """专用夹具分别覆盖准入角色、本地档案及真实课程对象关系。"""
+        with patch.dict(os.environ, {'UI_FIXTURE_PASSWORD': 'R25-synthetic-fixture-only'}):
+            rbac = rbac_sql(r25=True)
+        course = teacher_sql(r25=True)
+        self.assertIn("(53,'course-login-only'", rbac)
+        self.assertIn('VALUES(53,1000)', rbac)
+        self.assertIn('(20,52),(21,50)', rbac)
+        self.assertIn('(23,51),(23,53)', rbac)
+        self.assertIn("(54,'course-teacher-label','课程教师资格'", rbac)
+        self.assertIn("(55,'course-student-label','课程学生资格'", rbac)
+        self.assertIn('(18,53),(19,53)', rbac)
+        self.assertIn('(31,53)', rbac)
+        self.assertNotIn('(31,50)', rbac)
+        self.assertNotIn('(31,52)', rbac)
+        self.assertIn("UPDATE users SET phone='ui-user-24' WHERE id=25", rbac)
+        self.assertIn('UPDATE users SET enabled=0 WHERE id IN (26,27)', rbac)
+        self.assertIn("(13,'','ui-user-13'", course)
+        self.assertIn("(14,'17','ui-user-14'", course)
+        self.assertIn("(15,NULL,'ui-user-15'", course)
+        self.assertIn("(16,'28','ui-user-16'", course)
+        self.assertIn("(22,'29','ui-user-22'", course)
+        self.assertIn("(24,'22','r25-occupied-teacher'", course)
+        self.assertIn("'r25-missing-teacher'", course)
+        self.assertIn("'r25-missing-student'", course)
+        self.assertIn("(32,'','ui-user-32'", course)
+        self.assertIn("(31,'31','ui-user-31'", course)
+        self.assertIn("(33,'31','ui-user-31'", course)
+        self.assertIn("VALUES(1,19,1,'manual'", course)
+        self.assertNotIn("VALUES(2,19,2,'manual'", course)
+        self.assertEqual(2, course.count("'ui-user-24'"))
+        self.assertNotIn('r25-occupied-teacher', teacher_sql())
 
 
 if __name__ == '__main__':

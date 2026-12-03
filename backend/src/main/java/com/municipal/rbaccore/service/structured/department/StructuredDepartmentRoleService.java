@@ -7,8 +7,6 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepos
 import com.municipal.rbaccore.service.port.department.DepartmentRoleUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.role.RoleType;
-import com.municipal.rbaccore.service.port.security.CurrentIdentity;
-import com.municipal.rbaccore.service.structured.auth.StructuredAuthenticationService;
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
 import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
@@ -23,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class StructuredDepartmentRoleService implements DepartmentRoleUseCase {
   private final StructuredGlobalManagementAccess access;
-  private final StructuredAuthenticationService authentication;
   private final StructuredPersonnelAuthority authority;
   private final DepartmentJpaRepository departments;
   private final RoleJpaRepository roles;
@@ -32,8 +29,7 @@ public class StructuredDepartmentRoleService implements DepartmentRoleUseCase {
   /** 变更节点关系之前校验管理员、目标有效性及已有分配。 */
   @Override
   public void setAvailability(String header, Long departmentId, Long roleId, boolean allowed) {
-    access.write(header, () -> {
-      CurrentIdentity actor = authentication.require(header);
+    access.writeAsActor(header, actor -> {
       if (!authority.snapshot(actor).administrator()) throw BusinessException.scopeDenied();
       departments.findById(departmentId)
           .filter(node -> !node.isDeleted())

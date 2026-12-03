@@ -57,20 +57,21 @@ const modules={
 }
 // 每组只选用例实际需要的成员，不按源码出现顺序凑前几个方法。
 const slices={
- onboarding:{repo:['findById','saveAndFlush'],model:['setEnabled','setConnectionStatus'],support:['fingerprint'],fields:['id','code','enabled','connectionStatus']},
+ onboarding:{repo:['findById','saveAndFlush'],model:['setEnabled','setConnectionStatus'],support:['fingerprint'],fields:['id','code','enabled','connectionStatus'],
+   administrator:{role:'authority',type:'StructuredPersonnelAuthority',methods:['level']}},
  identity:{repo:['findByUsernameOrPhone','findById'],model:[],support:['canEnter','permissions'],fields:['id','username','passwordHash','enabled','department']},
  personnel:{repo:['findById','saveAndFlush'],model:['assignRole','removeRole','moveTo'],support:['snapshot','canManage','requireManage'],fields:['id','department','enabled','roles']},
  query:{repo:['count','findAll','withRoles'],model:[],support:['directoryIds','allowedIds'],fields:['id','username','name','department']},
- role:{repo:['existsByCode','findById','saveAndFlush'],model:['belongTo','grantPermission','revokePermission'],support:['require','write'],fields:['id','type','ownerDepartment','departmentRules','application','managementLevel','enabled','permissions']},
- resource:{repo:['findById','findAllById'],model:['changeType','moveTo','mapApi','unmapApi'],support:['require','write'],fields:['id','system','parent','type','enabled']},
+ role:{repo:['existsByCode','findById','saveAndFlush'],model:['belongTo','grantPermission','revokePermission'],support:['require','writeAsActor'],fields:['id','type','ownerDepartment','departmentRules','application','managementLevel','enabled','permissions']},
+ resource:{repo:['findBySystemIdOrderByIdAsc','findById','findAllById'],model:['changeType','moveTo','mapApi','unmapApi'],support:['require','writeAsActor'],fields:['id','system','parent','type','enabled']},
  department:{repo:['siblingNameExists','existsByParentIdAndDeletedFalse','saveAndFlush'],model:['moveTo','setDeleted'],support:['allowedIds','trustedRootId','isGlobal'],fields:['id','parent','name','type','deleted']},
- 'department-role-policy':{repo:['findById','save'],model:['setDepartmentRule'],support:['write'],fields:['id','type','ownerDepartment','departmentRules']},
+ 'department-role-policy':{repo:['findById','save'],model:['setDepartmentRule'],support:['writeAsActor'],fields:['id','type','ownerDepartment','departmentRules']},
  overview:{repo:['countByDepartmentIdInAndEnabledTrue'],model:[],support:['scopedList'],fields:['id','parentId','directUsers','totalUsers']},
  audit:{repo:['list'],model:[],support:['isGlobal'],fields:['items','total']},
  importing:{repo:['findAll','saveAllAndFlush'],model:['updateProfile'],support:['read'],fields:['username','passwordHash','department']},
  bootstrap:{repo:['saveAndFlush'],model:['grantPermission'],support:['plan'],fields:['code','managementLevel','permissions']},
  maintenance:{repo:['findByDepartmentIdAndEnabledTrue'],model:[],support:['routes'],fields:['id','enabled','department','roles']},
- 'api-resource':{repo:['findById','count','findAll','saveAndFlush'],model:['setEnabled'],support:['require','write'],fields:['id','system','httpMethod','pathTemplate','enabled']},
+ 'api-resource':{repo:['findById','count','findAll','saveAndFlush'],model:['setEnabled'],support:['require','writeAsActor'],fields:['id','system','httpMethod','pathTemplate','enabled']},
  systems:{repo:['findByCode'],model:['setEnabled','setConnectionStatus'],support:['requireReady'],fields:['id','code','name','enabled','connectionStatus']},
  authorization:{repo:['effectiveApis'],model:[],support:['codes'],fields:['system','type','enabled','apis']},
  'management-access':{repo:['allows'],model:[],support:['isGlobal'],fields:['id','departmentId']},
@@ -80,8 +81,12 @@ for(const item of design.entries) {
   const [service,repoRole,repository,supportRole,support,model]=modules[item.id]||[]
   if(!service)throw Error('缺少结构化模块：'+item.id)
   const selected=slices[item.id]
+  const administrator=selected.administrator
   const implementation=source(service)
-  for(const [role,type]of[[repoRole,repository],[supportRole,support]]) {
+  const associations=[[repoRole,repository],[supportRole,support]]
+  if(administrator)associations.push([administrator.role,administrator.type])
+  if(item.loginCatalog)associations.push(['operations','ApiOperationCatalog'])
+  for(const [role,type]of associations) {
     if(!new RegExp('(?:\\.|\\s)'+type+'\\s+'+role+'\\s*;').test(implementation))
       throw Error('图件字段不对应实际Service：'+service+'/'+role)
   }
@@ -90,7 +95,7 @@ for(const item of design.entries) {
     if(!method||!implementation.includes(method+'('))throw Error('图件方法失效：'+service+'/'+method)
   }
   const boxes=[
-    {id:'service',x:580,y:400,w:640,h:320,title:service,fields:[`- ${repoRole}: ${repository}`,`- ${supportRole}: ${support}`],methods:item.serviceMethods,center:true},
+    {id:'service',x:580,y:400,w:640,h:320,title:service,fields:associations.map(([role,type])=>`- ${role}: ${type}`),methods:item.serviceMethods,center:true},
     {id:'port',x:580,y:105,w:640,h:190,title:'«interface» '+item.port,fields:[],methods:item.serviceMethods.slice(0,2)},
     {id:'repository',x:20,y:405,w:450,h:285,title:(/interface\s/.test(source(repository))?'«interface» ':'')+repository,fields:[],methods:methods(repository,selected.repo)},
     {id:'model',x:1330,y:405,w:450,h:Math.max(370,110+(selected.fields.length+selected.model.length)*28),title:model,fields:fields(model,selected.fields),methods:methods(model,selected.model)},
@@ -102,6 +107,19 @@ for(const item of design.entries) {
     {from:'service',to:'model',points:[[1220,550],[1330,550]]},
     {from:'service',to:'support',kind:'association',points:[[900,720],[900,850]],role:[750,788,supportRole]},
   ]
+  if(administrator) {
+    boxes.push({id:'administrator',x:1330,y:850,w:450,h:170,title:administrator.type,
+      methods:methods(administrator.type,administrator.methods)})
+    edges.push({from:'service',to:'administrator',kind:'association',
+      points:[[1220,680],[1275,680],[1275,930],[1330,930]],role:[1260,800,administrator.role,16,'end']})
+  }
+  if(item.loginCatalog) {
+    methods('ApiOperationCatalog',['loginCodeFor'])
+    boxes.push({id:'loginCatalog',x:1330,y:105,w:450,h:170,title:'«interface» ApiOperationCatalog',
+      methods:['+ loginCodeFor(system): Optional<String>']})
+    edges.push({from:'service',to:'loginCatalog',kind:'association',
+      points:[[1220,447],[1275,447],[1275,190],[1330,190]],role:[1260,325,'operations',16,'end']})
+  }
   assertGeometry(boxes,edges)
   const name='class-structured-'+item.id
   await output(directory,name,svg(1820,1120,'structured · '+item.title+'类图','Service居中；依赖来自当前Java字段，相关实体或读模型不冒充DDD领域对象。',edges.map(edge).join('')+boxes.map(box).join('')))

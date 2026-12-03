@@ -183,9 +183,15 @@ public class StructuredUserManagementService implements UserManagementUseCase {
           requireInScope(actor, departmentId);
           DepartmentEntity department =
               departments.findById(departmentId).orElseThrow(BusinessException::scopeDenied);
+          Long sourceId = target.getDepartment().getId();
+          Set<Long> sourceAncestors = departments.ancestorIds(sourceId);
           Set<Long> ancestors = departments.ancestorIds(departmentId);
-          for (RoleEntity role : List.copyOf(target.getRoles()))
-            if (!StructuredEffectivePermissionService.applicable(role, departmentId, ancestors)) target.removeRole(role);
+          for (RoleEntity role : List.copyOf(target.getRoles())) {
+            if (!StructuredEffectivePermissionService.applicable(role, sourceId, sourceAncestors)
+                || !StructuredEffectivePermissionService.applicable(role, departmentId, ancestors)) {
+              target.removeRole(role);
+            }
+          }
           target.moveTo(department);
           users.saveAndFlush(target);
           return withRoles(target);

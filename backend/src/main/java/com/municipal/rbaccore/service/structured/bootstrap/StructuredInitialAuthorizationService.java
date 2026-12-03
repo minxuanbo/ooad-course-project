@@ -202,21 +202,24 @@ public class StructuredInitialAuthorizationService implements AuthorizationBoots
     Map<RbacCatalog.Route, ApiResourceEntity> resourceApis = new HashMap<>();
     for (Map.Entry<String, List<RbacCatalog.Route>> definition :
         RbacCatalog.definitions().entrySet()) {
+      String code = definition.getKey();
       PermissionEntity permission =
           new PermissionEntity(
               system,
-              definition.getKey(),
-              RbacCatalog.displayNames().get(definition.getKey()),
-              PermissionType.BUTTON);
-      permission.moveTo(menus.get(RbacCatalog.parentCode(definition.getKey())));
+              code,
+              RbacCatalog.displayNames().get(code),
+              RbacCatalog.LOGIN_CODE.equals(code) ? PermissionType.MENU : PermissionType.BUTTON);
+      permission.moveTo(menus.get(RbacCatalog.parentCode(code)));
       for (RbacCatalog.Route route : definition.getValue()) {
         ApiResourceEntity api =
             resourceApis.computeIfAbsent(
                 route, key -> apis.save(new ApiResourceEntity(system, key.method(), key.path())));
         permission.mapApi(api);
       }
-      resourcePermissions.put(definition.getKey(), permissions.save(permission));
+      resourcePermissions.put(code, permissions.save(permission));
     }
+    PermissionEntity login = resourcePermissions.get(RbacCatalog.LOGIN_CODE);
+    menus.values().forEach(menu -> menu.moveTo(login));
     RbacCatalog.menuRoutes()
         .forEach(
             (code, routes) ->

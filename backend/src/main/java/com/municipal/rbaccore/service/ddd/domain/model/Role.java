@@ -85,10 +85,10 @@ public record Role(
     return new Role(null, code.trim(), name.trim(), null, !Boolean.FALSE.equals(enabled), Set.of());
   }
 
-  /** 部门角色从空权限开始，所属组织只由管理员创建时显式指定。 */
-  public static Role departmental(String code, String name, Department owner) {
+  /** 共享定义从空权限开始，可用范围由任职节点另行设置。 */
+  public static Role departmental(String code, String name) {
     return new Role(
-        null, code.trim(), name.trim(), null, true, Set.of(), Type.DEPARTMENT_CUSTOM, owner, null);
+        null, code.trim(), name.trim(), null, true, Set.of(), Type.DEPARTMENT_CUSTOM, null, null);
   }
 
   /** 修改可变元数据，身份、编码及固定级别沿用原值。 */
@@ -111,11 +111,6 @@ public record Role(
     return new Role(
         id, code, name, managementLevel, enabled, selected, type, ownerDepartment, application,
         departmentRules);
-  }
-
-  /** 原规则调用只提供历史子树事实，供兼容边界使用。 */
-  public boolean applicable(Set<Long> ancestors) {
-    return applicable(null, ancestors);
   }
 
   /** 当前节点显式规则优先，历史子树只用于未经配置的既有角色。 */

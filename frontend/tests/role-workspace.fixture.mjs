@@ -10,6 +10,7 @@ function workspace(api, department = undefined) {
     defineEmits: () => {},
     onMounted() {},
     onUnmounted() {},
+    watch() {},
     api,
     canRoute: () => true,
     notify() {},

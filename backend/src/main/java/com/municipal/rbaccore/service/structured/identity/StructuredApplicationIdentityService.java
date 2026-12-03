@@ -130,13 +130,7 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
         operation.requiresPermission()
             && (operation.permissionRoles().isEmpty()
                 || identity.roles().stream().anyMatch(operation.permissionRoles()::contains));
-    boolean allowed =
-        !gated
-            || hasRoute(
-                tokens.requireForSystem(header, identity.system()),
-                identity.system(),
-                operation.method(),
-                operation.path());
+    boolean allowed = !gated || identity.allowsRoute(operation.method(), operation.path());
     requests.permissionCheck(allowed);
     return allowed;
   }
@@ -144,20 +138,9 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
   /** 实际目录或查人操作必须有本应用API映射，最终判定统一进入鉴权日志。 */
   private void requireRoute(String header, String path) {
     ApplicationIdentityResult identity = current(header);
-    CurrentIdentity actor = authentication.requireForSystem(header, identity.system());
-    boolean allowed = hasRoute(actor.id(), identity.system(), "GET", path);
+    boolean allowed = identity.allowsRoute("GET", path);
     requests.authorizationDecision(allowed);
     if (!allowed) throw BusinessException.forbidden();
-  }
-
-  /** API必须来自同应用、启用且完整有效的直接权限映射。 */
-  private boolean hasRoute(Long actor, String system, String method, String path) {
-    return permissions
-        .directPermissions(actor, effective.applicableRoleIds(actor), Set.of(system))
-        .stream()
-        .filter(this::exportable)
-        .flatMap(permission -> permission.getApis().stream())
-        .anyMatch(api -> method.equals(api.getHttpMethod()) && path.equals(api.getPathTemplate()));
   }
 
   /** 已通过本应用目录鉴权后，未知和删除部门均按不存在处理。 */
