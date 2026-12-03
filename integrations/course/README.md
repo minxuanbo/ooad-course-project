@@ -12,8 +12,9 @@
 | [initialize_deployment.py](../../deploy/initialize_deployment.py) | 新服务器离线首发，预览及显式绑定/授权 |
 | [course-local-fixes.patch](course-local-fixes.patch) | structured组长差集、学生里程碑、管理员教学班修复 |
 | [course-deployment-fixes.patch](course-deployment-fixes.patch) | DDD对等修复、当前学期标记释放、安全日志及回归 |
+| [course-unified-login.patch](course-unified-login.patch) | 双策略统一登录与本地档案解析、课程入口和路由守卫、课程 OpenAPI YAML 与 JSON、契约与页面测试 |
 
-用[prepare_course_source.py](../../scripts/prepare_course_source.py)从老师固定990cea2导出新副本、依次应用两补丁；不修改老师原目录、pom、Flyway或Vue业务源码，不复用未知旧JAR。CloneFactory固定真实0.0.2，构建方法见部署指南。
+从老师固定 `990cea2` 导出新副本，按上表顺序应用三个补丁。老师原目录、pom、Flyway 与课程业务页面保留。构建使用固定的真实 CloneFactory 0.0.2。 [课程源码准备脚本](../../scripts/prepare_course_source.py) · [部署指南](../../deploy/README.md)
 
 两种支撑均不缓存权限，不伪造身份，不将业务审计混入RBAC鉴权日志。身份8项由RBAC实现，课程依赖的另2项业务审计由此独立支撑；审计读取仍要求AV全局权限。私有凭据、SQLite、报告及员工明细只留.local。
 

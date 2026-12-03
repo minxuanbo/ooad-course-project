@@ -24,7 +24,7 @@
 
 ## 2. 来源和部署补丁
 
-老师来源固定990cea2cc3686599ef5068945706a13e7e0afc5b，使用[prepare_course_source.py](../scripts/prepare_course_source.py)导出新副本，再依次应用[原三处structured补丁](../integrations/course/course-local-fixes.patch)和[DDD及安全日志补丁](../integrations/course/course-deployment-fixes.patch)。新补丁修复DDD组长差集保存、有效已选课学生读取开放里程碑、已有CV/CTM管理员读取教学班、当前学期唯一标记释放顺序；移除两套登录结果日志、异常消息和外部HTTP查询串。相关回归一并保存在补丁中，不修改老师原目录、pom、Flyway及Vue业务代码。
+老师来源固定 `990cea2cc3686599ef5068945706a13e7e0afc5b`。源码准备脚本导出独立副本，依次应用原 Structured 修复、DDD 与安全日志修复、课程统一登录补丁。各补丁的职责和测试见课程接入组件清单。老师原目录、pom、Flyway 及课程业务页面保留。 [源码准备脚本](../scripts/prepare_course_source.py) · [课程接入组件](../integrations/course/README.md)
 
 [deployment_gateway.py](../integrations/course/deployment_gateway.py)由Waitress运行，身份八项实时访问真实RBAC、校验配置短码所需路由全集、不缓存授权。业务审计两项独立写course_audit；course_context账号只读课程归属。审计不是RBAC八项身份协议的一部分，也不写RBAC鉴权日志。读取仍要求AV全局权限，未扩展普通教师的对象日志范围。PyMySQL包含RSA依赖以支持MySQL8.4首次caching_sha2_password认证；不依赖认证缓存。
 
