@@ -205,8 +205,7 @@ public class DddResourceService implements ResourceUseCase {
               command.getIds().stream()
                   .map(ApiResource.Key::new)
                   .collect(Collectors.toUnmodifiableSet());
-          Permission changed =
-              PermissionTreePolicy.map(current, apis.select(keys), command.getIds().size());
+          Permission changed = current.replaceApis(apis.select(keys), command.getIds().size());
           return mapping(permissions.save(changed));
         });
   }

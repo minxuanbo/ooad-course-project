@@ -18,7 +18,7 @@
   <path d="M1330,453H1780 M1330,557H1780" stroke="#223046"/>
   <text x="1555" y="437" font-size="23" text-anchor="middle" fill="#223046">ApplicationOnboarding</text>
   <text x="1343" y="481" font-size="18" text-anchor="start" fill="#223046">- application: ApplicationSystem</text><text x="1343" y="509" font-size="18" text-anchor="start" fill="#223046">- configuration: Configuration</text><text x="1343" y="537" font-size="18" text-anchor="start" fill="#223046">- roles: List&lt;RoleOption&gt;</text>
-  <text x="1343" y="583" font-size="15.969868173258005" text-anchor="start" fill="#223046">+ problems(desired, activating): List&lt;String&gt;</text><text x="1343" y="611" font-size="13.559322033898306" text-anchor="start" fill="#223046">+ configure(desired, activate): ApplicationOnboarding</text><rect x="580" y="850" width="640" height="195" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="1343" y="583" font-size="11.977401129943498" text-anchor="start" fill="#223046">+ problems(desired: Configuration, activating): List&lt;String&gt;</text><text x="1343" y="611" font-size="10.56829511465602" text-anchor="start" fill="#223046">+ configure(desired: Configuration, activate): ApplicationOnboarding</text><rect x="580" y="850" width="640" height="195" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M580,898H1220 M580,946H1220" stroke="#223046"/>
   <text x="900" y="882" font-size="23" text-anchor="middle" fill="#223046">«interface» OnboardingCodec</text>
   <text x="593" y="926" font-size="18" text-anchor="start" fill="#223046">—</text>

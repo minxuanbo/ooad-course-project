@@ -61,7 +61,7 @@ const slices={
  personnel:{repo:['findById','saveAndFlush'],model:['assignRole','removeRole','moveTo'],support:['snapshot','canManage','requireManage'],fields:['id','department','enabled','roles']},
  query:{repo:['count','findAll','withRoles'],model:[],support:['directoryIds','allowedIds'],fields:['id','username','name','department']},
  role:{repo:['existsByCode','findById','saveAndFlush'],model:['belongTo','grantPermission','revokePermission'],support:['require','write'],fields:['id','type','ownerDepartment','application','managementLevel','enabled','permissions']},
- resource:{repo:['findById','findAllById'],model:['changeType','moveTo','mapApi','unmapApi'],support:['require','write'],fields:['id','system','parent','type','enabled']},
+ resource:{repo:['findById','saveAndFlush'],apiRepo:['findAllById'],model:['changeType','moveTo','getApis','mapApi','unmapApi'],support:['require','write'],fields:['id','system','parent','type','enabled','apis']},
  department:{repo:['siblingNameExists','existsByParentIdAndDeletedFalse','saveAndFlush'],model:['moveTo','setDeleted'],support:['allowedIds','trustedRootId','isGlobal'],fields:['id','parent','name','type','deleted']},
  overview:{repo:['countByDepartmentIdInAndEnabledTrue'],model:[],support:['scopedList'],fields:['id','parentId','directUsers','totalUsers']},
  audit:{repo:['list'],model:[],support:['isGlobal'],fields:['items','total']},
@@ -79,7 +79,9 @@ for(const item of design.entries) {
   if(!service)throw Error('缺少结构化模块：'+item.id)
   const selected=slices[item.id]
   const implementation=source(service)
-  for(const [role,type]of[[repoRole,repository],[supportRole,support]]) {
+  const fieldTypes=[[repoRole,repository],[supportRole,support]]
+  if(selected.apiRepo)fieldTypes.push(['apis','ApiResourceJpaRepository'])
+  for(const [role,type]of fieldTypes) {
     if(!new RegExp('(?:\\.|\\s)'+type+'\\s+'+role+'\\s*;').test(implementation))
       throw Error('图件字段不对应实际Service：'+service+'/'+role)
   }
@@ -88,7 +90,7 @@ for(const item of design.entries) {
     if(!method||!implementation.includes(method+'('))throw Error('图件方法失效：'+service+'/'+method)
   }
   const boxes=[
-    {id:'service',x:580,y:400,w:640,h:320,title:service,fields:[`- ${repoRole}: ${repository}`,`- ${supportRole}: ${support}`],methods:item.serviceMethods,center:true},
+    {id:'service',x:580,y:400,w:640,h:320,title:service,fields:fieldTypes.map(([role,type])=>`- ${role}: ${type}`),methods:item.serviceMethods,center:true},
     {id:'port',x:580,y:105,w:640,h:190,title:'«interface» '+item.port,fields:[],methods:item.serviceMethods.slice(0,2)},
     {id:'repository',x:20,y:405,w:450,h:285,title:(/interface\s/.test(source(repository))?'«interface» ':'')+repository,fields:[],methods:methods(repository,selected.repo)},
     {id:'model',x:1330,y:405,w:450,h:Math.max(370,110+(selected.fields.length+selected.model.length)*28),title:model,fields:fields(model,selected.fields),methods:methods(model,selected.model)},
@@ -100,6 +102,10 @@ for(const item of design.entries) {
     {from:'service',to:'model',points:[[1220,550],[1330,550]]},
     {from:'service',to:'support',kind:'association',points:[[900,720],[900,850]],role:[750,788,supportRole]},
   ]
+  if(selected.apiRepo) {
+    boxes.push({id:'apiRepo',x:1330,y:850,w:450,h:190,title:'«interface» ApiResourceJpaRepository',fields:[],methods:methods('ApiResourceJpaRepository',selected.apiRepo)})
+    edges.push({from:'service',to:'apiRepo',kind:'association',points:[[1220,665],[1270,665],[1270,930],[1330,930]],role:[1260,790,'apis',16,'end']})
+  }
   assertGeometry(boxes,edges)
   const name='class-structured-'+item.id
   await output(directory,name,svg(1820,1120,'structured · '+item.title+'类图','Service居中；依赖来自当前Java字段，相关实体或读模型不冒充DDD领域对象。',edges.map(edge).join('')+boxes.map(box).join('')))

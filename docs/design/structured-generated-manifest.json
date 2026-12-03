@@ -129,11 +129,15 @@
     "selected": {
       "repo": [
         "findById",
+        "saveAndFlush"
+      ],
+      "apiRepo": [
         "findAllById"
       ],
       "model": [
         "changeType",
         "moveTo",
+        "getApis",
         "mapApi",
         "unmapApi"
       ],
@@ -146,7 +150,8 @@
         "system",
         "parent",
         "type",
-        "enabled"
+        "enabled",
+        "apis"
       ]
     }
   },

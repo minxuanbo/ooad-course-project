@@ -30,8 +30,13 @@ public record Permission(
     apis = Set.copyOf(apis);
   }
 
-  /** 显式替换直接映射，输入由映射策略校验。 */
-  public Permission replaceApis(Set<ApiResource> selected) {
+  /** 解析结果必须完整且同属当前应用，允许清空映射或保留停用 API。 */
+  public Permission replaceApis(Set<ApiResource> selected, int requestedCount) {
+    if (selected.size() != requestedCount
+        || selected.stream().anyMatch(api -> !api.system().id().equals(system.id()))) {
+      throw new DomainRuleViolation(
+          DomainRuleViolation.Rule.INVALID_MAPPING, "API不存在或不属于当前系统");
+    }
     return new Permission(id, system, parentId, code, name, type, enabled, selected);
   }
 

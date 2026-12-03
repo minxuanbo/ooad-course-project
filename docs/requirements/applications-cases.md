@@ -27,6 +27,8 @@
 - 操作。按条件保存草稿，再核对原 ID、映射和角色选项。
 - 预期。合法变更提交；非法树或映射 400，旧关联完整保留。已登记权限的编码与 ID 不变。
 
+领域白盒用例向 `Permission.replaceApis` 传入已装载的 API 及请求 ID 数。包含其他应用或装载数量不足时应抛出 `INVALID_MAPPING`，原映射保持。同应用的停用 API 可保留为配置，完整的空集合可清空映射。 [DDD 映射不变量测试](../../backend/src/test/java/com/municipal/rbaccore/r19/R19PermissionMappingAggregateTest.java)
+
 ## TC-R20 · 保存配置与校验启用
 
 分别以当前配置指纹和过期指纹保存。每次读回应用状态、API、映射及本应用的角色子集。对已启用应用保留一张令牌，用于检查后续请求。
