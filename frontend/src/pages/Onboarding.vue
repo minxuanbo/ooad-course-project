@@ -2,10 +2,12 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { api, canRoute, notify, session, refreshSession } from '../api.js'
-import { applicationEnabled, errorText } from '../lib/presentation.js'
+import { applicationEnabled, errorText, resourcePageAvailable } from '../lib/presentation.js'
 import PageActions from '../components/PageActions.vue'
 import AppIcon from '../components/AppIcon.vue'
 import Modal from '../components/Modal.vue'
+import PermissionTree from '../components/PermissionTree.vue'
+import { permissionKind, permissionRows } from '../lib/permission-tree.js'
 
 const route = useRoute(), router = useRouter()
 const systemPath = '/systems/' + route.params.id
@@ -21,6 +23,7 @@ const sections = [
 const section = ref('apis'), busy = ref(false), snapshot = ref(null), draft = ref(null), error = ref('')
 const openApiDocument = ref(''), preview = ref([]), importSelection = ref([]), overwrite = ref(false)
 const selectedPermission = ref(0), selectedRole = ref(''), report = ref(null)
+const permissionSearch = ref(''), grantSearch = ref('')
 const testAccount = ref(''), testPassword = ref(''), diagnosticPlan = ref('')
 const denied = ref(false), stale = ref(false), initialDraft = ref('')
 const roleForm = ref(null), roleError = ref(''), roleCreateDenied = ref(false)
@@ -42,6 +45,20 @@ const grant = computed(() =>
 )
 const apiKey = (item) => item.method + ' ' + item.path
 const baseline = computed(() => snapshot.value?.plan)
+const rows = computed(() => {
+  const permissions = draft.value?.permissions || []
+  return permissionRows(permissions.map((item, index) => ({
+    ...item,
+    id: item.code,
+    index,
+    parentId: item.parentCode,
+    login: item.code === draft.value.loginPermissionCode,
+  })))
+})
+const permissionNames = computed(() => new Map(
+  [...(baseline.value?.permissions || []), ...(draft.value?.permissions || [])]
+    .map(item => [item.code, item.name]),
+))
 const currentReport = computed(() => report.value && diagnosticPlan.value === JSON.stringify(draft.value))
 const dirty = computed(() => draft.value && baseline.value && JSON.stringify(draft.value) !== initialDraft.value)
 const needsLoginSetup = computed(() => !!draft.value && !baseline.value?.loginPermissionCode)
@@ -77,13 +94,15 @@ function acceptSnapshot(result) {
   if (!draft.value.loginPermissionCode) {
     if (!draft.value.permissions.some((item) => item.code === 'LOGIN')) {
       draft.value.permissions.push({
-        code: 'LOGIN', name: '登录应用', type: 'BUTTON', parentCode: null, enabled: true, apiKeys: [],
+        code: 'LOGIN', name: '登录应用', type: 'MENU', parentCode: null, enabled: true, apiKeys: [],
       })
     }
     draft.value.loginPermissionCode = 'LOGIN'
   }
   initialDraft.value = JSON.stringify(draft.value)
-  selectedPermission.value = Math.max(0, draft.value.permissions.findIndex((item) => item.code === permissionCode))
+  const previousIndex = draft.value.permissions.findIndex((item) => item.code === permissionCode)
+  const loginIndex = draft.value.permissions.findIndex((item) => item.code === draft.value.loginPermissionCode)
+  selectedPermission.value = previousIndex >= 0 ? previousIndex : Math.max(0, loginIndex)
   if (!result.roles.some((role) => String(role.id) === selectedRole.value)) {
     selectedRole.value = String(result.roles[0]?.id || '')
   }
@@ -112,6 +131,8 @@ async function load() {
       apiForm.value = { method: 'GET', path: '', operationId: '' }
     }
   } catch (e) {
+    if (active && e.code === 'ONBOARDING_RBAC_RESERVED' && resourcePageAvailable(canRoute))
+      await router.replace('/resources')
     if (active) error.value = errorText(e)
   } finally {
     busy.value = false
@@ -184,6 +205,7 @@ function addPermission() {
   while (used.has('permission-' + index)) index++
   draft.value.permissions.push({ code: 'permission-' + index, name: '新增权限', type: 'BUTTON', parentCode: null, enabled: true, apiKeys: [] })
   selectedPermission.value = draft.value.permissions.length - 1
+  permissionSearch.value = ''
 }
 
 /** 新权限更改编码时，草稿里的显式关联仍指向同一项。 */
@@ -371,10 +393,15 @@ async function save() {
   } finally {
     busy.value = false
   }
+  const token = session.token
+  const savedPath = router.currentRoute.value.fullPath
   try {
     await refreshSession()
   } catch (e) {
-    if (active) notify('配置已保存。身份权限刷新失败，请重新读取配置。' + (e.requestId ? ' · 请求号 ' + e.requestId : ''))
+    // 能力刷新失败可能卸载配置页，当前会话仍需收到保存结果。
+    if (session.token === token && router.currentRoute.value.fullPath === savedPath) {
+      notify('配置已保存。身份权限刷新失败，请重新读取配置。' + (e.requestId ? ' · 请求号 ' + e.requestId : ''))
+    }
   }
 }
 
@@ -631,12 +658,24 @@ onUnmounted(() => {
         <button class="secondary" :disabled="!editable || busy" @click="addPermission">新增权限</button>
       </div>
       <div class="permission-editor">
-        <div class="permission-list">
-          <button v-for="(item, index) in draft.permissions" :key="index"
-            class="permission-choice" :class="{ selected: selectedPermission === index }"
-            :aria-pressed="selectedPermission === index" @click="selectedPermission = index">
-            {{ item.name }}<small>{{ item.type }} · {{ item.code }}</small>
-          </button>
+        <div>
+          <label>搜索应用权限
+            <input v-model="permissionSearch" maxlength="100" placeholder="名称或编码" />
+          </label>
+          <PermissionTree
+            class="permission-list"
+            :rows="rows"
+            :query="permissionSearch"
+            label="应用权限目录"
+          >
+            <template #default="{ node }">
+              <button type="button" class="permission-choice"
+                :class="{ selected: selectedPermission === node.index }"
+                :aria-pressed="selectedPermission === node.index" @click="selectedPermission = node.index">
+                {{ node.name }}<small>{{ permissionKind(node, true) }} · {{ node.code }}</small>
+              </button>
+            </template>
+          </PermissionTree>
         </div>
         <div v-if="permission" class="permission-form">
           <label>权限编码
@@ -705,21 +744,27 @@ onUnmounted(() => {
       <p id="application-role-code-help" class="muted">应用若要求指定角色编码，请核对编码。角色名称用于显示。</p>
       <fieldset v-if="grant">
         <legend>该角色在当前应用的权限</legend>
-        <div class="grant-grid">
-          <label v-for="item in draft.permissions" :key="item.code" class="check">
-            <input :checked="grant.permissionCodes.includes(item.code)" type="checkbox"
-              :disabled="!canWriteRoles || busy || (!item.enabled && !grant.permissionCodes.includes(item.code))"
-              @change="toggle(grant.permissionCodes, item.code, $event.target.checked)" />
-            {{ item.name }}（{{ item.code }}）
-          </label>
-        </div>
+        <label>搜索角色授权
+          <input v-model="grantSearch" maxlength="100" placeholder="名称或编码" />
+        </label>
+        <PermissionTree class="permission-list" :rows="rows" :query="grantSearch" label="角色授权权限树">
+          <template #default="{ node }">
+            <label class="check permission-grant">
+              <input :checked="grant.permissionCodes.includes(node.code)" type="checkbox"
+                :disabled="!canWriteRoles || busy || (!node.enabled && !grant.permissionCodes.includes(node.code))"
+                @change="toggle(grant.permissionCodes, node.code, $event.target.checked)" />
+              <span>{{ node.name }}（{{ node.code }}）</span>
+              <small aria-hidden="true">{{ permissionKind(node) }}{{ node.enabled ? '' : ' · 停用' }}</small>
+            </label>
+          </template>
+        </PermissionTree>
       </fieldset>
       <details v-if="changes.length" open>
         <summary>本次角色权限变更</summary>
         <div v-for="item in changes" :key="item.roleId" class="change-row">
           <strong>{{ item.name }}</strong>
-          <p v-if="item.added.length">新增权限 {{ item.added.join('、') }}</p>
-          <p v-if="item.removed.length">撤回权限 {{ item.removed.join('、') }}</p>
+          <p v-if="item.added.length">新增权限 {{ item.added.map(code => permissionNames.get(code) || code).join('、') }}</p>
+          <p v-if="item.removed.length">撤回权限 {{ item.removed.map(code => permissionNames.get(code) || code).join('、') }}</p>
         </div>
       </details>
       <p v-if="!canRoute('PUT', '/roles/{id}/permissions', true)" class="muted">
@@ -843,11 +888,12 @@ onUnmounted(() => {
 .check-results small { color: #6a7e9b; }
 .permission-editor { display: grid; grid-template-columns: minmax(185px, 28%) 1fr; gap: 20px; margin: 16px 0; }
 .permission-list { max-height: 470px; overflow-y: auto; border: 1px solid #e5ebf4; border-radius: 8px; }
-.permission-choice { display: block; text-align: left; width: 100%; padding: 12px 14px; border: 0; border-bottom: 1px solid #edf1f6; background: white; color: #34506f; }
+.permission-choice { display: block; text-align: left; flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 12px 14px; border: 0; border-bottom: 1px solid #edf1f6; background: white; color: #34506f; }
 .permission-choice small { display: block; margin-top: 4px; font-size: 11px; color: #526a8c; }
 .permission-choice.selected { background: #eef3ff; color: #315ff2; }
 .permission-form label:first-child { margin-top: 0; }
-.grant-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.permission-grant { min-width: 0; overflow-wrap: anywhere; }
+.permission-grant small { color: #526a8c; }
 .change-row { border-bottom: 1px solid #e8eef6; padding: 12px 0; font-size: 13px; }
 @media (max-width: 920px) {
   .api-form { grid-template-columns: 1fr 1fr; }
@@ -856,6 +902,6 @@ onUnmounted(() => {
 @media (max-width: 620px) {
   .application-configuration { padding: 18px; }
   .configuration-header { align-items: flex-start; flex-direction: column; gap: 12px; }
-  .permission-editor, .configuration-fields, .grant-grid, .api-form { grid-template-columns: 1fr; gap: 10px; }
+  .permission-editor, .configuration-fields, .api-form { grid-template-columns: 1fr; gap: 10px; }
 }
 </style>

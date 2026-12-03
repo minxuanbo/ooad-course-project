@@ -1,6 +1,7 @@
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
 import { RequestGeneration, errorText } from '../src/lib/presentation.js'
+import { flattenPermissions, permissionKind, permissionRows } from '../src/lib/permission-tree.js'
 
 function editor(api, props = {}) {
   let unmount
@@ -31,6 +32,9 @@ function editor(api, props = {}) {
     canRoute: () => true,
     notify() {},
     errorText,
+    flattenPermissions,
+    permissionKind,
+    permissionRows,
     RequestGeneration,
     URLSearchParams,
     window: { confirm: () => true },

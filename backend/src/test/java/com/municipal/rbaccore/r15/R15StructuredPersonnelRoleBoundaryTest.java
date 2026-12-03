@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.port.department.*;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.role.ReplaceRolePermissionsCommand;
 import com.municipal.rbaccore.service.port.security.*;
 import com.municipal.rbaccore.service.port.user.*;
@@ -60,7 +61,8 @@ class R15StructuredPersonnelRoleBoundaryTest extends StructuredOrganizationFixtu
             f.permissions,
             f.requests,
             f.authority,
-            f.departments);
+            f.departments,
+            mock(ApiOperationCatalog.class));
     RoleEntity role = new RoleEntity("sample", "样例");
     ApplicationSystemEntity foreign = application(9L, "foreign", true);
     PermissionEntity outside = permission(9L, foreign);

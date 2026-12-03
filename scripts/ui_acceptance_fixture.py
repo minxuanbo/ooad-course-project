@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def fixture_sql():
     """生成固定ID虚构夹具，主键冲突使误用非空库失败，不清理已有数据。"""
     source = (ROOT/'backend/src/main/java/com/municipal/rbaccore/service/port/security/RbacCatalog.java').read_text(encoding='utf-8')
+    login_code, = re.findall(r'public static final String LOGIN_CODE = "([^"]+)";', source)
+    source = re.sub(r'(Map\.entry\(\s*|definitions\.put\(\s*)LOGIN_CODE\b',
+                    lambda match: match[1] + f'"{login_code}"', source)
     names = dict(re.findall(r'Map.entry\(\s*"(rbac[^"]+)",\s*"([^"]+)"', source))
     entries = re.findall(r'definitions\.put\(\s*"([^"]+)",(.*?)\);', source, re.S)
     statements = ['START TRANSACTION;']

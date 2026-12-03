@@ -3,6 +3,7 @@ export const session = reactive({
   token: sessionStorage.getItem('rbacToken') || '',
   me: null,
   notice: '',
+  authorizationUnavailable: false,
 })
 let noticeTimer
 let refreshVersion = 0
@@ -18,6 +19,7 @@ export function setToken(token) {
   if (session.token !== token) {
     ++refreshVersion
     session.me = null
+    session.authorizationUnavailable = false
   }
   session.token = token
   if (token) sessionStorage.setItem('rbacToken', token)
@@ -53,7 +55,7 @@ export async function api(path, method = 'GET', body) {
     }
   }
   if (!response.ok) {
-    if (response.status === 401 && path !== '/auth/login' && session.token === requestToken) {
+    if (response.status === 401 && !['/auth/login', '/me'].includes(path) && session.token === requestToken) {
       setToken('')
       notify('登录已失效或账号已停用，请重新登录。')
     }
@@ -79,17 +81,25 @@ export async function api(path, method = 'GET', body) {
   if (data?.code !== 'OK' || !Object.hasOwn(data, 'data')) throw Error('接口响应格式不符合约定。')
   return data.data
 }
-/** 导航和403只读一次最新身份能力；读取失败关闭旧按钮，不缓存授权结论。 */
+/** 刷新失败时暂停使用已有能力，确认准入失效时清理会话。 */
 export async function refreshSession() {
   const token = session.token
   const version = ++refreshVersion
   try {
     const me = await api('/me')
-    if (session.token === token && version === refreshVersion) session.me = me
+    if (session.token === token && version === refreshVersion) {
+      session.me = me
+      session.authorizationUnavailable = false
+    }
     return me
   } catch (error) {
-    if (session.token === token && version === refreshVersion && session.me) {
-      session.me = { ...session.me, user: { ...session.me.user, routes: [] } }
+    if (session.token === token && version === refreshVersion) {
+      if (error.status === 401 || (error.status === 403 && error.code === 'MANAGEMENT_ACCESS_DENIED')) {
+        setToken('')
+        notify(error.message)
+      } else if (session.me) {
+        session.authorizationUnavailable = true
+      }
     }
     throw error
   }
@@ -98,6 +108,7 @@ export async function refreshSession() {
 export function canRoute(method, path, global = false) {
   return (
     !!session.me &&
+    !session.authorizationUnavailable &&
     (!global || session.me.user.globalScope === true) &&
     session.me.user.routes?.some((item) => item.method === method && item.path === '/api' + path)
   )

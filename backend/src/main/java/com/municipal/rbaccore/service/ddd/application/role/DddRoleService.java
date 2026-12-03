@@ -10,10 +10,17 @@ import com.municipal.rbaccore.service.ddd.domain.repository.PermissionRepository
 import com.municipal.rbaccore.service.ddd.domain.repository.RoleRepository;
 import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.role.*;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.ManagementAccessUseCase;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -33,6 +40,7 @@ public class DddRoleService implements RoleUseCase {
   private final DddRequestAccess requests;
   private final UserRepository users;
   private final OrganizationRepository organizations;
+  private final ApiOperationCatalog operations;
 
   /** 读取按实际 API 鉴权，角色定义继续使用可信根门禁。 */
   @Override
@@ -74,6 +82,7 @@ public class DddRoleService implements RoleUseCase {
 
   /** 读回已选的显式权限，停用项目也可用于识别与撤销。 */
   @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public RolePermissionsResult selected(String header, Long id) {
     requests.require(header);
     return selection(role(id));
@@ -139,7 +148,22 @@ public class DddRoleService implements RoleUseCase {
 
   /** 按稳定顺序返回持久化的完整编号。 */
   private RolePermissionsResult selection(Role role) {
-    return new RolePermissionsResult(
-        role.id(), role.permissions().stream().map(Permission::id).sorted().toList());
+    Map<String, Optional<String>> loginCodes = new HashMap<>();
+    List<RolePermissionsResult.Item> items =
+        role.permissions().stream()
+            .sorted(Comparator.comparing(Permission::id))
+            .map(
+                permission -> {
+                  Optional<String> login = loginCodes.computeIfAbsent(
+                      permission.system().code(), operations::loginCodeFor);
+                  return new RolePermissionsResult.Item(
+                      permission.id(),
+                      permission.system().id(),
+                      permission.name(),
+                      PermissionType.valueOf(permission.type().name()),
+                      login.filter(permission.code()::equals).isPresent());
+                })
+            .toList();
+    return new RolePermissionsResult(role.id(), items);
   }
 }

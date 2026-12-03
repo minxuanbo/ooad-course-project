@@ -9,10 +9,11 @@ import java.util.stream.Collectors;
 /** 已评审的RBAC自身目录，与Excel中系统管理后台等业务系统分开。 */
 public final class RbacCatalog {
   public static final String SYSTEM_CODE = "rbac";
+  public static final String LOGIN_CODE = "rbac.login";
   public static final Route LOGIN_ROUTE = new Route("POST", "/api/auth/login");
   public static final Set<String> PERSONNEL =
       Set.of(
-          "rbac.login",
+          LOGIN_CODE,
           "rbac.users.read",
           "rbac.roles.read",
           "rbac.roles.permissions.read",
@@ -65,7 +66,7 @@ public final class RbacCatalog {
     definitions.put(
         "rbac.roles.permissions.write", List.of(route("PUT", "/api/roles/{id}/permissions")));
     definitions.put("rbac.logs.read", List.of(route("GET", "/api/authorization-logs")));
-    definitions.put("rbac.login", List.of(LOGIN_ROUTE));
+    definitions.put(LOGIN_CODE, List.of(LOGIN_ROUTE));
     definitions.put("rbac.systems.create", List.of(route("POST", "/api/systems")));
     definitions.put("rbac.systems.page.read", List.of(route("GET", "/api/systems/page")));
     definitions.put("rbac.systems.write", List.of(route("PATCH", "/api/systems/{id}")));
@@ -87,7 +88,7 @@ public final class RbacCatalog {
   /** 提供通俗的中文展示名称；编码用于稳定关联，不按展示名称鉴权。 */
   public static Map<String, String> displayNames() {
     return Map.ofEntries(
-        Map.entry("rbac.login", "登录RBAC"),
+        Map.entry(LOGIN_CODE, "登录RBAC"),
         Map.entry("rbac.systems.onboarding.read", "查看应用配置"),
         Map.entry("rbac.systems.onboarding.import", "导入接入接口"),
         Map.entry("rbac.systems.onboarding.check", "检查接入配置"),
@@ -140,7 +141,7 @@ public final class RbacCatalog {
   public static Map<String, List<Route>> menuRoutes() {
     return Map.of(
         "rbac.overview.menu", List.of(route("GET", "/api/overview")),
-        "rbac.workspace", List.of(route("GET", "/api/users")),
+        "rbac.workspace", List.of(route("GET", "/api/users"), route("GET", "/api/departments/tree")),
         "rbac.departments.menu", List.of(route("GET", "/api/departments")),
         "rbac.roles.menu", List.of(route("GET", "/api/roles")),
         "rbac.resources.menu",
@@ -150,9 +151,19 @@ public final class RbacCatalog {
         "rbac.logs.menu", List.of(route("GET", "/api/authorization-logs")));
   }
 
+  /** 标识首次目录中已有对应页面菜单的基础读取编码。 */
+  public static boolean isMenuBaseRead(String code, String menuCode) {
+    return switch (code) {
+      case "rbac.overview.read", "rbac.users.read", "rbac.departments.tree.read",
+          "rbac.departments.read", "rbac.roles.read", "rbac.systems.read", "rbac.systems.page.read",
+          "rbac.resources.read", "rbac.apis.read", "rbac.logs.read" -> parentCode(code).equals(menuCode);
+      default -> false;
+    };
+  }
+
   /** 目录父级只组织展示，不参与权限继承或组织管理范围判定。 */
   public static String parentCode(String code) {
-    if (code.equals("rbac.login")) return null;
+    if (LOGIN_CODE.equals(code)) return null;
     if (code.equals("rbac.overview.read")) return "rbac.overview.menu";
     if (code.startsWith("rbac.systems.")) return "rbac.systems.menu";
     if (code.startsWith("rbac.users.") || code.equals("rbac.departments.tree.read"))
@@ -169,7 +180,7 @@ public final class RbacCatalog {
         .filter(
             entry ->
                 !Set.of(
-                        "rbac.login",
+                        LOGIN_CODE,
                         "rbac.systems.onboarding.read",
                         "rbac.systems.onboarding.import",
                         "rbac.systems.onboarding.check",

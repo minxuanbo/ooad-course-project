@@ -8,6 +8,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJp
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.role.CreateRoleCommand;
 import com.municipal.rbaccore.service.port.role.ReplaceRolePermissionsCommand;
 import com.municipal.rbaccore.service.port.role.RolePageResult;
@@ -25,9 +26,13 @@ import com.municipal.rbaccore.service.structured.auth.StructuredAuthenticationSe
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
 import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +60,7 @@ public class StructuredRoleService implements RoleUseCase {
   private final RequestContext requests;
   private final StructuredPersonnelAuthority authority;
   private final DepartmentJpaRepository departments;
+  private final ApiOperationCatalog operations;
 
   /** 读取按实际 API 鉴权，角色定义继续使用可信根门禁。 */
   @Override
@@ -114,6 +120,7 @@ public class StructuredRoleService implements RoleUseCase {
   }
 
   /** 返回保存真值而非有效权限投影，停用项仍可识别和移除。 */
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public RolePermissionsResult selected(String header, Long id) {
     requireRead(header);
     return selectedResult(role(id));
@@ -221,8 +228,22 @@ public class StructuredRoleService implements RoleUseCase {
 
   /** 固定ID顺序，不加入祖先菜单或衍生权限。 */
   private RolePermissionsResult selectedResult(RoleEntity role) {
-    return new RolePermissionsResult(
-        role.getId(),
-        role.getPermissions().stream().map(PermissionEntity::getId).sorted().toList());
+    Map<String, Optional<String>> loginCodes = new HashMap<>();
+    List<RolePermissionsResult.Item> items =
+        role.getPermissions().stream()
+            .sorted(Comparator.comparing(PermissionEntity::getId))
+            .map(
+                permission -> {
+                  Optional<String> login = loginCodes.computeIfAbsent(
+                      permission.getSystem().getCode(), operations::loginCodeFor);
+                  return new RolePermissionsResult.Item(
+                      permission.getId(),
+                      permission.getSystem().getId(),
+                      permission.getName(),
+                      permission.getType(),
+                      login.filter(permission.getCode()::equals).isPresent());
+                })
+            .toList();
+    return new RolePermissionsResult(role.getId(), items);
   }
 }

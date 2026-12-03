@@ -2,7 +2,7 @@
 
 本文按使用者要完成的事情组织。需求按 R01–R38 连续编号。表内每条给出可观察结果，同时列出整份主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。[逐条覆盖核验](requirements/coverage.md)记录场景、实际入口、断言与缺口，[测试与验收](testing-acceptance.md)记录执行结果。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
 
-Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.10.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
+Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.11.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
 
 ## 1. 认证与会话
 
@@ -69,7 +69,7 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | --- | --- | --- | --- | --- |
 | R30 | 按授权进入页面与使用操作 | 导航和页面内操作反映最新能力。只读、受保护和无权操作不可执行；加载、失败和零项分别提示。 | [应用和界面用例](requirements/applications-cases.md) | [入口和操作页面](../frontend/render-tests/r30-permission-actions.spec.mjs) · [应用只读配置](../frontend/render-tests/r30-onboarding.spec.mjs) · [导航决策](../frontend/tests/r30-navigation.test.mjs) |
 | R31 | 保留跨应用选权草稿 | 角色选权的已选摘要只统计当前应用，搜索不缩小摘要，切换保留未保存的全部选项。 | [应用和界面用例](requirements/applications-cases.md) | [跨应用选权草稿](../frontend/render-tests/r31-permission-summary.spec.mjs) |
-| R32 | 菜单与登录资格选权 | 每个应用的登录资格排首位；授予菜单同时取得页面基础读取，独立业务按钮另授。此项由 Task 6 交付。 | [应用和界面用例](requirements/applications-cases.md) | 待 Task 6 实现后接入测试 |
+| R32 | 菜单与登录资格选权 | 权限目录和授权界面以已登记的登录资格为根，子菜单和按钮独立勾选。展开、折叠、搜索或切换应用保留已选项。已选摘要显示业务名称，登录资格优先。RBAC 菜单授予页面基础读取，按钮另授。侧栏、总览快捷入口和直达页面按当前实际路由权限开放。 | [应用和界面用例](requirements/applications-cases.md) | [目录、登录和菜单 HTTP](../backend/src/test/java/com/municipal/rbaccore/r32/R32PermissionNavigationHttpTest.java) · [角色已选名称 HTTP](../backend/src/test/java/com/municipal/rbaccore/r32/R32RolePermissionLabelsHttpTest.java) · [权限树渲染](../frontend/render-tests/r32-permission-tree.spec.mjs) · [导航渲染](../frontend/render-tests/r32-navigation.spec.mjs) · [树单元](../frontend/tests/r32-permission-tree.test.mjs) · [导航单元](../frontend/tests/r32-navigation.test.mjs) · [课程首次目录](../scripts/tests/test_r32_course_permission_tree.py) |
 | R33 | 查本人及人员有效权限 | 本人可查自己的角色和有效权限；操作人具相应详情读取权时可查员工的有效权限。应用内取有效来源并集。此项由 Task 8 交付。 | [应用和界面用例](requirements/applications-cases.md) | 待 Task 8 实现后接入测试 |
 
 ## 8. 首次初始化与工程约束

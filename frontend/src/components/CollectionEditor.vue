@@ -2,8 +2,10 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import Modal from './Modal.vue'
 import Pagination from './Pagination.vue'
+import PermissionTree from './PermissionTree.vue'
 import { api, notify, canRoute } from '../api.js'
 import { applicationEnabled, errorText, RequestGeneration } from '../lib/presentation.js'
+import { flattenPermissions, permissionKind, permissionRows } from '../lib/permission-tree.js'
 const props = defineProps({
   title: String,
   readPath: String,
@@ -16,6 +18,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'saved', 'invalidated'])
 const selected = ref(new Set()),
   locked = ref(new Set()),
+  savedPermissions = ref(new Map()),
   labels = ref(new Map()),
   ready = ref(false),
   loading = ref(false),
@@ -35,26 +38,32 @@ const confirmSave = ref(false),
 const initialGeneration = new RequestGeneration(),
   candidateGeneration = new RequestGeneration()
 const canBrowseCandidates = computed(() =>
-  (!props.readonly || props.browseReadonly) &&
-  (props.kind !== 'permissions' || canRoute('GET', '/permissions/tree', true)),
+  props.kind === 'permissions'
+    ? !props.readonly && canRoute('GET', '/permissions/tree', true)
+    : !props.readonly || props.browseReadonly,
 )
 const summarizeCurrentSystem = computed(() =>
   props.kind === 'permissions' && canBrowseCandidates.value,
 )
-/** 权限树包含当前系统全部候选；摘要不随搜索收窄，也不改变跨系统提交草稿。 */
+const candidateRows = computed(() => permissionRows(candidates.value))
+/** 仍可撤销历史直接授权，菜单覆盖的基础读取不提供重复的新增入口。 */
+const hiddenCandidateIds = computed(() => new Set(candidates.value
+  .filter(item => item.includedInMenu && !selected.value.has(item.id))
+  .map(item => item.id)))
+/** 有目录时按树序展示当前应用已选项，只读摘要按已有权限信息展示。 */
 const displayedSelected = computed(() => {
-  const ids = [...selected.value]
-  if (!summarizeCurrentSystem.value) return ids
-  const systemPermissionIds = new Set(candidates.value.map((item) => item.id))
-  return ids.filter((id) => systemPermissionIds.has(id))
+  if (!summarizeCurrentSystem.value) {
+    return [...selected.value].sort((left, right) =>
+      Number(savedPermissions.value.get(right)?.login === true) -
+      Number(savedPermissions.value.get(left)?.login === true),
+    )
+  }
+  return candidateRows.value.map(({ node }) => node.id).filter(id => selected.value.has(id))
 })
-const visible = computed(() =>
-  candidates.value.filter(
-    (item) =>
-      props.kind !== 'permissions' ||
-      `${item.name} ${item.code}`.toLowerCase().includes(q.value.trim().toLowerCase()),
-  ),
-)
+const displayedKinds = computed(() => {
+  const items = summarizeCurrentSystem.value ? candidates.value : savedPermissions.value.values()
+  return new Map(Array.from(items, item => [item.id, permissionKind(item)]))
+})
 /** 完整已保存集合读取成功前，不展示可覆盖保存的空白编辑器。 */
 async function loadInitial() {
   const version = initialGeneration.next()
@@ -66,6 +75,9 @@ async function loadInitial() {
     if (!initialGeneration.current(version)) return
     selected.value = new Set(value.ids || value.roles?.map((item) => item.id) || [])
     locked.value = new Set(value.lockedRoleIds || [])
+    savedPermissions.value = new Map(
+      props.kind === 'permissions' ? (value.items || []).map(item => [item.id, item]) : [],
+    )
     for (const item of value.items || value.roles || [])
       labels.value.set(item.id, item.name || `${item.method} ${item.path}`)
     ready.value = true
@@ -125,13 +137,7 @@ async function loadCandidates(next = 0) {
         '/permissions/tree?' +
           new URLSearchParams(systemId.value ? { systemId: systemId.value } : {}),
       )
-      items = []
-      const flatten = (nodes, depth = 0) =>
-        nodes.forEach((item) => {
-          items.push({ ...item, depth })
-          flatten(item.children || [], depth + 1)
-        })
-      flatten(roots)
+      items = flattenPermissions(roots)
       count = items.length
     }
     if (!candidateGeneration.current(version) || !canBrowseCandidates.value) return
@@ -201,6 +207,7 @@ onUnmounted(() => {
           <div class="selected-chips">
             <span v-for="id in displayedSelected" :key="id" class="selection-chip">
               {{ labels.get(id) || (canBrowseCandidates ? `ID ${id}（不在当前候选）` : `ID ${id}`) }}
+              <small v-if="displayedKinds.has(id)">{{ displayedKinds.get(id) }}</small>
               <small v-if="locked.has(id)">（锁定，保留现有授权）</small>
               <button
                 :disabled="saving || readonly || accessDenied || locked.has(id)"
@@ -216,17 +223,20 @@ onUnmounted(() => {
         <p v-if="summarizeCurrentSystem" class="muted">仅展示当前系统，其他系统的选择会保留；保存时提交所有系统的完整集合。</p>
       </div>
       <p v-if="readonly" class="muted">
-        {{ canBrowseCandidates ? '已保存角色与候选角色仅供查看。' : '当前仅可查看已保存集合。' }}
+        {{ canBrowseCandidates && kind === 'roles' ? '已保存角色与候选角色仅供查看。' : '当前仅可查看已保存集合。' }}
       </p>
       <p v-else-if="kind === 'permissions' && !canBrowseCandidates" class="muted">
         当前可移除已选权限。新增权限需要读取权限树。
       </p>
       <div class="candidate-workspace">
-        <form class="toolbar chooser-filters" @submit.prevent="loadCandidates(0)">
+        <form class="toolbar chooser-filters" @submit.prevent="kind !== 'permissions' && loadCandidates(0)">
           <label v-if="kind !== 'roles'">
             所属系统
-            <select v-model="systemId" :disabled="readonly || accessDenied || saving || loading" @change="loadCandidates(0)">
-              <option v-if="readonly" value="">只读查看</option>
+            <select
+              v-model="systemId"
+              :disabled="!canBrowseCandidates || accessDenied || saving || loading"
+              @change="loadCandidates(0)"
+            >
               <option v-for="system in systems" :key="system.id" :value="String(system.id)">
                 {{ system.name }}{{ applicationEnabled(system) ? '' : '（已停用）' }}
               </option>
@@ -236,7 +246,7 @@ onUnmounted(() => {
             搜索候选
             <input v-model="q" :disabled="!canBrowseCandidates || accessDenied || saving" maxlength="100" placeholder="名称或编码" />
           </label>
-          <button class="secondary" :disabled="!canBrowseCandidates || accessDenied || saving || loading || candidateBusy">查询</button>
+          <button v-if="kind !== 'permissions'" class="secondary" :disabled="!canBrowseCandidates || accessDenied || saving || loading || candidateBusy">查询</button>
         </form>
         <p v-if="candidateError" class="error" role="alert">
           {{ candidateError }}
@@ -244,11 +254,29 @@ onUnmounted(() => {
         </p>
         <p v-if="candidateBusy" role="status">正在读取候选…</p>
         <div v-else-if="canBrowseCandidates" class="candidate-list">
-          <label
-            v-for="item in visible"
-            :key="item.id"
-            :style="{ paddingLeft: 12 + (item.depth || 0) * 18 + 'px' }"
+          <PermissionTree
+            v-if="kind === 'permissions' && !candidateError"
+            :rows="candidateRows"
+            :hidden-ids="hiddenCandidateIds"
+            :query="q"
+            label="候选权限树"
           >
+            <template #default="{ node }">
+              <label class="permission-candidate">
+                <input
+                  type="checkbox"
+                  :checked="selected.has(node.id)"
+                  :disabled="readonly || accessDenied || saving || locked.has(node.id) || (!node.enabled && !selected.has(node.id))"
+                  @change="toggle(node.id, $event.target.checked)"
+                />
+                <span>
+                  {{ node.name }}
+                  <small>{{ permissionKind(node) }}{{ node.enabled ? '' : ' · 停用' }}</small>
+                </span>
+              </label>
+            </template>
+          </PermissionTree>
+          <label v-for="item in kind === 'permissions' ? [] : candidates" :key="item.id">
             <input
               type="checkbox"
               :checked="selected.has(item.id)"
@@ -260,7 +288,7 @@ onUnmounted(() => {
               <small>{{ item.code || item.id }} · {{ item.enabled ? '启用' : '停用' }}</small>
             </span>
           </label>
-          <p v-if="!visible.length && !candidateError" class="empty">没有符合条件的候选</p>
+          <p v-if="kind !== 'permissions' && !candidates.length && !candidateError" class="empty">没有符合条件的候选</p>
         </div>
         <Pagination
           v-if="canBrowseCandidates && kind !== 'permissions'"
@@ -310,3 +338,11 @@ onUnmounted(() => {
     </footer>
   </Modal>
 </template>
+
+<style scoped>
+.permission-candidate {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+</style>

@@ -2,7 +2,7 @@
 
 每条以 TC-R 编号列出已核对的等价类、实际入口和可观察断言。源码链接以整份文件为目标，正文写明场景或测试方法。各主题用例保留操作前置、输入及预期。 [需求与用例索引](../requirements.md)
 
-本轮基线为 `675b7a4`。下列 Java 测试均纳入双策略 Maven 回归。真实 HTTP 项经 Controller、选定策略和隔离 MySQL 验证。领域、组件、架构与映射项执行各自的白盒断言。RBAC Vue 构建渲染使用固定 HTTP 响应。浏览器端到端连接两套真实隔离后端。离线导入、授权和脚本按各自入口验证。课程应用的独立双系统联调、上线和监控数据按历史证据解读，R32、R33 按各自任务实施后的入口验证。 [实测结果与未验证范围](../testing-acceptance.md#1-当前状态与证据)
+Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行，真实 HTTP 项经 Controller、选定策略和隔离 MySQL 验证。领域、组件、架构与映射项执行各自的白盒断言。RBAC Vue 构建渲染使用固定 HTTP 响应。浏览器端到端连接隔离后端。离线导入、授权和脚本按各自入口验证。R32 的验证随 Task 6 补充，R33 按该功能实施后的入口验证。课程联调、上线及监控实测见各自版本记录。 [实测结果与未验证范围](../testing-acceptance.md#1-当前状态与证据)
 
 ### R01 · 工号或手机号登录
 
@@ -171,7 +171,9 @@
 
 ### R32 · 菜单与登录资格选权
 
-- **计划 TC-R32-A/B/C。** Task 6 实施后，从角色权限页比较各应用登录项的首位位置。只授登录和人员菜单时，验证页面导航及 `GET /api/users`、`GET /api/departments/tree` 返回 200。保留只读时，人员写入拒绝。加按钮或候选权限后，越界写/候选仍拒绝且角色集合不变。现有 R06/R11 和 R30 验证目录、写范围与菜单显示基础行为。菜单依附规则及排序未实施，因此本轮无对应运行结果。 [计划用例](applications-cases.md#tc-r32--菜单随附读取和登录资格优先)
+- **TC-R32-A/B/C。** 双策略 HTTP 验证新目录登录根、外部登录编码、未配置登录标记、旧回执复用、人员和部门菜单基础路由、细粒度只读兼容、缺按钮和越界拒绝。回读越界目标的角色集合确认无写入。 [目录、登录和菜单 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32PermissionNavigationHttpTest.java)
+- **TC-R32-D/E/G。** HTTP 验证只读角色摘要的名称、类型及跨应用登录标记。浏览器渲染使用固定响应验证登录优先、祖先保留、折叠、显式选择、只读兼容、授权刷新和失权数据清除。树与导航的白盒测试核对跨应用显示、统一入口和实际读取判定。 [角色已选名称 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32RolePermissionLabelsHttpTest.java) · [权限树渲染](../../frontend/render-tests/r32-permission-tree.spec.mjs) · [导航渲染](../../frontend/render-tests/r32-navigation.spec.mjs) · [树单元](../../frontend/tests/r32-permission-tree.test.mjs) · [导航单元](../../frontend/tests/r32-navigation.test.mjs)
+- **TC-R32-F。** 脚本测试核对课程首次生成的父级关系、非法父级、环及旧回执摘要。隔离 MySQL 回读 `LOGIN`、学期和教师菜单及其子项，并核对教师、学生的登录授予与原 API 映射。 [课程首次目录](../../scripts/tests/test_r32_course_permission_tree.py)
 
 ### R33 · 查本人及人员有效权限
 

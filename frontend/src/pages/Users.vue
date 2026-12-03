@@ -54,6 +54,7 @@ function scopeKey() {
 }
 /** 翻页筛选复用当前范围的成功树；失败和范围变化不能当作空树继续查询。 */
 async function load(next = 0) {
+  if (!canRoute('GET', '/users')) return
   const version = generation.next()
   busy.value = true
   error.value = ''

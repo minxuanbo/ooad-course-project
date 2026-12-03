@@ -5,9 +5,11 @@ import com.municipal.rbaccore.service.ddd.domain.model.*;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.PermissionTreePolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.*;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.resource.*;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.security.ManagementAccessUseCase;
+import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -26,6 +28,7 @@ public class DddResourceService implements ResourceUseCase {
   private final ApiResourceRepository apis;
   private final OnboardingRepository onboarding;
   private final UserRepository users;
+  private final ApiOperationCatalog operations;
   private final ManagementAccessUseCase access;
   private final DddWrite writes;
 
@@ -132,13 +135,22 @@ public class DddResourceService implements ResourceUseCase {
         .toList();
   }
 
-  /** 按稳定ID组装父子层级，停用节点仍出现在维护目录。 */
+  /** 同一事务快照读取树及登录配置，按稳定ID组装并保留停用节点。 */
   @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public List<ResourcePermissionResult> tree(String header, Long systemId) {
     access.require(header);
+    ApplicationSystem system = selectSystem(systemId);
+    String loginCode = operations.loginCodeFor(system.code()).orElse(null);
     Map<Long, ResourcePermissionResult> nodes = new LinkedHashMap<>();
-    for (Permission permission : permissions.tree(selectSystem(systemId))) {
+    Map<Long, Permission> tree = new LinkedHashMap<>();
+    permissions.tree(system).forEach(permission -> tree.put(permission.id(), permission));
+    for (Permission permission : tree.values()) {
       ResourcePermissionResult result = result(permission);
+      result.setLogin(permission.code().equals(loginCode));
+      result.setIncludedInMenu(
+          RbacCatalog.SYSTEM_CODE.equals(system.code())
+              && includedInMenu(permission, tree.get(permission.parentId())));
       result.setChildren(new ArrayList<>());
       nodes.put(permission.id(), result);
     }
@@ -152,6 +164,19 @@ public class DddResourceService implements ResourceUseCase {
       }
     }
     return roots;
+  }
+
+  /** 基础读取只有被启用的对应菜单完整映射时，才从新增选权候选中收起。 */
+  private boolean includedInMenu(Permission permission, Permission parent) {
+    if (parent == null || parent.type() != Permission.Type.MENU || !parent.enabled()
+        || permission.type() != Permission.Type.BUTTON
+        || !RbacCatalog.isMenuBaseRead(permission.code(), parent.code())
+        || permission.apis().isEmpty()) {
+      return false;
+    }
+    Set<Long> menuApiIds = parent.apis().stream().map(ApiResource::id).collect(Collectors.toSet());
+    return permission.apis().stream()
+        .allMatch(api -> "GET".equals(api.route().method()) && menuApiIds.contains(api.id()));
   }
 
   /** API条目及总数使用同一系统和筛选快照。 */
