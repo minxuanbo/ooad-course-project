@@ -26,6 +26,8 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-resource-test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R05ExternalIdentityContractTest extends ExternalIdentityContractFixture {
+  private static final String EMPLOYEE_STATUS = "/api/users/2/status";
+
   /** 真正通过RBAC角色接口撤权，旧课程令牌的下一次查询立即得到最新权限。 */
   @Test
   @DisplayName("TC-R05 RBAC角色写入实时撤回课程权限且保留课程身份")
@@ -50,5 +52,16 @@ class R05ExternalIdentityContractTest extends ExternalIdentityContractFixture {
         request(ME, HttpMethod.GET, token, null, 403).path("code").asText());
     request(USER_ROLES, HttpMethod.PUT, admin, Map.of("ids", List.of(2)), 200);
     request(ME, HttpMethod.GET, token, null, 200);
+  }
+
+  /** 停用提交后，仍在有效期内的外部令牌也失去本人查询资格。 */
+  @Test
+  @DisplayName("TC-R05 人员停用落库后原外部令牌的下一次请求返回401")
+  void R05_DisabledUserLosesExternalSessionAccess() {
+    String token = courseLogin();
+    request(ME, HttpMethod.GET, token, null, 200);
+    request(EMPLOYEE_STATUS, HttpMethod.PATCH, adminLogin(), Map.of("enabled", false), 200);
+    assertEquals(false, jdbc.queryForObject("SELECT enabled FROM users WHERE id=2", Boolean.class));
+    assertEquals("SESSION_INVALID", request(ME, HttpMethod.GET, token, null, 401).path("code").asText());
   }
 }

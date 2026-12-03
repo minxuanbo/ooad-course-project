@@ -31,7 +31,13 @@ test('TC-R14 角色键盘流程、焦点约束及共享修改取消/持久化', 
   await page.keyboard.press('Tab')
   await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
+  const creation = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/roles')
+  const refreshedDirectory = page.waitForResponse((response) =>
+    response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/roles')
   await page.keyboard.press('Enter')
+  expect((await creation).status()).toBe(201)
+  expect((await refreshedDirectory).status()).toBe(200)
   await expect(dialog).toBeHidden()
   await search(page, '搜索角色', 'ui-e2e-' + run)
   await page.getByRole('button', { name: '编辑' }).click()

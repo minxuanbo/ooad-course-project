@@ -59,12 +59,16 @@ class R18OpenApiImportBoundaryTest {
             reader.read(
                 "{openapi: 3.0.0, paths: {'" + longPath + "': {get: {operationId: read}}}}"));
     StringBuilder many = new StringBuilder("openapi: 3.0.0\npaths:\n");
-    for (int i = 0; i < 1001; i++)
+    for (int i = 0; i < 1000; i++)
       many.append("  /a")
           .append(i)
           .append(":\n    get:\n      operationId: a")
           .append(i)
           .append('\n');
-    assertThrows(BusinessException.class, () -> reader.read(many.toString()));
+    assertEquals(1000, reader.read(many.toString()).size());
+    many.append("  /overflow:\n    get:\n      operationId: overflow\n");
+    assertEquals(
+        "OPENAPI_INVALID",
+        assertThrows(BusinessException.class, () -> reader.read(many.toString())).getCode());
   }
 }

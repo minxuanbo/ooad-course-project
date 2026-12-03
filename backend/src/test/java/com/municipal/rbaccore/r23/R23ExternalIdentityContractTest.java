@@ -30,6 +30,8 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-resource-test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R23ExternalIdentityContractTest extends ExternalIdentityContractFixture {
+  private static final String INVALID_OPERATION_AUTHORITY = "/auth/api-permissions/invalid operation";
+
   @Autowired
   private EntityManagerFactory entityManagerFactory;
 
@@ -119,6 +121,9 @@ class R23ExternalIdentityContractTest extends ExternalIdentityContractFixture {
         request("/auth/api-permissions/missingOperation", HttpMethod.GET, token, null, 404)
             .path("code")
             .asText());
+    assertEquals(
+        "INVALID_ARGUMENT",
+        request(INVALID_OPERATION_AUTHORITY, HttpMethod.GET, token, null, 400).path("code").asText());
     assertTrue(
         request("/auth/api-permissions/objectOperation", HttpMethod.GET, token, null, 200)
             .path("allowed")
