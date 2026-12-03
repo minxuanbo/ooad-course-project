@@ -175,3 +175,30 @@ test('TC-R32 候选读取被拒且本人核验超时时暂停页面，恢复后�
   expect(draftSaved).toEqual([9, 10, 20])
   expect(state.errors).toEqual([])
 })
+
+test('TC-R32 重新核验确认撤销角色权限读取时，只关闭原授权表单', async ({ page }) => {
+  const grants = ['GET /api/roles', 'GET /api/roles/{id}/permissions', 'PUT /api/roles/{id}/permissions']
+  await fixture(page, grants)
+  await page.getByRole('navigation').getByRole('link', { name: '角色与权限', exact: true }).click()
+  await page.getByRole('button', { name: '配置权限', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const identityUnavailable = (route) => route.abort('timedout')
+  await page.route('**/api/me', identityUnavailable)
+  await page.route('**/api/roles/7/permissions', (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    return route.fulfill({
+      status: 403, json: { code: 'PERMISSION_DENIED', message: '测试保存权限已撤销' },
+    })
+  })
+  await dialog.getByRole('button', { name: '保存完整集合', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
+  const retry = page.getByRole('button', { name: '重新核验权限', exact: true })
+  await expect(retry).toBeVisible()
+
+  grants.splice(1)
+  await page.unroute('**/api/me', identityUnavailable)
+  await retry.click()
+  await expect(page.getByRole('row').filter({ hasText: '测试角色' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '查看权限', exact: true })).toBeDisabled()
+  await expect(page.locator('dialog')).toHaveCount(0)
+})

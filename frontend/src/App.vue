@@ -3,9 +3,7 @@ import { computed, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { session, api, setToken, notify, canRoute, refreshSession } from './api.js'
 import AppIcon from './components/AppIcon.vue'
-import {
-  canOpenWorkspace, overviewWorkspace, suspendedWorkspaceKey, workspaceNavigation,
-} from './lib/workspaces.js'
+import { canOpenWorkspace, overviewWorkspace, suspendedWorkspaceKey, workspaceNavigation } from './lib/workspaces.js'
 const route = useRoute(),
   router = useRouter()
 const emptyWorkspace = { path: '/', label: '工作台', group: '工作台', icon: 'overview' }
