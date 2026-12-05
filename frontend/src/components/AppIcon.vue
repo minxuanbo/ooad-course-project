@@ -1,7 +1,7 @@
-<script setup>
+<script setup lang="ts">
 defineProps({ name: { type: String, required: true } })
 /** 本地线性图标与原型保持一致，名称由页面固定提供，不依赖远端字体或资源。 */
-const paths = {
+const paths: Record<string, string[] | undefined> = {
   overview: ['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'],
   building: ['M6 21V3h12v18M3 21h18M9 7h1m4 0h1M9 11h1m4 0h1M10 21v-5h4v5'],
   folder: ['M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z'],

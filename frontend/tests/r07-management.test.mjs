@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { organizationRows } from '../src/lib/presentation.js'
+import { organizationRows } from '../src/lib/presentation.ts'
 
 test('TC-R07 部门搜索保留范围内祖先并按子树连续显示，项目人数不重复归属', () => {
   const nodes = [

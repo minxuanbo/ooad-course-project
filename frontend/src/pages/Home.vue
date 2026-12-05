@@ -1,8 +1,8 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 import Overview from './Overview.vue'
-import { canRoute, session } from '../api.js'
-import { canOpenWorkspace, overviewWorkspace } from '../lib/workspaces.js'
+import { canRoute, session } from '../api.ts'
+import { canOpenWorkspace, overviewWorkspace } from '../lib/workspaces.ts'
 const showOverview = computed((previous) => session.authorizationUnavailable
   ? previous
   : canOpenWorkspace(overviewWorkspace, canRoute))

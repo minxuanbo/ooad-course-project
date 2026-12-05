@@ -1,32 +1,34 @@
-<script setup>
+<script setup lang="ts">
+import type { Department } from '../types/contracts'
+import { errorStatus } from '../lib/http-error.ts'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { api, canRoute, notify, session } from '../api.js'
-import { errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
+import { api, canRoute, notify, session } from '../api.ts'
+import { errorText, organizationRows, RequestGeneration } from '../lib/presentation.ts'
 import Modal from '../components/Modal.vue'
 import MemberList from '../components/MemberList.vue'
 import RoleWorkspace from '../components/RoleWorkspace.vue'
 import AppIcon from '../components/AppIcon.vue'
 import PageActions from '../components/PageActions.vue'
-const members = ref(null)
-const roleDepartment = ref(null)
-const nodes = ref([]),
+const members = ref<Department | null>(null)
+const roleDepartment = ref<Department | null>(null)
+const nodes = ref<Department[]>([]),
   q = ref(''),
   busy = ref(false),
   error = ref(''),
-  editing = ref(null),
+  editing = ref<(Department & { create?: false }) | { create: true } | null>(null),
   name = ref(''),
   parentId = ref(''),
-  type = ref(''),
+  type = ref<Department['type'] | ''>(''),
   saving = ref(false),
   actionError = ref('')
-const deleting = ref(null)
+const deleting = ref<Department | null>(null)
 const actionDenied = ref(false)
 const generation = new RequestGeneration()
-const selectedId = ref(null)
-const expanded = ref(new Set())
+const selectedId = ref<number | null>(null)
+const expanded = ref(new Set<number>())
 let initialized = false
 const labels = { HEADQUARTERS: '总公司', COMPANY: '分公司', DEPARTMENT: '部门', PROJECT: '项目' }
-const children = {
+const children: Record<Department['type'], Department['type'][]> = {
   HEADQUARTERS: ['COMPANY', 'DEPARTMENT', 'PROJECT'],
   COMPANY: ['DEPARTMENT', 'PROJECT'],
   DEPARTMENT: ['PROJECT'],
@@ -39,9 +41,9 @@ const directChildren = computed(() =>
 const breadcrumbs = computed(() => {
   const path = []
   for (
-    let node = selected.value;
+    let node: Department | null | undefined = selected.value;
     node;
-    node = nodes.value.find((item) => item.id === node.parentId)
+    node = nodes.value.find((item) => item.id === node?.parentId)
   )
     path.unshift(node)
   return path
@@ -51,9 +53,9 @@ const treeRows = computed(() =>
   organizationRows(nodes.value, q.value).filter((node) => {
     if (q.value.trim()) return true
     for (
-      let parent = nodes.value.find((item) => item.id === node.parentId);
+      let parent = nodes.value.find((item) => item.id === node?.parentId);
       parent;
-      parent = nodes.value.find((item) => item.id === parent.parentId)
+      parent = nodes.value.find((item) => item.id === parent?.parentId)
     ) {
       if (!expanded.value.has(parent.id)) return false
     }
@@ -67,7 +69,7 @@ const matchCount = computed(
 )
 const parents = computed(() => organizationRows(nodes.value).filter((item) => item.canCreate))
 const childTypes = computed(
-  () => children[nodes.value.find((item) => item.id === Number(parentId.value))?.type] || [],
+  () => children[nodes.value.find((item) => item.id === Number(parentId.value))?.type ?? 'PROJECT'],
 )
 /** 组织响应只用于发起请求的身份与部门范围，不回填已卸载或较旧的请求。 */
 function identityKey() {
@@ -112,12 +114,12 @@ async function load() {
   }
 }
 /** 切换当前部门并展开其祖先，右侧保持直接下级口径，不发起额外查询。 */
-function selectDepartment(node) {
+function selectDepartment(node: Department) {
   if (busy.value || saving.value || !nodes.value.some((item) => item.id === node?.id)) return
   selectedId.value = node.id
   for (const ancestor of breadcrumbs.value.slice(0, -1)) expanded.value.add(ancestor.id)
 }
-function toggleDepartment(id) {
+function toggleDepartment(id: number) {
   if (expanded.value.has(id)) expanded.value.delete(id)
   else expanded.value.add(id)
 }
@@ -125,10 +127,10 @@ function expandAll() {
   q.value = ''
   expanded.value = new Set(nodes.value.map((node) => node.id))
 }
-function hasChildren(node) {
+function hasChildren(node: Department) {
   return nodes.value.some((item) => item.parentId === node.id)
 }
-function departmentIcon(node) {
+function departmentIcon(node: Department) {
   return ['HEADQUARTERS', 'COMPANY'].includes(node.type)
     ? 'building'
     : node.type === 'PROJECT'
@@ -136,7 +138,7 @@ function departmentIcon(node) {
       : 'folder'
 }
 /** 服务端可执行标记决定维护入口，末级项目不能创建下级。 */
-function create(parent) {
+function create(parent: Department) {
   if (busy.value || saving.value || !parent?.canCreate || !children[parent.type]?.length) return
   editing.value = { create: true }
   name.value = ''
@@ -145,7 +147,7 @@ function create(parent) {
   actionError.value = ''
   actionDenied.value = false
 }
-function rename(node) {
+function rename(node: Department) {
   if (busy.value || saving.value || !node?.canEdit) return
   editing.value = node
   name.value = node.name
@@ -157,21 +159,22 @@ async function save() {
   saving.value = true
   actionError.value = ''
   try {
-    const createdParent = editing.value.create ? Number(parentId.value) : null
-    await api(
-      editing.value.create ? '/departments' : `/departments/${editing.value.id}`,
-      editing.value.create ? 'POST' : 'PATCH',
-      editing.value.create
-        ? { parentId: Number(parentId.value), type: type.value, name: name.value.trim() }
-        : { name: name.value.trim() },
-    )
+    const target = editing.value
+    if (!target) return
+    const createdParent = target.create ? Number(parentId.value) : null
+    if (target.create) {
+      if (!type.value) return
+      await api('/departments', 'POST', { parentId: Number(parentId.value), type: type.value, name: name.value.trim() })
+    } else {
+      await api(`/departments/${target.id}`, 'PATCH', { name: name.value.trim() })
+    }
     editing.value = null
     if (createdParent !== null) selectedId.value = createdParent
     notify('部门已保存。')
     await load()
   } catch (e) {
     actionError.value = errorText(e)
-    if (e.status === 403) {
+    if (errorStatus(e) === 403) {
       actionDenied.value = true
       await load()
     }
@@ -179,7 +182,7 @@ async function save() {
     saving.value = false
   }
 }
-async function remove(node) {
+async function remove(node: Department) {
   if (actionDenied.value || saving.value) return
   saving.value = true
   actionError.value = ''
@@ -191,7 +194,7 @@ async function remove(node) {
     await load()
   } catch (e) {
     actionError.value = errorText(e)
-    if (e.status === 403) {
+    if (errorStatus(e) === 403) {
       actionDenied.value = true
       await load()
     }
@@ -200,7 +203,7 @@ async function remove(node) {
   }
 }
 /** 删除确认独立于原生浏览器提示，关闭确认不改变数据。 */
-function openDelete(node) {
+function openDelete(node: Department) {
   if (busy.value || saving.value || !node?.canDelete) return
   deleting.value = node
   actionError.value = ''
@@ -215,7 +218,7 @@ watch(directoryIdentity, () => {
   generation.cancel()
   nodes.value = []
   selectedId.value = null
-  expanded.value = new Set()
+  expanded.value = new Set<number>()
   initialized = false
   members.value = null
   if (session.me && canRoute('GET', '/departments')) load()
@@ -313,7 +316,7 @@ onUnmounted(() => generation.cancel())
               </div>
               <p>
                 {{
-                  selected.id === session.me.user.departmentId
+                  selected.id === session.me?.user.departmentId
                     ? '你的直属部门'
                     : '上级部门：' + (breadcrumbs.at(-2)?.name || '无')
                 }}
@@ -397,7 +400,7 @@ onUnmounted(() => generation.cancel())
               </tr>
             </thead>
             <tbody>
-              <tr v-for="node in directChildren" :key="node.id" :data-department-id="node.id">
+              <tr v-for="node in directChildren" :key="node.id" v-bind="{ 'data-department-id': node.id }">
                 <td>
                   <button
                     class="department-child-name"

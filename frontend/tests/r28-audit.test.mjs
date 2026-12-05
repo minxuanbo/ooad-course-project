@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { errorMessage } from '../src/lib/http-error.ts'
+import { loadScript } from './helpers/script.mjs'
 import vm from 'node:vm'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -59,6 +60,7 @@ test('TC-R28 navigation uses effective permissions and server-confirmed log scop
 test('TC-R28 permitted department login reaches the shell without entering logs', async () => {
   const routes = []
   const context = vm.createContext({
+    errorMessage,
     ref: (value) => ({ value }),
     useRouter: () => ({ replace: async (path) => routes.push(path) }),
     api: async () => ({ token: 'manager-token' }),
@@ -66,9 +68,7 @@ test('TC-R28 permitted department login reaches the shell without entering logs'
     refreshSession: async () => {},
     can: () => false,
   })
-  const source = readFileSync(new URL('../src/pages/Login.vue', import.meta.url), 'utf8')
-    .match(/<script setup>([\s\S]*?)<\/script>/)[1]
-    .replace(/^import .*$/gm, '')
+  const source = loadScript(new URL('../src/pages/Login.vue', import.meta.url))
   vm.runInContext(source, context)
   await vm.runInContext('login()', context)
   assert.deepEqual(routes, ['/'])

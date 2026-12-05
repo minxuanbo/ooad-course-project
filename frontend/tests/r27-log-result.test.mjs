@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { authorizationResultLabel } from '../src/lib/presentation.js'
+import { authorizationResultLabel } from '../src/lib/presentation.ts'
 
 test('TC-R27 权限查询、身份认证和请求鉴权采用各自结果语义', () => {
   assert.equal(

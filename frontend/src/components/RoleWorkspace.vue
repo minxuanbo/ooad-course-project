@@ -1,7 +1,9 @@
-<script setup>
+<script setup lang="ts">
+import type { Department, HttpMethod, Role } from '../types/contracts'
+import { errorStatus } from '../lib/http-error.ts'
 import { ref, onMounted, onUnmounted, watch } from 'vue'
-import { api, canRoute, notify, refreshSession, session } from '../api.js'
-import { errorText, RequestGeneration } from '../lib/presentation.js'
+import { api, canRoute, notify, refreshSession, session } from '../api.ts'
+import { errorText, RequestGeneration } from '../lib/presentation.ts'
 import Modal from './Modal.vue'
 import Pagination from './Pagination.vue'
 import CollectionEditor from './CollectionEditor.vue'
@@ -9,18 +11,18 @@ import MemberList from './MemberList.vue'
 import AppIcon from './AppIcon.vue'
 import PageActions from './PageActions.vue'
 
-const props = defineProps({ department: Object })
+const props = defineProps<{ department?: Department }>()
 defineEmits(['close'])
 
 const departmentRoleType = 'DEPARTMENT_CUSTOM'
 const globalRoleType = 'GLOBAL_CUSTOM'
-const members = ref(null), roleType = ref('')
+const members = ref<Role | null>(null), roleType = ref<Role['type'] | ''>('')
 const policyAllowed = ref(true), policyError = ref('')
 const typeNames = { SYSTEM_BUILTIN: '系统内置', APPLICATION_PRESET: '应用预置', DEPARTMENT_CUSTOM: '部门可用角色', GLOBAL_CUSTOM: '管理员专用角色' }
 const isAdministrator = () => session.me?.user.globalScope && session.me?.user.managementLevel === 5
 
 /** 共享角色定义的维护权限在两个入口相同。 */
-function canDefine(role, method, path) {
+function canDefine(role: Role, method: HttpMethod, path: string) {
   if (!canRoute(method, path, true)) return false
   if (props.department && role.type !== departmentRoleType) return false
   return role.type !== departmentRoleType || isAdministrator()
@@ -31,23 +33,23 @@ function canCreateRole() {
   return !props.department && canRoute('POST', '/roles', true)
 }
 
-const rows = ref([]),
+const rows = ref<Role[]>([]),
   q = ref(''),
   enabled = ref(''),
   page = ref(0),
   total = ref(0),
   busy = ref(false),
   error = ref(''),
-  editing = ref(null),
-  assigning = ref(null),
+  editing = ref<(Role & { create?: false }) | { create: true } | null>(null),
+  assigning = ref<Role | null>(null),
   saving = ref(false)
-const form = ref({ code: '', name: '', enabled: true }),
+const form = ref({ code: '', name: '', enabled: true, type: globalRoleType as Role['type'] }),
   actionError = ref('')
 const confirmChange = ref(false)
 const actionDenied = ref(false)
-const toggling = ref(null)
+const toggling = ref<Role | null>(null)
 const generation = new RequestGeneration()
-const levels = { 5: '系统管理员', 4: '公司领导', 3: '部门经理', 2: '项目经理', 1: '普通员工' }
+const levels: Record<number, string> = { 5: '系统管理员', 4: '公司领导', 3: '部门经理', 2: '项目经理', 1: '普通员工' }
 /** 列表由数据库搜索、计数与分页，权限定义读取与候选独立。 */
 async function load(next = 0) {
   if (!canRoute('GET', '/roles')) return
@@ -56,7 +58,7 @@ async function load(next = 0) {
   error.value = ''
   rows.value = []
   try {
-    const query = new URLSearchParams({ page: next, size: 20, q: q.value.trim() })
+    const query = new URLSearchParams({ page: String(next), size: '20', q: q.value.trim() })
     if (enabled.value !== '') query.set('enabled', enabled.value)
     if (props.department) {
       query.set('type', departmentRoleType)
@@ -65,7 +67,7 @@ async function load(next = 0) {
     } else if (roleType.value) {
       query.set('type', roleType.value)
     }
-    const result = await api('/roles?' + query)
+    const result = await api(`/roles?${query}`)
     if (generation.current(version)) {
       rows.value = result.items
       total.value = result.total
@@ -77,7 +79,7 @@ async function load(next = 0) {
     if (generation.current(version)) busy.value = false
   }
 }
-function edit(role = null) {
+function edit(role: Role | null = null) {
   if (role ? !canDefine(role, 'PATCH', '/roles/{id}') : !canCreateRole()) return
   editing.value = role || { create: true }
   form.value = {
@@ -108,8 +110,8 @@ function togglePolicyList() {
 }
 
 /** 传递单个变更，避免覆盖其他管理员同时配置的角色。 */
-async function configureDepartment(role, allowed) {
-  if (!canConfigureDepartment() || saving.value || busy.value) return
+async function configureDepartment(role: Role, allowed: boolean) {
+  if (!props.department || !canConfigureDepartment() || saving.value || busy.value) return
   saving.value = true
   policyError.value = ''
   try {
@@ -142,24 +144,21 @@ async function save() {
   saving.value = true
   actionError.value = ''
   try {
-    await api(
-      creating ? '/roles' : `/roles/${role.id}`,
-      creating ? 'POST' : 'PATCH',
-      creating
-        ? {
-            code: form.value.code.trim(),
-            name: form.value.name.trim(),
-            type: form.value.type,
-          }
-        : { name: form.value.name.trim(), enabled: form.value.enabled },
-    )
+    const name = form.value.name.trim()
+    if (role.create) {
+      const type = form.value.type
+      if (type !== globalRoleType && type !== departmentRoleType) return
+      await api('/roles', 'POST', { code: form.value.code.trim(), name, type })
+    } else {
+      await api(`/roles/${role.id}`, 'PATCH', { name, enabled: form.value.enabled })
+    }
     closeEditor()
     notify('角色定义已保存。')
     await refreshSession()
     await load(page.value)
   } catch (e) {
     actionError.value = errorText(e)
-    if (e.status === 403) {
+    if (errorStatus(e) === 403) {
       actionDenied.value = true
       await load(page.value)
     }
@@ -173,7 +172,7 @@ async function saved() {
   load(page.value)
 }
 /** 独立启停入口先展示影响，确认后仅提交状态，不连带覆盖名称。 */
-function openToggle(role) {
+function openToggle(role: Role) {
   if (saving.value || !canDefine(role, 'PATCH', '/roles/{id}')) return
   toggling.value = role
   actionError.value = ''
@@ -192,7 +191,7 @@ async function toggleRole() {
     await load(page.value)
   } catch (e) {
     actionError.value = errorText(e)
-    if (e.status === 403) {
+    if (errorStatus(e) === 403) {
       actionDenied.value = true
       await load(page.value)
     }
@@ -295,7 +294,7 @@ onUnmounted(() => {
               <td class="mono">{{ role.code }}</td>
               <td>
                 <span class="badge" :class="{ blue: role.managementLevel }">{{
-                  levels[role.managementLevel] || typeNames[role.type] || '自定义'
+                  levels[role.managementLevel ?? 0] || typeNames[role.type] || '自定义'
                 }}</span><small v-if="role.ownerDepartmentName" class="role-owner">历史范围 · {{ role.ownerDepartmentName }}及下级</small><small v-else-if="role.applicationName" class="role-owner">{{ role.applicationName }}</small>
               </td>
               <td>
@@ -422,8 +421,7 @@ onUnmounted(() => {
     :key="assigning.id"
     :title="assigning.name + ' · 权限配置'"
     kind="permissions"
-    :read-path="`/roles/${assigning.id}/permissions`"
-    :save-path="`/roles/${assigning.id}/permissions`"
+    :target-id="assigning.id"
     :readonly="!canDefine(assigning, 'PUT', '/roles/{id}/permissions')"
     @close="assigning = null"
     @saved="saved"

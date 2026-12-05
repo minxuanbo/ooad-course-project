@@ -1,20 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { formatBeijingTime, beijingInputToUtc } from '../src/lib/presentation.js'
+import { formatBeijingTime, beijingInputToUtc } from '../src/lib/presentation.ts'
 
 const auditUrl = new URL('../src/pages/AuditLogs.vue', import.meta.url).href
-const presentationUrl = new URL('../src/lib/presentation.js', import.meta.url).href
+const loaderUrl = new URL('./helpers/script.mjs', import.meta.url).href
+const presentationUrl = new URL('../src/lib/presentation.ts', import.meta.url).href
 
 for (const zone of ['UTC', 'Asia/Shanghai', 'America/Los_Angeles']) {
   test(`TC-R29 北京时间筛选不受浏览器时区${zone}影响`, () => {
     const script = `
       import assert from 'node:assert/strict'
-      import { readFileSync } from 'node:fs'
+      import { loadScript } from ${JSON.stringify(loaderUrl)}
       import vm from 'node:vm'
       import * as presentation from ${JSON.stringify(presentationUrl)}
-      const source = readFileSync(new URL(${JSON.stringify(auditUrl)}), 'utf8')
-        .match(/<script setup>([\\s\\S]*?)<\\/script>/)[1].replace(/^import .*$/gm, '')
+      const source = loadScript(new URL(${JSON.stringify(auditUrl)}))
       const context = vm.createContext({ ...presentation, ref: value => ({ value }),
         URLSearchParams, onMounted() {}, onUnmounted() {} })
       vm.runInContext(source, context)
@@ -30,7 +30,7 @@ for (const zone of ['UTC', 'Asia/Shanghai', 'America/Los_Angeles']) {
       assert.equal(presentation.formatBeijingTime('2026-12-31T23:58:00.000Z'),
         '2027-01-01 07:58:00.000')
     `
-    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    const result = spawnSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', script], {
       env: { ...process.env, TZ: zone },
       encoding: 'utf8',
     })

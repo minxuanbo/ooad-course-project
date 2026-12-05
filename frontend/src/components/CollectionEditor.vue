@@ -1,33 +1,42 @@
-<script setup>
+<script setup lang="ts">
+import { errorStatus } from '../lib/http-error.ts'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import Modal from './Modal.vue'
 import Pagination from './Pagination.vue'
 import PermissionTree from './PermissionTree.vue'
-import { api, notify, canRoute } from '../api.js'
-import { applicationEnabled, errorText, RequestGeneration } from '../lib/presentation.js'
-import { flattenPermissions, permissionKind, permissionRows } from '../lib/permission-tree.js'
-const props = defineProps({
-  title: String,
-  readPath: String,
-  savePath: String,
-  kind: String,
-  readonly: Boolean,
-  browseReadonly: Boolean,
-  systemId: Number,
-})
+import { api, notify, canRoute } from '../api.ts'
+import { applicationEnabled, errorText, RequestGeneration } from '../lib/presentation.ts'
+import { flattenPermissions, permissionKind, permissionRows } from '../lib/permission-tree.ts'
+import type { ApiResource, PermissionNode, Role, Schema, System } from '../types/contracts'
+
+type Candidate = ApiResource | PermissionNode | Role
+type SavedPermission = Schema<'RolePermissionsVO'>['items'][number]
+const props = defineProps<{
+  title: string
+  targetId: number
+  kind: 'permissions' | 'roles' | 'apis'
+  readonly?: boolean
+  browseReadonly?: boolean
+  systemId?: number
+}>()
 const emit = defineEmits(['close', 'saved', 'invalidated'])
-const selected = ref(new Set()),
-  locked = ref(new Set()),
-  savedPermissions = ref(new Map()),
-  labels = ref(new Map()),
+const collectionPath = computed(() => {
+  if (props.kind === 'roles') return `/users/${props.targetId}/roles` as const
+  if (props.kind === 'apis') return `/permissions/${props.targetId}/apis` as const
+  return `/roles/${props.targetId}/permissions` as const
+})
+const selected = ref(new Set<number>()),
+  locked = ref(new Set<number>()),
+  savedPermissions = ref(new Map<number, SavedPermission>()),
+  labels = ref(new Map<number, string>()),
   ready = ref(false),
   loading = ref(false),
   saving = ref(false),
   error = ref('')
-const systems = ref([]),
+const systems = ref<(Partial<System> & { name: string })[]>([]),
   systemId = ref(''),
   q = ref(''),
-  candidates = ref([]),
+  candidates = ref<Candidate[]>([]),
   candidateError = ref(''),
   candidateBusy = ref(false),
   page = ref(0),
@@ -45,9 +54,10 @@ const canBrowseCandidates = computed(() =>
 const summarizeCurrentSystem = computed(() =>
   props.kind === 'permissions' && canBrowseCandidates.value,
 )
-const candidateRows = computed(() => permissionRows(candidates.value))
+const permissionCandidates = computed(() => candidates.value.filter(item => 'parentId' in item))
+const candidateRows = computed(() => permissionRows(permissionCandidates.value))
 /** 仍可撤销历史直接授权，菜单覆盖的基础读取不提供重复的新增入口。 */
-const hiddenCandidateIds = computed(() => new Set(candidates.value
+const hiddenCandidateIds = computed(() => new Set(permissionCandidates.value
   .filter(item => item.includedInMenu && !selected.value.has(item.id))
   .map(item => item.id)))
 /** 有目录时按树序展示当前应用已选项，只读摘要按已有权限信息展示。 */
@@ -61,7 +71,7 @@ const displayedSelected = computed(() => {
   return candidateRows.value.map(({ node }) => node.id).filter(id => selected.value.has(id))
 })
 const displayedKinds = computed(() => {
-  const items = summarizeCurrentSystem.value ? candidates.value : savedPermissions.value.values()
+  const items = summarizeCurrentSystem.value ? permissionCandidates.value : savedPermissions.value.values()
   return new Map(Array.from(items, item => [item.id, permissionKind(item)]))
 })
 /** 完整已保存集合读取成功前，不展示可覆盖保存的空白编辑器。 */
@@ -71,15 +81,20 @@ async function loadInitial() {
   error.value = ''
   ready.value = false
   try {
-    const value = await api(props.readPath)
+    const value = await api(collectionPath.value)
     if (!initialGeneration.current(version)) return
-    selected.value = new Set(value.ids || value.roles?.map((item) => item.id) || [])
-    locked.value = new Set(value.lockedRoleIds || [])
-    savedPermissions.value = new Map(
-      props.kind === 'permissions' ? (value.items || []).map(item => [item.id, item]) : [],
-    )
-    for (const item of value.items || value.roles || [])
-      labels.value.set(item.id, item.name || `${item.method} ${item.path}`)
+    if ('roles' in value) {
+      selected.value = new Set(value.roles.map(item => item.id))
+      locked.value = new Set(value.lockedRoleIds)
+      savedPermissions.value = new Map()
+      for (const role of value.roles) labels.value.set(role.id, role.name)
+    } else {
+      selected.value = new Set(value.ids)
+      locked.value = new Set()
+      const items = value.items || []
+      savedPermissions.value = new Map(items.filter(item => 'login' in item).map(item => [item.id, item]))
+      for (const item of items) labels.value.set(item.id, candidateName(item))
+    }
     ready.value = true
     if (canBrowseCandidates.value) {
       await loadCandidates(0)
@@ -104,38 +119,36 @@ async function loadCandidates(next = 0) {
     if (props.kind !== 'roles' && !systems.value.length) {
       const registered = canRoute('GET', '/systems', true)
         ? await api('/systems')
-        : [{ id: props.systemId || '', name: props.systemId ? '当前权限所属系统' : '当前RBAC系统' }]
+        : [{ id: props.systemId, name: props.systemId ? '当前权限所属系统' : '当前RBAC系统' }]
       if (!candidateGeneration.current(version) || !canBrowseCandidates.value) return
       systems.value = registered
       systemId.value = String(props.systemId || registered[0]?.id || '')
       if (!systemId.value && canRoute('GET', '/systems', true))
         throw Error('尚未初始化RBAC资源目录。')
     }
-    let items, count
+    let items: Candidate[], count: number
     if (props.kind === 'roles') {
       const result = await api(
-        props.savePath.replace(/\/roles$/, '/assignable-roles') +
-          '?' +
-          new URLSearchParams({ page: next, size: 30, q: q.value.trim() }),
+        `/users/${props.targetId}/assignable-roles?${new URLSearchParams({
+          page: String(next), size: '30', q: q.value.trim(),
+        })}`,
       )
       items = result.items
       count = result.total
     } else if (props.kind === 'apis') {
       const result = await api(
-        '/api-resources?' +
-          new URLSearchParams({
+        `/api-resources?${new URLSearchParams({
             ...(systemId.value ? { systemId: systemId.value } : {}),
-            page: next,
-            size: 30,
+            page: String(next),
+            size: '30',
             q: q.value.trim(),
-          }),
+          })}`,
       )
       items = result.items
       count = result.total
     } else {
       const roots = await api(
-        '/permissions/tree?' +
-          new URLSearchParams(systemId.value ? { systemId: systemId.value } : {}),
+        `/permissions/tree?${new URLSearchParams(systemId.value ? { systemId: systemId.value } : {})}`,
       )
       items = flattenPermissions(roots)
       count = items.length
@@ -143,7 +156,7 @@ async function loadCandidates(next = 0) {
     if (!candidateGeneration.current(version) || !canBrowseCandidates.value) return
     candidates.value = items
     total.value = count
-    for (const item of items) labels.value.set(item.id, item.name || `${item.method} ${item.path}`)
+    for (const item of items) labels.value.set(item.id, candidateName(item))
   } catch (e) {
     if (candidateGeneration.current(version)) {
       candidates.value = []
@@ -153,7 +166,11 @@ async function loadCandidates(next = 0) {
     if (candidateGeneration.current(version)) candidateBusy.value = false
   }
 }
-function toggle(id, checked) {
+function candidateName(item: Candidate | SavedPermission) {
+  return 'name' in item ? item.name : `${item.method} ${item.path}`
+}
+
+function toggle(id: number, checked: boolean) {
   if (props.readonly || accessDenied.value || saving.value || locked.value.has(id)) return
   confirmEmpty.value = false
   confirmSave.value = false
@@ -172,12 +189,12 @@ async function save() {
   saving.value = true
   error.value = ''
   try {
-    await api(props.savePath, 'PUT', { ids: [...selected.value] })
+    await api(collectionPath.value, 'PUT', { ids: [...selected.value] })
     notify('已保存，后续请求按最新授权生效。')
     emit('saved')
   } catch (e) {
     error.value = errorText(e)
-    if (e.status === 403) {
+    if (errorStatus(e) === 403) {
       accessDenied.value = true
       emit('invalidated')
     }
@@ -237,7 +254,7 @@ onUnmounted(() => {
               :disabled="!canBrowseCandidates || accessDenied || saving || loading"
               @change="loadCandidates(0)"
             >
-              <option v-for="system in systems" :key="system.id" :value="String(system.id)">
+              <option v-for="system in systems" :key="system.id" :value="String(system.id ?? '')">
                 {{ system.name }}{{ applicationEnabled(system) ? '' : '（已停用）' }}
               </option>
             </select>
@@ -267,7 +284,7 @@ onUnmounted(() => {
                   type="checkbox"
                   :checked="selected.has(node.id)"
                   :disabled="readonly || accessDenied || saving || locked.has(node.id) || (!node.enabled && !selected.has(node.id))"
-                  @change="toggle(node.id, $event.target.checked)"
+                  @change="toggle(node.id, ($event.target as HTMLInputElement).checked)"
                 />
                 <span>
                   {{ node.name }}
@@ -281,11 +298,11 @@ onUnmounted(() => {
               type="checkbox"
               :checked="selected.has(item.id)"
               :disabled="readonly || accessDenied || saving || locked.has(item.id) || (!item.enabled && !selected.has(item.id))"
-              @change="toggle(item.id, $event.target.checked)"
+              @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
             />
             <span>
-              {{ item.name || `${item.method} ${item.path}` }}
-              <small>{{ item.code || item.id }} · {{ item.enabled ? '启用' : '停用' }}</small>
+              {{ candidateName(item) }}
+              <small>{{ 'code' in item ? item.code : item.id }} · {{ item.enabled ? '启用' : '停用' }}</small>
             </span>
           </label>
           <p v-if="kind !== 'permissions' && !candidates.length && !candidateError" class="empty">没有符合条件的候选</p>

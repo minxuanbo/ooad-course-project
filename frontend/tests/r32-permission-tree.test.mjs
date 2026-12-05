@@ -6,7 +6,7 @@ import {
   permissionKind,
   permissionRows,
   visiblePermissionRows,
-} from '../src/lib/permission-tree.js'
+} from '../src/lib/permission-tree.ts'
 
 test('TC-R32 仅已登记的登录权限置顶，目录父级与业务类型各自保留', () => {
   const nodes = flattenPermissions([

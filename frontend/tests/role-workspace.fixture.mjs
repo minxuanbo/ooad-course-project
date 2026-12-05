@@ -1,10 +1,12 @@
+import { errorStatus } from '../src/lib/http-error.ts'
+import { loadScript } from './helpers/script.mjs'
 import vm from 'node:vm'
-import { readFileSync } from 'node:fs'
-import { RequestGeneration, errorText } from '../src/lib/presentation.js'
+import { RequestGeneration, errorText } from '../src/lib/presentation.ts'
 
 /** 执行共享角色页脚本，分别提供全局入口和指定目标部门的入口。 */
 function workspace(api, department = undefined) {
   const context = vm.createContext({
+    errorStatus,
     ref: (value) => ({ value }),
     defineProps: () => ({ department }),
     defineEmits: () => {},
@@ -21,9 +23,7 @@ function workspace(api, department = undefined) {
     URLSearchParams,
   })
   vm.runInContext(
-    readFileSync(new URL('../src/components/RoleWorkspace.vue', import.meta.url), 'utf8')
-      .match(/<script setup>([\s\S]*?)<\/script>/)[1]
-      .replace(/^import .*$/gm, ''),
+    loadScript(new URL('../src/components/RoleWorkspace.vue', import.meta.url)),
     context,
   )
   return (code) => vm.runInContext(code, context)

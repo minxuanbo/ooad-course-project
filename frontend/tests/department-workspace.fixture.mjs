@@ -1,19 +1,21 @@
+import { errorMessage, errorStatus } from '../src/lib/http-error.ts'
+import { loadScript } from './helpers/script.mjs'
 import vm from 'node:vm'
-import { readFileSync } from 'node:fs'
 import {
   organizationRows,
   RequestGeneration,
   errorText,
-} from '../src/lib/presentation.js'
+} from '../src/lib/presentation.ts'
 import {
   canOpenWorkspace, overviewWorkspace, suspendedWorkspaceKey, workspaceNavigation,
-} from '../src/lib/workspaces.js'
+} from '../src/lib/workspaces.ts'
 
 /** 运行真实部门页面脚本，用受控响应验证选中节点与授权变化，避免复制页面算法。 */
 function workspace(api, canRoute = () => true) {
   let unmount
   const session = { token: 'one', me: { user: { id: 1, departmentId: 10 } } }
   const context = vm.createContext({
+    errorMessage, errorStatus,
     ref: (value) => ({ value }),
     computed: (read) => ({
       get value() {
@@ -33,9 +35,7 @@ function workspace(api, canRoute = () => true) {
     RequestGeneration,
     errorText,
   })
-  const source = readFileSync(new URL('../src/pages/Departments.vue', import.meta.url), 'utf8')
-    .match(/<script setup>([\s\S]*?)<\/script>/)[1]
-    .replace(/^import .*$/gm, '')
+  const source = loadScript(new URL('../src/pages/Departments.vue', import.meta.url))
   vm.runInContext(source, context)
   return { run: (code) => vm.runInContext(code, context), session, unmount: () => unmount() }
 }
@@ -91,6 +91,7 @@ const departments = [
 function navigation(permissions, globalScope) {
   const allowed = new Set(permissions)
   const context = vm.createContext({
+    errorMessage, errorStatus,
     ref: (value) => ({ value }),
     provide() {},
     computed: (read) => ({
@@ -108,9 +109,7 @@ function navigation(permissions, globalScope) {
     suspendedWorkspaceKey,
     workspaceNavigation,
   })
-  const source = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
-    .match(/<script setup>([\s\S]*?)<\/script>/)[1]
-    .replace(/^import .*$/gm, '')
+  const source = loadScript(new URL('../src/App.vue', import.meta.url))
   vm.runInContext(source, context)
   return vm.runInContext('navGroups.value', context)
 }

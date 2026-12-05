@@ -1,13 +1,14 @@
-<script setup>
+<script setup lang="ts">
+import type { Department, Role, User } from '../types/contracts'
 import { ref, onMounted, onUnmounted } from 'vue'
-import { api, canRoute, refreshSession, session } from '../api.js'
-import { RequestGeneration, canEditUserRoles, errorText } from '../lib/presentation.js'
+import { api, canRoute, refreshSession, session } from '../api.ts'
+import { RequestGeneration, canEditUserRoles, errorText } from '../lib/presentation.ts'
 import Modal from './Modal.vue'
 import Pagination from './Pagination.vue'
 import UserRoleEditor from './UserRoleEditor.vue'
-const props = defineProps({ department: Object, role: Object, initialScope: String })
+const props = defineProps<{ department?: Pick<Department, 'id' | 'name'>; role?: Role; initialScope?: 'DIRECT' | 'SUBTREE' }>()
 defineEmits(['close'])
-const rows = ref([]),
+const rows = ref<User[]>([]),
   total = ref(0),
   page = ref(0),
   busy = ref(false),
@@ -17,11 +18,11 @@ const q = ref(''),
   scope = ref(props.initialScope || 'DIRECT'),
   applied = ref('')
 const generation = new RequestGeneration()
-const editing = ref(null)
+const editing = ref<User | null>(null)
 
 /** 保存本人角色后刷新会话能力，再用当前筛选重查员工名单。 */
 async function rolesSaved() {
-  const editingSelf = editing.value.id === session.me?.user.id
+  const editingSelf = editing.value && editing.value.id === session.me?.user.id
   editing.value = null
   if (editingSelf) {
     const version = generation.next()
@@ -57,14 +58,14 @@ async function load(next = 0) {
   total.value = 0
   error.value = ''
   try {
-    const query = new URLSearchParams({ page: next, size: 20, q: q.value.trim() })
+    const query = new URLSearchParams({ page: String(next), size: '20', q: q.value.trim() })
     if (enabled.value) query.set('enabled', enabled.value)
     if (props.department) {
-      query.set('departmentId', props.department.id)
+      query.set('departmentId', String(props.department.id))
       query.set('departmentScope', scope.value)
     }
-    if (props.role) query.set('roleId', props.role.id)
-    const result = await api('/users?' + query)
+    if (props.role) query.set('roleId', String(props.role.id))
+    const result = await api(`/users?${query}`)
     if (generation.current(version) && identity === identityKey() && filter === queryKey()) {
       rows.value = result.items
       total.value = result.total

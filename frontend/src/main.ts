@@ -1,3 +1,4 @@
+import { errorMessage } from './lib/http-error.ts'
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
@@ -10,8 +11,8 @@ import Resources from './pages/Resources.vue'
 import AuditLogs from './pages/AuditLogs.vue'
 import Applications from './pages/Applications.vue'
 import Onboarding from './pages/Onboarding.vue'
-import { session, refreshSession, notify, canRoute } from './api.js'
-import { applicationSetupWorkspace, canOpenWorkspace, workspaceNavigation } from './lib/workspaces.js'
+import { session, refreshSession, notify, canRoute } from './api.ts'
+import { applicationSetupWorkspace, canOpenWorkspace, overviewWorkspace, workspaceNavigation } from './lib/workspaces.ts'
 import './style.css'
 const workspacePages = {
   '/applications': Applications,
@@ -27,7 +28,7 @@ const router = createRouter({
     { path: '/', component: Home, meta: { title: '工作总览' } },
     { path: '/login', component: Login },
     ...workspaceNavigation
-      .filter(({ path }) => path !== '/')
+      .filter((workspace): workspace is Exclude<typeof workspace, typeof overviewWorkspace> => workspace.path !== '/')
       .map((workspace) => ({
         path: workspace.path,
         component: workspacePages[workspace.path],
@@ -55,7 +56,7 @@ router.beforeEach(async function (to) {
       return '/'
     }
   } catch (error) {
-    notify(error.message)
+    notify(errorMessage(error))
     return session.me ? false : '/login'
   }
   return true

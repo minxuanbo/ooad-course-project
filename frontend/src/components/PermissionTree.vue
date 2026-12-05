@@ -1,21 +1,24 @@
-<script setup>
+<script setup lang="ts" generic="Node extends PermissionTreeItem">
 import { computed, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
-import { visiblePermissionRows } from '../lib/permission-tree.js'
+import { visiblePermissionRows } from '../lib/permission-tree.ts'
+import type { PermissionKey, PermissionRow, PermissionTreeItem } from '../lib/permission-tree.ts'
 
-const props = defineProps({
-  rows: { type: Array, required: true },
-  hiddenIds: { type: Set },
-  query: { type: String, default: '' },
-  label: { type: String, required: true },
-  emptyText: { type: String, default: '没有匹配权限' },
-})
-const collapsed = ref(new Set())
-const searching = computed(() => !!props.query.trim())
-const visible = computed(() => visiblePermissionRows(props.rows, props.query, collapsed.value, props.hiddenIds))
+const props = defineProps<{
+  rows: PermissionRow<Node>[]
+  hiddenIds?: ReadonlySet<PermissionKey>
+  query?: string
+  label: string
+  emptyText?: string
+}>()
+defineSlots<{ default(props: { node: Node }): unknown }>()
+const collapsed = ref(new Set<PermissionKey>())
+const query = computed(() => props.query ?? '')
+const searching = computed(() => !!query.value.trim())
+const visible = computed(() => visiblePermissionRows(props.rows, query.value, collapsed.value, props.hiddenIds))
 
 /** 展开只影响当前目录的显示，不触发任何授权。 */
-function toggle(id) {
+function toggle(id: PermissionKey) {
   if (collapsed.value.has(id)) collapsed.value.delete(id)
   else collapsed.value.add(id)
 }
@@ -45,7 +48,7 @@ function toggle(id) {
         <slot :node="node"></slot>
       </li>
     </ul>
-    <p v-else class="empty">{{ emptyText }}</p>
+    <p v-else class="empty">{{ emptyText ?? '没有匹配权限' }}</p>
   </div>
 </template>
 

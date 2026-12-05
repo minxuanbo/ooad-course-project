@@ -1,3 +1,4 @@
+import { loadScript } from './helpers/script.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
@@ -16,7 +17,7 @@ test('TC-R29 日志系统下拉沿日志响应提供目录，按编码筛选且�
     },
   })
   const source = readFileSync(new URL('../src/pages/AuditLogs.vue', import.meta.url), 'utf8')
-  vm.runInContext(source.match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, ''), context)
+  vm.runInContext(loadScript(new URL('../src/pages/AuditLogs.vue', import.meta.url)), context)
   const run = code => vm.runInContext(code, context)
   await run('load()')
   assert.equal(run('typeof systems'), 'object', '日志响应的系统目录应保留供筛选')

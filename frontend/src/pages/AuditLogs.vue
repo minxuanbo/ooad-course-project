@@ -1,12 +1,14 @@
-<script setup>
+<script setup lang="ts">
+import type { Schema } from '../types/contracts'
+import { errorField, errorMessage } from '../lib/http-error.ts'
 import { ref, onMounted, onUnmounted } from 'vue'
-import { api } from '../api.js'
+import { api } from '../api.ts'
 import Modal from '../components/Modal.vue'
 import PageActions from '../components/PageActions.vue'
 import AppIcon from '../components/AppIcon.vue'
-import { applicationEnabled, authorizationResultLabel, formatBeijingTime, beijingInputToUtc } from '../lib/presentation.js'
+import { applicationEnabled, authorizationResultLabel, formatBeijingTime, beijingInputToUtc } from '../lib/presentation.ts'
 const filters = ref({
-  userId: '',
+  userId: '' as string | number,
   username: '',
   appCode: '',
   allowed: '',
@@ -14,20 +16,20 @@ const filters = ref({
   from: '',
   to: '',
 })
-const rows = ref([]),
-  systems = ref([]),
-  cursor = ref(null),
+const rows = ref<Schema<"LogEntryVO">[]>([]),
+  systems = ref<Schema<"LogPageVO">["systems"]>([]),
+  cursor = ref<string | null>(null),
   more = ref(false),
   busy = ref(false),
   error = ref(''),
   limit = ref(12),
   total = ref(0),
-  snapshotId = ref(null),
-  detail = ref(null)
+  snapshotId = ref<number | null>(null),
+  detail = ref<Schema<"LogEntryVO"> | null>(null)
 let alive = true,
   activeQuery = '',
   generation = 0
-const eventLabels = {
+const eventLabels: Record<string, string> = {
   LOGIN_SUCCESS: '身份认证成功',
   LOGIN_FAILED: '身份认证失败',
   UNAUTHENTICATED: '未认证访问',
@@ -35,7 +37,7 @@ const eventLabels = {
   PERMISSION_CHECK: '权限查询',
   REQUEST_DENIED: '请求拒绝',
 }
-const detailFields = [
+const detailFields: [string, keyof Schema<'LogEntryVO'> | 'utc'][] = [
   ['事件ID', 'id'],
   ['时间（北京时间）', 'occurredAt'],
   ['UTC原值', 'utc'],
@@ -50,7 +52,7 @@ const detailFields = [
   ['请求标识', 'requestId'],
 ]
 /** 应用名称来自日志查询返回的登记目录；旧记录仍保留稳定编码用于定位。 */
-function systemName(code) {
+function systemName(code: string) {
   return systems.value.find((item) => item.code === code)?.name || code
 }
 /** 查询指纹包含每批条数，输入按北京时间解释后转换UTC提交。 */
@@ -58,7 +60,7 @@ function query() {
   const params = new URLSearchParams({ limit: String(limit.value) })
   for (const [key, value] of Object.entries(filters.value))
     if (value !== '')
-      params.set(key, key === 'from' || key === 'to' ? beijingInputToUtc(value) : value)
+      params.set(key, key === 'from' || key === 'to' ? beijingInputToUtc(String(value)) : String(value))
   return params.toString()
 }
 function dirty() {
@@ -91,9 +93,7 @@ async function load(append = false) {
       snapshotId.value = null
     }
     const page = await api(
-      '/authorization-logs?' +
-        activeQuery +
-        (append ? '&cursor=' + encodeURIComponent(cursor.value) : ''),
+      `/authorization-logs?${activeQuery}${append ? '&cursor=' + encodeURIComponent(cursor.value ?? '') : ''}`,
     )
     if (alive && version === generation) {
       rows.value = append ? [...rows.value, ...page.items] : page.items
@@ -106,16 +106,16 @@ async function load(append = false) {
   } catch (e) {
     if (alive && version === generation)
       error.value =
-        e.message +
-        (e.code ? `（${e.code}）` : '') +
-        (e.requestId ? ` · 请求号 ${e.requestId}` : '')
+        errorMessage(e) +
+        (errorField(e, 'code') ? `（${errorField(e, 'code')}）` : '') +
+        (errorField(e, 'requestId') ? ` · 请求号 ${errorField(e, 'requestId')}` : '')
   } finally {
     if (alive && version === generation) busy.value = false
   }
 }
 function reset() {
   filters.value = {
-    userId: '',
+    userId: '' as string | number,
     username: '',
     appCode: '',
     allowed: '',
