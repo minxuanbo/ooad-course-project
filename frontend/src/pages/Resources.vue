@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryPath } from '../lib/http-query.ts'
 import type { ApiResource, PermissionNode, System } from '../types/contracts'
 import { errorStatus } from '../lib/http-error.ts'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
@@ -115,7 +116,7 @@ async function load(next = 0) {
     if (requestedTab === 'permissions') {
       if (!canRoute('GET', '/permissions/tree', true)) throw Error('当前没有读取权限目录的权限。')
       const roots = await api(
-        `/permissions/tree?${new URLSearchParams(systemId.value ? { systemId: systemId.value } : {})}`,
+        queryPath('/permissions/tree', { systemId: systemId.value ? Number(systemId.value) : undefined }),
       )
       if (!generation.current(version) || identity !== identityKey()) return
       nodes.value = flattenPermissions(roots)
@@ -126,12 +127,12 @@ async function load(next = 0) {
     } else {
       if (!canRoute('GET', '/api-resources', true)) throw Error('当前没有查询API资源的权限。')
       const result = await api(
-        `/api-resources?${new URLSearchParams({
-            ...(systemId.value ? { systemId: systemId.value } : {}),
-            q: q.value.trim(),
-            page: String(next),
-            size: '20',
-          })}`,
+        queryPath('/api-resources', {
+          systemId: systemId.value ? Number(systemId.value) : undefined,
+          q: q.value.trim(),
+          page: next,
+          size: 20,
+        }),
       )
       if (!generation.current(version) || identity !== identityKey()) return
       apis.value = result.items

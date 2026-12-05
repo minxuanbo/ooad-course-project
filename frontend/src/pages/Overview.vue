@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryPath } from '../lib/http-query.ts'
 import type { Schema } from '../types/contracts'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, session } from '../api.ts'
@@ -86,7 +87,7 @@ async function loadActivity() {
   activityBusy.value = true
   activityError.value = ''
   try {
-    const logs = await api('/authorization-logs?limit=5')
+    const logs = await api(queryPath('/authorization-logs', { limit: 5 }))
     if (activityGeneration.current(version)) activity.value = logs.items
   } catch (e) {
     if (activityGeneration.current(version)) activityError.value = errorText(e)

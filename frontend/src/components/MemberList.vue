@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import type { Department, Role, User } from '../types/contracts'
+import { queryPath } from '../lib/http-query.ts'
+import type { GetQuery, Department, Role, User } from '../types/contracts'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, refreshSession, session } from '../api.ts'
 import { RequestGeneration, canEditUserRoles, errorText } from '../lib/presentation.ts'
 import Modal from './Modal.vue'
 import Pagination from './Pagination.vue'
 import UserRoleEditor from './UserRoleEditor.vue'
-const props = defineProps<{ department?: Pick<Department, 'id' | 'name'>; role?: Role; initialScope?: 'DIRECT' | 'SUBTREE' }>()
+const props = defineProps<{ department?: Pick<Department, 'id' | 'name'>; role?: Role; initialScope?: GetQuery<'/users'>['departmentScope'] }>()
 defineEmits(['close'])
 const rows = ref<User[]>([]),
   total = ref(0),
@@ -14,7 +15,7 @@ const rows = ref<User[]>([]),
   busy = ref(false),
   error = ref('')
 const q = ref(''),
-  enabled = ref(''),
+  enabled = ref<'' | NonNullable<GetQuery<'/users'>['enabled']>>(''),
   scope = ref(props.initialScope || 'DIRECT'),
   applied = ref('')
 const generation = new RequestGeneration()
@@ -58,14 +59,12 @@ async function load(next = 0) {
   total.value = 0
   error.value = ''
   try {
-    const query = new URLSearchParams({ page: String(next), size: '20', q: q.value.trim() })
-    if (enabled.value) query.set('enabled', enabled.value)
-    if (props.department) {
-      query.set('departmentId', String(props.department.id))
-      query.set('departmentScope', scope.value)
-    }
-    if (props.role) query.set('roleId', String(props.role.id))
-    const result = await api(`/users?${query}`)
+    const result = await api(queryPath('/users', {
+      page: next, size: 20, q: q.value.trim(), enabled: enabled.value || undefined,
+      departmentId: props.department?.id,
+      departmentScope: props.department ? scope.value : undefined,
+      roleId: props.role?.id,
+    }))
     if (generation.current(version) && identity === identityKey() && filter === queryKey()) {
       rows.value = result.items
       total.value = result.total

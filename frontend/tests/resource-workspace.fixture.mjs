@@ -1,3 +1,4 @@
+import { queryPath } from '../src/lib/http-query.ts'
 import { errorStatus } from '../src/lib/http-error.ts'
 import { loadScript } from './helpers/script.mjs'
 import vm from 'node:vm'
@@ -9,6 +10,7 @@ function workspace(api, canRoute = () => true) {
   let unmount
   const session = { token: 'one', me: { user: { id: 1, departmentId: 10, globalScope: true } } }
   const context = vm.createContext({
+    queryPath,
     errorStatus,
     ref: (value) => ({ value }),
     computed: (read) => ({

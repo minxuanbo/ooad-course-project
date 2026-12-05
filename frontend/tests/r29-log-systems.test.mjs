@@ -1,3 +1,5 @@
+import { queryPath, queryString } from '../src/lib/http-query.ts'
+import { errorText } from '../src/lib/presentation.ts'
 import { loadScript } from './helpers/script.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,6 +9,7 @@ import { readFileSync } from 'node:fs'
 test('TC-R29 日志系统下拉沿日志响应提供目录，按编码筛选且无资源目录请求', async () => {
   const calls = []
   const context = vm.createContext({
+    queryPath, queryString, errorText,
     ref: value => ({ value }), URLSearchParams, onMounted() {}, onUnmounted() {},
     api: async path => {
       calls.push(path)

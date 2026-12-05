@@ -127,6 +127,8 @@ Task 2 清除了生产源码中 44 处显式 `readOnly = true`，对齐了两策
 
 前端执行 `npm run typecheck`、`npm test`、`npm run build`。类型检查包括 OpenAPI 生成声明一致性、HTTP 签名编译期用例和 Vue 模板检查。R09 浏览器验收会停用专用夹具账号，重跑前使用新建或重新装载的隔离夹具。浏览器夹具及显式启用方法见[UI复现](history/verification/ui-performance-evidence.md#structured-ui-acceptance)。两系统HTTP/浏览器验证脚本见scripts目录帮助，含写入的探针只指向明确验收环境。服务器验收和离线监控命令见[部署](../deploy/README.md)及[监控](../deploy/monitoring.md)。纯文档改动无需重跑全部MySQL，配置改动使用实际工具验证。
 
+Task 7 的 TypeScript 迁移在 Node.js 24.18.0 和本机 Chrome 验证。OpenAPI 类型一致性、TypeScript 与 Vue 模板检查、生产构建均通过。65 项前端单元、68 项渲染及 8 项布局用例通过，覆盖权限树展开与已选、跨应用授权草稿、路由守卫、撤权刷新和受保护操作。渲染及布局测试采用可控 HTTP 夹具。 [Task 7](https://github.com/minxuanbo/ooad-course-project/issues/74)
+
 每份记录注明提交/来源、环境、执行命令、结果及未验证范围；涉及业务代码时记录RED/GREEN。原始日志、截图、凭据、CSV、JAR和数据库保存在忽略目录，只提交脱敏结论。[保留证据索引](history/README.md)说明用途；Git保存已清理旧版本，不保留另一套过期现行规范。
 
 <a id="role-verification-guide"></a>

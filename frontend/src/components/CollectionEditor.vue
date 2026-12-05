@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queryPath } from '../lib/http-query.ts'
 import { errorStatus } from '../lib/http-error.ts'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import Modal from './Modal.vue'
@@ -91,7 +92,7 @@ async function loadInitial() {
     } else {
       selected.value = new Set(value.ids)
       locked.value = new Set()
-      const items = value.items || []
+      const items: (SavedPermission | ApiResource)[] = value.items || []
       savedPermissions.value = new Map(items.filter(item => 'login' in item).map(item => [item.id, item]))
       for (const item of items) labels.value.set(item.id, candidateName(item))
     }
@@ -129,26 +130,26 @@ async function loadCandidates(next = 0) {
     let items: Candidate[], count: number
     if (props.kind === 'roles') {
       const result = await api(
-        `/users/${props.targetId}/assignable-roles?${new URLSearchParams({
-          page: String(next), size: '30', q: q.value.trim(),
-        })}`,
+        queryPath(`/users/${props.targetId}/assignable-roles`, {
+          page: next, size: 30, q: q.value.trim(),
+        }),
       )
       items = result.items
       count = result.total
     } else if (props.kind === 'apis') {
       const result = await api(
-        `/api-resources?${new URLSearchParams({
-            ...(systemId.value ? { systemId: systemId.value } : {}),
-            page: String(next),
-            size: '30',
-            q: q.value.trim(),
-          })}`,
+        queryPath('/api-resources', {
+          systemId: systemId.value ? Number(systemId.value) : undefined,
+          page: next,
+          size: 30,
+          q: q.value.trim(),
+        }),
       )
       items = result.items
       count = result.total
     } else {
       const roots = await api(
-        `/permissions/tree?${new URLSearchParams(systemId.value ? { systemId: systemId.value } : {})}`,
+        queryPath('/permissions/tree', { systemId: systemId.value ? Number(systemId.value) : undefined }),
       )
       items = flattenPermissions(roots)
       count = items.length

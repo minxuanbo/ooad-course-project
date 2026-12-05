@@ -1,3 +1,4 @@
+import { queryPath } from '../src/lib/http-query.ts'
 import { errorStatus, errorField, errorMessage } from '../src/lib/http-error.ts'
 import { loadScript } from './helpers/script.mjs'
 import vm from 'node:vm'
@@ -8,6 +9,7 @@ function members(props, api) {
   let unmount
   const session = { token: 'session-one', me: { user: { departmentId: 10 } } }
   const context = vm.createContext({
+    queryPath,
     errorStatus, errorField, errorMessage,
     ref: value => ({ value }), defineProps: () => props, defineEmits: () => () => {},
     onMounted() {}, onUnmounted: fn => { unmount = fn },

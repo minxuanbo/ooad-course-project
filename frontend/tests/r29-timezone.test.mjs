@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { formatBeijingTime, beijingInputToUtc } from '../src/lib/presentation.ts'
 
 const auditUrl = new URL('../src/pages/AuditLogs.vue', import.meta.url).href
+const queryUrl = new URL('../src/lib/http-query.ts', import.meta.url).href
 const loaderUrl = new URL('./helpers/script.mjs', import.meta.url).href
 const presentationUrl = new URL('../src/lib/presentation.ts', import.meta.url).href
 
@@ -13,9 +14,10 @@ for (const zone of ['UTC', 'Asia/Shanghai', 'America/Los_Angeles']) {
       import assert from 'node:assert/strict'
       import { loadScript } from ${JSON.stringify(loaderUrl)}
       import vm from 'node:vm'
+      import { queryString } from ${JSON.stringify(queryUrl)}
       import * as presentation from ${JSON.stringify(presentationUrl)}
       const source = loadScript(new URL(${JSON.stringify(auditUrl)}))
-      const context = vm.createContext({ ...presentation, ref: value => ({ value }),
+      const context = vm.createContext({ queryString, ...presentation, ref: value => ({ value }),
         URLSearchParams, onMounted() {}, onUnmounted() {} })
       vm.runInContext(source, context)
       vm.runInContext("filters.value.from='2026-11-22T12:28';filters.value.to='2026-11-22T12:29'", context)

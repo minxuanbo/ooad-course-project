@@ -1,3 +1,4 @@
+import { queryPath } from '../src/lib/http-query.ts'
 import { errorStatus } from '../src/lib/http-error.ts'
 import { loadScript } from './helpers/script.mjs'
 import vm from 'node:vm'
@@ -6,6 +7,7 @@ import { RequestGeneration, errorText } from '../src/lib/presentation.ts'
 /** 执行共享角色页脚本，分别提供全局入口和指定目标部门的入口。 */
 function workspace(api, department = undefined) {
   const context = vm.createContext({
+    queryPath,
     errorStatus,
     ref: (value) => ({ value }),
     defineProps: () => ({ department }),

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Department, HttpMethod, Role } from '../types/contracts'
+import { queryPath } from '../lib/http-query.ts'
+import type { GetQuery, Department, HttpMethod, Role } from '../types/contracts'
 import { errorStatus } from '../lib/http-error.ts'
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { api, canRoute, notify, refreshSession, session } from '../api.ts'
@@ -35,7 +36,7 @@ function canCreateRole() {
 
 const rows = ref<Role[]>([]),
   q = ref(''),
-  enabled = ref(''),
+  enabled = ref<'' | NonNullable<GetQuery<'/roles'>['enabled']>>(''),
   page = ref(0),
   total = ref(0),
   busy = ref(false),
@@ -58,16 +59,12 @@ async function load(next = 0) {
   error.value = ''
   rows.value = []
   try {
-    const query = new URLSearchParams({ page: String(next), size: '20', q: q.value.trim() })
-    if (enabled.value !== '') query.set('enabled', enabled.value)
-    if (props.department) {
-      query.set('type', departmentRoleType)
-      query.set('availableToDepartmentId', String(props.department.id))
-      query.set('policyAllowed', String(policyAllowed.value))
-    } else if (roleType.value) {
-      query.set('type', roleType.value)
-    }
-    const result = await api(`/roles?${query}`)
+    const result = await api(queryPath('/roles', {
+      page: next, size: 20, q: q.value.trim(), enabled: enabled.value || undefined,
+      type: props.department ? departmentRoleType : roleType.value || undefined,
+      availableToDepartmentId: props.department?.id,
+      policyAllowed: props.department ? policyAllowed.value : undefined,
+    }))
     if (generation.current(version)) {
       rows.value = result.items
       total.value = result.total

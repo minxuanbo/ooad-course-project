@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import type { Schema } from '../types/contracts'
-import { errorField, errorMessage } from '../lib/http-error.ts'
+import { queryPath, queryString } from '../lib/http-query.ts'
+import type { GetQuery, Schema } from '../types/contracts'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { api } from '../api.ts'
 import Modal from '../components/Modal.vue'
 import PageActions from '../components/PageActions.vue'
 import AppIcon from '../components/AppIcon.vue'
-import { applicationEnabled, authorizationResultLabel, formatBeijingTime, beijingInputToUtc } from '../lib/presentation.ts'
-const filters = ref({
-  userId: '' as string | number,
+import { applicationEnabled, authorizationResultLabel, formatBeijingTime, beijingInputToUtc, errorText } from '../lib/presentation.ts'
+type LogQuery = GetQuery<'/authorization-logs'>
+type LogFilters = { userId: string | number; username: string; appCode: string;
+  allowed: '' | NonNullable<LogQuery['allowed']>; event: string; from: string; to: string }
+const filters = ref<LogFilters>({
+  userId: '',
   username: '',
   appCode: '',
   allowed: '',
@@ -56,12 +59,21 @@ function systemName(code: string) {
   return systems.value.find((item) => item.code === code)?.name || code
 }
 /** 查询指纹包含每批条数，输入按北京时间解释后转换UTC提交。 */
+function queryParameters(): LogQuery {
+  const { userId, username, appCode, allowed, event, from, to } = filters.value
+  return {
+    limit: limit.value,
+    userId: userId === '' ? undefined : Number(userId),
+    username: username || undefined,
+    appCode: appCode || undefined,
+    allowed: allowed || undefined,
+    event: event || undefined,
+    from: from ? beijingInputToUtc(from) : undefined,
+    to: to ? beijingInputToUtc(to) : undefined,
+  }
+}
 function query() {
-  const params = new URLSearchParams({ limit: String(limit.value) })
-  for (const [key, value] of Object.entries(filters.value))
-    if (value !== '')
-      params.set(key, key === 'from' || key === 'to' ? beijingInputToUtc(String(value)) : String(value))
-  return params.toString()
+  return queryString(queryParameters())
 }
 function dirty() {
   try {
@@ -84,17 +96,18 @@ async function load(append = false) {
         new Date(beijingInputToUtc(filters.value.to))
     )
       throw Error('开始时间必须早于结束时间。')
+    const parameters = queryParameters()
     if (!append) {
-      activeQuery = query()
+      activeQuery = queryString(parameters)
       rows.value = []
       cursor.value = null
       more.value = false
       total.value = 0
       snapshotId.value = null
     }
-    const page = await api(
-      `/authorization-logs?${activeQuery}${append ? '&cursor=' + encodeURIComponent(cursor.value ?? '') : ''}`,
-    )
+    const page = await api(queryPath('/authorization-logs', {
+      ...parameters, cursor: append ? cursor.value ?? '' : undefined,
+    }))
     if (alive && version === generation) {
       rows.value = append ? [...rows.value, ...page.items] : page.items
       cursor.value = page.nextCursor
@@ -104,18 +117,14 @@ async function load(append = false) {
       systems.value = page.systems || []
     }
   } catch (e) {
-    if (alive && version === generation)
-      error.value =
-        errorMessage(e) +
-        (errorField(e, 'code') ? `（${errorField(e, 'code')}）` : '') +
-        (errorField(e, 'requestId') ? ` · 请求号 ${errorField(e, 'requestId')}` : '')
+    if (alive && version === generation) error.value = errorText(e)
   } finally {
     if (alive && version === generation) busy.value = false
   }
 }
 function reset() {
   filters.value = {
-    userId: '' as string | number,
+    userId: '',
     username: '',
     appCode: '',
     allowed: '',

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { HttpMethod, System } from '../types/contracts'
+import { queryPath } from '../lib/http-query.ts'
+import type { GetQuery, HttpMethod, System } from '../types/contracts'
 import { errorStatus, errorField } from '../lib/http-error.ts'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -11,7 +12,7 @@ import Modal from '../components/Modal.vue'
 import AppIcon from '../components/AppIcon.vue'
 
 const router = useRouter()
-const rows = ref<System[]>([]), page = ref(0), total = ref(0), q = ref(''), enabled = ref('')
+const rows = ref<System[]>([]), page = ref(0), total = ref(0), q = ref(''), enabled = ref<'' | NonNullable<GetQuery<'/systems/page'>['enabled']>>('')
 const busy = ref(false), saving = ref(false), error = ref(''), actionError = ref('')
 const editing = ref<(System & { create?: false }) | { create: true } | null>(null), changing = ref<System | null>(null), actionDenied = ref(false)
 const configurationNeeded = ref(false)
@@ -45,10 +46,10 @@ async function load(next = 0) {
   busy.value = true
   error.value = ''
   rows.value = []
-  const query = new URLSearchParams({ page: String(next), size: '20', q: q.value.trim() })
-  if (enabled.value !== '') query.set('enabled', enabled.value)
   try {
-    const result = await api(`/systems/page?${query}`)
+    const result = await api(queryPath('/systems/page', {
+      page: next, size: 20, q: q.value.trim(), enabled: enabled.value || undefined,
+    }))
     if (!generation.current(version)) return
     rows.value = result.items
     total.value = result.total

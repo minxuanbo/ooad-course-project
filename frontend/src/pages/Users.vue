@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Department, User } from '../types/contracts'
+import { queryPath } from '../lib/http-query.ts'
+import type { Department, GetQuery, User } from '../types/contracts'
 import { errorStatus } from '../lib/http-error.ts'
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, notify, session, refreshSession } from '../api.ts'
@@ -15,7 +16,8 @@ const rows = ref<User[]>([]),
   size = ref(20),
   busy = ref(false),
   error = ref('')
-const filters = ref({ q: '', departmentId: '', enabled: '' }),
+type UserFilters = { q: string; departmentId: string; enabled: '' | NonNullable<GetQuery<'/users'>['enabled']> }
+const filters = ref<UserFilters>({ q: '', departmentId: '', enabled: '' }),
   editing = ref<User | null>(null),
   moving = ref<User | null>(null),
   moveTo = ref(''),
@@ -78,10 +80,13 @@ async function load(next = 0) {
         next = 0
       }
     }
-    const params = new URLSearchParams({ page: String(next), size: String(size.value) })
-    for (const [key, value] of Object.entries(filters.value))
-      if (value !== '') params.set(key, value.trim())
-    const result = await api(`/users?${params}`)
+    const { q, departmentId, enabled } = filters.value
+    const result = await api(queryPath('/users', {
+      page: next, size: size.value,
+      q: q ? q.trim() : undefined,
+      departmentId: departmentId ? Number(departmentId) : undefined,
+      enabled: enabled || undefined,
+    }))
     if (generation.current(version)) {
       if (scopeKey() !== scope) {
         departments.value = []

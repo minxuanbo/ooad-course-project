@@ -1,3 +1,5 @@
+import { queryPath, queryString } from '../src/lib/http-query.ts'
+import { errorText } from '../src/lib/presentation.ts'
 import { errorMessage, errorField } from '../src/lib/http-error.ts'
 import { loadScript } from './helpers/script.mjs'
 import { readFileSync } from 'node:fs'
@@ -9,6 +11,7 @@ test('TC-R29 log pagination binds filters to the first page and resets after unm
   const calls = []
   let unmount
   const context = vm.createContext({
+    queryPath, queryString, errorText,
     errorMessage, errorField,
     ref: (value) => ({ value }),
     URLSearchParams,

@@ -10,7 +10,7 @@
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:e2e": "playwright test",
     "test:render": "npm run build && playwright test --config playwright.render.config.mjs",
-    "generate:types": "openapi-typescript ../api/openapi.json --default-non-nullable false --path-params-as-types -o src/types/openapi.d.ts",
+    "generate:types": "node scripts/generate-openapi-types.mjs",
     "typecheck": "npm run generate:types -- --check && vue-tsc --noEmit"
   },
   "dependencies": {

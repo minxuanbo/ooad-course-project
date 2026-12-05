@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import { HttpError, errorField, errorStatus, isRecord } from './lib/http-error.ts'
-import type { ApiData, ApiMethod, GetPath, HttpMethod, RequestBody, RequestPath, Session } from './types/contracts'
+import type { ApiData, ApiMethod, GetPath, HttpMethod, QueryPath, RequestBody, RequestPath, Session } from './types/contracts'
 export const session = reactive<Session>({
   token: sessionStorage.getItem('rbacToken') || '',
   me: null,
@@ -30,12 +30,12 @@ export function setToken(token: string) {
     session.me = null
   }
 }
-export function api<Path extends GetPath | `${GetPath}?${string}`>(path: Path): Promise<ApiData<Path, 'GET'>>
-export function api<Path extends RequestPath, Method extends ApiMethod<Path>>(
+export function api<const Path extends GetPath | QueryPath<GetPath>>(path: Path): Promise<ApiData<NoInfer<Path>, 'GET'>>
+export function api<const Path extends RequestPath, const Method extends ApiMethod<NoInfer<Path>>>(
   path: Path,
   method: Method,
   ...body: RequestBody<NoInfer<Path>, NoInfer<Method>>
-): Promise<ApiData<Path, Method>>
+): Promise<ApiData<NoInfer<Path>, NoInfer<Method>>>
 export async function api(path: string, method: HttpMethod = 'GET', body?: unknown): Promise<unknown> {
   const requestToken = session.token
   let response: Response
