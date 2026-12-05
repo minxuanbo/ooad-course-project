@@ -31,10 +31,7 @@ public final class AuthorizationPolicy {
 
   /** 两类权限集合沿相同人员、角色及组织事实计算。 */
   private static Set<Permission> permissions(AuthorizationFacts facts, Predicate<Permission> eligible) {
-    if (!facts.user().enabled()) return Set.of();
-    return facts.user().roles().stream()
-        .filter(Role::enabled)
-        .filter(role -> role.applicable(facts.ancestorIds()))
+    return facts.applicableRoles()
         .flatMap(role -> role.permissions().stream())
         .filter(eligible)
         .collect(Collectors.toUnmodifiableSet());

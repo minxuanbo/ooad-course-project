@@ -1,6 +1,7 @@
 package com.municipal.rbaccore.service.ddd.domain.model;
 
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** 提供完整的角色、权限、API链路事实，包含未启用及外系统项。 */
 public record AuthorizationFacts(User user, Set<Long> ancestorIds) {
@@ -14,6 +15,14 @@ public record AuthorizationFacts(User user, Set<Long> ancestorIds) {
     ancestorIds = Set.copyOf(ancestorIds);
   }
 
+  /** 权限并集和角色编码使用相同的当前部门适用关系。 */
+  public Stream<Role> applicableRoles() {
+    if (!user.enabled()) return Stream.empty();
+    return user.roles().stream()
+        .filter(Role::enabled)
+        .filter(role -> role.applicable(user.department().id(), ancestorIds));
+  }
+
   /** 固定授权候选查询条件，在数据库中先过滤再分页。 */
   public record AssignableRoleCriteria(
       int level,
@@ -24,7 +33,8 @@ public record AuthorizationFacts(User user, Set<Long> ancestorIds) {
       int size,
       Set<String> systemCodes,
       Set<Long> manageableOwnerIds,
-      Set<Long> targetAncestorIds) {
+      Set<Long> targetAncestorIds,
+      Long targetDepartmentId) {
     /** 旧调用不开放任何部门角色。 */
     public AssignableRoleCriteria(
         int level,
@@ -43,7 +53,8 @@ public record AuthorizationFacts(User user, Set<Long> ancestorIds) {
           size,
           systemCodes,
           Set.of(),
-          Set.of());
+          Set.of(),
+          null);
     }
 
     /** 未扩展系统目录的调用维持原RBAC语义。 */

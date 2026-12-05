@@ -57,11 +57,19 @@ final class JpaDomainMapper {
 
   /** 角色写入和授权策略使用角色的完整直接关联。 */
   static Role role(RoleEntity row) {
-    return roleSummary(row)
-        .replacePermissions(
-            row.getPermissions().stream()
-                .map(JpaDomainMapper::permission)
-                .collect(Collectors.toUnmodifiableSet()));
+    return new Role(
+        row.getId(),
+        row.getCode(),
+        row.getName(),
+        row.getManagementLevel(),
+        row.isEnabled(),
+        row.getPermissions().stream()
+            .map(JpaDomainMapper::permission)
+            .collect(Collectors.toUnmodifiableSet()),
+        Role.Type.valueOf(row.getType().name()),
+        row.getOwnerDepartment() == null ? null : department(row.getOwnerDepartment()),
+        row.getApplication() == null ? null : system(row.getApplication()),
+        row.getDepartmentRules());
   }
 
   /** 保留组织身份和墓碑，在领域内判断节点可见性。 */

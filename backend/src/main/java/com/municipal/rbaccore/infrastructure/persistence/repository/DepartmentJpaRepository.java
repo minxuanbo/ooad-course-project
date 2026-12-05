@@ -8,10 +8,16 @@ import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 /** 组织树查询及跨授权写入共用的稳定根锁。 */
 public interface DepartmentJpaRepository extends JpaRepository<DepartmentEntity, Long> {
+  /** 空节点进入墓碑时移除此节点的角色配置。 */
+  @Modifying
+  @Query(value = "DELETE FROM role_department_rules WHERE department_id = :departmentId", nativeQuery = true)
+  void deleteRoleRules(Long departmentId);
+
   /** 外部目录按相同的节点和搜索条件计数，根层与直属子层不会混合。 */
   @Query(
       "select count(d) from DepartmentEntity d left join d.parent p where d.deleted=false"

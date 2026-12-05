@@ -11,6 +11,7 @@
     "class-ddd-role",
     "class-ddd-resource",
     "class-ddd-department",
+    "class-ddd-department-role-policy",
     "class-ddd-overview",
     "class-ddd-audit",
     "class-ddd-importing",

@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 /** 部门目录及新增、改名、删除空节点的HTTP适配。 */
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 @Managed
 public class DepartmentController {
   private final DepartmentUseCase service;
+  private final DepartmentRoleUseCase rolePolicy;
 
   /** 层级导航完整返回范围树，人数由数据库聚合，不读取员工明细。 */
   @GetMapping
@@ -44,9 +46,9 @@ public class DepartmentController {
         service.create(header, CloneFactory.copy(new CreateDepartmentCommand(), dto)));
   }
 
-  /** 禁止通过改名入口修改父级或类型。 */
+  /** 处理部门改名或独立的单项角色配置，不修改父级或类型。 */
   @PatchMapping("/{id}")
-  public DepartmentVO rename(
+  public ResponseEntity<DepartmentVO> rename(
       @RequestHeader(value = "Authorization", required = false)
       String header,
       @PathVariable
@@ -56,9 +58,13 @@ public class DepartmentController {
       @Valid
       @RequestBody
       DepartmentRenameDTO dto) {
-    return CloneFactory.copy(
+    if (dto.getRoleId() != null) {
+      rolePolicy.setAvailability(header, id, dto.getRoleId(), dto.getRoleAllowed());
+      return ResponseEntity.noContent().build();
+    }
+    return ResponseEntity.ok(CloneFactory.copy(
         new DepartmentVO(),
-        service.rename(header, id, CloneFactory.copy(new RenameDepartmentCommand(), dto)));
+        service.rename(header, id, CloneFactory.copy(new RenameDepartmentCommand(), dto))));
   }
 
   /** 删除失败保留节点及人员归属。 */

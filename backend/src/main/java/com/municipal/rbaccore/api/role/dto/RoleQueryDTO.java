@@ -29,6 +29,20 @@ public class RoleQueryDTO {
   @Max(ApiLimits.MAX_ID)
   private Long ownerDepartmentId;
 
+  @Positive
+  @Max(ApiLimits.MAX_ID)
+  private Long availableToDepartmentId;
+
+  @Pattern(regexp = "true|false")
+  @CopyTo.Exclude(RoleQuery.class)
+  private String policyAllowed;
+
+  /** 没有目标部门时不存在配置状态筛选。 */
+  @AssertTrue(message = "筛选配置状态时必须指定目标部门")
+  public boolean isPolicyFilterValid() {
+    return policyAllowed == null || availableToDepartmentId != null;
+  }
+
   @Min(0)
 
   private int page;

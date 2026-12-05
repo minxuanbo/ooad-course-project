@@ -310,6 +310,15 @@ public abstract class RoleManagementHttpFixture {
         .asLong();
   }
 
+  /** 旧目录夹具模拟已经存在的历史归属，不能借现行创建入口建立。 */
+  protected long legacyDepartmentRole(String code, String name, long departmentId) {
+    jdbc.update(
+        "INSERT INTO roles(code,name,enabled,role_type,owner_department_id)"
+            + " VALUES(?,?,1,'DEPARTMENT_CUSTOM',?)",
+        code, name, departmentId);
+    return jdbc.queryForObject("SELECT id FROM roles WHERE code=?", Long.class, code);
+  }
+
   /** 准入测试沿真实账号口令入口，不注入可信身份。 */
   protected ResponseEntity<String> login(String username) throws Exception {
     return request("POST", LOGIN, null, Map.of("account", username, "password", PASSWORD));

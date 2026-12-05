@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 市政公司统一权限管理系统 API
-  version: 1.11.0
+  version: 1.12.0
   description: structured/DDD共享37项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的人员、部门、角色和外部目录读取覆盖全组织，总览、可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，登录单独开放。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
 servers:
 - url: /
@@ -478,7 +478,7 @@ paths:
       tags:
       - 人员授权
       summary: 跨部门调动
-      description: 原/目标部门都须在本人子树，保持同一用户，同事务撤下不再适用的部门角色，其余角色保留，调回不自动恢复，后续范围随归属变化；非管理员本人/同级/上级保护及双范围校验，根锁后重验。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员；全局/应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
+      description: 原/目标部门都须在本人子树，保持同一用户，同事务只保留原节点和目标节点均适用的部门角色，调回不自动恢复，后续范围随归属变化；非管理员本人/同级/上级保护及双范围校验，根锁后重验。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员；全局/应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
       responses:
         '200':
           description: 成功
@@ -539,7 +539,7 @@ paths:
       tags:
       - 角色与权限
       summary: 角色组合查询
-      description: 获准后查询全组织角色。按类型、所属部门、状态及名称或编码组合过滤，在数据库计数与分页。
+      description: 获准后查询全组织角色。角色类型、历史归属、部门可用状态、启停及名称或编码组合过滤，在数据库计数与分页。
       responses:
         '200':
           description: 成功
@@ -565,6 +565,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '404':
+          description: 指定的目标部门不存在或已删除
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           description: 安全内部错误，requestId可追踪
           content:
@@ -582,10 +588,25 @@ paths:
           $ref: '#/components/schemas/RoleType'
       - name: ownerDepartmentId
         in: query
+        deprecated: true
+        description: 旧角色历史归属字段筛选
         schema:
           type: integer
           minimum: 1
           maximum: 9007199254740991
+      - name: availableToDepartmentId
+        in: query
+        description: 目标部门，仅查看可由部门配置的自定义角色
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+      - name: policyAllowed
+        in: query
+        description: 指定部门时，true 查该部门可用角色，false 查尚不可用角色。缺省为 true
+        schema:
+          type: boolean
+          default: true
       x-management-scope: organization-read
       x-initial-permission-code: rbac.roles.read
       x-maintenance-member: true
@@ -1385,8 +1406,8 @@ paths:
       operationId: renameDepartment
       tags:
       - 部门与人员
-      summary: 修改部门名称
-      description: 系统管理员可改全公司；局部管理者只能改严格下级，不能改本人、上级或平级。不支持父级或类型修改。
+      summary: 修改部门名称或配置一项可用角色
+      description: 改名沿用严格下级规则。可信根有效五级管理员可配置当前节点使用一个部门可用角色。修改在共同根锁后重新鉴权，已有持有者的适用状态不得隐式变更。
       responses:
         '200':
           description: 成功
@@ -1394,6 +1415,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DepartmentVOResponse'
+        '204':
+          description: 部门可用关系已保存，无响应体
         '400':
           description: 输入格式/关联/树或日志游标错误；无部分写入
           content:
@@ -1425,7 +1448,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: 数据冲突或写后失去最后完整维护者；全回滚
+          description: 名称或数据冲突、已有角色持有者阻止变更 ROLE_AVAILABILITY_IN_USE，或最后完整维护者保护；全回滚
           content:
             application/json:
               schema:
@@ -1446,7 +1469,7 @@ paths:
       tags:
       - 部门与人员
       summary: 删除空部门
-      description: 根节点409 DEPARTMENT_ROOT_REQUIRED；有人员（含停用）或有效子节点409 DEPARTMENT_NOT_EMPTY。局部仅严格下级；删除后不再可见，内部保留来源墓碑，不复活或改变人员归属。
+      description: 根节点409 DEPARTMENT_ROOT_REQUIRED；有人员（含停用）、有效子节点或做为历史角色归属时返回409 DEPARTMENT_NOT_EMPTY。空节点删除清理当前节点的角色配置，保留全局角色与其他节点配置。
       responses:
         '200':
           description: 成功
@@ -3364,34 +3387,10 @@ components:
           enum:
           - GLOBAL_CUSTOM
           - DEPARTMENT_CUSTOM
-        ownerDepartmentId:
-          type:
-          - integer
-          - 'null'
-          minimum: 1
-          maximum: 9007199254740991
       required:
       - code
       - name
-      description: 只能创建GLOBAL_CUSTOM（不带所属部门）或DEPARTMENT_CUSTOM（必须提供有效ownerDepartmentId）；部门角色仅可信根有效五级管理员定义。所属部门创建后不变。
-      oneOf:
-      - properties:
-          type:
-            const: GLOBAL_CUSTOM
-          ownerDepartmentId:
-            type: 'null'
-        type: object
-      - properties:
-          type:
-            const: DEPARTMENT_CUSTOM
-          ownerDepartmentId:
-            type: integer
-            minimum: 1
-            maximum: 9007199254740991
-        required:
-        - type
-        - ownerDepartmentId
-        type: object
+      description: 创建管理员专用 GLOBAL_CUSTOM 或可供部门配置的 DEPARTMENT_CUSTOM。后者由可信根有效五级管理员定义。部门可用关系经部门配置入口设置，历史归属字段仅用于已存在角色的读取和筛选。
     RolePatchDTO:
       type: object
       additionalProperties: false
@@ -3485,6 +3484,7 @@ components:
           - DEPARTMENT_TYPE_INVALID
           - DEPARTMENT_ROOT_REQUIRED
           - DEPARTMENT_NOT_EMPTY
+          - ROLE_AVAILABILITY_IN_USE
           - DEPARTMENT_NAME_CONFLICT
           - APPLICATION_CODE_CONFLICT
           - DATA_CONFLICT
@@ -4059,9 +4059,24 @@ components:
           type: string
           minLength: 1
           maxLength: 100
-          description: 先trim再验证
-      required:
-      - name
+          pattern: \S
+          description: 去首尾空白后验证
+        roleId:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        roleAllowed:
+          type: boolean
+          description: true 设为可用，false 移除可用关系，只作用于当前节点
+      oneOf:
+      - required: [name]
+        not:
+          anyOf:
+          - required: [roleId]
+          - required: [roleAllowed]
+      - required: [roleId, roleAllowed]
+        not:
+          required: [name]
     OverviewVO:
       type: object
       additionalProperties: false

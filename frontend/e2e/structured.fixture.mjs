@@ -26,6 +26,7 @@ async function api(page, path, method = 'GET', body) {
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       })
+      if (response.status === 204) return null
       const result = await response.json()
       if (!response.ok) throw Error(result.code + ': ' + result.message)
       return result.data

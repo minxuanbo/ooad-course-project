@@ -110,7 +110,7 @@ name用于人员理解，code保持稳定，不能按中文名称鉴权。两套
 正式部署仅初始化RBAC与课程；其他原表系统不进入正式目录或授权集合。原权限表保留为来源和离线原型。新增应用由应用管理登记，初始停用，完成资源配置后可启用。
 
 
-课程首次配置将3角色标为APPLICATION_PRESET并关联来源ApplicationSystem，无管理级别；五基础角色SYSTEM_BUILTIN无所属部门/应用。新建DEPARTMENT_CUSTOM必须有效ownerDepartmentId，GLOBAL_CUSTOM保留旧全局角色语义，不能根据名称猜分类。定义、选权与启停由管理员维护；领导只分配/撤回，不在初始化时任意认领既有角色。
+课程首次配置将3角色标为APPLICATION_PRESET并关联来源ApplicationSystem，无管理级别；五基础角色SYSTEM_BUILTIN无所属部门/应用。DEPARTMENT_CUSTOM 的共享定义可以先独立创建，再由各节点配置可用资格。旧定义保留 ownerDepartmentId 作为历史子树兼容，GLOBAL_CUSTOM 延续管理员专用授撤。来源分类来自显式字段。定义、选权与启停由管理员维护；领导只分配/撤回，不在初始化时任意认领既有角色。
 
 部署离线首次阶段在RBAC核心导入后，只显式执行deploy/initialize_deployment.py配置真实课程；镜像不携带其他业务目录初始化脚本或权限Excel。交付全新库首次SQL，既有环境先备份和演练后单独兼容，不重跑首次授权，不把CREATE IF NOT EXISTS当成旧库升级。
 
@@ -168,7 +168,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON rbac_core.* TO 'rbac_local'@'localhost';
 SHOW TABLES;
 ```
 
-应有14张表。两份SQL是新库首次结构，不是升级脚本；应用`ddl-auto=validate`、`sql.init.mode=never`，启动不会建表、导入或重授角色。其他操作系统可使用等价的环境变量和MySQL客户端命令。
+应有 15 张表，包含部门可用角色关系表。两份 SQL 定义新库首次结构。应用使用 `ddl-auto=validate` 和 `sql.init.mode=never`；启动只校验结构。其他操作系统可使用等价的环境变量和 MySQL 客户端命令。
 
 <a id="reproduction-3-配置、导入及首次授权"></a>
 

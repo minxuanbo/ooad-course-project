@@ -6,6 +6,7 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.mapping.RoleResultMapping;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.RoleDepartmentPredicates;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
@@ -89,9 +90,18 @@ public class StructuredRoleService implements RoleUseCase {
     String search = query.getQ() == null ? "" : query.getQ().toLowerCase(Locale.ROOT);
     String pattern =
         "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+    Long targetDepartment = query.getAvailableToDepartmentId();
+    Set<Long> ancestors = targetDepartment == null
+        ? Set.of()
+        : departments.ancestorIds(targetDepartment);
+    if (targetDepartment != null && !ancestors.contains(targetDepartment)) {
+      throw new BusinessException(404, "RESOURCE_NOT_FOUND", "部门不存在");
+    }
     Specification<RoleEntity> filter =
         (root, criteria, builder) ->
             builder.and(
+                RoleDepartmentPredicates.catalog(
+                    root, criteria, builder, targetDepartment, ancestors, query.isPolicyAllowed()),
                 query.getType() == null
                     ? builder.conjunction()
                     : builder.equal(root.get("type"), query.getType()),
@@ -137,12 +147,7 @@ public class StructuredRoleService implements RoleUseCase {
           RoleEntity created = new RoleEntity(command.getCode(), command.getName());
           requireDefinition(actor, command.getType());
           if (command.getType() == RoleType.DEPARTMENT_CUSTOM) {
-            created.belongTo(
-                departments
-                    .findById(command.getOwnerDepartmentId())
-                    .filter(node -> !node.isDeleted())
-                    .orElseThrow(
-                        () -> new BusinessException(404, "RESOURCE_NOT_FOUND", "所属部门不存在")));
+            created.belongTo(null);
           }
           return result(roles.saveAndFlush(created));
         });

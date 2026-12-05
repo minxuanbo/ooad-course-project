@@ -21,6 +21,44 @@ import org.springframework.test.context.ActiveProfiles;
     properties = "spring.config.name=application-core-user-test")
 @ActiveProfiles("core-user-test")
 class R10DepartmentMaintenanceHttpTest extends OrganizationManagementHttpFixture {
+  /** 软删除空节点清理该节点的可用关系，其他部门和共享定义仍存在。 */
+  @Test
+  @DisplayName("TC-R10 空部门删除只清理本节点的角色配置")
+  void R10_DeletesOnlyEmptyDepartmentRoleRules() {
+    String admin = token(1);
+    ResponseEntity<JsonNode> created = call(HttpMethod.POST, "/api/roles", admin,
+        Map.of("code", "empty-auditor", "name", "共享审计员", "type", "DEPARTMENT_CUSTOM"));
+    assertEquals(201, created.getStatusCode().value());
+    long role = created.getBody().path("data").path("id").asLong();
+    for (int department : List.of(2, 3)) {
+      assertEquals(204, call(HttpMethod.PATCH, DEPARTMENTS + "/" + department, admin,
+          Map.of("roleId", role, "roleAllowed", true)).getStatusCode().value());
+    }
+    assertEquals(200, call(HttpMethod.DELETE, DEPARTMENTS + "/3", admin, null)
+        .getStatusCode().value());
+    assertEquals(List.of(2L), jdbc.queryForList(
+        "SELECT department_id FROM role_department_rules WHERE role_id=?", Long.class, role));
+    assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM roles WHERE id=?", Integer.class, role));
+    assertEquals(404, call(HttpMethod.GET, "/api/roles?availableToDepartmentId=3", admin, null)
+        .getStatusCode().value());
+  }
+
+  /** 显式空值也不能混入另一个部门补丁分支。 */
+  @Test
+  @DisplayName("TC-R10 改名请求夹带空角色字段时整体拒绝")
+  void R10_RejectsNullFieldsFromAnotherPatch() {
+    String admin = token(1);
+    String before = jdbc.queryForObject("SELECT name FROM departments WHERE id=2", String.class);
+    JsonNode body = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
+        .put("name", "不应写入的名称")
+        .putNull("roleId");
+    ResponseEntity<JsonNode> response = call(HttpMethod.PATCH, DEPARTMENTS + "/2", admin, body);
+    assertEquals(400, response.getStatusCode().value());
+    assertEquals("INVALID_ARGUMENT", response.getBody().path("code").asText());
+    assertEquals(before,
+        jdbc.queryForObject("SELECT name FROM departments WHERE id=2", String.class));
+  }
+
   /** 所有父子类型逐项通过真实HTTP核对，不只验证一种非法组合。 */
   @Test
   @DisplayName("TC-R10 部门父子类型矩阵和可信根改名通过真实MySQL验证")

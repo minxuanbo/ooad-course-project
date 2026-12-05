@@ -462,7 +462,7 @@ for (const item of design.entries) {
   const adapterHeight = Math.max(215, 84 + (adapterFields.length + item.repoMethods.length) * 28)
   const portRoot = resolve(root, 'backend/src/main/java/com/municipal/rbaccore/service/port')
   const portFile = readdirSync(portRoot, { recursive: true }).find((value) =>
-    value.endsWith(item.port + '.java'),
+    value.split(/[\\/]/).at(-1) === item.port + '.java',
   )
   if (!portFile) throw Error(`共用契约不存在：${item.port}`)
   const portSource = readFileSync(resolve(portRoot, portFile), 'utf8')

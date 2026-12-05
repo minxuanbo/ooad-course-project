@@ -44,6 +44,7 @@ public class RoleController {
       RoleQueryDTO dto) {
     RoleQuery query = CloneFactory.copy(new RoleQuery(), dto);
     query.setEnabled(dto.getEnabled() == null ? null : Boolean.valueOf(dto.getEnabled()));
+    query.setPolicyAllowed(!"false".equals(dto.getPolicyAllowed()));
     RolePageResult result = service.list(header, query);
     RolePageVO view = CloneFactory.copy(new RolePageVO(), result);
     view.setItems(result.getItems().stream().map(this::roleView).toList());

@@ -49,6 +49,8 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 ### R09 · 停用和调动人员
 
+- **Task 4 补项。** 真实 HTTP 核对两个已配置节点间保留角色、调到未配置节点时撤回、回迁保持撤回。原节点已失效的历史关系在调往允许节点时也撤回。 [部门角色调动](../../backend/src/test/java/com/municipal/rbaccore/r09/R09RoleTransferCleanupHttpTest.java)
+
 - **TC-R09 正常**。真实 `PATCH /api/users/{id}/status` 后旧会话访问和再登录为 401，原部门和角色读库保持。真实 `PUT /api/users/{id}/department` 调动至直属或下级并读回相同人员 ID 和最新部门，仅撤去不再适用的部门角色。 [R09_DisableEndsSessionAndLogin、R09_MovesWithinDoubleScope](../../backend/src/test/java/com/municipal/rbaccore/r09/R09PersonnelStatusAndTransferHttpTest.java) · [R09_DepartmentAssignmentAndTransfer](../../backend/src/test/java/com/municipal/rbaccore/r09/R09RoleTransferCleanupHttpTest.java)
 - **TC-R09 异常与边界**。重复停用幂等，尝试用此接口启用为 400。源或目标越界拒绝，根管理员操作未知部门为 404，数据库原归属和角色保持。本人、同级和上级受保护。目标墓碑分支有 DDD 白盒和独立目录过滤证据，其 HTTP 持久化组合尚未逐项核验。 [R09_MovesWithinDoubleScope、R09_RejectsSelfAndGlobalAdministratorChanges](../../backend/src/test/java/com/municipal/rbaccore/r09/R09PersonnelStatusAndTransferHttpTest.java) · [调动到墓碑部门白盒](../../backend/src/test/java/com/municipal/rbaccore/r09/R09DddPersonnelTransferBoundaryTest.java)
 
@@ -80,6 +82,8 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 - **TC-R14-A～D 浏览器。** 真实浏览器从工程部节点创建后在全组织页编辑同一个 ID、停启及调整权限，另从全组织页选财务部后回节点读取。构建渲染覆盖局部领导只读、缺部门/权限树读取权，以及写拒绝保留草稿。应用预置来源没有独立浏览器创建入口。 [真实浏览器节点与角色页](../../frontend/e2e/r14-structured.spec.mjs) · [页面渲染及拒绝](../../frontend/render-tests/r14-department-roles.spec.mjs)
 
 ### R15 · 按授予级别及权限子集筛选
+
+- **Task 4 补项。** 同一个角色给两处获准部门使用，未配置的子节点拒绝新授。验证有持有者时拒绝改变政策、原有历史资格和显式撤回、实际数据库约束。 [部门可用政策](../../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentAvailableRolesHttpTest.java)
 
 - **TC-R15 正常。** `GET /api/users/{id}/assignable-roles` 仅计启用且计划权限为本人子集的候选，实际 `PUT /api/users/{id}/roles` 重复提交幂等，空集合清除，保存后检查人员关联。对已停用外部应用，补齐当前操作者计划权限后才出现候选并成功落库。 [R15PersonnelRoleGrantHttpTest 的 AssignableRolesAreSubsetOfActor、ReplacesRolesAtomically、PlansPermissionsForStoppedApplications](../../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java)
 - **TC-R15 异常与边界。** 同一 API 的其他权限不算本人持有，少一项、外部未登记关联、停用角色及越界均拒绝，重复、未知和非数字 ID 返回 400。移出可信根后，即使五级也不能继续分配全局自定义角色。其他合法变化可以保留不可撤项。部门角色适用祖先与锁定关联另外由双策略规则测试验证。 [R15PersonnelRoleGrantHttpTest 的 RejectsDifferentPermissionForSameApi、RejectsExternalRoleGrants、RestrictsCustomRolesToRootLevelFive](../../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [R15OrganizationRoleGrantHttpTest 的 PreservedCustomRoleDoesNotBlockOtherChanges](../../backend/src/test/java/com/municipal/rbaccore/r15/R15OrganizationRoleGrantHttpTest.java) · [R15DepartmentRoleAssignmentBoundaryTest](../../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentRoleAssignmentBoundaryTest.java)
@@ -119,6 +123,8 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 - **TC-R21 边界。** 真实 `OPTIONS /auth/me` 依次在启用前、启用后、停用后返回 403、200、403，获准时返回精确 Origin。固定来源、不同来源和管理入口 CORS 通过外部 HTTP 测试核对。跨系统关系拒绝并保持原映射。空地址、含凭据或片段、大小写与端口边界另按值对象测试。 [R21_DynamicIdentityOrigin](../../backend/src/test/java/com/municipal/rbaccore/r21/R21OnboardingContractTest.java) · [R21ExternalIdentityContractTest](../../backend/src/test/java/com/municipal/rbaccore/r21/R21ExternalIdentityContractTest.java) · [R21IdentityOriginBoundaryTest](../../backend/src/test/java/com/municipal/rbaccore/r21/R21IdentityOriginBoundaryTest.java)
 
 ### R22 · 返回同应用的有效角色和权限
+
+- **Task 4 补项。** 双策略真实 HTTP 核对当前节点显式允许的共享角色进入外部本人角色编码。据此触发的操作在实际路由权限缺失时拒绝，补授路由后用同一令牌可访问。 [部门角色与实际操作门禁](../../backend/src/test/java/com/municipal/rbaccore/r22/R22ExternalIdentityContractTest.java)
 
 - **TC-R22-A、B 正常。** `GET /auth/me` 返回当前应用、主体与所授有效短码；同码跨应用仅输出本应用路由，重复角色来源只导出一次。改名不改编码，撤一个来源仍为 `allowed=true`，停用最后来源后立即从本人及短码查询中消失。 [R22ExternalIdentityContractTest.R22_ProjectsCurrentApplicationAndDeduplicatesRoleSources](../../backend/src/test/java/com/municipal/rbaccore/r22/R22ExternalIdentityContractTest.java)
 - **TC-R22-C、D 异常与边界。** 任意已登记应用按实际数据发令牌及导出角色，撤去其唯一资格后原令牌读本人返回 403。不存在短码和管理端令牌访问外部本人已有 HTTP 检查。权限所属应用停用/待接入、API 跨应用由白盒用例覆盖。人员移出部门角色适用子树的持久关系和管理授权由 TC-R09 核对，当前缺同一场景的外部 `/auth/me` 角色和短码组合断言。 [R22ExternalIdentityContractTest.R22_RegisteredApplicationIsGeneric](../../backend/src/test/java/com/municipal/rbaccore/r22/R22ExternalIdentityContractTest.java) · [R22IdentityBoundaryTest](../../backend/src/test/java/com/municipal/rbaccore/r22/R22IdentityBoundaryTest.java) · [身份受众和未知短码 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r03/R03ExternalIdentityContractTest.java) · [R09RoleTransferCleanupHttpTest](../../backend/src/test/java/com/municipal/rbaccore/r09/R09RoleTransferCleanupHttpTest.java)

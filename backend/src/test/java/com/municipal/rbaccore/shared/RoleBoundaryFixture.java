@@ -86,7 +86,6 @@ public abstract class RoleBoundaryFixture {
     command.setCode("created");
     command.setName("新角色");
     command.setType(RoleType.DEPARTMENT_CUSTOM);
-    command.setOwnerDepartmentId(2L);
     return command;
   }
 

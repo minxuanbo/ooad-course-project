@@ -32,17 +32,27 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
         .findById(userId)
         .map(
             user -> {
-              Set<Long> ancestors = departments.ancestorIds(user.getDepartment().getId());
+              Long departmentId = user.getDepartment().getId();
+              Set<Long> ancestors = departments.ancestorIds(departmentId);
               return user.getRoles().stream()
-                  .filter(
-                      role ->
-                          role.getType() != RoleType.DEPARTMENT_CUSTOM
-                              || role.getOwnerDepartment() != null
-                                  && ancestors.contains(role.getOwnerDepartment().getId()))
+                  .filter(role -> applicable(role, departmentId, ancestors))
                   .map(RoleEntity::getId)
                   .collect(Collectors.toUnmodifiableSet());
             })
         .orElse(Set.of());
+  }
+
+  /** 当前任职节点的规则覆盖旧归属，空配置不会开放新角色。 */
+  public static boolean applicable(RoleEntity role, Long departmentId, Set<Long> ancestors) {
+    if (role.getType() != RoleType.DEPARTMENT_CUSTOM) return true;
+    Boolean allowed = role.getDepartmentRules().get(departmentId);
+    return allowed != null ? allowed : legacyApplies(role, ancestors);
+  }
+
+  /** 既有子树资格只在历史所属部门有效且仍处于祖先链时成立。 */
+  public static boolean legacyApplies(RoleEntity role, Set<Long> ancestors) {
+    return role.getOwnerDepartment() != null && !role.getOwnerDepartment().isDeleted()
+        && ancestors.contains(role.getOwnerDepartment().getId());
   }
 
   private final PermissionJpaRepository permissions;

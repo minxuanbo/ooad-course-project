@@ -156,9 +156,7 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
     Set<Long> ids =
         direct.stream().map(Permission::id).collect(java.util.stream.Collectors.toSet());
     List<String> roles =
-        facts.user().roles().stream()
-            .filter(Role::enabled)
-            .filter(role -> role.applicable(facts.ancestorIds()))
+        facts.applicableRoles()
             .filter(
                 role ->
                     role.permissions().stream()

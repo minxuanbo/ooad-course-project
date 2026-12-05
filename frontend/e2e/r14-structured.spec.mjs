@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { run, login, api, nav, search, saveCollection } from './structured.fixture.mjs'
+import { run, login, api, nav, search } from './structured.fixture.mjs'
 
 test.skip(process.env.UI_ACCEPTANCE !== '1', '仅在独立的虚构验收库显式执行')
 
@@ -39,6 +39,7 @@ test('TC-R14 角色键盘流程、焦点约束及共享修改取消/持久化', 
   expect((await creation).status()).toBe(201)
   expect((await refreshedDirectory).status()).toBe(200)
   await expect(dialog).toBeHidden()
+  await expect(opener).toBeEnabled()
   await search(page, '搜索角色', 'ui-e2e-' + run)
   await page.getByRole('button', { name: '编辑' }).click()
   await dialog.getByLabel('角色名称').fill('取消的名称')
@@ -52,41 +53,51 @@ test('TC-R14 角色键盘流程、焦点约束及共享修改取消/持久化', 
   await dialog.getByRole('button', { name: '保存', exact: true }).click()
   await dialog.getByRole('button', { name: '确认保存共享配置' }).click()
   await expect(dialog).toBeHidden()
+  await expect(opener).toBeEnabled()
   await page.reload()
   await search(page, '搜索角色', 'ui-e2e-' + run)
   await expect(page.locator('tbody')).toContainText('已更新' + run)
   await expect(page.locator('tbody')).toContainText('停用')
 })
 
-/** 部门节点固定新角色归属，两个入口维护同一份角色配置。 */
-test('TC-R14 在工程部节点新建部门角色并从两处维护权限', async ({ page }) => {
+/** 从角色定义到两个部门的节点配置，全程使用正式 Vue 及真实后端。 */
+test('TC-R14 一个共享角色可配置给两个部门并独立移除', async ({ page }) => {
   await login(page)
-  await nav(page, '部门管理')
-  await page.getByRole('list', { name: '部门目录节点' }).getByText('工程部', { exact: true }).click()
-  await page.getByRole('region', { name: '工程部', exact: true })
-    .getByRole('button', { name: '部门角色', exact: true }).click()
-  const drawer = page.getByRole('dialog', { name: '工程部 · 部门自定义角色', exact: true })
-  await drawer.getByRole('button', { name: '新建部门角色', exact: true }).click()
-  const form = page.getByRole('dialog', { name: '新建部门角色', exact: true })
-  const code = 'ui-node-role-' + run
-  const name = '工程部节点角色' + run
-  await expect(form).toContainText('工程部')
-  await expect(form.getByRole('combobox')).toHaveCount(0)
+  await nav(page, '角色与权限')
+  await page.getByRole('button', { name: '新建角色', exact: true }).click()
+  const form = page.getByRole('dialog', { name: '新建空权限角色', exact: true })
+  const code = 'ui-reusable-role-' + run
+  const name = '共享角色' + run
   await form.getByLabel('角色编码', { exact: true }).fill(code)
   await form.getByLabel('角色名称', { exact: true }).fill(name)
   await form.getByRole('button', { name: '保存', exact: true }).click()
   await expect(form).toBeHidden()
-  const row = drawer.getByRole('row').filter({ hasText: code })
-  await expect(row).toContainText(name)
-  const findRole = async () => (
-    await api(page, '/roles?' + new URLSearchParams({
-      q: code, type: 'DEPARTMENT_CUSTOM', ownerDepartmentId: '2',
-    }))
-  ).items[0]
-  const role = await findRole()
-  expect(role).toMatchObject({ code, type: 'DEPARTMENT_CUSTOM', ownerDepartmentId: 2, enabled: true })
-  expect((await api(page, `/roles/${role.id}/permissions`)).ids).toEqual([])
+  const role = (await api(page, '/roles?' + new URLSearchParams({ q: code }))).items[0]
+  expect(role).toMatchObject({ code, type: 'DEPARTMENT_CUSTOM', ownerDepartmentId: null })
 
+  await nav(page, '部门管理')
+  for (const department of ['工程部', '财务部']) {
+    const drawer = await openPolicy(page, department)
+    await drawer.getByRole('button', { name: '选择已有角色', exact: true }).click()
+    await searchPolicy(drawer, code)
+    const row = drawer.getByRole('row').filter({ hasText: code })
+    await row.getByRole('button', { name: '设为可用', exact: true }).click()
+    await expect(row).toHaveCount(0)
+    await drawer.getByRole('button', { name: '返回可用角色', exact: true }).click()
+    await expect(row).toContainText(name)
+    await drawer.getByRole('button', { name: '关闭', exact: true }).click()
+  }
+  const visibleRoles = async (department) =>
+    (await api(page, '/roles?' + new URLSearchParams({
+      q: code, availableToDepartmentId: department,
+    }))).items.map((item) => item.id)
+  expect(await visibleRoles('2')).toEqual([role.id])
+  expect(await visibleRoles('4')).toEqual([role.id])
+  expect(await visibleRoles('3')).toEqual([])
+
+  const drawer = await openPolicy(page, '工程部')
+  await searchPolicy(drawer, code)
+  const row = drawer.getByRole('row').filter({ hasText: code })
   await row.getByRole('button', { name: '配置权限', exact: true }).click()
   const permissions = page.getByRole('dialog', { name: name + ' · 权限配置', exact: true })
   const selected = (await api(page, '/permissions/tree')).find((item) => item.code === 'rbac.users.read')
@@ -96,65 +107,24 @@ test('TC-R14 在工程部节点新建部门角色并从两处维护权限', asyn
   await permissions.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
   await expect(permissions).toBeHidden()
   expect((await api(page, `/roles/${role.id}/permissions`)).ids).toEqual([selected.id])
-
-  await row.getByRole('button', { name: '编辑', exact: true }).click()
-  const editor = page.getByRole('dialog', { name: '编辑角色定义', exact: true })
-  await editor.getByLabel('角色名称', { exact: true }).fill('改名后的' + name)
-  await editor.getByRole('button', { name: '保存', exact: true }).click()
-  await editor.getByRole('button', { name: '确认保存共享配置', exact: true }).click()
-  await expect(editor).toBeHidden()
-  await expect(row).toContainText('改名后的' + name)
-  await row.getByRole('button', { name: '停用', exact: true }).click()
-  await page.getByRole('dialog', { name: '停用这个角色？', exact: true })
-    .getByRole('button', { name: '确认停用', exact: true }).click()
-  await expect(row.getByRole('button', { name: '启用', exact: true })).toBeVisible()
-  expect(await findRole()).toMatchObject({ ownerDepartmentId: 2, name: '改名后的' + name, enabled: false })
-  await row.getByRole('button', { name: '启用', exact: true }).click()
-  await page.getByRole('dialog', { name: '启用这个角色？', exact: true })
-    .getByRole('button', { name: '确认启用', exact: true }).click()
-  await expect(row.getByRole('button', { name: '停用', exact: true })).toBeVisible()
-  expect(await findRole()).toMatchObject({ ownerDepartmentId: 2, name: '改名后的' + name, enabled: true })
-
-  await drawer.getByRole('button', { name: '关闭', exact: true }).click()
-  await nav(page, '角色与权限')
-  await search(page, '搜索角色', code)
-  const globalRow = page.getByRole('row').filter({ hasText: code })
-  await globalRow.getByRole('button', { name: '配置权限', exact: true }).click()
-  const globalPermissions = page.getByRole('dialog', {
-    name: '改名后的' + name + ' · 权限配置', exact: true,
-  })
-  await globalPermissions.getByRole('button', { name: '移除ID ' + selected.id, exact: true }).click()
-  await saveCollection(page, true)
-  expect((await api(page, `/roles/${role.id}/permissions`)).ids).toEqual([])
-  expect(await findRole()).toMatchObject({ id: role.id, ownerDepartmentId: 2, type: 'DEPARTMENT_CUSTOM' })
-  const global = await api(page, '/roles?' + new URLSearchParams({q: code}))
-  expect(global.items).toEqual([await findRole()])
+  await row.getByRole('button', { name: '移除可用关系', exact: true }).click()
+  await expect(row).toHaveCount(0)
+  expect(await visibleRoles('2')).toEqual([])
+  expect(await visibleRoles('4')).toEqual([role.id])
 })
 
-/** 全组织角色页新建时显式选择所属节点，部门页显示同一条持久化记录。 */
-test('TC-R14 从角色页选择财务部创建部门角色并在节点读回', async ({ page }) => {
-  await login(page)
-  await nav(page, '角色与权限')
-  await page.getByRole('button', { name: '新建角色', exact: true }).click()
-  const form = page.getByRole('dialog', { name: '新建空权限角色', exact: true })
-  const code = 'ui-directory-role-' + run
-  const name = '财务部目录角色' + run
-  await form.getByLabel('角色编码', { exact: true }).fill(code)
-  await form.getByLabel('角色名称', { exact: true }).fill(name)
-  await form.getByRole('combobox', { name: '角色类型', exact: true }).selectOption('DEPARTMENT_CUSTOM')
-  await expect(form.getByRole('button', { name: '保存', exact: true })).toBeDisabled()
-  await form.getByRole('combobox', { name: '所属部门', exact: true }).selectOption('4')
-  await form.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(form).toBeHidden()
-  const { items } = await api(page, '/roles?' + new URLSearchParams({ q: code }))
-  expect(items).toHaveLength(1)
-  expect(items[0]).toMatchObject({ code, name, ownerDepartmentId: 4, type: 'DEPARTMENT_CUSTOM' })
-  await nav(page, '部门管理')
-  await page.getByRole('list', { name: '部门目录节点' }).getByText('财务部', { exact: true }).click()
-  await page.getByRole('region', { name: '财务部', exact: true })
+/** 从目标节点打开可用角色抽屉。 */
+async function openPolicy(page, department) {
+  await page.getByRole('list', { name: '部门目录节点' }).getByText(department, { exact: true }).click()
+  await page.getByRole('region', { name: department, exact: true })
     .getByRole('button', { name: '部门角色', exact: true }).click()
-  const drawer = page.getByRole('dialog', { name: '财务部 · 部门自定义角色', exact: true })
-  const row = drawer.getByRole('row').filter({ hasText: code })
-  await expect(row).toContainText(name)
-  await expect(row.getByRole('button', { name: '配置权限', exact: true })).toBeEnabled()
-})
+  return page.getByRole('dialog', { name: department + ' · 可用角色', exact: true })
+}
+
+/** 从抽屉查询共享角色，具体行断言等待对应分页结果。 */
+async function searchPolicy(drawer, code) {
+  const input = drawer.getByLabel('搜索角色', { exact: true })
+  await input.fill(code)
+  await input.press('Enter')
+  await expect(drawer.getByRole('row').filter({ hasText: code })).toBeVisible()
+}

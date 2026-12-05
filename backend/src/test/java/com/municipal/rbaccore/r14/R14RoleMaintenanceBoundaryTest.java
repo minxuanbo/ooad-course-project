@@ -45,9 +45,9 @@ class R14RoleMaintenanceBoundaryTest extends RoleBoundaryFixture {
     verifyNoInteractions(f.scope, f.authority);
   }
 
-  /** 根范围读取资格不等于部门定义资格，删除墓碑也不能成为新所属。 */
+  /** 根范围读取资格不等于共享角色定义资格，创建不读取历史所属节点。 */
   @Test
-  @DisplayName("TC-R14 Structured部门角色写入只鉴权一次并核查当前五级和所属部门")
+  @DisplayName("TC-R14 Structured部门角色写入只鉴权一次并核查当前五级")
   void R14_structuredDefinitionIsAdministratorOnly() {
     StructuredFixture f = new StructuredFixture();
     when(f.authority.level(f.actor)).thenReturn(4);
@@ -61,9 +61,10 @@ class R14RoleMaintenanceBoundaryTest extends RoleBoundaryFixture {
     assertCode(
         "MANAGEMENT_SCOPE_DENIED", () -> f.service.replacePermissions(HEADER, 9L, selection));
     when(f.authority.level(f.actor)).thenReturn(5);
-    f.owner.setDeleted(true);
-    assertCode("RESOURCE_NOT_FOUND", () -> f.service.create(HEADER, command));
-    verify(f.roles, never()).saveAndFlush(any());
+    when(f.roles.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    assertNull(f.service.create(HEADER, command).getOwnerDepartmentId());
+    verify(f.roles).saveAndFlush(any());
+    verifyNoInteractions(f.departments);
     verify(f.auth, times(4)).require(HEADER);
     verify(f.scope, times(4)).isGlobal(f.actor);
     verify(f.authority, times(4)).level(f.actor);
@@ -91,10 +92,10 @@ class R14RoleMaintenanceBoundaryTest extends RoleBoundaryFixture {
     when(f.users.find(new User.Key(1L)))
         .thenReturn(
             Optional.of(user(root, Set.of(new Role(1L, "admin", "管理员", 5, true, Set.of())))));
-    when(f.organizations.find(new Department.Key(2L)))
-        .thenReturn(Optional.of(department(2L, 1L, true)));
-    assertCode("RESOURCE_NOT_FOUND", () -> f.service.create(HEADER, create()));
-    verify(f.roles, never()).save(any());
+    when(f.roles.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    assertNull(f.service.create(HEADER, create()).getOwnerDepartmentId());
+    verify(f.roles).save(any());
+    verify(f.organizations, never()).find(any());
     verify(f.requests, times(5)).require(HEADER);
   }
 }

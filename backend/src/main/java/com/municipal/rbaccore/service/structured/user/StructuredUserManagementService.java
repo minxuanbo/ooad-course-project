@@ -7,6 +7,7 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.mapping.RoleResultMapping;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.RoleDepartmentPredicates;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
@@ -78,7 +79,9 @@ public class StructuredUserManagementService implements UserManagementUseCase {
       String header, Long id, AssignableRoleQuery query) {
     CurrentIdentity actor = auth.require(header);
     StructuredPersonnelAuthority.AuthoritySnapshot operator = authority.snapshot(actor);
-    if (!authority.canManage(operator, target(actor, id))) throw BusinessException.scopeDenied();
+    UserEntity target = target(actor, id);
+    if (!authority.canManage(operator, target)) throw BusinessException.scopeDenied();
+    Long departmentId = target.getDepartment().getId();
     String search = query.getQ() == null ? "" : query.getQ().toLowerCase(Locale.ROOT);
     Specification<RoleEntity> filter =
         assignableFilter(
@@ -86,7 +89,8 @@ public class StructuredUserManagementService implements UserManagementUseCase {
             operator,
             search,
             Set.copyOf(scope.allowedIds(actor)),
-            departments.ancestorIds(target(actor, id).getDepartment().getId()));
+            departments.ancestorIds(departmentId),
+            departmentId);
     long total = roles.count(filter);
     long offset = (long) query.getPage() * query.getSize();
     if (offset >= total) {
@@ -121,7 +125,8 @@ public class StructuredUserManagementService implements UserManagementUseCase {
                   .collect(Collectors.toUnmodifiableSet());
           Set<Long> ownIds = ownPermissionIds(actor);
           Set<Long> owners = Set.copyOf(scope.allowedIds(actor));
-          Set<Long> ancestors = departments.ancestorIds(target.getDepartment().getId());
+          Long departmentId = target.getDepartment().getId();
+          Set<Long> ancestors = departments.ancestorIds(departmentId);
           Set<String> systems = applications.codes();
           boolean invalidAdded =
               selected.stream()
@@ -129,12 +134,12 @@ public class StructuredUserManagementService implements UserManagementUseCase {
                   .anyMatch(
                       role ->
                           !role.isEnabled()
-                              || !applicable(role, ancestors)
-                              || !canRemove(role, operator, ownIds, owners, ancestors, systems));
+                              || !StructuredEffectivePermissionService.applicable(role, departmentId, ancestors)
+                              || !canRemove(role, operator, ownIds, owners, ancestors, systems, departmentId));
           boolean invalidRemoved =
               target.getRoles().stream()
                   .filter(role -> !wanted.contains(role.getId()))
-                  .anyMatch(role -> !canRemove(role, operator, ownIds, owners, ancestors, systems));
+                  .anyMatch(role -> !canRemove(role, operator, ownIds, owners, ancestors, systems, departmentId));
           if (invalidAdded || invalidRemoved) {
             throw BusinessException.scopeDenied();
           }
@@ -178,9 +183,15 @@ public class StructuredUserManagementService implements UserManagementUseCase {
           requireInScope(actor, departmentId);
           DepartmentEntity department =
               departments.findById(departmentId).orElseThrow(BusinessException::scopeDenied);
+          Long sourceId = target.getDepartment().getId();
+          Set<Long> sourceAncestors = departments.ancestorIds(sourceId);
           Set<Long> ancestors = departments.ancestorIds(departmentId);
-          for (RoleEntity role : List.copyOf(target.getRoles()))
-            if (!applicable(role, ancestors)) target.removeRole(role);
+          for (RoleEntity role : List.copyOf(target.getRoles())) {
+            if (!StructuredEffectivePermissionService.applicable(role, sourceId, sourceAncestors)
+                || !StructuredEffectivePermissionService.applicable(role, departmentId, ancestors)) {
+              target.removeRole(role);
+            }
+          }
           target.moveTo(department);
           users.saveAndFlush(target);
           return withRoles(target);
@@ -258,7 +269,11 @@ public class StructuredUserManagementService implements UserManagementUseCase {
       StructuredPersonnelAuthority.AuthoritySnapshot operator,
       String search,
       Set<Long> manageableOwners,
-      Set<Long> targetAncestors) {
+      Set<Long> targetAncestors,
+      Long departmentId) {
+    Set<Long> legacyOwners = targetAncestors.stream()
+        .filter(id -> operator.administrator() || manageableOwners.contains(id))
+        .collect(Collectors.toUnmodifiableSet());
     String pattern =
         "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     return (root, query, builder) -> {
@@ -278,6 +293,9 @@ public class StructuredUserManagementService implements UserManagementUseCase {
                           builder.isTrue(permission.get("system").get("enabled")),
                           builder.notEqual(permission.get("system").get("code"), RbacCatalog.SYSTEM_CODE)),
                       outside)));
+      Predicate departmentRole = builder.equal(root.get("type"), RoleType.DEPARTMENT_CUSTOM);
+      Predicate departmentAllowed = RoleDepartmentPredicates.allowed(
+          root, query, builder, departmentId, legacyOwners);
       return builder.and(
           builder.isTrue(root.get("enabled")),
           operator.administrator()
@@ -286,25 +304,13 @@ public class StructuredUserManagementService implements UserManagementUseCase {
                   builder.le(root.get("managementLevel"), operator.level()))
               : builder.or(
                   builder.le(root.get("managementLevel"), operator.level()),
-                  builder.and(
-                      builder.equal(root.get("type"), RoleType.DEPARTMENT_CUSTOM),
-                      root.get("ownerDepartment").get("id").in(manageableOwners),
-                      root.get("ownerDepartment").get("id").in(targetAncestors))),
-          builder.or(
-              builder.notEqual(root.get("type"), RoleType.DEPARTMENT_CUSTOM),
-              root.get("ownerDepartment").get("id").in(targetAncestors)),
+                  builder.and(departmentRole, departmentAllowed)),
+          builder.or(builder.not(departmentRole), departmentAllowed),
           builder.not(builder.exists(forbidden)),
           builder.or(
               builder.like(builder.lower(root.get("name")), pattern, '\\'),
               builder.like(builder.lower(root.get("code")), pattern, '\\')));
     };
-  }
-
-  /** 调动和新增均按当前祖先事实判断部门角色适用性。 */
-  private boolean applicable(RoleEntity role, Set<Long> ancestors) {
-    return role.getType() != RoleType.DEPARTMENT_CUSTOM
-        || role.getOwnerDepartment() != null
-            && ancestors.contains(role.getOwnerDepartment().getId());
   }
 
   /** 角色元数据按ID升序输出，状态显式转换不依赖primitive映射。 */
@@ -319,14 +325,17 @@ public class StructuredUserManagementService implements UserManagementUseCase {
       Set<Long> ownIds,
       Set<Long> manageableOwners,
       Set<Long> targetAncestors,
-      Set<String> systems) {
+      Set<String> systems,
+      Long departmentId) {
     Integer level = role.getManagementLevel();
-    boolean departmental =
-        role.getType() == RoleType.DEPARTMENT_CUSTOM
-            && role.getOwnerDepartment() != null
-            && !role.getOwnerDepartment().isDeleted()
-            && manageableOwners.contains(role.getOwnerDepartment().getId())
-            && targetAncestors.contains(role.getOwnerDepartment().getId());
+    boolean departmental = false;
+    if (role.getType() == RoleType.DEPARTMENT_CUSTOM) {
+      Boolean configured = role.getDepartmentRules().get(departmentId);
+      departmental = configured != null
+          ? configured && manageableOwners.contains(departmentId)
+          : StructuredEffectivePermissionService.legacyApplies(role, targetAncestors)
+              && manageableOwners.contains(role.getOwnerDepartment().getId());
+    }
     if (level == null
         ? !(actor.administrator() || actor.level() >= 2 && departmental)
         : level > actor.level()) return false;
@@ -350,7 +359,8 @@ public class StructuredUserManagementService implements UserManagementUseCase {
     StructuredPersonnelAuthority.AuthoritySnapshot operator = authority.snapshot(actor);
     Set<Long> ownIds = ownPermissionIds(actor);
     Set<Long> owners = Set.copyOf(scope.allowedIds(actor));
-    Set<Long> ancestors = departments.ancestorIds(user.getDepartment().getId());
+    Long departmentId = user.getDepartment().getId();
+    Set<Long> ancestors = departments.ancestorIds(departmentId);
     Set<String> systems = applications.codes();
     boolean manageable = owners.contains(user.getDepartment().getId())
         && authority.canManage(operator, user);
@@ -359,7 +369,7 @@ public class StructuredUserManagementService implements UserManagementUseCase {
             .filter(
                 role ->
                     !manageable
-                        || !canRemove(role, operator, ownIds, owners, ancestors, systems))
+                        || !canRemove(role, operator, ownIds, owners, ancestors, systems, departmentId))
             .map(RoleEntity::getId)
             .sorted()
             .toList();

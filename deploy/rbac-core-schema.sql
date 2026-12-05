@@ -45,9 +45,18 @@ CREATE TABLE IF NOT EXISTS roles (
   ,CONSTRAINT ck_role_scope CHECK (
     (role_type='SYSTEM_BUILTIN' AND management_level IS NOT NULL AND owner_department_id IS NULL AND application_id IS NULL)
     OR (role_type='APPLICATION_PRESET' AND management_level IS NULL AND owner_department_id IS NULL AND application_id IS NOT NULL)
-    OR (role_type='DEPARTMENT_CUSTOM' AND management_level IS NULL AND owner_department_id IS NOT NULL AND application_id IS NULL)
+    OR (role_type='DEPARTMENT_CUSTOM' AND management_level IS NULL AND application_id IS NULL)
     OR (role_type='GLOBAL_CUSTOM' AND management_level IS NULL AND owner_department_id IS NULL AND application_id IS NULL)
   )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+CREATE TABLE IF NOT EXISTS role_department_rules (
+  role_id BIGINT NOT NULL,
+  department_id BIGINT NOT NULL,
+  allowed BIT NOT NULL,
+  PRIMARY KEY (role_id, department_id),
+  CONSTRAINT fk_department_rule_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_department_rule_department FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
 CREATE TABLE IF NOT EXISTS users (
