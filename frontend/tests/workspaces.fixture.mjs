@@ -1,7 +1,9 @@
+import { queryPath } from '../src/lib/http-query.ts'
+import { errorStatus } from '../src/lib/http-error.ts'
+import { loadScript } from './helpers/script.mjs'
 import vm from 'node:vm'
-import { readFileSync } from 'node:fs'
-import { RequestGeneration, errorText, organizationRows } from '../src/lib/presentation.js'
-import { canOpenWorkspace, workspaceNavigation } from '../src/lib/workspaces.js'
+import { RequestGeneration, errorText, organizationRows } from '../src/lib/presentation.ts'
+import { canOpenWorkspace, workspaceNavigation } from '../src/lib/workspaces.ts'
 
 /** 执行真实页面脚本，使用可控HTTP响应核对状态，不复制页面加载算法。 */
 function workspace(name, api) {
@@ -11,6 +13,8 @@ function workspace(name, api) {
     me: { user: { id: 1, departmentId: 10, globalScope: true, routes: [] } },
   }
   const context = vm.createContext({
+    queryPath,
+    errorStatus,
     ref: (value) => ({ value }),
     computed: (read) => ({
       get value() {
@@ -33,9 +37,7 @@ function workspace(name, api) {
     RequestGeneration,
     URLSearchParams,
   })
-  const source = readFileSync(new URL(`../src/pages/${name}.vue`, import.meta.url), 'utf8')
-    .match(/<script setup>([\s\S]*?)<\/script>/)[1]
-    .replace(/^import .*$/gm, '')
+  const source = loadScript(new URL(`../src/pages/${name}.vue`, import.meta.url))
   vm.runInContext(source, context)
   return {
     run: (code) => vm.runInContext(code, context),

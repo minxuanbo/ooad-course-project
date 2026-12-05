@@ -1,17 +1,19 @@
-<script setup>
+<script setup lang="ts">
+import { queryPath } from '../lib/http-query.ts'
+import type { Schema } from '../types/contracts'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { api, canRoute, session } from '../api.js'
-import { errorText, RequestGeneration, formatBeijingTime } from '../lib/presentation.js'
-import { authorizationResultLabel } from '../lib/presentation.js'
-import { canOpenWorkspace, workspaceNavigation } from '../lib/workspaces.js'
+import { api, canRoute, session } from '../api.ts'
+import { errorText, RequestGeneration, formatBeijingTime } from '../lib/presentation.ts'
+import { authorizationResultLabel } from '../lib/presentation.ts'
+import { canOpenWorkspace, workspaceNavigation } from '../lib/workspaces.ts'
 import AppIcon from '../components/AppIcon.vue'
 import PageActions from '../components/PageActions.vue'
 import MemberList from '../components/MemberList.vue'
-const members = ref(null)
-const result = ref(null),
+const members = ref<{ id: number; name: string } | null>(null)
+const result = ref<Schema<"OverviewVO"> | null>(null),
   error = ref(''),
   busy = ref(false),
-  activity = ref([]),
+  activity = ref<Schema<"LogEntryVO">[]>([]),
   activityError = ref(''),
   activityBusy = ref(false)
 const generation = new RequestGeneration()
@@ -55,7 +57,7 @@ const maximum = computed(() =>
 )
 const shortcutItems = ['/departments', '/users', '/roles', '/applications', '/resources', '/logs']
   .map((path) => workspaceNavigation.find((item) => item.path === path))
-const shortcuts = computed(() => shortcutItems.filter((item) => canOpenWorkspace(item, canRoute)))
+const shortcuts = computed(() => shortcutItems.filter((item): item is NonNullable<typeof item> => !!item && canOpenWorkspace(item, canRoute)))
 /** 主统计与辅助日志分开反馈；日志失败不能阻塞或清除已取得的范围统计。 */
 async function load() {
   const version = generation.next()
@@ -85,7 +87,7 @@ async function loadActivity() {
   activityBusy.value = true
   activityError.value = ''
   try {
-    const logs = await api('/authorization-logs?limit=5')
+    const logs = await api(queryPath('/authorization-logs', { limit: 5 }))
     if (activityGeneration.current(version)) activity.value = logs.items
   } catch (e) {
     if (activityGeneration.current(version)) activityError.value = errorText(e)
@@ -93,7 +95,7 @@ async function loadActivity() {
     if (activityGeneration.current(version)) activityBusy.value = false
   }
 }
-const labels = {
+const labels: Record<string, string> = {
   LOGIN_SUCCESS: '身份认证成功',
   LOGIN_FAILED: '身份认证失败',
   UNAUTHENTICATED: '未认证访问',
@@ -118,7 +120,7 @@ onUnmounted(() => {
     <section class="overview-welcome">
       <div>
         <span class="overview-eyebrow">WORKSPACE OVERVIEW</span>
-        <h2>{{ session.me.user.name }}，欢迎回来</h2>
+        <h2>{{ session.me?.user.name }}，欢迎回来</h2>
         <p>从组织到授权，让每一项管理都有清晰的边界。</p>
         <span class="overview-scope"
           ><AppIcon name="building" />{{ result.departmentName }}及下级</span
@@ -145,7 +147,7 @@ onUnmounted(() => {
     <div class="overview-columns">
       <section class="card overview-distribution">
         <div class="overview-section-heading">
-          <h2>{{ session.me.user.globalScope ? '公司组织概况' : '管理范围概况' }}</h2>
+          <h2>{{ session.me?.user.globalScope ? '公司组织概况' : '管理范围概况' }}</h2>
           <span class="badge blue">{{ result.departmentName }}</span>
         </div>
         <div class="overview-distribution-body">

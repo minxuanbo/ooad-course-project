@@ -1,12 +1,16 @@
+import { queryPath } from '../src/lib/http-query.ts'
+import { errorStatus } from '../src/lib/http-error.ts'
+import { loadScript } from './helpers/script.mjs'
 import vm from 'node:vm'
-import { readFileSync } from 'node:fs'
-import { RequestGeneration, errorText } from '../src/lib/presentation.js'
-import { flattenPermissions, permissionKind, permissionRows } from '../src/lib/permission-tree.js'
+import { RequestGeneration, errorText } from '../src/lib/presentation.ts'
+import { flattenPermissions, permissionKind, permissionRows } from '../src/lib/permission-tree.ts'
 
 function editor(api, props = {}) {
   let unmount
   const calls = []
   const context = vm.createContext({
+    queryPath,
+    errorStatus,
     ref: (value) => ({ value }),
     computed: (read) => ({
       get value() {
@@ -15,8 +19,7 @@ function editor(api, props = {}) {
     }),
     defineProps: () => ({
       kind: 'permissions',
-      readPath: '/roles/1/permissions',
-      savePath: '/roles/1/permissions',
+      targetId: 1,
       readonly: false,
       ...props,
     }),
@@ -39,12 +42,7 @@ function editor(api, props = {}) {
     URLSearchParams,
     window: { confirm: () => true },
   })
-  const source = readFileSync(
-    new URL('../src/components/CollectionEditor.vue', import.meta.url),
-    'utf8',
-  )
-    .match(/<script setup>([\s\S]*?)<\/script>/)[1]
-    .replace(/^import .*$/gm, '')
+  const source = loadScript(new URL('../src/components/CollectionEditor.vue', import.meta.url))
   vm.runInContext(source, context)
   return { run: (code) => vm.runInContext(code, context), unmount: () => unmount(), calls }
 }

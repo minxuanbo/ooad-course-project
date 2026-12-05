@@ -1,28 +1,32 @@
-<script setup>
+<script setup lang="ts">
+import { queryPath } from '../lib/http-query.ts'
+import type { Department, GetQuery, User } from '../types/contracts'
+import { errorStatus } from '../lib/http-error.ts'
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { api, canRoute, notify, session, refreshSession } from '../api.js'
-import { canEditUserRoles, errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
+import { api, canRoute, notify, session, refreshSession } from '../api.ts'
+import { canEditUserRoles, errorText, organizationRows, RequestGeneration } from '../lib/presentation.ts'
 import Modal from '../components/Modal.vue'
 import Pagination from '../components/Pagination.vue'
 import UserRoleEditor from '../components/UserRoleEditor.vue'
 import PageActions from '../components/PageActions.vue'
-const rows = ref([]),
-  departments = ref([]),
+const rows = ref<User[]>([]),
+  departments = ref<(Department & { depth: number })[]>([]),
   total = ref(0),
   page = ref(0),
   size = ref(20),
   busy = ref(false),
   error = ref('')
-const filters = ref({ q: '', departmentId: '', enabled: '' }),
-  editing = ref(null),
-  moving = ref(null),
+type UserFilters = { q: string; departmentId: string; enabled: '' | NonNullable<GetQuery<'/users'>['enabled']> }
+const filters = ref<UserFilters>({ q: '', departmentId: '', enabled: '' }),
+  editing = ref<User | null>(null),
+  moving = ref<User | null>(null),
   moveTo = ref(''),
   saving = ref(false),
   actionError = ref('')
-const disabling = ref(null)
+const disabling = ref<User | null>(null)
 const actionDenied = ref(false)
 const generation = new RequestGeneration()
-let departmentScope = null
+let departmentScope: string | null = null
 /** 组织筛选使用全量树，调动目标只列出当前管理子树。 */
 const moveDepartments = computed(() => {
   const actor = session.me?.user
@@ -30,7 +34,7 @@ const moveDepartments = computed(() => {
   if (actor.globalScope === true) return departments.value
   const indexed = new Map(departments.value.map((department) => [department.id, department]))
   return departments.value.filter((department) => {
-    for (let ancestor = department; ancestor; ancestor = indexed.get(ancestor.parentId)) {
+    for (let ancestor: Department | undefined = department; ancestor; ancestor = ancestor.parentId === null ? undefined : indexed.get(ancestor.parentId)) {
       if (ancestor.id === actor.departmentId) return true
     }
     return false
@@ -76,10 +80,13 @@ async function load(next = 0) {
         next = 0
       }
     }
-    const params = new URLSearchParams({ page: next, size: size.value })
-    for (const [key, value] of Object.entries(filters.value))
-      if (value !== '') params.set(key, value.trim())
-    const result = await api('/users?' + params)
+    const { q, departmentId, enabled } = filters.value
+    const result = await api(queryPath('/users', {
+      page: next, size: size.value,
+      q: q ? q.trim() : undefined,
+      departmentId: departmentId ? Number(departmentId) : undefined,
+      enabled: enabled || undefined,
+    }))
     if (generation.current(version)) {
       if (scopeKey() !== scope) {
         departments.value = []
@@ -120,7 +127,7 @@ async function refreshDepartments() {
     if (generation.current(version)) busy.value = false
   }
 }
-async function disable(user) {
+async function disable(user: User) {
   if (actionDenied.value || saving.value) return
   saving.value = true
   actionError.value = ''
@@ -131,7 +138,7 @@ async function disable(user) {
     await load(page.value)
   } catch (e) {
     actionError.value = errorText(e)
-    if (e.status === 403) {
+    if (errorStatus(e) === 403) {
       actionDenied.value = true
       await load(page.value)
     }
@@ -140,7 +147,7 @@ async function disable(user) {
   }
 }
 async function move() {
-  if (actionDenied.value || saving.value || !canSelectMoveTarget.value) return
+  if (!moving.value || actionDenied.value || saving.value || !canSelectMoveTarget.value) return
   saving.value = true
   actionError.value = ''
   try {
@@ -154,7 +161,7 @@ async function move() {
     await load(page.value)
   } catch (e) {
     actionError.value = errorText(e)
-    if (e.status === 403) {
+    if (errorStatus(e) === 403) {
       actionDenied.value = true
       await load(page.value)
     }
@@ -162,17 +169,17 @@ async function move() {
     saving.value = false
   }
 }
-function editRoles(user) {
+function editRoles(user: User) {
   editing.value = user
 }
-function openMove(user) {
+function openMove(user: User) {
   moving.value = user
   moveTo.value = String(user.departmentId)
   actionError.value = ''
   actionDenied.value = false
 }
 async function saved() {
-  const editingSelf = editing.value.id === session.me?.user.id
+  const editingSelf = editing.value && editing.value.id === session.me?.user.id
   editing.value = null
   try {
     if (editingSelf) await refreshSession()
@@ -190,7 +197,7 @@ function resetFilters() {
   load(0)
 }
 /** 展示目标与停用影响，确认前不发送写请求。 */
-function openDisable(user) {
+function openDisable(user: User) {
   disabling.value = user
   actionError.value = ''
   actionDenied.value = false

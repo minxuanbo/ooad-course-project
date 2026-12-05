@@ -1,37 +1,40 @@
-<script setup>
+<script setup lang="ts">
+import { queryPath } from '../lib/http-query.ts'
+import type { GetQuery, HttpMethod, System } from '../types/contracts'
+import { errorStatus, errorField } from '../lib/http-error.ts'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, canRoute, notify, refreshSession, session } from '../api.js'
-import { applicationEnabled, errorText, RequestGeneration, resourcePageAvailable } from '../lib/presentation.js'
+import { api, canRoute, notify, refreshSession, session } from '../api.ts'
+import { applicationEnabled, errorText, RequestGeneration, resourcePageAvailable } from '../lib/presentation.ts'
 import PageActions from '../components/PageActions.vue'
 import Pagination from '../components/Pagination.vue'
 import Modal from '../components/Modal.vue'
 import AppIcon from '../components/AppIcon.vue'
 
 const router = useRouter()
-const rows = ref([]), page = ref(0), total = ref(0), q = ref(''), enabled = ref('')
+const rows = ref<System[]>([]), page = ref(0), total = ref(0), q = ref(''), enabled = ref<'' | NonNullable<GetQuery<'/systems/page'>['enabled']>>('')
 const busy = ref(false), saving = ref(false), error = ref(''), actionError = ref('')
-const editing = ref(null), changing = ref(null), actionDenied = ref(false)
+const editing = ref<(System & { create?: false }) | { create: true } | null>(null), changing = ref<System | null>(null), actionDenied = ref(false)
 const configurationNeeded = ref(false)
 const form = ref({ code: '', name: '' })
 const generation = new RequestGeneration()
-const may = (method, path) => canRoute(method, path, true)
+const may = (method: HttpMethod, path: string) => canRoute(method, path, true)
 const canReadConfiguration = () =>
   session.me?.user.managementLevel === 5 && may('GET', '/systems/{id}/onboarding')
 let active = true
 
 /** 本系统直接进入原有资源维护，外部应用进入当前应用的配置。 */
-function canConfigure(system) {
+function canConfigure(system: System) {
   return system.code === 'rbac' ? resourcePageAvailable(canRoute) : canReadConfiguration()
 }
 
-function configure(system) {
+function configure(system: System) {
   if (canConfigure(system)) {
     return router.push(system.code === 'rbac' ? '/resources' : '/applications/' + system.id + '/onboarding')
   }
 }
 
-function canChange(system) {
+function canChange(system: System) {
   if (applicationEnabled(system)) return may('DELETE', '/systems/{id}')
   return may('PATCH', '/systems/{id}') &&
     (system.code === 'rbac' || session.me?.user.managementLevel === 5)
@@ -43,10 +46,10 @@ async function load(next = 0) {
   busy.value = true
   error.value = ''
   rows.value = []
-  const query = new URLSearchParams({ page: next, size: 20, q: q.value.trim() })
-  if (enabled.value !== '') query.set('enabled', enabled.value)
   try {
-    const result = await api('/systems/page?' + query)
+    const result = await api(queryPath('/systems/page', {
+      page: next, size: 20, q: q.value.trim(), enabled: enabled.value || undefined,
+    }))
     if (!generation.current(version)) return
     rows.value = result.items
     total.value = result.total
@@ -59,7 +62,7 @@ async function load(next = 0) {
 }
 
 /** 应用的名称和启停由相应操作分别维护。 */
-function edit(system = null) {
+function edit(system: System | null = null) {
   if (saving.value || !may(system ? 'PATCH' : 'POST', system ? '/systems/{id}' : '/systems')) return
   editing.value = system || { create: true }
   form.value = { code: system?.code || '', name: system?.name || '' }
@@ -73,11 +76,12 @@ async function save() {
   saving.value = true
   actionError.value = ''
   try {
-    const creating = editing.value.create === true
-    const system = await api(creating ? '/systems' : '/systems/' + editing.value.id,
-      creating ? 'POST' : 'PATCH', creating
-        ? { code: form.value.code.trim(), name: form.value.name.trim() }
-        : { name: form.value.name.trim() })
+    const target = editing.value
+    const creating = target.create === true
+    const name = form.value.name.trim()
+    const system = creating
+      ? await api('/systems', 'POST', { code: form.value.code.trim(), name })
+      : await api(`/systems/${target.id}`, 'PATCH', { name })
     if (!active) return
     editing.value = null
     notify(creating ? '应用已登记，可配置 API 和权限。' : '应用资料已保存。')
@@ -88,14 +92,14 @@ async function save() {
     }
   } catch (e) {
     actionError.value = errorText(e)
-    if (e.status === 403) actionDenied.value = true
+    if (errorStatus(e) === 403) actionDenied.value = true
   } finally {
     saving.value = false
   }
 }
 
 /** 启用和停用前先显示对登录及权限请求的影响。 */
-function change(system) {
+function change(system: System) {
   if (saving.value || !canChange(system)) return
   changing.value = system
   actionError.value = ''
@@ -106,7 +110,7 @@ function change(system) {
 function configureFromChange() {
   const system = changing.value
   changing.value = null
-  return configure(system)
+  if (system) return configure(system)
 }
 
 /** 停用影响下一请求，重新启用使用原编号及现有授权。 */
@@ -118,16 +122,16 @@ async function confirmChange() {
   actionError.value = ''
   configurationNeeded.value = false
   try {
-    await api('/systems/' + system.id, stopping ? 'DELETE' : 'PATCH',
-      stopping ? undefined : { enabled: true })
+    if (stopping) await api(`/systems/${system.id}`, 'DELETE')
+    else await api(`/systems/${system.id}`, 'PATCH', { enabled: true })
     changing.value = null
     notify('应用启用状态已更新。')
     await refreshSession()
     await load(page.value)
   } catch (e) {
     actionError.value = errorText(e)
-    if (e.status === 403) actionDenied.value = true
-    if (!stopping && e.code === 'ONBOARDING_INVALID') configurationNeeded.value = canConfigure(system)
+    if (errorStatus(e) === 403) actionDenied.value = true
+    if (!stopping && errorField(e, 'code') === 'ONBOARDING_INVALID') configurationNeeded.value = canConfigure(system)
   } finally {
     saving.value = false
   }

@@ -1,15 +1,30 @@
-import { resourcePageAvailable } from './presentation.js'
+import { resourcePageAvailable } from './presentation.ts'
+import type { InjectionKey, Ref } from 'vue'
+import type { CanRoute, Identity } from '../types/contracts'
 
-export const suspendedWorkspaceKey = Symbol('suspendedWorkspace')
+export const suspendedWorkspaceKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol('suspendedWorkspace')
+
+type WorkspaceDisplay = { path: string; label: string; group: string; icon?: string }
+export type Workspace = WorkspaceDisplay & {
+  global?: boolean
+  managementLevel?: number
+} & ({ capability: string; resource?: false } | { resource: true })
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    title?: string
+    workspace?: Workspace
+  }
+}
 
 export const overviewWorkspace = {
   path: '/', label: '总览', group: '工作台', icon: 'overview', capability: '/overview',
-}
+} as const satisfies Workspace
 
 export const applicationSetupWorkspace = {
   path: '/applications/:id/onboarding', label: '应用配置', group: '权限管理',
   capability: '/systems/{id}/onboarding', global: true, managementLevel: 5,
-}
+} as const satisfies Workspace
 
 /** 工作区入口统一使用业务名称和最新的服务端读取能力。 */
 export const workspaceNavigation = [
@@ -38,10 +53,10 @@ export const workspaceNavigation = [
     path: '/logs', label: '鉴权日志', group: '安全审计', icon: 'history',
     capability: '/authorization-logs', global: true,
   },
-]
+] as const satisfies readonly (Workspace & { icon: string })[]
 
 /** 入口依据实际路由和所需范围，人员页面仍兼容只有列表读取的角色。 */
-export function canOpenWorkspace(workspace, canRoute, user) {
+export function canOpenWorkspace(workspace: Workspace, canRoute: CanRoute, user?: Pick<Identity, 'managementLevel'>) {
   if (workspace.managementLevel && user?.managementLevel !== workspace.managementLevel) return false
   return workspace.resource
     ? resourcePageAvailable(canRoute)

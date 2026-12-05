@@ -1,13 +1,15 @@
 import { reactive } from 'vue'
-export const session = reactive({
+import { HttpError, errorField, errorStatus, isRecord } from './lib/http-error.ts'
+import type { ApiData, ApiMethod, GetPath, HttpMethod, QueryPath, RequestBody, RequestPath, Session } from './types/contracts'
+export const session = reactive<Session>({
   token: sessionStorage.getItem('rbacToken') || '',
   me: null,
   notice: '',
   authorizationUnavailable: false,
 })
-let noticeTimer
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
 let refreshVersion = 0
-export function notify(message) {
+export function notify(message: string) {
   session.notice = message
   clearTimeout(noticeTimer)
   noticeTimer = setTimeout(clearNotice, 6000)
@@ -15,7 +17,7 @@ export function notify(message) {
 function clearNotice() {
   session.notice = ''
 }
-export function setToken(token) {
+export function setToken(token: string) {
   if (session.token !== token) {
     ++refreshVersion
     session.me = null
@@ -28,9 +30,15 @@ export function setToken(token) {
     session.me = null
   }
 }
-export async function api(path, method = 'GET', body) {
+export function api<const Path extends GetPath | QueryPath<GetPath>>(path: Path): Promise<ApiData<NoInfer<Path>, 'GET'>>
+export function api<const Path extends RequestPath, const Method extends ApiMethod<NoInfer<Path>>>(
+  path: Path,
+  method: Method,
+  ...body: RequestBody<NoInfer<Path>, NoInfer<Method>>
+): Promise<ApiData<NoInfer<Path>, NoInfer<Method>>>
+export async function api(path: string, method: HttpMethod = 'GET', body?: unknown): Promise<unknown> {
   const requestToken = session.token
-  let response
+  let response: Response
   try {
     response = await fetch('/api' + path, {
       method,
@@ -46,7 +54,7 @@ export async function api(path, method = 'GET', body) {
     throw Error('无法连接服务，请检查后端服务及网络。')
   }
   const text = await response.text()
-  let data = null
+  let data: unknown = null
   if (text) {
     try {
       data = JSON.parse(text)
@@ -59,10 +67,12 @@ export async function api(path, method = 'GET', body) {
       setToken('')
       notify('登录已失效或账号已停用，请重新登录。')
     }
-    const error = Error(data?.message || '请求失败：' + response.status)
-    error.status = response.status
-    error.code = data?.code || 'HTTP_ERROR'
-    error.requestId = data?.requestId || ''
+    const error = new HttpError(
+      errorField(data, 'message') || '请求失败：' + response.status,
+      response.status,
+      errorField(data, 'code') || 'HTTP_ERROR',
+      errorField(data, 'requestId'),
+    )
     if (
       response.status === 403 &&
       requestToken &&
@@ -79,7 +89,7 @@ export async function api(path, method = 'GET', body) {
   }
   if (session.token !== requestToken) throw Error('登录身份已改变，请重新加载。')
   if (response.status === 204) return null
-  if (data?.code !== 'OK' || !Object.hasOwn(data, 'data')) throw Error('接口响应格式不符合约定。')
+  if (!isRecord(data) || data.code !== 'OK' || !Object.hasOwn(data, 'data')) throw Error('接口响应格式不符合约定。')
   return data.data
 }
 /** 刷新失败时暂停使用已有能力，确认准入失效时清理会话。 */
@@ -95,9 +105,10 @@ export async function refreshSession() {
     return me
   } catch (error) {
     if (session.token === token && version === refreshVersion) {
-      if (error.status === 401 || (error.status === 403 && error.code === 'MANAGEMENT_ACCESS_DENIED')) {
+      const status = errorStatus(error)
+      if (status === 401 || (status === 403 && errorField(error, 'code') === 'MANAGEMENT_ACCESS_DENIED')) {
         setToken('')
-        notify(error.message)
+        notify(errorField(error, 'message'))
       } else if (session.me) {
         session.authorizationUnavailable = true
       }
@@ -106,11 +117,11 @@ export async function refreshSession() {
   }
 }
 /** 页面入口及按钮按服务端实际API能力显示，角色名和职位不参与判断。 */
-export function canRoute(method, path, global = false) {
+export function canRoute(method: HttpMethod, path: string, global = false): boolean {
   return (
     !!session.me &&
     !session.authorizationUnavailable &&
     (!global || session.me.user.globalScope === true) &&
-    session.me.user.routes?.some((item) => item.method === method && item.path === '/api' + path)
+    (session.me.user.routes?.some((item) => item.method === method && item.path === '/api' + path) ?? false)
   )
 }

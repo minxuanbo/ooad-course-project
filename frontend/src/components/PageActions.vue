@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import AppIcon from './AppIcon.vue'
 defineProps({ busy: Boolean, inline: Boolean })
 defineEmits(['refresh'])

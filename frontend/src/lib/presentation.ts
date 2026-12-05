@@ -1,14 +1,16 @@
 /** 将服务错误连同请求号展示，便于从鉴权日志定位。 */
-export function errorText(error) {
+export function errorText(error: unknown) {
+  const code = errorField(error, 'code')
+  const requestId = errorField(error, 'requestId')
   return (
-    error.message +
-    (error.code ? `（${error.code}）` : '') +
-    (error.requestId ? ` · 请求号 ${error.requestId}` : '')
+    errorMessage(error) +
+    (code ? `（${code}）` : '') +
+    (requestId ? ` · 请求号 ${requestId}` : '')
   )
 }
 
 /** 权限查询的否定结果不是请求拒绝，认证结果也须与业务鉴权区分展示。 */
-export function authorizationResultLabel(row) {
+export function authorizationResultLabel(row: Pick<Schema<'LogEntryVO'>, 'eventType' | 'allowed'>) {
   if (row.eventType === 'PERMISSION_CHECK') return row.allowed ? '有权限' : '无权限'
   if (row.eventType === 'LOGIN_SUCCESS' || row.eventType === 'LOGIN_FAILED')
     return row.allowed ? '认证成功' : '认证失败'
@@ -16,24 +18,24 @@ export function authorizationResultLabel(row) {
 }
 
 /** 角色候选查询单独授权，同时校验目标是否处于可维护范围。 */
-export function canReadUserRoleCandidates(user, canRoute) {
+export function canReadUserRoleCandidates(user: Pick<User, 'writable'>, canRoute: CanRoute) {
   return user.writable === true &&
     canRoute('GET', '/users/{id}/roles') &&
     canRoute('GET', '/users/{id}/assignable-roles')
 }
 
 /** 两个人员入口共享候选读取和保存所需的能力检查。 */
-export function canEditUserRoles(user, canRoute) {
+export function canEditUserRoles(user: Pick<User, 'writable'>, canRoute: CanRoute) {
   return canReadUserRoleCandidates(user, canRoute) && canRoute('PUT', '/users/{id}/roles')
 }
 
 /** 资源页可由任一目录读取能力进入，系统列表是独立的系统切换能力。 */
-export function resourcePageAvailable(canRoute) {
+export function resourcePageAvailable(canRoute: CanRoute) {
   return canRoute('GET', '/permissions/tree', true) || canRoute('GET', '/api-resources', true)
 }
 
 /** 旧数据可能仍含独立的接入状态。外部应用以实际可用性显示启停。 */
-export function applicationEnabled(system) {
+export function applicationEnabled(system?: Partial<Pick<System, 'enabled' | 'code' | 'connectionStatus'>> | null) {
   return system?.enabled === true && (system.code === 'rbac' || system.connectionStatus === 'CONNECTED')
 }
 
@@ -50,7 +52,7 @@ const beijingFormatter = new Intl.DateTimeFormat('zh-CN', {
 })
 
 /** 将接口时间转换为北京时间，保留毫秒且不受浏览器所在时区影响。 */
-export function formatBeijingTime(value) {
+export function formatBeijingTime(value: string | number | Date | null | undefined) {
   if (value === null || value === undefined || value === '') return '—'
   const instant = new Date(value)
   if (!Number.isFinite(instant.getTime())) return '—'
@@ -61,7 +63,7 @@ export function formatBeijingTime(value) {
 }
 
 /** 将北京时间输入转换为接口UTC边界，拒绝非法日期和无声滚动到其他日期。 */
-export function beijingInputToUtc(value) {
+export function beijingInputToUtc(value: string) {
   const parts =
     typeof value === 'string' &&
     /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(value)
@@ -74,20 +76,21 @@ export function beijingInputToUtc(value) {
 }
 
 /** 保留匹配节点的范围内祖先，深度优先输出连续子树。 */
-export function organizationRows(
-  nodes,
+export function organizationRows<Node extends Pick<Department, 'id' | 'parentId' | 'name'>>(
+  nodes: Node[],
   search = '',
-  matches = (item, query) => item.name.toLowerCase().includes(query),
+  matches = (item: Node, query: string) => item.name.toLowerCase().includes(query),
 ) {
   const indexed = new Map(nodes.map((item) => [item.id, item]))
-  const keep = new Set()
+  const keep = new Set<number>()
   for (const item of nodes) {
     if (!matches(item, search.trim().toLowerCase())) continue
-    for (let node = item; node && !keep.has(node.id); node = indexed.get(node.parentId))
+    for (let node: Node | undefined = item; node && !keep.has(node.id);
+      node = node.parentId === null ? undefined : indexed.get(node.parentId))
       keep.add(node.id)
   }
-  const result = []
-  function append(parent, depth) {
+  const result: (Node & { depth: number })[] = []
+  function append(parent: number | null, depth: number) {
     for (const node of nodes.filter((item) => item.parentId === parent && keep.has(item.id))) {
       result.push({ ...node, depth })
       append(node.id, depth + 1)
@@ -103,10 +106,12 @@ export class RequestGeneration {
   next() {
     return ++this.value
   }
-  current(value) {
+  current(value: number) {
     return this.value === value
   }
   cancel() {
     ++this.value
   }
 }
+import type { CanRoute, Department, Schema, System, User } from '../types/contracts'
+import { errorField, errorMessage } from './http-error.ts'

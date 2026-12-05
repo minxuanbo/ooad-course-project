@@ -1,0 +1,4603 @@
+/** 由 npm run generate:types 从 OpenAPI 生成。 */
+
+export interface paths {
+    "/api/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 工号或手机号登录
+         * @description 工号或手机号定位同一启用账号，验证口令后必须拥有本RBAC登录API的当前有效映射；无登录资格403 MANAGEMENT_ACCESS_DENIED。仅登录资格可以进入空工作台，不取得总览、菜单或写入能力；每项业务仍独立授权。HS256身份JWT通过Bearer携带，无角色权限快照。
+         */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 退出当前身份
+         * @description Authorization可选；撤销所带Bearer，重复/未知/失效/缺失/非Bearer沿既有行为成功空操作。撤销后本人请求401。无必填body。
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 本人身份
+         * @description 只要求有效身份，不以users.read作为前置；不能指定他人id。 当前RBAC登录权限被撤销时返回403；仅返回实际有效权限，不自动补授菜单祖先。
+         */
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 本人本系统有效权限
+         * @description 只返回实际有效权限；不补导航祖先，不直接推断具体API可调用性。 当前RBAC登录权限被撤销时返回403；仅返回实际有效权限，不自动补授菜单祖先。
+         */
+        get: operations["getMyPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departments/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 全组织部门树
+         * @description 获准后返回可信组织树的有效节点和真实父子关系。操作标记按管理范围、实际API及节点条件计算。
+         */
+        get: operations["listDepartments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 人员组合查询与分页
+         * @description 获准后查询全组织。q匹配姓名或工号。departmentScope默认SUBTREE（含下级），DIRECT仅查指定departmentId的直属员工且必须同时提供departmentId。未知或已删除部门404。roleId按已保存角色关联筛选，包含停用角色的成员，未知角色返回空页。数据库以AND组合条件计数并按id升序分页。越末页items=[]，total保持。
+         */
+        get: operations["listUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/users/${number}/roles`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 当前完整角色
+         * @description 获准后可查看全组织的指定人员，返回完整已保存角色、停用项和不可改项。未知人员404。候选和授撤继续校验管理范围和人员保护。
+         */
+        get: operations["getUserRoles"];
+        /**
+         * 整体替换人员角色
+         * @description 锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。全局自定义及应用预置角色仅可信根有效五级增删。部门自定义角色由所属或上级范围内领导按完整计划权限子集授撤。人员停用或调动按原级别和部门范围判断。
+         */
+        put: operations["replaceUserRoles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/users/${number}/assignable-roles`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 受限候选角色分页
+         * @description q匹配角色名称或编码。候选须启用，全部计划权限ID须属于本人集合，包含已登记停用外部应用的启用权限。先过滤再计数分页。非管理员不能修改本人、同级或上级。可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。全局及应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
+         */
+        get: operations["listAssignableRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/users/${number}/status`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 停用人员
+         * @description 仅接受enabled:false；保留角色和部门。停用后旧身份401，再登录401 LOGIN_FAILED；共根锁及完整K保护。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员；全局/应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
+         */
+        patch: operations["disableUser"];
+        trace?: never;
+    };
+    [path: `/api/users/${number}/department`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 跨部门调动
+         * @description 原/目标部门都须在本人子树，保持同一用户，同事务只保留原节点和目标节点均适用的部门角色，调回不自动恢复，后续范围随归属变化；非管理员本人/同级/上级保护及双范围校验，根锁后重验。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员；全局/应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
+         */
+        put: operations["moveUser"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 角色组合查询
+         * @description 获准后查询全组织角色。角色类型、历史归属、部门可用状态、启停及名称或编码组合过滤，在数据库计数与分页。
+         */
+        get: operations["listRoles"];
+        put?: never;
+        /**
+         * 新建空权限角色
+         * @description 默认启用且无权限；编码按真实列排序规则判重，重复409 DATA_CONFLICT；编码创建后不可改。
+         */
+        post: operations["createRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/roles/${number}`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 改名或启停角色
+         * @description 至少一个字段，缺省保留/显式null拒绝；停用保留关联。根锁、最新权限及完整K保护。
+         */
+        patch: operations["patchRole"];
+        trace?: never;
+    };
+    [path: `/api/roles/${number}/permissions`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 完整直接权限集合
+         * @description 获准后可查看任意角色的已保存权限集合，未知角色404。权限选择为直接关系。
+         */
+        get: operations["getRolePermissions"];
+        /**
+         * 整体替换角色权限
+         * @description 仅已登记系统的启用权限（包含PENDING规划权限），[]清空；整组校验，不静默保留/去重；修改后完整K至少保留一人。
+         */
+        put: operations["replaceRolePermissions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/systems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 本轮系统目录
+         * @description 返回全部已登记应用及稳定ID，含停用项供资源选择器维护；应用管理表格使用独立分页接口。目录来自数据库，无应用代码白名单。
+         */
+        get: operations["listSystems"];
+        put?: never;
+        /**
+         * 新增受管应用
+         * @description 逐请求读取当前有效授权。维护须可信根及对应实际API，写入先锁共同根再重新鉴权。新应用默认enabled=false、PENDING，停用期间可配置API和角色权限。应用编号与编码稳定，已有角色授权保持原值。code唯一，重复登记409 APPLICATION_CODE_CONFLICT。
+         */
+        post: operations["createApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/permissions/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 权限树目录
+         * @description 返回已保存的父子关系和停用节点。login 标记当前应用登记的准入节点，供界面组织权限树；授权按显式选中的权限及实际 API 映射判断。
+         */
+        get: operations["getPermissionTree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/api-resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * API候选分页
+         * @description q匹配method/path；过滤后id升序及同条件total；method/path只读。
+         */
+        get: operations["listApiResources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/permissions/${number}`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 维护权限父级类型状态
+         * @description parentId省略不改，显式null清父；type/enabled不能null。父子同系统/无环、BUTTON无子节点；系统/编码/名称不可改。
+         */
+        patch: operations["patchPermission"];
+        trace?: never;
+    };
+    [path: `/api/api-resources/${number}`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 启停API资源
+         * @description 仅enabled；保留映射，影响所有引用；实际完整K保护，不编辑method/path/system。
+         */
+        patch: operations["patchApiResource"];
+        trace?: never;
+    };
+    [path: `/api/permissions/${number}/apis`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 完整已保存API映射
+         * @description ids为真值，items供状态/模板展示；含停用映射，不受候选分页截断。
+         */
+        get: operations["getPermissionApis"];
+        /**
+         * 整体替换权限API映射
+         * @description 只同系统API，可保存停用API但不贡献有效授权；未登记系统目标403、已获准目标的跨系统关联400。根锁及完整K保护。
+         */
+        put: operations["replacePermissionApis"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/authorization-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 最小鉴权日志快照查询
+         * @description 日志API+共同根，不要求完整K。部门即误授该API也403。ID降序快照/游标，total是同筛选快照总数；筛选或limit改变须清cursor，否则400 INVALID_CURSOR；无归档/导出。
+         */
+        get: operations["listAuthorizationLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 全组织部门目录
+         * @description 获准后返回可信组织树的有效节点、真实父子关系以及直属和累计人数。树按父节点及整棵子树连续排列。操作标记按管理范围、实际API及节点条件计算。
+         */
+        get: operations["listDepartmentDirectory"];
+        put?: never;
+        /**
+         * 新增下级部门
+         * @description 父级仅本人或下级。总公司建分公司/部门/项目，分公司建部门/项目，部门仅建项目，项目叶子；可信总公司不按名称认定，不允许第二个总公司。同父名称trim后重名409 DEPARTMENT_NAME_CONFLICT；类型不合法400 DEPARTMENT_TYPE_INVALID。
+         */
+        post: operations["createDepartment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/departments/${number}`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 删除空部门
+         * @description 根节点409 DEPARTMENT_ROOT_REQUIRED；有人员（含停用）、有效子节点或做为历史角色归属时返回409 DEPARTMENT_NOT_EMPTY。空节点删除清理当前节点的角色配置，保留全局角色与其他节点配置。
+         */
+        delete: operations["deleteDepartment"];
+        options?: never;
+        head?: never;
+        /**
+         * 修改部门名称或配置一项可用角色
+         * @description 改名沿用严格下级规则。可信根有效五级管理员可配置当前节点使用一个部门可用角色。修改在共同根锁后重新鉴权，已有持有者的适用状态不得隐式变更。
+         */
+        patch: operations["renameDepartment"];
+        trace?: never;
+    };
+    "/api/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 范围总览
+         * @description 服务端同一快照统计本人部门及全部下级的人员启停、有效组织节点和直接下级分布。不包含全局日志；最近活动由具日志API及共同根的用户另行查询。
+         */
+        get: operations["getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 外部应用身份登录
+         * @description 外部登录须满足应用已登记、启用且处于CONNECTED，当前账号还须拥有有效登录资格。PENDING可保存目录并规划授权，外部登录及运行期短码和API通行拒绝。JWT不含角色权限快照。管理端使用/api/auth/login。
+         */
+        post: operations["applicationIdentityLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 当前应用实时身份与权限
+         * @description 按令牌受众实时返回角色编码、权限编码和system；角色须启用且贡献本应用有效权限。MENU/BUTTON可无API映射直接导出；API类型必须至少一条映射；存在映射时须全部同系统且启用。
+         */
+        get: operations["applicationIdentityMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/auth/permissions/${string}`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 应用权限短码检查
+         * @description 检查当前应用实时有效权限，不补父菜单、不按角色名称或职位推断。
+         */
+        get: operations["applicationIdentityPermission"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/auth/users/${string}`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询统一身份用户
+         * @description 先验证当前应用身份及GET /auth/users/{userId}对应的有效API映射，再返回最小用户信息。
+         */
+        get: operations["applicationIdentityUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 退出当前外部应用
+         * @description 使当前外部应用JWT立即失效；不撤销其他令牌。即使业务授权已撤回仍可退出，管理端受众不能使用此入口。
+         */
+        post: operations["logoutApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 逐层查询统一身份部门
+         * @description 需要当前应用对此API的有效映射授权。省略parentId返回可信组织根，未建立有效可信组织根时返回403。指定有效parentId仅查询该节点的直接子部门，未知或已删除父节点返回404。keyword按名称或编码搜索。
+         */
+        get: operations["listApplicationDepartments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/auth/departments/${number}/users`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询统一身份部门直属用户
+         * @description 需要当前应用对此API的有效映射授权。查询全组织中指定有效部门的直属人员，未知或已删除部门返回404。keyword按工号或姓名匹配。每条返回userId、no、name、departmentId和departmentName。
+         */
+        get: operations["listApplicationDepartmentUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/auth/api-permissions/${string}`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询当前用户的全局API门禁
+         * @description operationId按当前应用的显式接入元数据定位；有全局权限要求时核当前有效API映射。显式声明仅对象授权的操作返回全局门禁允许，业务系统仍需校验课程、班级、小组或本人关系。未知操作404 API_OPERATION_NOT_FOUND；allowed=false仍返回200，不代表执行过业务API。
+         */
+        get: operations["checkApplicationApiAuthority"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/systems/${number}`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 停用应用
+         * @description 逐请求读取当前有效授权。维护须可信根及对应实际API，写入先锁共同根再重新鉴权。停用外部应用写入enabled=false、PENDING，保留编号、目录、权限映射、角色授权和历史日志。提交后新登录与原令牌的下一次受控请求均拒绝，后续可经PATCH enabled=true重新校验并启用。未知目录返回403，停用RBAC导致无完整维护者则返回409 LAST_ADMIN_REQUIRED并回滚。
+         */
+        delete: operations["removeApplication"];
+        options?: never;
+        head?: never;
+        /**
+         * 改名或启停应用
+         * @description 可信根和实际操作API决定权限，写入先锁共同根再重新鉴权。仅支持name、enabled和connectionStatus，至少一项。外部应用设置enabled=true或兼容字段CONNECTED时，由有效五级管理员校验当前已保存配置，满足启用条件后原子写入enabled=true、CONNECTED。enabled=false或兼容字段PENDING停用应用，原子写入enabled=false、PENDING并保留配置及授权。两字段同时提供时须表达同一状态。RBAC自身仍受完整维护者保护。应用ID和编码稳定。
+         */
+        patch: operations["updateApplication"];
+        trace?: never;
+    };
+    "/api/systems/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 分页查询受管应用
+         * @description 逐请求读取当前有效授权。q按名称或编码包含匹配，百分号和下划线为普通文本。enabled省略为全部。外部应用以enabled=true且CONNECTED筛为已启用，旧记录的混合状态归入已停用。RBAC自身按enabled筛选。数据库同谓词计数分页，越末页items为空但total保留。
+         */
+        get: operations["searchApplications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/systems/${number}/onboarding`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取应用配置
+         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。返回当前完整接入配置及指纹，角色选项不包含人员。
+         */
+        get: operations["getOnboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/systems/${number}/onboarding/import`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 预览导入OpenAPI
+         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。只读解析，不访问远端URL或写库。所有导入操作默认requiresPermission=true，既有条件覆盖须前端显式选择。
+         */
+        post: operations["previewOnboardingOpenApi"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/systems/${number}/onboarding/check`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 诊断应用开放条件和身份协议
+         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。只读比对指纹并校验草稿的启用条件，停用期间也可执行。具备条件时可用成对专用凭据探测当前已保存配置，停用应用的真实403报告待启用。诊断独立于保存配置和应用启停。业务对象权限由接入应用验证。
+         */
+        post: operations["checkOnboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/systems/${number}/onboarding/complete`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 保存应用配置并兼容一次提交启用
+         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。共同根锁后重验权限、完整指纹和配置，原子保存差量。activate=false保持应用当前状态。兼容activate=true或旧双确认请求，按提交后的配置校验启用条件，通过后保存配置并原子写入enabled=true、CONNECTED。启用要求至少一个启用角色持有有效独立登录项，且每个启用受控操作都有合法有效权限映射。权限的全部映射须指向启用的同应用API。实际修改本应用角色子集另需对应选权API。已有API和权限ID及其他应用授权和人员角色关联保持原值。诊断独立执行。
+         */
+        post: operations["completeOnboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        SystemCreateDTO: {
+            code: string;
+            name: string;
+        };
+        SystemPatchDTO: {
+            name?: string;
+            enabled?: boolean;
+            connectionStatus?: components["schemas"]["ConnectionStatus"];
+        };
+        SystemPageVO: {
+            items: components["schemas"]["SystemVO"][];
+            total: number;
+            page: number;
+            size: number;
+        };
+        SystemPageVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["SystemPageVO"];
+            requestId: string;
+        };
+        IdentityVO: {
+            id: number;
+            /** @description 工号，保留前导零；不另返回employeeNo或手机号 */
+            username: string;
+            name: string;
+            departmentId: number;
+            enabled: boolean;
+            departmentName: string;
+            managementLevel: number;
+            /** @description 当前身份直属经来源核实且覆盖有效组织树的共同根 */
+            globalScope: boolean;
+            routes: components["schemas"]["ManagementRouteVO"][];
+        };
+        LoginVO: {
+            /** @description 标准HS256身份JWT，仅含sub、aud、iss、iat、exp、jti，不含角色或权限快照。管理受众为rbac，外部受众为单一登记应用。 */
+            token: string;
+            user: components["schemas"]["IdentityVO"];
+            expiresIn: number;
+        };
+        MeVO: {
+            user: components["schemas"]["IdentityVO"];
+        };
+        UserVO: {
+            id: number;
+            username: string;
+            name: string;
+            departmentId: number;
+            departmentName: string;
+            enabled: boolean;
+            /** @description 只读岗位资料，不提供编辑 */
+            position: string | null;
+            /** @description 当前保存角色摘要，包含停用角色 */
+            roles: components["schemas"]["RoleVO"][];
+            /** @description 目标是否在管理范围内且符合人员保护规则。各写操作另验对应实际API权限。 */
+            writable: boolean;
+        };
+        DepartmentVO: {
+            id: number;
+            /** @description 组织目录保留真实父节点ID，根节点为null。 */
+            parentId: number | null;
+            name: string;
+            /** @enum {string} */
+            type: "HEADQUARTERS" | "COMPANY" | "DEPARTMENT" | "PROJECT";
+            directUsers: number;
+            /** @description 含全部后代及停用账号；直属人数加各直接子节点总人数 */
+            totalUsers: number;
+            canCreate: boolean;
+            canEdit: boolean;
+            /** @description 查询时满足范围、级别、实际API且节点为空；提交仍须重验 */
+            canDelete: boolean;
+        };
+        PermissionVO: {
+            id: number;
+            systemId: number;
+            parentId: number | null;
+            /** @enum {string} */
+            type: "MENU" | "BUTTON" | "API";
+            code: string;
+            name: string;
+        };
+        ResourcePermissionVO: {
+            id: number;
+            systemId: number;
+            parentId: number | null;
+            /** @enum {string} */
+            type: "MENU" | "BUTTON" | "API";
+            code: string;
+            name: string;
+            enabled: boolean;
+        };
+        PermissionTreeVO: {
+            id: number;
+            systemId: number;
+            parentId: number | null;
+            /** @enum {string} */
+            type: "MENU" | "BUTTON" | "API";
+            code: string;
+            name: string;
+            enabled: boolean;
+            /** @description 是否为当前应用登记的登录资格。标记不表示该节点已启用或调用者已获授权。 */
+            login: boolean;
+            /** @description 是否为已被父菜单的实际映射完整覆盖的 RBAC 基础读取项。角色选权可收起该项的新增选择，已选和技术维护保持可见。 */
+            includedInMenu: boolean;
+            children: components["schemas"]["PermissionTreeVO"][];
+        };
+        SystemVO: {
+            id: number;
+            code: string;
+            name: string;
+            enabled: boolean;
+            connectionStatus: components["schemas"]["ConnectionStatus"];
+        };
+        ApiVO: {
+            id: number;
+            systemId: number;
+            method: string;
+            path: string;
+            enabled: boolean;
+        };
+        RoleVO: {
+            id: number;
+            code: string;
+            name: string;
+            enabled: boolean;
+            /** @description 固定基础角色级别5/4/3/2/1，自定义为null；不可由HTTP编辑 */
+            managementLevel: number | null;
+            type: components["schemas"]["RoleType"];
+            ownerDepartmentId: number | null;
+            applicationId: number | null;
+            ownerDepartmentName: string | null;
+            applicationName: string | null;
+        };
+        UserWithRolesVO: {
+            id: number;
+            /** @description 工号，保留前导零；不另返回employeeNo或手机号 */
+            username: string;
+            name: string;
+            departmentId: number;
+            enabled: boolean;
+            roleIds: number[];
+        };
+        UserRolesVO: {
+            user: components["schemas"]["UserWithRolesVO"];
+            roles: components["schemas"]["RoleVO"][];
+            /** @description 当前已授角色中，因管理范围、人员保护或角色撤销资格而锁定的ID。替换API权限独立判断。保存时在根锁后重新校验。 */
+            lockedRoleIds: number[];
+        };
+        RolePermissionsVO: {
+            roleId: number;
+            ids: number[];
+            /** @description 已保存权限的业务标签，与 ids 对应并保持相同顺序。 */
+            items: {
+                id: number;
+                systemId: number;
+                name: string;
+                /** @enum {string} */
+                type: "MENU" | "BUTTON" | "API";
+                /** @description 是否为所属应用已登记的登录资格。 */
+                login: boolean;
+            }[];
+        };
+        PermissionApisVO: {
+            ids: number[];
+            items: components["schemas"]["ApiVO"][];
+        };
+        UserPageVO: {
+            items: components["schemas"]["UserVO"][];
+            total: number;
+            page: number;
+            size: number;
+        };
+        RolePageVO: {
+            items: components["schemas"]["RoleVO"][];
+            total: number;
+            page: number;
+            size: number;
+        };
+        AssignableRolePageVO: {
+            items: components["schemas"]["RoleVO"][];
+            total: number;
+            page: number;
+            size: number;
+        };
+        ApiPageVO: {
+            items: components["schemas"]["ApiVO"][];
+            total: number;
+            page: number;
+            size: number;
+        };
+        LogEntryVO: {
+            /** @description 服务端采集的请求来源IPv4/IPv6；仅显式可信代理可转交单个来源。服务间调用可能是服务地址，不宣称为最终用户公网IP；历史未采集为null。 */
+            clientIp: string | null;
+            id: number;
+            /**
+             * Format: date-time
+             * @description UTC ISO-8601
+             */
+            occurredAt: string;
+            userId: number | null;
+            username: string | null;
+            appCode: string;
+            permissionCode: string | null;
+            allowed: boolean;
+            requestId: string;
+            reason: string;
+            /** @description LOGIN_SUCCESS/LOGIN_FAILED为RBAC身份认证及应用准入；AUTHORIZATION为实际门禁；PERMISSION_CHECK为权限查询真假结果（HTTP可为200），均不表示课程业务执行结果。 */
+            eventType: string;
+            httpMethod: string;
+            requestPath: string;
+            httpStatus: number;
+        };
+        LogPageVO: {
+            items: components["schemas"]["LogEntryVO"][];
+            /** @description 日志筛选可用的全部已登记应用，包含停用项；随日志读取权限提供，不要求资源目录权限。此目录不受本次日志筛选条件限制。 */
+            systems: components["schemas"]["SystemVO"][];
+            nextCursor: string | null;
+            hasMore: boolean;
+            snapshotId: number;
+            total: number;
+        };
+        LoginDTO: {
+            /** @description 一个工号或手机号输入；按字符串匹配，忽略首尾空白；输入上限100字符 */
+            account: string;
+            /** @description 口令不trim，不回显、不记录 */
+            password: string;
+        };
+        IdsDTO: {
+            /** @description 明确完整集合；[]清空，重复/null/未知/越权项拒绝，整体成功或回滚 */
+            ids: number[];
+        };
+        /** @description 创建管理员专用 GLOBAL_CUSTOM 或可供部门配置的 DEPARTMENT_CUSTOM。后者由可信根有效五级管理员定义。部门可用关系经部门配置入口设置，历史归属字段仅用于已存在角色的读取和筛选。 */
+        RoleCreateDTO: {
+            /** @description 先去首尾空白，再校验非空及1—100字符；编码创建后不可改 */
+            code: string;
+            /** @description 先去首尾空白，再校验非空及1—100字符 */
+            name: string;
+            /**
+             * @default GLOBAL_CUSTOM
+             * @enum {unknown}
+             */
+            type?: components["schemas"]["RoleType"];
+        };
+        RolePatchDTO: {
+            /** @description 提供时先去首尾空白，再校验非空及1—100字符 */
+            name: string;
+            enabled?: boolean;
+        } | {
+            /** @description 提供时先去首尾空白，再校验非空及1—100字符 */
+            name?: string;
+            enabled: boolean;
+        };
+        PermissionPatchDTO: {
+            parentId: number | null;
+            /** @enum {string} */
+            type?: "MENU" | "BUTTON" | "API";
+            enabled?: boolean;
+        } | {
+            parentId?: number | null;
+            /** @enum {string} */
+            type: "MENU" | "BUTTON" | "API";
+            enabled?: boolean;
+        } | {
+            parentId?: number | null;
+            /** @enum {string} */
+            type?: "MENU" | "BUTTON" | "API";
+            enabled: boolean;
+        };
+        ApiPatchDTO: {
+            enabled: boolean;
+        };
+        UserDisableDTO: {
+            /**
+             * @description 当前仅停用，不提供恢复
+             * @constant
+             */
+            enabled: false;
+        };
+        UserDepartmentDTO: {
+            departmentId: number;
+        };
+        Error: {
+            /** @enum {string} */
+            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_CONFIRMATION_REQUIRED" | "ONBOARDING_INVALID";
+            /** @description 安全的中文业务提示，不回显内部异常或秘密 */
+            message: string;
+            data: null;
+            requestId: string;
+        };
+        IdentityVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["IdentityVO"];
+            requestId: string;
+        };
+        LoginVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["LoginVO"];
+            requestId: string;
+        };
+        MeVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["MeVO"];
+            requestId: string;
+        };
+        UserVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["UserVO"];
+            requestId: string;
+        };
+        DepartmentVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["DepartmentVO"];
+            requestId: string;
+        };
+        PermissionVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["PermissionVO"];
+            requestId: string;
+        };
+        ResourcePermissionVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["ResourcePermissionVO"];
+            requestId: string;
+        };
+        PermissionTreeVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["PermissionTreeVO"];
+            requestId: string;
+        };
+        SystemVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["SystemVO"];
+            requestId: string;
+        };
+        ApiVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["ApiVO"];
+            requestId: string;
+        };
+        RoleVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["RoleVO"];
+            requestId: string;
+        };
+        UserWithRolesVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["UserWithRolesVO"];
+            requestId: string;
+        };
+        UserRolesVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["UserRolesVO"];
+            requestId: string;
+        };
+        RolePermissionsVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["RolePermissionsVO"];
+            requestId: string;
+        };
+        PermissionApisVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["PermissionApisVO"];
+            requestId: string;
+        };
+        UserPageVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["UserPageVO"];
+            requestId: string;
+        };
+        RolePageVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["RolePageVO"];
+            requestId: string;
+        };
+        AssignableRolePageVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["AssignableRolePageVO"];
+            requestId: string;
+        };
+        ApiPageVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["ApiPageVO"];
+            requestId: string;
+        };
+        LogEntryVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["LogEntryVO"];
+            requestId: string;
+        };
+        LogPageVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["LogPageVO"];
+            requestId: string;
+        };
+        PermissionListResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["PermissionVO"][];
+            requestId: string;
+        };
+        DepartmentListResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["DepartmentVO"][];
+            requestId: string;
+        };
+        SystemListResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["SystemVO"][];
+            requestId: string;
+        };
+        PermissionTreeResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["PermissionTreeVO"][];
+            requestId: string;
+        };
+        EmptyResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: null;
+            requestId: string;
+        };
+        ManagementRouteVO: {
+            method: string;
+            /** @description 含/api的服务端路径模板，非客户端传入路径 */
+            path: string;
+        };
+        DepartmentCreateDTO: {
+            parentId: number;
+            /** @description 先trim再验证 */
+            name: string;
+            /**
+             * @description 总公司类型不可新建，由服务层拒绝
+             * @enum {string}
+             */
+            type: "HEADQUARTERS" | "COMPANY" | "DEPARTMENT" | "PROJECT";
+        };
+        DepartmentRenameDTO: {
+            /** @description 去首尾空白后验证 */
+            name: string;
+            roleId?: never;
+            roleAllowed?: never;
+        } | {
+            name?: never;
+            roleId: number;
+            /** @description true 设为可用，false 移除可用关系，只作用于当前节点 */
+            roleAllowed: boolean;
+        };
+        OverviewVO: {
+            departmentId: number;
+            departmentName: string;
+            totalUsers: number;
+            enabledUsers: number;
+            disabledUsers: number;
+            totalDepartments: number;
+            /** @description 范围根的直接子节点，每项总人数已含其子树；不重复列出孙节点参与加总 */
+            distribution: components["schemas"]["DepartmentVO"][];
+        };
+        OverviewVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["OverviewVO"];
+            requestId: string;
+        };
+        ApplicationLoginDTO: {
+            /** @description 老师课程入口使用工号；RBAC兼容入口可解析工号或手机号 */
+            username: string;
+            password: string;
+            /** @description 单个已登记应用编码，不允许客户端自报角色。 */
+            systems: string[];
+        };
+        ApplicationLoginVO: {
+            /** @description 标准HS256身份JWT，仅含sub、aud、iss、iat、exp、jti，不含角色或权限快照。管理受众为rbac，外部受众为单一登记应用。 */
+            accessToken: string;
+            /** @constant */
+            tokenType: "Bearer";
+            /**
+             * Format: int64
+             * @constant
+             */
+            expiresIn: 43200;
+        };
+        /** @description 实时应用身份。API类型权限必须具有至少一个映射且全部同系统启用；菜单、按钮可无API独立控制展示或资格。 */
+        ApplicationIdentityVO: {
+            /** @description 本项目主键按老师协议投影为字符串 */
+            subject: string;
+            /** @description 已配置并实际授予的启用角色编码，不固定teacher或student。 */
+            roles: string[];
+            /** @description 当前有效短码，不导出COURSE_TEACHER身份标记；不是令牌快照 */
+            permissions: string[];
+            /** @description 服务端核实的令牌受众应用编码 */
+            system: string;
+            /** @description 按权限编码投影当前有效API映射事实；接入适配器可据自身协议配置核实粗粒度权限的全部必要路由。 */
+            permissionApis: {
+                [key: string]: {
+                    method: string;
+                    path: string;
+                }[];
+            };
+        };
+        ApplicationPermissionVO: {
+            allowed: boolean;
+        };
+        ApplicationUserVO: {
+            userId: string;
+            no: string;
+            name: string;
+        };
+        ApplicationDepartmentVO: {
+            id: number;
+            code: string;
+            name: string;
+            parentId?: number | null;
+            hasChildren: boolean;
+        };
+        ApplicationDepartmentUserVO: {
+            userId: string;
+            no: string;
+            name: string;
+            departmentId: number;
+            departmentName: string;
+        };
+        ApplicationApiAuthorityVO: {
+            operationId: string;
+            allowed: boolean;
+        };
+        ApplicationDepartmentPageVO: {
+            items: components["schemas"]["ApplicationDepartmentVO"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ApplicationDepartmentUserPageVO: {
+            items: components["schemas"]["ApplicationDepartmentUserVO"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        /**
+         * @description 角色来源分类；只有SYSTEM_BUILTIN带固定管理级别
+         * @enum {string}
+         */
+        RoleType: "SYSTEM_BUILTIN" | "APPLICATION_PRESET" | "DEPARTMENT_CUSTOM" | "GLOBAL_CUSTOM";
+        /**
+         * @description 外部应用停用时写入PENDING，启用时经校验写入CONNECTED。运行期同时核对enabled与CONNECTED，历史混合状态拒绝通行。
+         * @enum {string}
+         */
+        ConnectionStatus: "PENDING" | "CONNECTED";
+        OnboardingApi: {
+            /** @enum {string} */
+            method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
+            path: string;
+            enabled: boolean;
+        };
+        OnboardingPermission: {
+            code: string;
+            name: string;
+            /** @enum {string} */
+            type: "MENU" | "BUTTON" | "API";
+            parentCode?: string | null;
+            enabled: boolean;
+            apiKeys: string[];
+        };
+        OnboardingOperation: {
+            operationId: string;
+            /** @enum {string} */
+            method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
+            path: string;
+            requiresPermission: boolean;
+            permissionRoles: string[];
+        };
+        OnboardingGrant: {
+            /** Format: int64 */
+            roleId: number;
+            permissionCodes: string[];
+        };
+        /** @description 入口为空或合法HTTP(S)且无userinfo/fragment，用于展示及动态身份Origin。保存须包含有效独立登录项及最新指纹。已有API方法和路径、权限编码和ID为稳定引用。更换路由时添加新记录，明确调整映射和操作元数据，再停用旧记录。角色只更新明确提交的本应用权限子集，其他应用和人员角色关联保持原值。 */
+        OnboardingPlanDTO: {
+            baseFingerprint: string;
+            entryUrl?: string | null;
+            loginPermissionCode: string;
+            apis: components["schemas"]["OnboardingApi"][];
+            permissions: components["schemas"]["OnboardingPermission"][];
+            operations: components["schemas"]["OnboardingOperation"][];
+            roleGrants: components["schemas"]["OnboardingGrant"][];
+        };
+        OnboardingPlanVO: {
+            baseFingerprint: string;
+            entryUrl: string | null;
+            loginPermissionCode: string | null;
+            apis: components["schemas"]["OnboardingApi"][];
+            permissions: components["schemas"]["OnboardingPermission"][];
+            operations: components["schemas"]["OnboardingOperation"][];
+            roleGrants: components["schemas"]["OnboardingGrant"][];
+        };
+        OnboardingRoleVO: {
+            /** Format: int64 */
+            id: number;
+            code: string;
+            name: string;
+            /** @enum {string} */
+            type: "SYSTEM_BUILTIN" | "APPLICATION_PRESET" | "DEPARTMENT_CUSTOM" | "GLOBAL_CUSTOM";
+            enabled: boolean;
+        };
+        OnboardingSnapshotVO: {
+            system: components["schemas"]["SystemVO"];
+            plan: components["schemas"]["OnboardingPlanVO"];
+            roles: components["schemas"]["OnboardingRoleVO"][];
+        };
+        OnboardingImportDTO: {
+            /** @description 内联OpenAPI3 JSON或YAML文本。拒绝重复键、集合别名、深度超限、路径外部引用、重复operationId，最多1000项。 */
+            document: string;
+        };
+        OnboardingImportVO: {
+            operations: components["schemas"]["OnboardingOperation"][];
+        };
+        /** @description 测试账号和密码须同时为空或同时非空；只用于本次RBAC本机真实HTTP探测，不持久化、不入日志。检查当前已发布配置，不把草稿当作已生效。 */
+        OnboardingCheckDTO: {
+            plan: components["schemas"]["OnboardingPlanDTO"];
+            testAccount?: string | null;
+            testPassword?: string | null;
+        };
+        OnboardingCheckVO: {
+            code: string;
+            /** @enum {string} */
+            status: "PASS" | "FAIL" | "PENDING";
+            message: string;
+            httpStatus: number | null;
+        };
+        OnboardingReportVO: {
+            configurationValid: boolean;
+            errors: string[];
+            protocolChecks: components["schemas"]["OnboardingCheckVO"][];
+        };
+        OnboardingCompleteDTO: {
+            plan: components["schemas"]["OnboardingPlanDTO"];
+            activate: boolean;
+            /** @deprecated */
+            businessConfirmed?: boolean | null;
+            /** @deprecated */
+            revocationConfirmed?: boolean | null;
+        } | {
+            plan: components["schemas"]["OnboardingPlanDTO"];
+            /** @description false保存配置并保持应用状态，true保存配置并校验启用。布尔值优先于旧确认字段，缺省或null时按旧确认字段处理。 */
+            activate?: boolean | null;
+            /** @constant */
+            businessConfirmed: true;
+            /** @constant */
+            revocationConfirmed: true;
+        };
+        OnboardingSnapshotVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["OnboardingSnapshotVO"];
+            requestId: string;
+        };
+        OnboardingImportVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["OnboardingImportVO"];
+            requestId: string;
+        };
+        OnboardingReportVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["OnboardingReportVO"];
+            requestId: string;
+        };
+    };
+    responses: never;
+    parameters: {
+        /** @description SUBTREE包含指定部门及下级，DIRECT仅含直属且必须同时传departmentId。省略departmentId时默认查询全组织。 */
+        DepartmentScope: "DIRECT" | "SUBTREE";
+        /** @description 按已保存角色关联筛选，包含停用角色，未知ID返回空页。 */
+        RoleId: number;
+        /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+        Id: number;
+        Page: number;
+        Size: number;
+        /** @description 按接口指定的姓名/工号、名称/编码或方法/路径作不区分大小写的包含搜索；先去首尾空白，处理后长度上限100 */
+        Q: string;
+        /** @description 省略表示全部；只接收字面true/false */
+        Enabled: "true" | "false";
+        /** @description 省略时查询全组织，指定有效部门时按departmentScope选择直属或子树员工 */
+        DepartmentId: number;
+        /** @description 省略为真实rbac系统ID；可选择任意已登记系统（含PENDING待接入目录），未登记系统403；运行时业务准入另查CONNECTED */
+        SystemId: number;
+        /** @description 正用户ID */
+        LogUserId: number;
+        /** @description 工号精确匹配 */
+        LogUsername: string;
+        /** @description 系统编码精确匹配 */
+        LogAppCode: string;
+        /** @description 允许/拒绝 */
+        LogAllowed: "true" | "false";
+        /** @description 事件类型精确匹配 */
+        LogEvent: string;
+        /** @description UTC起点，含；同时提供to时必须from<to */
+        LogFrom: string;
+        /** @description UTC终点，不含；不接受时区偏移替代Z */
+        LogTo: string;
+        /** @description 服务端不透明游标；筛选/limit绑定，变更后清空重查 */
+        Cursor: string;
+        /** @description 日志每批条数 */
+        Limit: number;
+    };
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格或可信根范围 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyResponse"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeVOResponse"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格或可信根范围 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getMyPermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionListResponse"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格或可信根范围 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listDepartments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentListResponse"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前管理准入或实际读取授权不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                /** @description 按接口指定的姓名/工号、名称/编码或方法/路径作不区分大小写的包含搜索；先去首尾空白，处理后长度上限100 */
+                q?: components["parameters"]["Q"];
+                /** @description 省略时查询全组织，指定有效部门时按departmentScope选择直属或子树员工 */
+                departmentId?: components["parameters"]["DepartmentId"];
+                /** @description SUBTREE包含指定部门及下级，DIRECT仅含直属且必须同时传departmentId。省略departmentId时默认查询全组织。 */
+                departmentScope?: components["parameters"]["DepartmentScope"];
+                /** @description 按已保存角色关联筛选，包含停用角色，未知ID返回空页。 */
+                roleId?: components["parameters"]["RoleId"];
+                /** @description 省略表示全部；只接收字面true/false */
+                enabled?: components["parameters"]["Enabled"];
+                page?: components["parameters"]["Page"];
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPageVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前管理准入或实际读取授权不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 指定部门不存在或已删除 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getUserRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRolesVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前管理准入或实际读取授权不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 指定人员不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replaceUserRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdsDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserWithRolesVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listAssignableRoles: {
+        parameters: {
+            query?: {
+                /** @description 按接口指定的姓名/工号、名称/编码或方法/路径作不区分大小写的包含搜索；先去首尾空白，处理后长度上限100 */
+                q?: components["parameters"]["Q"];
+                page?: components["parameters"]["Page"];
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignableRolePageVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    disableUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserDisableDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserWithRolesVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    moveUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserDepartmentDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserWithRolesVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listRoles: {
+        parameters: {
+            query?: {
+                /** @description 按接口指定的姓名/工号、名称/编码或方法/路径作不区分大小写的包含搜索；先去首尾空白，处理后长度上限100 */
+                q?: components["parameters"]["Q"];
+                /** @description 省略表示全部；只接收字面true/false */
+                enabled?: components["parameters"]["Enabled"];
+                page?: components["parameters"]["Page"];
+                size?: components["parameters"]["Size"];
+                type?: components["schemas"]["RoleType"];
+                /**
+                 * @deprecated
+                 * @description 旧角色历史归属字段筛选
+                 */
+                ownerDepartmentId?: number;
+                /** @description 目标部门，仅查看可由部门配置的自定义角色 */
+                availableToDepartmentId?: number;
+                /** @description 指定部门时，true 查该部门可用角色，false 查尚不可用角色。缺省为 true */
+                policyAllowed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolePageVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前管理准入或实际读取授权不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 指定的目标部门不存在或已删除 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleCreateDTO"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RolePatchDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getRolePermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolePermissionsVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前管理准入或实际读取授权不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replaceRolePermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdsDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolePermissionsVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listSystems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemListResponse"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemCreateDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemVOResponse"];
+                };
+            };
+            /** @description 请求字段、枚举、分页或ID越界 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少或失效身份 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格或可信根范围 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 编码冲突或最后维护者保护，整次事务回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，保留requestId */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPermissionTree: {
+        parameters: {
+            query?: {
+                /** @description 省略为真实rbac系统ID；可选择任意已登记系统（含PENDING待接入目录），未登记系统403；运行时业务准入另查CONNECTED */
+                systemId?: components["parameters"]["SystemId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionTreeResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listApiResources: {
+        parameters: {
+            query?: {
+                /** @description 省略为真实rbac系统ID；可选择任意已登记系统（含PENDING待接入目录），未登记系统403；运行时业务准入另查CONNECTED */
+                systemId?: components["parameters"]["SystemId"];
+                /** @description 按接口指定的姓名/工号、名称/编码或方法/路径作不区分大小写的包含搜索；先去首尾空白，处理后长度上限100 */
+                q?: components["parameters"]["Q"];
+                page?: components["parameters"]["Page"];
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiPageVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchPermission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PermissionPatchDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourcePermissionVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patchApiResource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiPatchDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPermissionApis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionApisVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replacePermissionApis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdsDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionApisVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listAuthorizationLogs: {
+        parameters: {
+            query?: {
+                /** @description 正用户ID */
+                userId?: components["parameters"]["LogUserId"];
+                /** @description 工号精确匹配 */
+                username?: components["parameters"]["LogUsername"];
+                /** @description 系统编码精确匹配 */
+                appCode?: components["parameters"]["LogAppCode"];
+                /** @description 允许/拒绝 */
+                allowed?: components["parameters"]["LogAllowed"];
+                /** @description 事件类型精确匹配 */
+                event?: components["parameters"]["LogEvent"];
+                /** @description UTC起点，含；同时提供to时必须from<to */
+                from?: components["parameters"]["LogFrom"];
+                /** @description UTC终点，不含；不接受时区偏移替代Z */
+                to?: components["parameters"]["LogTo"];
+                /** @description 服务端不透明游标；筛选/limit绑定，变更后清空重查 */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description 日志每批条数 */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPageVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listDepartmentDirectory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentListResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前管理准入或实际读取授权不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentCreateDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    renameDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentRenameDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentVOResponse"];
+                };
+            };
+            /** @description 部门可用关系已保存，无响应体 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 名称或数据冲突、已有角色持有者阻止变更 ROLE_AVAILABILITY_IN_USE，或最后完整维护者保护；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    applicationIdentityLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationLoginDTO"];
+            };
+        };
+        responses: {
+            /** @description 老师既有协议原始响应，不包裹data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationLoginVO"];
+                };
+            };
+            /** @description 参数格式或取值不合法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号、口令或账号状态不正确 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前应用准入、API授权或部门范围不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 端点未启用或目标身份、部门、API操作不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 内部故障，失败关闭 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    applicationIdentityMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 老师既有协议原始响应，不包裹data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationIdentityVO"];
+                };
+            };
+            /** @description 参数格式或取值不合法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未提供有效的当前应用JWT，或令牌已过期、已撤销 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前应用准入、API授权或部门范围不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 端点未启用或目标身份、部门、API操作不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 内部故障，失败关闭 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    applicationIdentityPermission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                permission: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 老师既有协议原始响应，不包裹data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationPermissionVO"];
+                };
+            };
+            /** @description 参数格式或取值不合法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未提供有效的当前应用JWT，或令牌已过期、已撤销 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前应用准入、API授权或部门范围不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 端点未启用或目标身份、部门、API操作不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 内部故障，失败关闭 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    applicationIdentityUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 统一身份用户标识；本RBAC签发正安全整数的字符串，其他不存在身份返回404。 */
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 老师既有协议原始响应，不包裹data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationUserVO"];
+                };
+            };
+            /** @description 参数格式或取值不合法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未提供有效的当前应用JWT，或令牌已过期、已撤销 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前应用准入、API授权或部门范围不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 端点未启用或目标身份、部门、API操作不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 内部故障，失败关闭 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    logoutApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前访问令牌已撤销 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 未提供有效的当前应用JWT，或令牌已过期、已撤销 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listApplicationDepartments: {
+        parameters: {
+            query?: {
+                parentId?: number;
+                page?: number;
+                pageSize?: number;
+                keyword?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查询结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDepartmentPageVO"];
+                };
+            };
+            /** @description 参数格式或取值不合法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未提供有效的当前应用JWT，或令牌已过期、已撤销 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前应用准入或API授权不足；根列表要求有效可信组织根 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 端点未启用或目标身份、部门、API操作不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listApplicationDepartmentUsers: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                keyword?: string;
+            };
+            header?: never;
+            path: {
+                departmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查询结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDepartmentUserPageVO"];
+                };
+            };
+            /** @description 参数格式或取值不合法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未提供有效的当前应用JWT，或令牌已过期、已撤销 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前应用准入或API授权不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 端点未启用或目标身份、部门、API操作不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    checkApplicationApiAuthority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 查询结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationApiAuthorityVO"];
+                };
+            };
+            /** @description 参数格式或取值不合法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 未提供有效的当前应用JWT，或令牌已过期、已撤销 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前应用准入、API授权或部门范围不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 端点未启用或目标身份、部门、API操作不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemVOResponse"];
+                };
+            };
+            /** @description 请求字段、枚举、分页或ID越界 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少或失效身份 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格或可信根范围 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 编码冲突或最后维护者保护，整次事务回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，保留requestId */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemPatchDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemVOResponse"];
+                };
+            };
+            /** @description 请求字段、枚举或ID无效，外部应用状态字段矛盾，或已保存配置不满足启用条件 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少或失效身份 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格、可信根范围或启用外部应用所需的有效五级 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 编码冲突或最后维护者保护，整次事务回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，保留requestId */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    searchApplications: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                size?: components["parameters"]["Size"];
+                /** @description 按接口指定的姓名/工号、名称/编码或方法/路径作不区分大小写的包含搜索；先去首尾空白，处理后长度上限100 */
+                q?: components["parameters"]["Q"];
+                /** @description 省略表示全部；只接收字面true/false */
+                enabled?: components["parameters"]["Enabled"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemPageVOResponse"];
+                };
+            };
+            /** @description 请求字段、枚举、分页或ID越界 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少或失效身份 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格或可信根范围 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 编码冲突或最后维护者保护，整次事务回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，保留requestId */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingSnapshotVOResponse"];
+                };
+            };
+            /** @description 请求字段、枚举、分页或ID越界 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少或失效身份 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格或可信根范围 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 编码冲突或最后维护者保护，整次事务回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，保留requestId */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewOnboardingOpenApi: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingImportDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingImportVOResponse"];
+                };
+            };
+            /** @description 请求字段、枚举、分页或ID越界 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少或失效身份 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格或可信根范围 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 编码冲突或最后维护者保护，整次事务回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，保留requestId */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    checkOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingCheckDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingReportVOResponse"];
+                };
+            };
+            /** @description 请求字段、枚举、分页或ID越界 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少或失效身份 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格或可信根范围 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 编码冲突或最后维护者保护，整次事务回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，保留requestId */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    completeOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingCompleteDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingSnapshotVOResponse"];
+                };
+            };
+            /** @description 请求字段、枚举、分页或ID越界 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少或失效身份 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格或可信根范围 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 编码冲突或最后维护者保护，整次事务回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，保留requestId */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+}
