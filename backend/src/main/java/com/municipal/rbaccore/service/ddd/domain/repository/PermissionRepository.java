@@ -17,6 +17,9 @@ public interface PermissionRepository {
   /** 读取明确请求的权限集合，不偷偷过滤停用或外系统数据。 */
   Set<Permission> select(Permission.Selection selection);
 
-  /** 持久化经过领域规则验证的树节点和映射。 */
+  /** 保存经过领域校验的目录节点及可用状态。 */
   Permission save(Permission permission);
+
+  /** 完整替换该权限的显式 API 关联，不改目录元数据。 */
+  Permission saveMapping(Permission permission);
 }

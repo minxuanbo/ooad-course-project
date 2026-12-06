@@ -6,12 +6,14 @@ import static org.mockito.Mockito.*;
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.ddd.application.role.DddRoleService;
+import com.municipal.rbaccore.service.ddd.application.security.DddManagementAccess;
 import com.municipal.rbaccore.service.ddd.application.support.*;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.*;
 import com.municipal.rbaccore.service.ddd.domain.repository.*;
 import com.municipal.rbaccore.service.port.department.DepartmentType;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.role.*;
 import com.municipal.rbaccore.service.port.security.*;
 import com.municipal.rbaccore.service.port.user.*;
@@ -22,7 +24,6 @@ import com.municipal.rbaccore.service.structured.user.StructuredUserManagementSe
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** Structured 与 DDD 角色边界测试共用的实体、领域对象及端口夹具。 */
@@ -85,7 +86,6 @@ public abstract class RoleBoundaryFixture {
     command.setCode("created");
     command.setName("新角色");
     command.setType(RoleType.DEPARTMENT_CUSTOM);
-    command.setOwnerDepartmentId(2L);
     return command;
   }
 
@@ -101,15 +101,13 @@ public abstract class RoleBoundaryFixture {
     private final DepartmentEntity targetDepartment = entityDepartment(1L, false);
     public final UserEntity target =
         new UserEntity("target", "encoded", "目标", targetDepartment, true);
-    private final StructuredAuthenticationService auth =
+    public final StructuredAuthenticationService auth =
         mock(StructuredAuthenticationService.class);
     public final StructuredDepartmentScopeService scope =
         mock(StructuredDepartmentScopeService.class);
     public final StructuredPersonnelAuthority authority = mock(StructuredPersonnelAuthority.class);
     public final StructuredEffectivePermissionService effective =
         mock(StructuredEffectivePermissionService.class);
-    private final StructuredGlobalManagementAccess access =
-        mock(StructuredGlobalManagementAccess.class);
     public final RequestContext requests = mock(RequestContext.class);
     public final RoleJpaRepository roles = mock(RoleJpaRepository.class);
     public final UserJpaRepository users = mock(UserJpaRepository.class);
@@ -135,9 +133,8 @@ public abstract class RoleBoundaryFixture {
       when(departments.ancestorIds(1L)).thenReturn(Set.of(1L, 2L));
       ReflectionTestUtils.setField(target, "id", 2L);
       when(users.findById(2L)).thenReturn(Optional.of(target));
-      doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
-          .when(access)
-          .write(any(), any());
+      StructuredGlobalManagementAccess access = new StructuredGlobalManagementAccess(
+          auth, requests, effective, scope, mock(StructuredMaintenanceGuard.class));
       service =
           new StructuredRoleService(
               () -> Set.of("rbac"),
@@ -148,7 +145,8 @@ public abstract class RoleBoundaryFixture {
               effective,
               requests,
               authority,
-              departments);
+              departments,
+              mock(ApiOperationCatalog.class));
       personnel =
           new StructuredUserManagementService(
               () -> Set.of("rbac"),
@@ -160,37 +158,37 @@ public abstract class RoleBoundaryFixture {
               users,
               authority,
               roles,
-              departments);
+              departments,
+              mock(PasswordHashing.class));
     }
   }
 
   /** DDD门禁输入仅来自领域对象与端口，不引用实体作为领域决策。 */
   public final class DddFixture {
-    public final CurrentIdentity actor = new CurrentIdentity(1L, "actor", 2L);
+    public final CurrentIdentity actor = new CurrentIdentity(1L, "actor", 1L);
     public final UserRepository users = mock(UserRepository.class);
     public final RoleRepository roles = mock(RoleRepository.class);
     public final OrganizationRepository organizations = mock(OrganizationRepository.class);
     public final DddRequestAccess requests = mock(DddRequestAccess.class);
-    private final DddWrite writes = mock(DddWrite.class);
     public final DddRoleService service;
 
-    /** 全局写协议仍由独立测试覆盖，这里仅触发定义资格的重读。 */
+    /** 使用实际写编排和可信根门禁，测试替身提供事务和仓储事实。 */
     public DddFixture() {
       when(requests.require(HEADER)).thenReturn(actor);
       when(organizations.load()).thenReturn(new OrganizationFacts(1L, List.of(root, child)));
-      doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
-          .when(writes)
-          .global(any(), any());
+      DddManagementAccess access = new DddManagementAccess(requests, new DddScope(organizations));
+      DddWrite writes = new DddWrite(mock(MaintenanceProtection.class), requests, access);
       service =
           new DddRoleService(
               () -> Set.of("rbac"),
               roles,
               mock(PermissionRepository.class),
-              mock(ManagementAccessUseCase.class),
+              access,
               writes,
               requests,
               users,
-              organizations);
+              organizations,
+              mock(ApiOperationCatalog.class));
     }
   }
 }

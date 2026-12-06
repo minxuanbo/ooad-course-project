@@ -1,37 +1,40 @@
-<script setup>
+<script setup lang="ts">
+import { queryPath } from '../lib/http-query.ts'
+import type { GetQuery, HttpMethod, System } from '../types/contracts'
+import { errorStatus, errorField } from '../lib/http-error.ts'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, canRoute, notify, refreshSession, session } from '../api.js'
-import { applicationEnabled, errorText, RequestGeneration, resourcePageAvailable } from '../lib/presentation.js'
+import { api, canRoute, notify, refreshSession, session } from '../api.ts'
+import { applicationEnabled, errorText, RequestGeneration, resourcePageAvailable } from '../lib/presentation.ts'
 import PageActions from '../components/PageActions.vue'
 import Pagination from '../components/Pagination.vue'
 import Modal from '../components/Modal.vue'
 import AppIcon from '../components/AppIcon.vue'
 
 const router = useRouter()
-const rows = ref([]), page = ref(0), total = ref(0), q = ref(''), enabled = ref('')
+const rows = ref<System[]>([]), page = ref(0), total = ref(0), q = ref(''), enabled = ref<'' | NonNullable<GetQuery<'/systems/page'>['enabled']>>('')
 const busy = ref(false), saving = ref(false), error = ref(''), actionError = ref('')
-const editing = ref(null), changing = ref(null), actionDenied = ref(false)
+const editing = ref<(System & { create?: false }) | { create: true } | null>(null), changing = ref<System | null>(null), actionDenied = ref(false)
 const configurationNeeded = ref(false)
 const form = ref({ code: '', name: '' })
 const generation = new RequestGeneration()
-const may = (method, path) => canRoute(method, path, true)
+const may = (method: HttpMethod, path: string) => canRoute(method, path, true)
 const canReadConfiguration = () =>
   session.me?.user.managementLevel === 5 && may('GET', '/systems/{id}/onboarding')
 let active = true
 
 /** 本系统直接进入原有资源维护，外部应用进入当前应用的配置。 */
-function canConfigure(system) {
+function canConfigure(system: System) {
   return system.code === 'rbac' ? resourcePageAvailable(canRoute) : canReadConfiguration()
 }
 
-function configure(system) {
+function configure(system: System) {
   if (canConfigure(system)) {
     return router.push(system.code === 'rbac' ? '/resources' : '/applications/' + system.id + '/onboarding')
   }
 }
 
-function canChange(system) {
+function canChange(system: System) {
   if (applicationEnabled(system)) return may('DELETE', '/systems/{id}')
   return may('PATCH', '/systems/{id}') &&
     (system.code === 'rbac' || session.me?.user.managementLevel === 5)
@@ -43,10 +46,10 @@ async function load(next = 0) {
   busy.value = true
   error.value = ''
   rows.value = []
-  const query = new URLSearchParams({ page: next, size: 20, q: q.value.trim() })
-  if (enabled.value !== '') query.set('enabled', enabled.value)
   try {
-    const result = await api('/systems/page?' + query)
+    const result = await api(queryPath('/systems/page', {
+      page: next, size: 20, q: q.value.trim(), enabled: enabled.value || undefined,
+    }))
     if (!generation.current(version)) return
     rows.value = result.items
     total.value = result.total
@@ -59,7 +62,7 @@ async function load(next = 0) {
 }
 
 /** 应用的名称和启停由相应操作分别维护。 */
-function edit(system = null) {
+function edit(system: System | null = null) {
   if (saving.value || !may(system ? 'PATCH' : 'POST', system ? '/systems/{id}' : '/systems')) return
   editing.value = system || { create: true }
   form.value = { code: system?.code || '', name: system?.name || '' }
@@ -67,17 +70,24 @@ function edit(system = null) {
   actionDenied.value = false
 }
 
+function maySaveApplication() {
+  return editing.value?.create
+    ? may('POST', '/systems')
+    : may('PATCH', '/systems/{id}')
+}
+
 /** 新应用停用期间即可配置资源。 */
 async function save() {
-  if (!editing.value || saving.value || actionDenied.value) return
+  if (!editing.value || saving.value || actionDenied.value || !maySaveApplication()) return
   saving.value = true
   actionError.value = ''
   try {
-    const creating = editing.value.create === true
-    const system = await api(creating ? '/systems' : '/systems/' + editing.value.id,
-      creating ? 'POST' : 'PATCH', creating
-        ? { code: form.value.code.trim(), name: form.value.name.trim() }
-        : { name: form.value.name.trim() })
+    const target = editing.value
+    const creating = target.create === true
+    const name = form.value.name.trim()
+    const system = creating
+      ? await api('/systems', 'POST', { code: form.value.code.trim(), name })
+      : await api(`/systems/${target.id}`, 'PATCH', { name })
     if (!active) return
     editing.value = null
     notify(creating ? '应用已登记，可配置 API 和权限。' : '应用资料已保存。')
@@ -88,14 +98,14 @@ async function save() {
     }
   } catch (e) {
     actionError.value = errorText(e)
-    if (e.status === 403) actionDenied.value = true
+    if (errorStatus(e) === 403) actionDenied.value = true
   } finally {
     saving.value = false
   }
 }
 
 /** 启用和停用前先显示对登录及权限请求的影响。 */
-function change(system) {
+function change(system: System) {
   if (saving.value || !canChange(system)) return
   changing.value = system
   actionError.value = ''
@@ -106,7 +116,7 @@ function change(system) {
 function configureFromChange() {
   const system = changing.value
   changing.value = null
-  return configure(system)
+  if (system) return configure(system)
 }
 
 /** 停用影响下一请求，重新启用使用原编号及现有授权。 */
@@ -118,16 +128,16 @@ async function confirmChange() {
   actionError.value = ''
   configurationNeeded.value = false
   try {
-    await api('/systems/' + system.id, stopping ? 'DELETE' : 'PATCH',
-      stopping ? undefined : { enabled: true })
+    if (stopping) await api(`/systems/${system.id}`, 'DELETE')
+    else await api(`/systems/${system.id}`, 'PATCH', { enabled: true })
     changing.value = null
     notify('应用启用状态已更新。')
     await refreshSession()
     await load(page.value)
   } catch (e) {
     actionError.value = errorText(e)
-    if (e.status === 403) actionDenied.value = true
-    if (!stopping && e.code === 'ONBOARDING_INVALID') configurationNeeded.value = canConfigure(system)
+    if (errorStatus(e) === 403) actionDenied.value = true
+    if (!stopping && errorField(e, 'code') === 'ONBOARDING_INVALID') configurationNeeded.value = canConfigure(system)
   } finally {
     saving.value = false
   }
@@ -141,7 +151,7 @@ onUnmounted(() => {
 </script>
 <template>
   <PageActions :busy="busy || saving" @refresh="load(page)">
-    <button class="primary icon-label" :disabled="busy || saving || !may('POST', '/systems')"
+    <button v-if="may('POST', '/systems')" class="primary icon-label" :disabled="busy || saving"
       :title="!may('POST', '/systems') ? '没有新增应用的权限' : ''" @click="edit()">
       <AppIcon name="plus" />新增应用
     </button>
@@ -160,11 +170,11 @@ onUnmounted(() => {
         <td>{{ system.name }}</td><td class="mono">{{ system.code }}</td>
         <td><span class="badge" :class="{ green: applicationEnabled(system) }">{{ applicationEnabled(system) ? '已启用' : '已停用' }}</span></td>
         <td class="row-actions">
-          <button class="text-button" :disabled="busy || saving || !canConfigure(system)" @click="configure(system)">
+          <button v-if="canConfigure(system)" class="text-button" :disabled="busy || saving" @click="configure(system)">
             {{ system.code === 'rbac' ? '资源与API' : '配置应用' }}
           </button>
-          <button class="text-button" :disabled="saving || !may('PATCH', '/systems/{id}')" title="需具备应用资料维护权限" @click="edit(system)">编辑</button>
-          <button class="text-button" :class="{ danger: applicationEnabled(system) }" :disabled="saving || !canChange(system)" title="需具备对应启用或停用权限" @click="change(system)">{{ applicationEnabled(system) ? '停用' : '启用' }}</button>
+          <button v-if="may('PATCH', '/systems/{id}')" class="text-button" :disabled="saving" title="需具备应用资料维护权限" @click="edit(system)">编辑</button>
+          <button v-if="canChange(system)" class="text-button" :class="{ danger: applicationEnabled(system) }" :disabled="saving" title="需具备对应启用或停用权限" @click="change(system)">{{ applicationEnabled(system) ? '停用' : '启用' }}</button>
         </td>
       </tr><tr v-if="!rows.length"><td colspan="4" class="empty">{{ busy ? '正在读取应用…' : error ? '应用读取失败' : '暂无匹配应用' }}</td></tr></tbody>
     </table></div>
@@ -176,7 +186,7 @@ onUnmounted(() => {
       <label>系统名称<input v-model="form.name" required maxlength="191" :disabled="saving" /></label>
       <p v-if="editing.create" class="muted">应用登记后处于停用状态，可以先配置 API 和权限。</p>
       <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
-      <footer class="dialog-actions"><button type="button" class="secondary" :disabled="saving" @click="editing = null">取消</button><button class="primary" :disabled="saving || actionDenied || !form.name.trim()">保存</button></footer>
+      <footer class="dialog-actions"><button type="button" class="secondary" :disabled="saving" @click="editing = null">取消</button><button v-if="!actionDenied && maySaveApplication()" class="primary" :disabled="saving || !form.name.trim()">保存</button></footer>
     </form>
   </Modal>
   <Modal v-if="changing" :title="applicationEnabled(changing) ? '停用应用' : '启用应用'" :busy="saving" @close="changing = null">
@@ -188,7 +198,7 @@ onUnmounted(() => {
     <footer class="dialog-actions">
       <button class="secondary" :disabled="saving" @click="changing = null">取消</button>
       <button v-if="configurationNeeded" class="primary" :disabled="saving" @click="configureFromChange">配置应用</button>
-      <button v-else class="primary" :disabled="saving || actionDenied" @click="confirmChange">{{ applicationEnabled(changing) ? '确认停用' : '确认启用' }}</button>
+      <button v-else-if="!actionDenied && canChange(changing)" class="primary" :disabled="saving" @click="confirmChange">{{ applicationEnabled(changing) ? '确认停用' : '确认启用' }}</button>
     </footer>
   </Modal>
 </template>

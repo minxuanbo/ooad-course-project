@@ -81,6 +81,7 @@ public class JpaOrganizationRepositoryAdapter implements OrganizationRepository 
           } else {
             row = rows.findById(value.id()).orElseThrow();
             row.rename(value.name());
+            if (value.deleted() && !row.isDeleted()) rows.deleteRoleRules(value.id());
             row.setDeleted(value.deleted());
           }
           return JpaDomainMapper.department(rows.saveAndFlush(row));

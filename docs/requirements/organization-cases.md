@@ -7,6 +7,7 @@
 - 前置与等价类。两同级部门及各自下级、重名人员、启停人员、重复角色、包含通配符的文字；未知和已删除节点；有权及无权主体。
 - 操作。读取完整目录，再查询其他分支和组合过滤。
 - 预期。返回真实父子关系及符合全部条件的分页结果；缺读取权 403；指定不存在的部门 404，缺 departmentId 的 DIRECT 400。
+- JPA 部门范围用例。用根、部门、项目和兄弟部门组成夹具。向上查询返回自身及有效祖先，向下查询返回自身及有效后代。不存在或已删除的起点返回空集。用隔离事务模拟有子项的墓碑，分别核对向上和向下的递归路径都止于墓碑。 [部门目录和 JPA 范围用例](../../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java)
 
 ## TC-R07 · 总览按管理范围
 
@@ -24,13 +25,13 @@
 
 - 前置与等价类。目标包含本人、同级、较低级与上级。目标部门分别是本部、下级、外部、未知、墓碑；账号持有适用与不适用部门角色。
 - 操作。逐类停用或调动，核对旧 JWT、归属、职位和角色。
-- 预期。范围和级别均满足才提交；合法调动保留人员 ID 与职位；失败不改变原关系。停用令牌失效。
+- 预期。范围和级别均满足才提交。合法调动保留人员 ID 与职位。两处任职节点均适用的部门角色保留，其他部门关联同事务撤回。已有失效关联调往允许节点时也不会生效。失败保留原关系，停用使令牌失效。
 
 ## TC-R10 · 新增、改名和删除部门
 
-- 前置与等价类。遍历四种部门类型的合法或非法父子组合。名称空白、1、100、101 字符及同父重名、异父同名。目标为根、空节点、有人、有效下级、有角色及范围外。
+- 前置与等价类。遍历四种部门类型的合法或非法父子组合。名称空白、1、100、101 字符及同父重名、异父同名。目标为根、空节点、有人、有效下级、仍是历史角色归属、仅有可用配置及范围外节点。
 - 操作。分别新增、改名、删除并读回。
-- 预期。合法操作提交，改名保留 ID，删除逻辑隐藏。非法类型或参数 400，同父重名及不可删状态 409，越界写拒绝。
+- 预期。合法操作提交，改名保留 ID，删除逻辑隐藏并清理节点自身的可用配置，保留共享角色和其他节点配置。历史归属仍阻止删除。非法类型或参数 400，同父重名及不可删状态 409，越界写拒绝。
 
 ## TC-R11 · 全量读取与写入标记
 
@@ -51,8 +52,22 @@
 - 操作。对各接口分别查询，比较相邻页、排序及 total。
 - 预期。省略参数返回第 0 页、大小 20。合法输入按稳定顺序分页，超末页 `items` 为空且 `total` 保留。非法参数返回 400。候选先应用授予限制再计数。
 
+候选快照用例在实际计数返回后暂停取页。同一隔离库中另一个 HTTP 请求启用候选，提交后恢复原查询。原响应的总数、条目数与 ID 均来自启用前，同一令牌下一次请求可读到启用后的两个候选。 [候选分页与快照源码](../../backend/src/test/java/com/municipal/rbaccore/r12/R12AssignableRolesPaginationHttpTest.java)
+
+## TC-R39 · 新增员工
+
+- 前置与等价类。有权与缺新增 API 操作者；目标部门分别为管理子树内、祖先/兄弟越界、未知、已删除、空；工号/姓名首尾空白与 1、100、101 字符；工号或手机号与既有用户冲突；手机号空白；缺口令，纯 ASCII 与中文输入的 UTF-8 字节边界。
+- 操作。经 `POST /api/users` 新增并回读数据库与列表，核对响应字段、口令哈希与角色集合。
+- 预期。合法输入在锁后校验写资格、部门范围与标识唯一性后创建，返回 201，部门与可选字段落库，口令只存 BCrypt 哈希，响应与日志不含口令或手机号，新账号无角色。缺新增 API 403 PERMISSION_DENIED；越界 403 MANAGEMENT_SCOPE_DENIED；共同根范围未知部门 404；标识冲突 409 DATA_CONFLICT；非法输入 400。失败不产生部分记录。 [新增员工 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r39/R39PersonnelCreateHttpTest.java)
+
+## TC-R40 · 人员列表管理员前置排序
+
+- 前置与等价类。真实初始化来源含唯一 BOOTSTRAP 管理员（工号可自定义），其余为员工；默认列表、翻页、按不含管理员的部门直属筛选。
+- 操作。读取人员列表各页并与数据库核实首条及顺序。
+- 预期。管理员按初始化来源识别并置于数据库分页前首位，工号可自定义；其余按 id 稳定升序，跨页 ID 无重复；筛选排除管理员时不插回。 [管理员排序](../../backend/src/test/java/com/municipal/rbaccore/r40/R40InitialAdministratorOrderingHttpTest.java)
+
 ## 已有覆盖与缺口
 
-测试分别检查全组织目录、总览范围、部门名单入口、管理写保护和分页。 [回归结果](../testing-acceptance.md)
+测试分别检查全组织目录、总览范围、部门名单入口、管理写保护、新增员工、管理员排序和分页。 [回归结果](../testing-acceptance.md)
 
 [R06 人员目录和筛选](../../backend/src/test/java/com/municipal/rbaccore/r06/R06PersonnelDirectoryHttpTest.java) · [R06 部门目录 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java) · [R08 人员角色维护 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r08/R08PersonnelRoleMaintenanceHttpTest.java) · [R08 部门节点浏览器](../../frontend/e2e/r08-structured.spec.mjs) · [R11 越界写入浏览器](../../frontend/e2e/r11-structured.spec.mjs) · [R12 分页矩阵](../../backend/src/test/java/com/municipal/rbaccore/r12/R12ManagementPaginationContractTest.java)

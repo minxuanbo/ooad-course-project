@@ -4,11 +4,12 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.RoleDepartmentPredicates;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
 import com.municipal.rbaccore.service.ddd.domain.repository.RoleRepository;
 import com.municipal.rbaccore.service.port.role.RoleType;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -24,6 +25,7 @@ public class JpaRoleRepositoryAdapter implements RoleRepository {
   private final PermissionJpaRepository permissions;
   private final DepartmentJpaRepository departments;
   private final ApplicationSystemJpaRepository systems;
+  private final UserJpaRepository users;
 
   /** 按编号加载完整角色，包含停用与外系统关联。 */
   @Override
@@ -46,6 +48,13 @@ public class JpaRoleRepositoryAdapter implements RoleRepository {
     Specification<RoleEntity> specification =
         (root, query, builder) ->
             builder.and(
+                RoleDepartmentPredicates.catalog(
+                    root,
+                    query,
+                    builder,
+                    criteria.policyDepartmentId(),
+                    criteria.policyAncestors(),
+                    criteria.policyAllowed()),
                 criteria.type() == null
                     ? builder.conjunction()
                     : builder.equal(root.get("type"), RoleType.valueOf(criteria.type().name())),
@@ -67,7 +76,26 @@ public class JpaRoleRepositoryAdapter implements RoleRepository {
         page -> page.stream().map(JpaDomainMapper::roleSummary).toList());
   }
 
-  /** 对已有连接相同的项不重复插入，约束错误在此边界翻译。 */
+  /** 关系变更要保护节点内每一条持有记录。 */
+  @Override
+  public boolean assignedInDepartment(Role.DepartmentRule rule) {
+    return users.existsByDepartmentIdAndRolesId(rule.departmentId(), rule.roleId());
+  }
+
+  /** 在事务内更新集合的单一键，不重写角色的其他字段。 */
+  @Override
+  public void saveDepartmentRule(Role.DepartmentRule rule) {
+    JpaWriteErrors.persist(
+        "部门角色配置",
+        false,
+        () -> {
+          RoleEntity role = rows.findById(rule.roleId()).orElseThrow();
+          role.setDepartmentRule(rule.departmentId(), rule.allowed());
+          return rows.save(role);
+        });
+  }
+
+  /** 将聚合的完整直接授权同步到托管集合，约束错误在此边界翻译。 */
   @Override
   public Role save(Role value) {
     return JpaWriteErrors.persist(
@@ -81,16 +109,16 @@ public class JpaRoleRepositoryAdapter implements RoleRepository {
           row.rename(value.name());
           row.setEnabled(value.enabled());
           if (value.type() == Role.Type.DEPARTMENT_CUSTOM)
-            row.belongTo(departments.getReferenceById(value.ownerDepartment().id()));
+            row.belongTo(
+                value.ownerDepartment() == null
+                    ? null
+                    : departments.getReferenceById(value.ownerDepartment().id()));
           else if (value.type() == Role.Type.APPLICATION_PRESET)
             row.presetFor(systems.getReferenceById(value.application().id()));
           else row.setManagementLevel(value.managementLevel());
           Set<Long> ids =
               value.permissions().stream().map(Permission::id).collect(Collectors.toSet());
-          List.copyOf(row.getPermissions()).stream()
-              .filter(item -> !ids.contains(item.getId()))
-              .forEach(row::revokePermission);
-          permissions.findAllById(ids).forEach(row::grantPermission);
+          row.replacePermissions(permissions.findAllById(ids));
           return JpaDomainMapper.role(rows.saveAndFlush(row));
         });
   }

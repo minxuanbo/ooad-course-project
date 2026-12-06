@@ -287,12 +287,12 @@ public abstract class ManagementHttpFixture {
     assertEquals(10001, bootstrap.initialize(TestProjectPaths.sources()).createdAssignments());
     assertEquals(5, roles.count());
     assertEquals(10001, jdbc.queryForObject("SELECT count(*) FROM user_roles", Integer.class));
-    assertEquals(34, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
+    assertEquals(36, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
     assertEquals(
-        7,
+        8,
         jdbc.queryForObject("SELECT count(*) FROM permissions WHERE type='MENU'", Integer.class));
     assertEquals(
-        34,
+        35,
         jdbc.queryForObject("SELECT count(*) FROM permissions WHERE type='BUTTON'", Integer.class));
     assertEquals(
         0,
@@ -310,7 +310,7 @@ public abstract class ManagementHttpFixture {
             Integer.class));
     assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM bootstrap_receipts", Integer.class));
     assertEquals(
-        14,
+        15,
         jdbc.queryForObject(
             "SELECT count(*) FROM information_schema.tables WHERE table_schema=DATABASE()",
             Integer.class));
@@ -326,15 +326,6 @@ public abstract class ManagementHttpFixture {
   protected AuditEvent snapshotEvent(String username, String requestId) {
     return new AuditEvent(
         null, username, "AUTHORIZATION", true, requestId, "ALLOWED", "GET", LOGS, 200);
-  }
-
-  /** 参数错误与凭据错误均不得返回成功身份。 */
-  protected void assertLoginError(Map<String, Object> input, int status) throws Exception {
-    ResponseEntity<String> response = request("POST", LOGIN, null, input);
-    assertEquals(status, response.getStatusCode().value());
-    JsonNode error = body(response);
-    if (status == 401) assertEquals("LOGIN_FAILED", error.path("code").asText());
-    assertTrue(error.path("data").isNull());
   }
 
   /** 对照数据库真值检查身份映射，避免两个空对象相等掩盖姓名和工号丢失。 */

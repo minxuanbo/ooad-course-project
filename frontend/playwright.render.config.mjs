@@ -11,7 +11,8 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: 'http://127.0.0.1:5196',
-    channel: 'chrome',
+    // 默认使用本机 Chrome；无 Chrome 的环境可用 PW_RENDER_CHANNEL=msedge 等显式覆盖。
+    channel: process.env.PW_RENDER_CHANNEL ?? 'chrome',
     viewport: { width: 1280, height: 800 },
   },
   webServer: {

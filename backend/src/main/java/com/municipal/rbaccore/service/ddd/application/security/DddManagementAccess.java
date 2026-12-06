@@ -20,10 +20,11 @@ public class DddManagementAccess implements ManagementAccessUseCase {
 
   /** 实际API和可信共同根同时成立才允许访问。 */
   @Override
-  public void require(String header) {
+  public CurrentIdentity require(String header) {
     CurrentIdentity actor = requests.require(header);
     if (!OrganizationPolicy.global(scope.facts(), actor.departmentId())) {
       throw BusinessException.scopeDenied();
     }
+    return actor;
   }
 }

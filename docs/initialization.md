@@ -103,14 +103,14 @@ name用于人员理解，code保持稳定，不能按中文名称鉴权。两套
 | rbac.roles.permissions.write | 配置角色权限 |
 | rbac.logs.read | 查询鉴权日志 |
 
-默认34个BUTTON分别映射实际API，7个MENU显式映射本页读取API；rbac.login独立无父项。管理员初始化具备全部项，三种人员管理角色增加登录资格，普通员工仍无RBAC登录权限。已有来源回执不会因重跑自动补授新目录；既有环境的兼容处理须在另行授权发布时备份并核对，不由产品启动偷偷重授。
+36 个独立操作权限分别映射实际 API，其中 `rbac.login` 为目录根，其余 35 个为按钮。七个业务菜单位于根下，并显式映射本页基础读取。人员管理菜单映射人员列表和部门树。系统管理员初始化具备全部项。新增员工和查看人员有效权限默认仅授予系统管理员。单独授予查看人员有效权限后可查全组织，普通员工初始化无 RBAC 登录权限。已有回执继续保护原配置；若已初始化环境的人员菜单缺少部门树读取，获授权的管理员可在“资源与API”中为该菜单显式补上 `GET /api/departments/tree`。产品启动和重复初始化保留已保存映射及授予关系。原有库中的人员权限详情仍取决于数据库是否已登记并授予该操作。
 
 ## 8. 业务目录与角色来源
 
 正式部署仅初始化RBAC与课程；其他原表系统不进入正式目录或授权集合。原权限表保留为来源和离线原型。新增应用由应用管理登记，初始停用，完成资源配置后可启用。
 
 
-课程首次配置将3角色标为APPLICATION_PRESET并关联来源ApplicationSystem，无管理级别；五基础角色SYSTEM_BUILTIN无所属部门/应用。新建DEPARTMENT_CUSTOM必须有效ownerDepartmentId，GLOBAL_CUSTOM保留旧全局角色语义，不能根据名称猜分类。定义、选权与启停由管理员维护；领导只分配/撤回，不在初始化时任意认领既有角色。
+课程首次配置将3角色标为APPLICATION_PRESET并关联来源ApplicationSystem，无管理级别；五基础角色SYSTEM_BUILTIN无所属部门/应用。DEPARTMENT_CUSTOM 的共享定义可以先独立创建，再由各节点配置可用资格。旧定义保留 ownerDepartmentId 作为历史子树兼容，GLOBAL_CUSTOM 延续管理员专用授撤。来源分类来自显式字段。定义、选权与启停由管理员维护；领导只分配/撤回，不在初始化时任意认领既有角色。
 
 部署离线首次阶段在RBAC核心导入后，只显式执行deploy/initialize_deployment.py配置真实课程；镜像不携带其他业务目录初始化脚本或权限Excel。交付全新库首次SQL，既有环境先备份和演练后单独兼容，不重跑首次授权，不把CREATE IF NOT EXISTS当成旧库升级。
 
@@ -168,7 +168,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON rbac_core.* TO 'rbac_local'@'localhost';
 SHOW TABLES;
 ```
 
-应有14张表。两份SQL是新库首次结构，不是升级脚本；应用`ddl-auto=validate`、`sql.init.mode=never`，启动不会建表、导入或重授角色。其他操作系统可使用等价的环境变量和MySQL客户端命令。
+应有 15 张表，包含部门可用角色关系表。两份 SQL 定义新库首次结构。应用使用 `ddl-auto=validate` 和 `sql.init.mode=never`；启动只校验结构。其他操作系统可使用等价的环境变量和 MySQL 客户端命令。
 
 <a id="reproduction-3-配置、导入及首次授权"></a>
 
@@ -198,7 +198,7 @@ java '-Dloader.main=com.municipal.rbaccore.bootstrap.BootstrapAuthorizationComma
 java '-Dloader.main=com.municipal.rbaccore.bootstrap.BootstrapAuthorizationCommand' -cp backend/target/rbac0-0.1.0.jar org.springframework.boot.loader.launch.PropertiesLauncher
 ```
 
-首次核对值：110有效组织、10000员工加独立admin、根直属11人；五角色人数1/64/106/72/9758，固定级别5/4/3/2/1；核心阶段仅1个rbac系统及34个独立操作API资源；课程独立配置后共2项，不导入其他业务目录。普通员工默认无RBAC管理权限，拒绝登录属于正确结果。
+首次核对值：110有效组织、10000员工加独立admin、根直属11人；五角色人数1/64/106/72/9758，固定级别5/4/3/2/1；核心阶段仅1个rbac系统及36个独立操作API资源；课程独立配置后共2项，不导入其他业务目录。普通员工默认无RBAC管理权限，拒绝登录属于正确结果。
 
 <a id="reproduction-4-分别启动前后端"></a>
 
@@ -229,7 +229,7 @@ npm run dev
 ### 5. 建议组员依次检查
 
 1. admin用独立配置口令登录，检查总览、部门、人员、角色、资源和日志；员工工号或手机号用员工口令定位同一账号，普通员工默认403管理准入。
-2. 初始三管理角色只在本人子树查询和维护；同级领导、本人和上级只读。授下级为本级后，原管理者后续不能再改该目标，需更高级管理者处理。
+2. 初始三管理角色按获准 API 查询全组织。总览、可授候选和管理写入使用本人管理范围；同级领导、本人和上级只读。授下级为本级后，原管理者后续不能再改该目标，需更高级管理者处理。
 3. 人员职位只读；角色停用与账号启用分别展示。角色/权限整体替换先读完整已保存集合，失败不能当空选覆盖；空选、非空共享配置都明确确认影响。
 4. 部门按连续子树显示，直属/含下级人数不重计；新增类型受父级限制，只删无人无下级且非根节点，无层级调整。局部不能改删本人、上级或平级。
 5. 另一个管理员撤权后，旧令牌的新请求立即按最新权限拒绝；前端403后更新实际能力并禁用失效提交，500/网络失败安全重试。

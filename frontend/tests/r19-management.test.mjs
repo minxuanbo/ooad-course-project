@@ -16,7 +16,7 @@ test('TC-R19 跨应用映射候选从目标权限所属系统开始，已选集�
         ]
       return { items: [], total: 0 }
     },
-    { kind: 'apis', readPath: '/permissions/7/apis', savePath: '/permissions/7/apis', systemId: 9 },
+    { kind: 'apis', targetId: 7, systemId: 9 },
   )
   await page.run('loadInitial()')
   assert.ok(paths.some((path) => path.startsWith('/api-resources?') && path.includes('systemId=9')))

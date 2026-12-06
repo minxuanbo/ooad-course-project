@@ -1,15 +1,17 @@
-<script setup>
-import { ref, onMounted, onUnmounted, useId } from 'vue'
+<script setup lang="ts">
+import { inject, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
+import { suspendedWorkspaceKey } from '../lib/workspaces.ts'
 defineProps({ title: String, busy: Boolean, drawer: Boolean })
 const emit = defineEmits(['close'])
-const dialog = ref(null)
+const dialog = ref<HTMLDialogElement | null>(null)
 const titleId = useId()
-let previous
+const workspaceSuspended = inject(suspendedWorkspaceKey)
+let previous: HTMLElement | null = null
 /** 在首尾循环Tab焦点；原生模态仍负责背景不可交互和Escape事件。 */
-function containTab(event) {
-  if (event.key !== 'Tab') return
+function containTab(event: KeyboardEvent) {
+  if (event.key !== 'Tab' || !dialog.value) return
   const controls = [
-    ...dialog.value.querySelectorAll('button, input, select, textarea, a[href], [tabindex]'),
+    ...dialog.value.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]'),
   ].filter(
     (element) =>
       element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length,
@@ -21,16 +23,24 @@ function containTab(event) {
     dialog.value.focus()
   } else if (event.shiftKey && document.activeElement === first) {
     event.preventDefault()
-    last.focus()
+    last?.focus()
   } else if (!event.shiftKey && document.activeElement === last) {
     event.preventDefault()
     first.focus()
   }
 }
+function show() {
+  if (dialog.value && !dialog.value.open && !workspaceSuspended?.value) dialog.value.showModal()
+}
 onMounted(() => {
-  previous = document.activeElement
-  dialog.value.showModal()
+  previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  show()
 })
+/** 暂停时释放浏览器的模态焦点限制；权限恢复后打开原表单。 */
+if (workspaceSuspended) watch(workspaceSuspended, (suspended) => {
+  if (suspended) dialog.value?.close()
+  else nextTick(show)
+}, { flush: 'sync' })
 onUnmounted(() => {
   dialog.value?.close()
   previous?.focus()

@@ -10,7 +10,9 @@ import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
+import com.municipal.rbaccore.service.port.security.PasswordHashing;
 import com.municipal.rbaccore.service.port.user.*;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -32,40 +34,69 @@ public class DddUserManagementService implements UserManagementUseCase {
   private final DddScope scope;
   private final DddRequestAccess requests;
   private final DddWrite writes;
+  private final PasswordHashing encoder;
+
+  /** 新增员工在根锁后校验实际写资格、目标部门范围与登录标识唯一性，口令只保存哈希。 */
+  @Override
+  public UserWithRolesResult create(String header, CreateUserCommand command) {
+    return writes.scoped(
+        header,
+        actor -> {
+          OrganizationFacts organization = scope.facts();
+          Long departmentId = command.getDepartmentId();
+          scope.filter(organization, actor.departmentId(), departmentId);
+          Department department =
+              organizations
+                  .find(new Department.Key(departmentId))
+                  .filter(node -> !node.deleted())
+                  .orElseThrow(BusinessException::scopeDenied);
+          checkUnique(command);
+          User user =
+              new User(
+                  null,
+                  command.getUsername().trim(),
+                  encoder.encode(command.getPassword()),
+                  command.getName().trim(),
+                  command.getPhone(),
+                  command.getPosition(),
+                  department,
+                  true,
+                  Set.of());
+          return DddResults.updated(users.create(user));
+        });
+  }
+
+  /** 工号与手机号跨用户不碰撞，任一字段被占用即拒绝，不能取第一条或部分写入。 */
+  private void checkUnique(CreateUserCommand command) {
+    String username = command.getUsername().trim();
+    if (!users.match(new User.LoginIdentity(username)).isEmpty()) {
+      throw new BusinessException(409, "DATA_CONFLICT", "工号已被占用");
+    }
+    String phone = command.getPhone();
+    if (phone != null && !phone.isBlank()) {
+      String normalized = phone.trim();
+      if (!normalized.equals(username)
+          && !users.match(new User.LoginIdentity(normalized)).isEmpty()) {
+        throw new BusinessException(409, "DATA_CONFLICT", "手机号已被占用");
+      }
+    }
+  }
 
   /** 返回全部已保存角色，包含停用与不可再授项目。 */
   @Override
   public UserRolesResult roles(String header, Long id) {
     CurrentIdentity actor = authentication.require(header);
     OrganizationFacts organization = scope.facts();
-    AuthorizationFacts targetFacts = authorization.facts(new User.Key(id)).orElseThrow(
-        () -> new BusinessException(404, "RESOURCE_NOT_FOUND", "人员不存在"));
+    AuthorizationFacts targetFacts =
+        authorization
+            .facts(new User.Key(id))
+            .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "人员不存在"));
     User user = targetFacts.user();
-    Set<Long> owners = scope.filter(organization, actor.departmentId(), null).departmentIds();
-    Set<String> systemCodes = applications.codes();
-    AuthorizationFacts operator = operator(actor.id());
-    Set<Long> allowed = subset(operator);
-    boolean custom = customPermitted(operator.user(), organization);
-    boolean editable = owners.contains(user.department().id())
-        && RoleAssignmentPolicy.canManage(
-            operator.user(), OrganizationPolicy.global(organization, actor.departmentId()), user);
-    java.util.List<Long> locked =
-        user.roles().stream()
-            .filter(
-                role ->
-                    !editable
-                        || !RoleAssignmentPolicy.canRemove(
-                            role,
-                            operator.user().level(),
-                            custom,
-                            allowed,
-                            systemCodes,
-                            owners,
-                            targetFacts.ancestorIds()))
-            .map(Role::id)
-            .sorted()
-            .toList();
-    return new UserRolesResult(DddResults.updated(user), DddResults.assigned(user), locked);
+    UserRoleAssignment assignment =
+        new UserRoleAssignment(
+            operator(actor.id()), targetFacts, organization, applications.codes());
+    return new UserRolesResult(
+        DddResults.updated(user), DddResults.assigned(user), assignment.lockedRoleIds());
   }
 
   /** 校验目标后将明确的授权子集条件传给分页仓储。 */
@@ -76,7 +107,8 @@ public class DddUserManagementService implements UserManagementUseCase {
     CurrentIdentity actor = authentication.require(header);
     OrganizationFacts organization = scope.facts();
     AuthorizationFacts operator = operator(actor.id());
-    requireEditable(operator.user(), organization, target(actor, organization, id));
+    User target = target(actor, organization, id);
+    requireEditable(operator.user(), organization, target);
     DomainPage<Role> page =
         authorization.candidates(
             new AuthorizationFacts.AssignableRoleCriteria(
@@ -88,7 +120,8 @@ public class DddUserManagementService implements UserManagementUseCase {
                 query.getSize(),
                 applications.codes(),
                 scope.filter(organization, actor.departmentId(), null).departmentIds(),
-                operator(id).ancestorIds()));
+                OrganizationPolicy.ancestors(organization, target.department().id()),
+                target.department().id()));
     return new AssignableRolePageResult(
         page.items().stream().map(DddResults::role).toList(),
         page.total(),
@@ -104,47 +137,13 @@ public class DddUserManagementService implements UserManagementUseCase {
         actor -> {
           OrganizationFacts organization = scope.facts();
           target(actor, organization, id);
-          AuthorizationFacts targetFacts = operator(id);
-          User target = targetFacts.user();
-          Set<Long> owners = scope.filter(organization, actor.departmentId(), null).departmentIds();
-          Set<String> systemCodes = applications.codes();
-          AuthorizationFacts operator = operator(actor.id());
-          requireEditable(operator.user(), organization, target);
-          Set<Long> ids = Set.copyOf(command.getIds());
-          Set<Role> selected = roles.select(new Role.Selection(ids));
-          if (selected.size() != ids.size())
-            throw BusinessException.bad("INVALID_ARGUMENT", "存在未知的角色ID");
-          Set<Long> allowed = subset(operator);
-          boolean custom = customPermitted(operator.user(), organization);
-          Set<Long> existing =
-              target.roles().stream().map(Role::id).collect(Collectors.toUnmodifiableSet());
-          if (!selected.stream()
-                  .filter(role -> !existing.contains(role.id()))
-                  .allMatch(
-                      role ->
-                          RoleAssignmentPolicy.canAssign(
-                              role,
-                              operator.user().level(),
-                              custom,
-                              allowed,
-                              systemCodes,
-                              owners,
-                              targetFacts.ancestorIds()))
-              || !target.roles().stream()
-                  .filter(role -> !ids.contains(role.id()))
-                  .allMatch(
-                      role ->
-                          RoleAssignmentPolicy.canRemove(
-                              role,
-                              operator.user().level(),
-                              custom,
-                              allowed,
-                              systemCodes,
-                              owners,
-                              targetFacts.ancestorIds()))) {
-            throw BusinessException.scopeDenied();
-          }
-          return DddResults.updated(users.save(target.replaceRoles(selected)));
+          UserRoleAssignment assignment =
+              new UserRoleAssignment(
+                  operator(actor.id()), operator(id), organization, applications.codes());
+          assignment.requireEditable();
+          List<Long> requested = command.getIds();
+          Set<Role> selected = roles.select(new Role.Selection(Set.copyOf(requested)));
+          return DddResults.updated(users.save(assignment.replaceWith(selected, requested)));
         });
   }
 
@@ -179,11 +178,8 @@ public class DddUserManagementService implements UserManagementUseCase {
                   .filter(node -> !node.deleted())
                   .orElseThrow(BusinessException::scopeDenied);
           Set<Long> ancestors = OrganizationPolicy.ancestors(organization, department.id());
-          Set<Role> retained =
-              target.roles().stream()
-                  .filter(role -> role.applicable(ancestors))
-                  .collect(Collectors.toUnmodifiableSet());
-          return DddResults.updated(users.save(target.transfer(department).replaceRoles(retained)));
+          User transferred = target.transfer(department, targetFacts.ancestorIds(), ancestors);
+          return DddResults.updated(users.save(transferred));
         });
   }
 

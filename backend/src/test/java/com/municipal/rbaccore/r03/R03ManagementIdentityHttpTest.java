@@ -26,6 +26,6 @@ class R03ManagementIdentityHttpTest extends OrganizationManagementHttpFixture {
     JsonNode identity = call(HttpMethod.GET, ME, admin, null).getBody().path("data").path("user");
     assertEquals(5, identity.path("managementLevel").asInt());
     assertTrue(identity.path("globalScope").asBoolean());
-    assertEquals(34, identity.path("routes").size());
+    assertEquals(36, identity.path("routes").size());
   }
 }

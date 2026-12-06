@@ -1,9 +1,12 @@
 package com.municipal.rbaccore.api.user;
 
 import cn.edu.xmu.clonefactory.util.CloneFactory;
+import com.municipal.rbaccore.api.auth.vo.EffectivePermissionsMapping;
+import com.municipal.rbaccore.api.auth.vo.EffectivePermissionsVO;
 import com.municipal.rbaccore.api.role.vo.RoleVO;
 import com.municipal.rbaccore.api.shared.ApiLimits;
 import com.municipal.rbaccore.api.user.dto.UserAssignableQueryDTO;
+import com.municipal.rbaccore.api.user.dto.UserCreateDTO;
 import com.municipal.rbaccore.api.user.dto.UserDepartmentDTO;
 import com.municipal.rbaccore.api.user.dto.UserQueryDTO;
 import com.municipal.rbaccore.api.user.dto.UserRolesDTO;
@@ -18,6 +21,7 @@ import com.municipal.rbaccore.service.port.role.RoleResult;
 import com.municipal.rbaccore.service.port.security.Managed;
 import com.municipal.rbaccore.service.port.user.AssignableRolePageResult;
 import com.municipal.rbaccore.service.port.user.AssignableRoleQuery;
+import com.municipal.rbaccore.service.port.user.CreateUserCommand;
 import com.municipal.rbaccore.service.port.user.ReplaceUserRolesCommand;
 import com.municipal.rbaccore.service.port.user.TransferUserCommand;
 import com.municipal.rbaccore.service.port.user.UserManagementUseCase;
@@ -31,6 +35,8 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 /** 本轮唯一人员列表、部门导航及T10人员角色/停用/调动入口。 */
@@ -66,6 +72,18 @@ public class UserController {
     return view;
   }
 
+  /** 新增员工返回201及新账号，口令只入参一次，响应不返回手机号或口令。 */
+  @PostMapping("/users")
+  public ResponseEntity<UserWithRolesVO> create(
+      @RequestHeader(value = "Authorization", required = false)
+      String header,
+      @Valid
+      @RequestBody
+      UserCreateDTO dto) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(userView(admin.create(header, CloneFactory.copy(new CreateUserCommand(), dto))));
+  }
+
   /** 返回可见范围的扁平树，客户端不得自行裁剪全部组织。 */
   @GetMapping("/departments/tree")
   public List<DepartmentVO> tree(
@@ -90,6 +108,18 @@ public class UserController {
     view.setUser(userView(result.getUser()));
     view.setRoles(result.getRoles().stream().map(this::roleView).toList());
     return view;
+  }
+
+  /** 具详情读取权时查看指定人员的有效权限及来源角色。 */
+  @GetMapping("/users/{id}/permissions")
+  public EffectivePermissionsVO permissions(
+      @RequestHeader(value = "Authorization", required = false)
+      String header,
+      @PathVariable
+      @Positive
+      @Max(ApiLimits.MAX_ID)
+      Long id) {
+    return EffectivePermissionsMapping.view(service.effectivePermissions(header, id));
   }
 
   /** 候选角色由服务端按目标范围及本人最新有效权限计算，前端不提交候选。 */
@@ -166,4 +196,5 @@ public class UserController {
   private RoleVO roleView(RoleResult result) {
     return CloneFactory.copy(new RoleVO(), result);
   }
+
 }

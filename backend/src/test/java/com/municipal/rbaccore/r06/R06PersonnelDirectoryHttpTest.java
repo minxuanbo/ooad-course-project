@@ -149,7 +149,8 @@ class R06PersonnelDirectoryHttpTest extends ManagementHttpFixture {
     long expected = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
     long expectedSearch =
         jdbc.queryForObject(
-            "SELECT COUNT(*) FROM users WHERE LOWER(username) LIKE '%sg%' OR LOWER(name) LIKE '%sg%'",
+            "SELECT COUNT(*) FROM users WHERE LOWER(username) LIKE '%sg%' OR LOWER(name) LIKE"
+                + " '%sg%'",
             Long.class);
     JsonNode tree = body(request("GET", TREE, token, null)).get("data");
     assertEquals(110, tree.size());
@@ -161,13 +162,19 @@ class R06PersonnelDirectoryHttpTest extends ManagementHttpFixture {
             .findFirst()
             .orElseThrow();
     assertEquals(parentId, own.path("parentId").asLong());
+    long adminId =
+        jdbc.queryForObject(
+            "SELECT user_id FROM import_sources WHERE source_type='BOOTSTRAP'", Long.class);
+    long minOther =
+        jdbc.queryForObject("SELECT MIN(id) FROM users WHERE id<>?", Long.class, adminId);
     JsonNode first = body(request("GET", USERS + "?size=1", token, null)).get("data");
     JsonNode second = body(request("GET", USERS + "?size=1&page=1", token, null)).get("data");
     assertEquals(expected, first.get("total").asLong());
     assertEquals(expected, second.get("total").asLong());
-    assertTrue(
-        first.get("items").get(0).get("id").asLong()
-            < second.get("items").get(0).get("id").asLong());
+    // 初始化来源管理员固定首位，其余人员按id稳定升序，翻页不重复。
+    assertEquals(adminId, first.get("items").get(0).get("id").asLong());
+    assertEquals(minOther, second.get("items").get(0).get("id").asLong());
+    assertTrue(minOther < adminId);
     assertFalse(first.get("items").get(0).has("phone"));
     assertEquals(
         expectedSearch,
@@ -208,11 +215,7 @@ class R06PersonnelDirectoryHttpTest extends ManagementHttpFixture {
   @DisplayName("TC-R06 人员组合筛选拒绝非法查询参数")
   void R06_RejectsInvalidPersonnelFilters() throws Exception {
     String admin = token("admin", ADMIN_PASSWORD);
-    for (String query :
-        List.of(
-            "?enabled=yes",
-            "?departmentId=0",
-            "?q=" + "x".repeat(101))) {
+    for (String query : List.of("?enabled=yes", "?departmentId=0", "?q=" + "x".repeat(101))) {
       assertEquals(400, request("GET", USERS + query, admin, null).getStatusCode().value());
     }
   }

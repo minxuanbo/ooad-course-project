@@ -1,45 +1,50 @@
-<script setup>
+<script setup lang="ts">
+import { queryPath } from '../lib/http-query.ts'
+import type { ApiResource, PermissionNode, System } from '../types/contracts'
+import { errorStatus } from '../lib/http-error.ts'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { api, canRoute, notify, refreshSession, session } from '../api.js'
-import { applicationEnabled, errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
+import { api, canRoute, notify, refreshSession, session } from '../api.ts'
+import { applicationEnabled, errorText, RequestGeneration } from '../lib/presentation.ts'
+import { flattenPermissions, isLoginPermission, permissionKind, permissionRows } from '../lib/permission-tree.ts'
 import Modal from '../components/Modal.vue'
 import Pagination from '../components/Pagination.vue'
 import CollectionEditor from '../components/CollectionEditor.vue'
 import AppIcon from '../components/AppIcon.vue'
 import PageActions from '../components/PageActions.vue'
-const systems = ref([]),
+import PermissionTree from '../components/PermissionTree.vue'
+const systems = ref<System[]>([]),
   systemId = ref(''),
-  nodes = ref([]),
-  apis = ref([]),
-  tab = ref('permissions'),
+  nodes = ref<PermissionNode[]>([]),
+  apis = ref<ApiResource[]>([]),
+  tab = ref<'permissions' | 'apis'>('permissions'),
   q = ref(''),
   page = ref(0),
   total = ref(0),
   busy = ref(false),
   error = ref(''),
-  editing = ref(null),
-  mapping = ref(null),
+  editing = ref<(ApiResource & { api: true }) | (PermissionNode & { api: false }) | null>(null),
+  mapping = ref<PermissionNode | null>(null),
   saving = ref(false),
   actionError = ref('')
-const form = ref({ parentId: '', type: 'BUTTON', enabled: true })
+const form = ref({ parentId: '', type: 'BUTTON' as PermissionNode['type'], enabled: true })
 const confirmChange = ref(false)
 const actionDenied = ref(false)
 const generation = new RequestGeneration()
 const mappingGeneration = new RequestGeneration()
-const selectedId = ref(null),
-  permissionApis = ref(null),
+const selectedId = ref<number | null>(null),
+  permissionApis = ref<ApiResource[] | null>(null),
   mappingBusy = ref(false),
   mappingError = ref('')
 const selected = computed(() => nodes.value.find((node) => node.id === selectedId.value) || null)
 const selectedSystem = computed(() =>
   systems.value.find((system) => String(system.id) === systemId.value),
 )
-const typeLabels = { MENU: '菜单', BUTTON: '按钮', API: 'API权限' }
-const visible = computed(() =>
-  organizationRows(nodes.value, q.value, (item, query) =>
-    `${item.name} ${item.code}`.toLowerCase().includes(query),
-  ),
-)
+const rows = computed(() => permissionRows(nodes.value))
+const directoryReads = computed<{ permissions: boolean; apis: boolean; mappings: boolean } | undefined>((previous) => session.authorizationUnavailable ? previous : {
+  permissions: canRoute('GET', '/permissions/tree', true),
+  apis: canRoute('GET', '/api-resources', true),
+  mappings: canRoute('GET', '/permissions/{id}/apis', true),
+})
 /** 身份及可见根变化后，旧目录或映射不得继续填入当前工作区。 */
 function identityKey() {
   return JSON.stringify([
@@ -71,7 +76,8 @@ async function loadPermissionApis() {
       mappingGeneration.current(version) &&
       identity === identityKey() &&
       system === systemId.value &&
-      selectedId.value === node.id
+      selectedId.value === node.id &&
+      canRoute('GET', '/permissions/{id}/apis', true)
     )
       permissionApis.value = value.items
   } catch (e) {
@@ -81,7 +87,7 @@ async function loadPermissionApis() {
     if (mappingGeneration.current(version)) mappingBusy.value = false
   }
 }
-async function selectPermission(node) {
+async function selectPermission(node: PermissionNode) {
   if (busy.value || saving.value || !nodes.value.some((item) => item.id === node?.id)) return
   selectedId.value = node.id
   await loadPermissionApis()
@@ -110,30 +116,23 @@ async function load(next = 0) {
     if (requestedTab === 'permissions') {
       if (!canRoute('GET', '/permissions/tree', true)) throw Error('当前没有读取权限目录的权限。')
       const roots = await api(
-        '/permissions/tree?' +
-          new URLSearchParams(systemId.value ? { systemId: systemId.value } : {}),
+        queryPath('/permissions/tree', { systemId: systemId.value ? Number(systemId.value) : undefined }),
       )
       if (!generation.current(version) || identity !== identityKey()) return
-      const flatten = (items) =>
-        items.forEach((item) => {
-          nodes.value.push(item)
-          flatten(item.children || [])
-        })
-      flatten(roots)
+      nodes.value = flattenPermissions(roots)
       if (!nodes.value.some((node) => node.id === selectedId.value))
-        selectedId.value = nodes.value[0]?.id ?? null
+        selectedId.value = rows.value[0]?.node.id ?? null
       busy.value = false
       await loadPermissionApis()
     } else {
       if (!canRoute('GET', '/api-resources', true)) throw Error('当前没有查询API资源的权限。')
       const result = await api(
-        '/api-resources?' +
-          new URLSearchParams({
-            ...(systemId.value ? { systemId: systemId.value } : {}),
-            q: q.value.trim(),
-            page: next,
-            size: 20,
-          }),
+        queryPath('/api-resources', {
+          systemId: systemId.value ? Number(systemId.value) : undefined,
+          q: q.value.trim(),
+          page: next,
+          size: 20,
+        }),
       )
       if (!generation.current(version) || identity !== identityKey()) return
       apis.value = result.items
@@ -146,20 +145,25 @@ async function load(next = 0) {
     if (generation.current(version)) busy.value = false
   }
 }
-function edit(node, api = false) {
-  editing.value = { ...node, api }
+function edit(node: PermissionNode | ApiResource) {
+  editing.value = 'method' in node ? { ...node, api: true } : { ...node, api: false }
   form.value = {
-    parentId: node.parentId == null ? '' : String(node.parentId),
-    type: node.type || 'BUTTON',
+    parentId: 'parentId' in node && node.parentId !== null ? String(node.parentId) : '',
+    type: 'type' in node ? node.type : 'BUTTON',
     enabled: node.enabled,
   }
   actionError.value = ''
   actionDenied.value = false
   confirmChange.value = false
 }
+function canEditResource(item: { api: boolean }) {
+  return canRoute('PATCH', item.api ? '/api-resources/{id}' : '/permissions/{id}', true)
+}
+
 /** 显式null表示根权限；父级和类型规则仍由后端事务独立检查。 */
 async function save() {
-  if (actionDenied.value || saving.value) return
+  const item = editing.value
+  if (!item || actionDenied.value || saving.value || !canEditResource(item)) return
   if (!confirmChange.value) {
     confirmChange.value = true
     return
@@ -167,26 +171,26 @@ async function save() {
   saving.value = true
   actionError.value = ''
   try {
-    await api(
-      editing.value.api ? `/api-resources/${editing.value.id}` : `/permissions/${editing.value.id}`,
-      'PATCH',
-      editing.value.api
-        ? { enabled: form.value.enabled }
-        : {
-            parentId: form.value.parentId === '' ? null : Number(form.value.parentId),
-            type: form.value.type,
-            enabled: form.value.enabled,
-          },
-    )
+    if (item.api) {
+      await api(`/api-resources/${item.id}`, 'PATCH', { enabled: form.value.enabled })
+    } else {
+      await api(`/permissions/${item.id}`, 'PATCH', {
+        parentId: form.value.parentId === '' ? null : Number(form.value.parentId),
+        type: form.value.type,
+        enabled: form.value.enabled,
+      })
+    }
     editing.value = null
     notify('资源属性已保存。')
+    const savedTab = tab.value
     await refreshSession()
-    await load(page.value)
+    if (tab.value === savedTab) await load(page.value)
   } catch (e) {
+    if (editing.value !== item) return
     actionError.value = errorText(e)
-    if (e.status === 403) {
+    if (errorStatus(e) === 403) {
       actionDenied.value = true
-      await load(page.value)
+      if (!session.authorizationUnavailable) await load(page.value)
     }
   } finally {
     saving.value = false
@@ -194,10 +198,11 @@ async function save() {
 }
 async function saved() {
   mapping.value = null
+  const savedTab = tab.value
   await refreshSession()
-  load()
+  if (tab.value === savedTab) load()
 }
-async function selectTab(value) {
+async function selectTab(value: 'permissions' | 'apis') {
   tab.value = value
   q.value = ''
   await load(0)
@@ -214,6 +219,27 @@ watch(identityKey, () => {
   selectedId.value = null
   mapping.value = null
   clearMapping()
+})
+/** 只有确认失权才清理目录和表单；仍有另一项读取权时切换到对应目录。 */
+watch(directoryReads, (reads, previous) => {
+  if (!reads) return
+  const { permissions, apis: readApis, mappings } = reads
+  if (!permissions) {
+    nodes.value = []
+    selectedId.value = null
+  }
+  if (!readApis) {
+    apis.value = []
+    page.value = 0
+    total.value = 0
+  }
+  if (editing.value && !(editing.value.api ? readApis : permissions)) editing.value = null
+  if (!permissions || !mappings) clearMapping()
+  if (!permissions || !mappings || (previous?.apis && !readApis)) mapping.value = null
+  if (tab.value === 'permissions' ? permissions : readApis) return
+  generation.cancel()
+  busy.value = false
+  if (permissions || readApis) selectTab(permissions ? 'permissions' : 'apis')
 })
 onMounted(() => {
   if (!canRoute('GET', '/permissions/tree', true) && canRoute('GET', '/api-resources', true))
@@ -243,19 +269,19 @@ onUnmounted(() => {
       </select>
     </form>
     <div class="resource-tabs" aria-label="资源分类">
-      <button
+      <button v-if="canRoute('GET', '/permissions/tree', true)"
         :class="{ active: tab === 'permissions' }"
         :aria-pressed="tab === 'permissions'"
-        :disabled="saving || !canRoute('GET', '/permissions/tree', true)"
+        :disabled="saving"
         :title="!canRoute('GET', '/permissions/tree', true) ? '没有读取菜单与按钮目录的权限' : ''"
         @click="selectTab('permissions')"
       >
         菜单与按钮
       </button>
-      <button
+      <button v-if="canRoute('GET', '/api-resources', true)"
         :class="{ active: tab === 'apis' }"
         :aria-pressed="tab === 'apis'"
-        :disabled="saving || !canRoute('GET', '/api-resources', true)"
+        :disabled="saving"
         :title="!canRoute('GET', '/api-resources', true) ? '没有查询API资源的权限' : ''"
         @click="selectTab('apis')"
       >
@@ -281,31 +307,33 @@ onUnmounted(() => {
           maxlength="100"
         />
       </div>
-      <div class="permission-tree" role="group" aria-label="权限目录节点">
-        <button
-          v-for="node in visible"
-          :key="node.id"
-          :class="{ selected: selectedId === node.id }"
-          :style="{ paddingLeft: 16 + node.depth * 20 + 'px' }"
-          :aria-current="selectedId === node.id ? 'true' : undefined"
-          :disabled="saving || busy"
-          @click="selectPermission(node)"
-        >
-          <AppIcon
-            :name="node.type === 'MENU' ? 'folder' : node.type === 'API' ? 'resource' : 'button'"
-          /><span>{{ node.name }}</span
-          ><small v-if="!node.enabled">停用</small>
-        </button>
-        <p v-if="!visible.length" class="empty">
-          {{ busy ? '正在读取权限…' : error ? '权限读取失败' : '没有匹配权限' }}
-        </p>
-      </div>
+      <PermissionTree
+        :key="systemId"
+        :rows="rows"
+        :query="q"
+        label="权限目录节点"
+        :empty-text="busy ? '正在读取权限…' : error ? '权限读取失败' : '没有匹配权限'"
+      >
+        <template #default="{ node }">
+          <button
+            class="permission-choice"
+            :class="{ selected: selectedId === node.id }"
+            :aria-current="selectedId === node.id ? 'true' : undefined"
+            :disabled="saving || busy"
+            @click="selectPermission(node)"
+          >
+            <AppIcon :name="isLoginPermission(node) ? 'shield' : node.type === 'MENU' ? 'folder' : 'button'" />
+            <span>{{ node.name }}</span>
+            <small>{{ permissionKind(node) }}{{ node.enabled ? '' : ' · 停用' }}</small>
+          </button>
+        </template>
+      </PermissionTree>
     </section>
     <section class="card permission-detail">
       <template v-if="selected"
         ><div class="resource-section-heading">
           <h2>{{ selected.name }}</h2>
-          <span class="badge blue">{{ typeLabels[selected.type] }}</span>
+          <span class="badge blue">{{ permissionKind(selected, true) }}</span>
         </div>
         <div class="permission-detail-body">
           <dl class="permission-fields">
@@ -314,7 +342,7 @@ onUnmounted(() => {
             <dt>所属系统</dt>
             <dd>{{ selectedSystem?.name || '当前RBAC系统' }}</dd>
             <dt>上级权限</dt>
-            <dd>{{ nodes.find((node) => node.id === selected.parentId)?.name || '无上级' }}</dd>
+            <dd>{{ nodes.find((node) => node.id === selected?.parentId)?.name || '无上级' }}</dd>
             <dt>启用状态</dt>
             <dd>
               <span class="resource-status" :class="{ off: !selected.enabled }">{{
@@ -322,9 +350,9 @@ onUnmounted(() => {
               }}</span>
             </dd>
           </dl>
-          <button
+          <button v-if="canRoute('PATCH', '/permissions/{id}', true)"
             class="secondary"
-            :disabled="saving || !canRoute('PATCH', '/permissions/{id}', true)"
+            :disabled="saving"
             :title="!canRoute('PATCH', '/permissions/{id}', true) ? '没有编辑权限属性的权限' : ''"
             @click="edit(selected)"
           >
@@ -334,9 +362,9 @@ onUnmounted(() => {
             <h3>
               已映射API <span>{{ permissionApis?.length ?? '—' }}</span>
             </h3>
-            <button
+            <button v-if="canRoute('GET', '/permissions/{id}/apis', true)"
               class="text-button"
-              :disabled="busy || saving || !canRoute('GET', '/permissions/{id}/apis', true)"
+              :disabled="busy || saving"
               :title="!canRoute('GET', '/permissions/{id}/apis', true) ? '没有读取API映射的权限' : ''"
               @click="mapping = selected"
             >
@@ -403,11 +431,11 @@ onUnmounted(() => {
               </span>
             </td>
             <td>
-              <button
+              <button v-if="canRoute('PATCH', '/api-resources/{id}', true)"
                 class="text-button"
-                :disabled="saving || !canRoute('PATCH', '/api-resources/{id}', true)"
+                :disabled="saving"
                 :title="!canRoute('PATCH', '/api-resources/{id}', true) ? '没有启停API资源的权限' : ''"
-                @click="edit(item, true)"
+                @click="edit(item)"
               >
                 启停设置
               </button>
@@ -430,14 +458,14 @@ onUnmounted(() => {
     @close="editing = null"
   >
     <form @submit.prevent="save" @input="confirmChange = false" @change="confirmChange = false">
-      <p>{{ editing.name || editing.method + ' ' + editing.path }}</p>
+      <p>{{ editing.api ? editing.method + ' ' + editing.path : editing.name }}</p>
       <template v-if="!editing.api">
         <label>
           父权限
           <select v-model="form.parentId">
             <option value="">无父级</option>
             <option
-              v-for="item in nodes.filter((item) => item.id !== editing.id && item.type === 'MENU')"
+              v-for="item in nodes.filter((item) => item.id !== editing?.id && item.type === 'MENU')"
               :key="item.id"
               :value="String(item.id)"
             >
@@ -472,7 +500,7 @@ onUnmounted(() => {
         <button type="button" class="secondary" :disabled="saving" @click="editing = null">
           取消
         </button>
-        <button class="primary" :disabled="actionDenied || saving">
+        <button v-if="!actionDenied && canEditResource(editing)" class="primary" :disabled="saving">
           {{ confirmChange ? '确认保存共享配置' : '保存' }}
         </button>
       </footer>
@@ -484,8 +512,7 @@ onUnmounted(() => {
     :title="mapping.name + ' · API映射'"
     kind="apis"
     :system-id="mapping.systemId"
-    :read-path="`/permissions/${mapping.id}/apis`"
-    :save-path="`/permissions/${mapping.id}/apis`"
+    :target-id="mapping.id"
     :readonly="!canRoute('PUT', '/permissions/{id}/apis', true)"
     @close="mapping = null"
     @saved="saved"
@@ -588,9 +615,10 @@ onUnmounted(() => {
   overflow-y: auto;
   padding: 0 8px 16px;
 }
-.permission-tree button {
+.permission-choice {
   display: flex;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   gap: 8px;
   padding: 12px 10px;
@@ -600,29 +628,29 @@ onUnmounted(() => {
   background: transparent;
   min-height: 40px;
 }
-.permission-tree button:hover {
+.permission-choice:hover {
   background: #f7f9fd;
 }
-.permission-tree button.selected {
+.permission-choice.selected {
   background: #edf3ff;
   color: #3865ef;
 }
 .resource-tabs button:disabled,
-.permission-tree button:disabled {
+.permission-choice:disabled {
   color: #8993a1;
   background: #f0f2f5;
   box-shadow: none;
 }
-.permission-tree button :deep(.ui-icon) {
+.permission-choice :deep(.ui-icon) {
   width: 14px;
   height: 14px;
   color: #a3b9db;
 }
-.permission-tree button span {
+.permission-choice span {
   flex: 1;
   overflow-wrap: anywhere;
 }
-.permission-tree button small {
+.permission-choice small {
   font-size: 10px;
 }
 .permission-detail {

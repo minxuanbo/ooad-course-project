@@ -25,9 +25,9 @@
 
 | 用例 | 输入与操作 | 可核对结果 |
 | --- | --- | --- |
-| TC-R29-A | 分别准备无匹配、一条、多页数据，省略 `limit`，再用 1 和 500 读取。 | 省略时按 100 条分页。合法结果按 ID 倒序，`total` 为过滤后快照条数。无匹配时为空页、`total=0`。最后一页 `hasMore=false`、`nextCursor=null`。 |
+| TC-R29-A | 登录具读取资格的可信根账号。为指定工号准备 501 条日志，分别省略 `limit`、传 1 和传 500，再用 500 的游标取末页。另筛选无匹配日志的工号。 | 三次首批分别返回 100、1 和 500 条，ID 严格倒序，`total=501`。末页返回其余 1 条，沿用原 `snapshotId` 和 `total`，`hasMore=false`、`nextCursor=null`。无匹配时返回 `items=[]`、`total=0`、当前已提交 ID 上界、`hasMore=false`、`nextCursor=null`。 |
 | TC-R29-B | 逐个改变用户、应用、事件、判定及时间中的一个维度。准备紧邻起止边界内外的记录。 | 仅所有筛选均满足的记录入结果。`from` 恰好命中时保留，`to` 恰好命中时排除。 |
-| TC-R29-C | 分别输入 `limit=0`、`limit=501`、非整数、非法判定值、非 UTC 时间、起止相等、起点晚于终点。 | 返回 400，无日志结果页。 |
+| TC-R29-C | 分别输入 `limit=0`、`limit=501`、非整数、整数溢出、非法判定值、非正用户 ID、非法日期、带非 UTC 时区的时间、起止相等、起点晚于终点。 | 返回 400 `INVALID_ARGUMENT`，`data=null`。 |
 | TC-R29-D | 首次查询后，用原游标合法翻页；另分别修改筛选条件、`limit` 或游标中的字符。 | 原条件下后续页不重复记录且 `total` 保持。修改绑定条件或破坏游标后返回 400 `INVALID_CURSOR`。 |
 | TC-R29-E | 首次取得快照后再追加匹配的日志，继续翻页，再清空游标刷新。另使用并行写事务控制提交时序。 | 旧快照的成员和 `total` 均不增加。新日志在重新查询中可见。并行写入不会让晚提交的较小 ID 混入旧快照。 |
 
@@ -79,6 +79,6 @@
 
 ## 已有覆盖与缺口
 
-现有自动化检查覆盖初始化、审计日志、事务回滚和根锁等待后的重新鉴权。审计游标的默认批量、1 和 500 条边界及空集仍需补齐自动化断言。逐入口 MySQL 会话隔离仍待专项测量。 [测试与验收](../testing-acceptance.md)
+现有自动化检查覆盖初始化、审计日志、事务回滚和根锁等待后的重新鉴权。审计默认批量、1 和 500 两端、空集、组合筛选、末页、游标绑定及签名修改通过真实 HTTP 断言。并行提交时序另由 MySQL 组件测试验证。逐入口 MySQL 会话隔离仍待专项测量。 [R29 日志查询 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditSearchHttpTest.java) · [测试与验收](../testing-acceptance.md)
 
 [R27 审计写入 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r27/R27AuditRecordingHttpTest.java) · [R34 真实 MySQL 导入](../../backend/src/test/java/com/municipal/rbaccore/r34/R34ImportJpaContractTest.java) · [R36 双策略装配](../../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [R37 事务与回滚](../../backend/src/test/java/com/municipal/rbaccore/r37/R37JpaTransactionBoundaryTest.java)

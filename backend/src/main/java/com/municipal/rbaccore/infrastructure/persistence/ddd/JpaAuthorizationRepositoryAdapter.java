@@ -4,6 +4,7 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity
 import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.RoleDepartmentPredicates;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
@@ -14,6 +15,7 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Subquery;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.jpa.domain.Specification;
@@ -43,6 +45,9 @@ public class JpaAuthorizationRepositoryAdapter implements AuthorizationRepositor
   @Override
   public DomainPage<Role> candidates(AuthorizationFacts.AssignableRoleCriteria criteria) {
     String pattern = JpaDomainQueries.pattern(criteria.q());
+    Set<Long> legacyOwners = criteria.targetAncestorIds().stream()
+        .filter(id -> criteria.customPermitted() || criteria.manageableOwnerIds().contains(id))
+        .collect(Collectors.toUnmodifiableSet());
     Specification<RoleEntity> filter =
         (root, query, builder) -> {
           Subquery<Long> excluded = query.subquery(Long.class);
@@ -68,16 +73,13 @@ public class JpaAuthorizationRepositoryAdapter implements AuthorizationRepositor
           if (criteria.customPermitted()) {
             level = builder.or(level, builder.isNull(root.get("managementLevel")));
           }
-          Predicate departmental =
-              builder.and(
-                  builder.equal(root.get("type"), RoleType.DEPARTMENT_CUSTOM),
-                  root.get("ownerDepartment").get("id").in(criteria.manageableOwnerIds()),
-                  root.get("ownerDepartment").get("id").in(criteria.targetAncestorIds()));
-          if (criteria.level() >= Role.FIRST_MANAGER_LEVEL) level = builder.or(level, departmental);
-          Predicate applicable =
-              builder.or(
-                  builder.notEqual(root.get("type"), RoleType.DEPARTMENT_CUSTOM),
-                  root.get("ownerDepartment").get("id").in(criteria.targetAncestorIds()));
+          Predicate scopedRole = builder.equal(root.get("type"), RoleType.DEPARTMENT_CUSTOM);
+          Predicate departmentAllowed = RoleDepartmentPredicates.allowed(
+              root, query, builder, criteria.targetDepartmentId(), legacyOwners);
+          if (criteria.level() >= Role.FIRST_MANAGER_LEVEL) {
+            level = builder.or(level, builder.and(scopedRole, departmentAllowed));
+          }
+          Predicate applicable = builder.or(builder.not(scopedRole), departmentAllowed);
           return builder.and(
               builder.isTrue(root.get("enabled")),
               level,

@@ -22,6 +22,32 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-role-test")
 @Import(RoleManagementHttpFixture.LockFixtures.class)
 class R09RoleTransferCleanupHttpTest extends RoleManagementHttpFixture {
+  /** 原任职节点未获准的历史关联不能在人员调动后直接生效。 */
+  @Test
+  @DisplayName("TC-R09 调往允许节点不会恢复原节点已失效的角色")
+  void R09_TransferDoesNotActivateStaleAssignment() throws Exception {
+    String admin = token("t09-admin");
+    account("stale-department-role-employee", childId, List.of());
+    long userId = jdbc.queryForObject(
+        "SELECT id FROM users WHERE username='stale-department-role-employee'", Long.class);
+    long role = success(request("POST", ROLES, admin, Map.of(
+        "code", "stale-viewer", "name", "目录查看", "type", "DEPARTMENT_CUSTOM")), 201)
+        .path("id").asLong();
+    success(request("PUT", selected(role), admin,
+        Map.of("ids", List.of(permissionIds.get("rbac.users.read")))), 200);
+    assertEquals(204, request("PATCH", "/api/departments/" + rootId, admin,
+        Map.of("roleId", role, "roleAllowed", true)).getStatusCode().value());
+    jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", userId, role);
+    assertFalse(effective.allows(userId, "GET", USERS));
+
+    success(request("PUT", USERS + "/" + userId + "/department", admin,
+        Map.of("departmentId", rootId)), 200);
+    assertFalse(effective.allows(userId, "GET", USERS));
+    assertEquals(0, jdbc.queryForObject(
+        "SELECT count(*) FROM user_roles WHERE user_id=? AND role_id=?",
+        Integer.class, userId, role));
+  }
+
   /** 部门角色的定义、范围读取、差集分配和实时失效共同验证。 */
   @Test
   @DisplayName("TC-R09 部门领导只能分配适用且权限为本人子集的部门角色，调动原子撤权")
@@ -50,11 +76,11 @@ class R09RoleTransferCleanupHttpTest extends RoleManagementHttpFixture {
                     "name",
                     "工程查看",
                     "type",
-                    "DEPARTMENT_CUSTOM",
-                    "ownerDepartmentId",
-                    childId)),
+                    "DEPARTMENT_CUSTOM")),
             201);
     long role = created.path("id").asLong();
+    assertEquals(204, request("PATCH", "/api/departments/" + childId, admin,
+        Map.of("roleId", role, "roleAllowed", true)).getStatusCode().value());
     long allowed = permissionIds.get("rbac.users.read");
     success(request("PUT", selected(role), admin, Map.of("ids", List.of(allowed))), 200);
     JsonNode listed =
@@ -98,6 +124,16 @@ class R09RoleTransferCleanupHttpTest extends RoleManagementHttpFixture {
     jdbc.update("UPDATE users SET department_id=? WHERE id=?", rootId, target);
     assertFalse(effective.allows(target, "GET", USERS));
     jdbc.update("UPDATE users SET department_id=? WHERE id=?", childId, target);
+    jdbc.update(
+        "INSERT INTO departments(code,name,parent_id,type) VALUES('transfer-other','其他部门',?,'DEPARTMENT')",
+        rootId);
+    long other = jdbc.queryForObject(
+        "SELECT id FROM departments WHERE code='transfer-other'", Long.class);
+    assertEquals(204, request("PATCH", "/api/departments/" + other, admin,
+        Map.of("roleId", role, "roleAllowed", true)).getStatusCode().value());
+    success(request("PUT", USERS + "/" + target + "/department", admin,
+        Map.of("departmentId", other)), 200);
+    assertTrue(effective.allows(target, "GET", USERS));
     success(
         request("PUT", USERS + "/" + target + "/department", admin, Map.of("departmentId", rootId)),
         200);
@@ -114,5 +150,8 @@ class R09RoleTransferCleanupHttpTest extends RoleManagementHttpFixture {
             "PUT", USERS + "/" + target + "/roles", admin, Map.of("ids", List.of(baseRole, role))),
         403,
         "MANAGEMENT_SCOPE_DENIED");
+    success(request("PUT", USERS + "/" + target + "/department", admin,
+        Map.of("departmentId", childId)), 200);
+    assertFalse(effective.allows(target, "GET", USERS));
   }
 }

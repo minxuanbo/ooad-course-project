@@ -17,7 +17,7 @@ test('TC-R14 角色启停有独立确认，日志详情展示真实字段及来�
   await expect(dialog).toContainText('时间（北京时间）')
 })
 
-test('TC-R14 大目录保留停用应用，管理员可建立有明确归属的部门角色', async ({ page }) => {
+test('TC-R14 大目录保留停用应用，管理员可新建独立共享角色定义', async ({ page }) => {
   await preview(page)
   const writes = []
   const systems = [{id:1,code:'rbac',name:'权限管理系统',enabled:true,connectionStatus:'CONNECTED'},
@@ -29,23 +29,15 @@ test('TC-R14 大目录保留停用应用，管理员可建立有明确归属的�
     writes.push(body)
     await route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({code:'OK',data:{id:99,...body,enabled:true,managementLevel:null}})})
   })
-  await page.route('**/api/departments', route => route.fulfill({json:{code:'OK',data:[
-    {id:1,parentId:null,name:'总公司',type:'HEADQUARTERS',directUsers:0,totalUsers:0},
-    {id:2,parentId:1,name:'工程部',type:'DEPARTMENT',directUsers:0,totalUsers:0},
-  ]}}))
   await page.goto('/resources')
   await expect(page.getByLabel('所属系统').locator('option')).toHaveCount(20)
   await expect(page.getByLabel('所属系统').locator('option').filter({hasText:'已停用'})).toHaveCount(18)
-  await page.goto('/departments')
-  await page.getByRole('list', { name: '部门目录节点' }).getByText('工程部', { exact: true }).click()
-  await page.getByRole('region', { name: '工程部', exact: true })
-    .getByRole('button', { name: '部门角色', exact: true }).click()
-  await page.getByRole('dialog', { name: '工程部 · 部门自定义角色', exact: true })
-    .getByRole('button', { name: '新建部门角色', exact: true }).click()
+  await page.goto('/roles')
+  await page.getByRole('button', { name: '新建角色', exact: true }).click()
   await page.getByLabel('角色编码',{exact:true}).fill('engineering-view')
   await page.getByLabel('角色名称',{exact:true}).fill('工程资料查看')
   await page.getByRole('button',{name:'保存',exact:true}).click()
   await expect.poll(()=>writes.length).toBe(1)
   expect(writes[0].type).toBe('DEPARTMENT_CUSTOM')
-  expect(writes[0].ownerDepartmentId).toBe(2)
+  expect(writes[0]).not.toHaveProperty('ownerDepartmentId')
 })

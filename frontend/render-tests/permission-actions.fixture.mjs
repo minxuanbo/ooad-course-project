@@ -30,7 +30,7 @@ async function fixture(page, grants, {
 } = {}) {
   const state = {
     calls: [], denied: [], errors: [], revoked: false, roleDefinitionRevoked: false,
-    people: structuredClone(people), createdRoles: [],
+    people: structuredClone(people), createdRoles: [], departmentRuleChanges: [],
   }
   if (localScope) {
     Object.assign(state.people[1], {
@@ -55,7 +55,7 @@ async function fixture(page, grants, {
       ...user, routes: routes(), managementLevel: state.roleDefinitionRevoked ? 4 : user.managementLevel,
     } }
     else {
-      const template = path.replace(/\/(users|roles|permissions)\/\d+/g, '/$1/{id}')
+      const template = path.replace(/\/(users|roles|permissions|departments)\/\d+/g, '/$1/{id}')
       if (!grants.includes(method + ' ' + template)) {
         state.denied.push({ method, path })
         await route.fulfill({ status: 403, json: { code: 'PERMISSION_DENIED', message: '未授权的夹具请求' } })
@@ -107,6 +107,12 @@ async function fixture(page, grants, {
           ...department, canCreate: false, canEdit: false, canDelete: false,
         }))
       }
+      else if (template === '/api/departments/{id}' && method === 'PATCH') {
+        const departmentId = Number(path.split('/').at(-1))
+        state.departmentRuleChanges.push({ departmentId, ...request.postDataJSON() })
+        await route.fulfill({ status: 204 })
+        return
+      }
       else if (path === '/api/roles' && method === 'POST') {
         data = { ...request.postDataJSON(), id: 100 + state.createdRoles.length, enabled: true }
         state.createdRoles.push(data)
@@ -114,9 +120,17 @@ async function fixture(page, grants, {
       else if (path === '/api/roles') {
         const type = query.get('type')
         const owner = query.get('ownerDepartmentId')
-        const items = [...roleCatalog, ...state.createdRoles].filter((item) =>
-          (!type || item.type === type) && (!owner || item.ownerDepartmentId === Number(owner)),
-        )
+        const policyDepartment = Number(query.get('availableToDepartmentId'))
+        const showAvailable = query.get('policyAllowed') !== 'false'
+        const items = [...roleCatalog, ...state.createdRoles].filter((item) => {
+          if ((type && item.type !== type) || (owner && item.ownerDepartmentId !== Number(owner))) return false
+          if (!policyDepartment) return true
+          const recorded = state.departmentRuleChanges.findLast(
+            (change) => change.roleId === item.id && change.departmentId === policyDepartment,
+          )
+          return item.type === 'DEPARTMENT_CUSTOM' &&
+            (recorded?.roleAllowed ?? (item.ownerDepartmentId === policyDepartment)) === showAvailable
+        })
         data = { items, total: items.length }
       }
       else if (/\/roles\/\d+\/permissions$/.test(path)) data = { ids: [9], items: [permission] }
@@ -138,11 +152,9 @@ async function fixture(page, grants, {
   return state
 }
 
-/** 无权按钮必须真实disabled，原生点击也不能打开弹窗或发起新请求。 */
-async function disabled(button) {
-  await expect(button).toBeVisible()
-  await expect(button).toBeDisabled()
-  await button.evaluate((element) => element.click())
+/** 未获准的按钮从 DOM 移除。 */
+async function hidden(button) {
+  await expect(button).toHaveCount(0)
 }
 
 /** 从当前部门节点进入员工名单，保持页面和名单操作区独立。 */
@@ -153,4 +165,4 @@ async function openDepartmentMembers(page, name) {
   return page.getByRole('dialog', { name: `${name} · 员工名单`, exact: true })
 }
 
-export { role, permission, fixture, disabled, openDepartmentMembers }
+export { role, permission, fixture, hidden, openDepartmentMembers }

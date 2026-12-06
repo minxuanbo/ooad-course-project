@@ -1,7 +1,8 @@
-<script setup>
+<script setup lang="ts">
+import { errorMessage } from '../lib/http-error.ts'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, setToken } from '../api.js'
+import { api, setToken } from '../api.ts'
 import LoginIcon from '../components/LoginIcon.vue'
 import organizationImage from '../assets/login-organization.svg'
 const router = useRouter()
@@ -23,7 +24,7 @@ async function login() {
     setToken(result.token)
     await router.replace('/')
   } catch (e) {
-    error.value = e.message
+    error.value = errorMessage(e)
   } finally {
     busy.value = false
   }

@@ -25,11 +25,12 @@ public class DddWrite {
 
   /** 全局配置变更还需要本人直接归属可信共同根。 */
   public <T> T global(String header, Supplier<T> change) {
-    return execute(
-        () -> {
-          global.require(header);
-          return change.get();
-        });
+    return globalAsActor(header, actor -> change.get());
+  }
+
+  /** 将锁后已通过实际API和可信根校验的操作人用于后续领域规则。 */
+  public <T> T globalAsActor(String header, Function<CurrentIdentity, T> change) {
+    return execute(() -> change.apply(global.require(header)));
   }
 
   /** 规则异常成为既有语义，事务由抛出的业务异常整体回滚。 */
@@ -41,12 +42,15 @@ public class DddWrite {
       return result;
     } catch (DomainRuleViolation violation) {
       throw switch (violation.rule()) {
-        case ROLE_NOT_ASSIGNABLE -> BusinessException.scopeDenied();
+        case ROLE_NOT_ASSIGNABLE, DEPARTMENT_SCOPE_DENIED -> BusinessException.scopeDenied();
         case INVALID_CHILD ->
             BusinessException.bad("DEPARTMENT_TYPE_INVALID", violation.getMessage());
         case ONBOARDING_INVALID ->
             BusinessException.bad(violation.rule().name(), violation.getMessage());
-        case DEPARTMENT_ROOT_REQUIRED, DEPARTMENT_NOT_EMPTY, DEPARTMENT_NAME_CONFLICT ->
+        case DEPARTMENT_ROOT_REQUIRED,
+            DEPARTMENT_NOT_EMPTY,
+            DEPARTMENT_NAME_CONFLICT,
+            ROLE_AVAILABILITY_IN_USE ->
             new BusinessException(409, violation.rule().name(), violation.getMessage());
         default -> BusinessException.bad("INVALID_ARGUMENT", violation.getMessage());
       };

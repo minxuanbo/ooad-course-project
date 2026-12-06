@@ -4,7 +4,11 @@ import com.municipal.rbaccore.service.port.role.RoleResult;
 import com.municipal.rbaccore.service.port.role.RoleType;
 import com.municipal.rbaccore.service.port.role.UpdateRoleCommand;
 import jakarta.persistence.*;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import lombok.AccessLevel;
@@ -50,6 +54,28 @@ public class RoleEntity {
       foreignKey =
           @ForeignKey(name = "fk_role_owner_department"))
   private DepartmentEntity ownerDepartment;
+
+  /** 节点当前配置的角色资格，历史子树例外用显式拒绝表示。 */
+  @ElementCollection
+  @org.hibernate.annotations.BatchSize(size = 32)
+  @CollectionTable(
+      name = "role_department_rules",
+      joinColumns = @JoinColumn(name = "role_id"))
+  @MapKeyColumn(name = "department_id")
+  @Column(name = "allowed", nullable = false)
+  @Getter(AccessLevel.NONE)
+  private Map<Long, Boolean> departmentRules = new LinkedHashMap<>();
+
+  /** 只读配置，可在同一事务中解析新旧适用性。 */
+  public Map<Long, Boolean> getDepartmentRules() {
+    return Collections.unmodifiableMap(departmentRules);
+  }
+
+  /** 仅写当前部门的关系，空值移除持久化项。 */
+  public void setDepartmentRule(Long departmentId, Boolean allowed) {
+    if (allowed == null) departmentRules.remove(departmentId);
+    else departmentRules.put(departmentId, allowed);
+  }
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "application_id", foreignKey =
@@ -99,9 +125,8 @@ public class RoleEntity {
     this.application = null;
   }
 
-  /** 创建时绑定部门，后续HTTP维护不提供类型或归属变更入口。 */
+  /** 声明角色由部门配置授予资格，兼容既有客户端提供的历史归属。 */
   public void belongTo(DepartmentEntity department) {
-    Assert.notNull(department, "部门角色必须指定所属部门");
     this.type = RoleType.DEPARTMENT_CUSTOM;
     this.ownerDepartment = department;
     this.application = null;
@@ -126,6 +151,13 @@ public class RoleEntity {
   /** 移除直接授权，不删除权限定义和其他角色的引用。 */
   public void revokePermission(PermissionEntity permission) {
     permissions.remove(permission);
+  }
+
+  /** 在当前事务内整体替换直接权限，保留 Hibernate 管理的集合实例。 */
+  public void replacePermissions(Collection<PermissionEntity> selected) {
+    List<PermissionEntity> desired = List.copyOf(selected);
+    permissions.clear();
+    permissions.addAll(desired);
   }
 
   /** 集合只读，修改必须经过Service及持久化数据约束入口和调用方事务。 */

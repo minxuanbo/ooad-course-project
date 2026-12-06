@@ -72,7 +72,7 @@ test('TC-R19 窄屏资源键盘导航、下拉、复选和二次确认', async (
   await expect(page.locator('#page-actions').getByRole('button', { name: '刷新' })).toBeEnabled()
   await page.getByLabel('搜索权限名称或编码').focus()
   await page.keyboard.type('ui.fixture.permission')
-  await page.locator('.permission-tree button').last().click()
+  await page.locator('.permission-tree .permission-choice').last().click()
   await page.getByRole('button', { name: '编辑属性' }).focus()
   await page.keyboard.press('Enter')
   const dialog = page.getByRole('dialog')

@@ -26,9 +26,20 @@ final class JpaDomainQueries {
       int page,
       int size,
       Function<List<E>, List<D>> mapping) {
+    return read(source, spec, page, size, Sort.by("id"), mapping);
+  }
+
+  /** 允许调用方传入稳定排序，计数仍沿用相同谓词不受排序影响。 */
+  static <E, D> DomainPage<D> read(
+      JpaSpecificationExecutor<E> source,
+      Specification<E> spec,
+      int page,
+      int size,
+      Sort sort,
+      Function<List<E>, List<D>> mapping) {
     long count = source.count(spec);
     if ((long) page * size >= count) return new DomainPage<>(page, size, count, List.of());
-    List<E> rows = source.findAll(spec, PageRequest.of(page, size, Sort.by("id"))).getContent();
+    List<E> rows = source.findAll(spec, PageRequest.of(page, size, sort)).getContent();
     return new DomainPage<>(page, size, count, mapping.apply(rows));
   }
 }

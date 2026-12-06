@@ -14,7 +14,6 @@ import com.municipal.rbaccore.infrastructure.web.IdentityWebConfiguration;
 import com.municipal.rbaccore.service.ddd.domain.model.ApplicationOnboarding;
 import com.municipal.rbaccore.service.ddd.domain.model.ApplicationSystem;
 import com.municipal.rbaccore.service.ddd.domain.model.DomainRuleViolation;
-import com.municipal.rbaccore.service.ddd.domain.model.Permission;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
 import java.util.Arrays;
@@ -97,4 +96,22 @@ class R20OnboardingMetadataBoundaryTest {
         assertThrows(DomainRuleViolation.class, () -> disabled.configure(empty, true)).rule());
   }
 
+  /** 表单及映射原始列表不能修改领域中已经形成的配置快照。 */
+  @Test
+  @DisplayName("TC-R20 接入配置深层集合与调用者列表隔离")
+  void R20_ConfigurationOwnsItsLists() {
+    java.util.ArrayList<String> codes = new java.util.ArrayList<>(List.of("login"));
+    ApplicationOnboarding.Grant grant = new ApplicationOnboarding.Grant(1L, codes);
+    java.util.ArrayList<ApplicationOnboarding.Grant> grants =
+        new java.util.ArrayList<>(List.of(grant));
+    ApplicationOnboarding.Configuration configuration =
+        new ApplicationOnboarding.Configuration(
+            null, "login", List.of(), List.of(), List.of(), grants);
+
+    codes.clear();
+    grants.clear();
+
+    assertEquals(List.of("login"), configuration.roleGrants().getFirst().permissionCodes());
+    assertThrows(UnsupportedOperationException.class, () -> configuration.roleGrants().clear());
+  }
 }

@@ -29,15 +29,17 @@ class R05ApplicationManagementContractTest extends ApplicationManagementContract
     long api =
         jdbc.queryForObject(
             "SELECT api_id FROM permission_apis WHERE permission_id=?", Long.class, permission);
-    for (String sql :
-        java.util.List.of(
-            "UPDATE permissions SET enabled=%s WHERE id=" + permission,
-            "UPDATE api_resources SET enabled=%s WHERE id=" + api)) {
-      jdbc.update(sql.formatted(0));
-      assertFalse(ids(admin).contains(permission));
-      jdbc.update(sql.formatted(1));
-      assertTrue(ids(admin).contains(permission));
-    }
+    // 停用权限本身从有效权限并集移除；停用其API只影响实际路由，仍在有效权限并集中保留。
+    jdbc.update("UPDATE permissions SET enabled=0 WHERE id=?", permission);
+    assertFalse(ids(admin).contains(permission));
+    jdbc.update("UPDATE permissions SET enabled=1 WHERE id=?", permission);
+    assertTrue(ids(admin).contains(permission));
+    assertTrue(route(admin, "/api/users"));
+    jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=?", api);
+    assertFalse(route(admin, "/api/users"));
+    assertTrue(ids(admin).contains(permission));
+    jdbc.update("UPDATE api_resources SET enabled=1 WHERE id=?", api);
+    assertTrue(route(admin, "/api/users"));
     jdbc.update("DELETE FROM role_permissions WHERE role_id=1 AND permission_id=?", permission);
     jdbc.update("INSERT INTO role_permissions VALUES(4,?)", permission);
     jdbc.update("INSERT INTO user_roles VALUES(1,4)");
@@ -60,12 +62,27 @@ class R05ApplicationManagementContractTest extends ApplicationManagementContract
     assertTrue(ids(admin).contains(permission));
   }
 
+  /** 本人身份当前实际路由用于核对API停用对可执行能力的影响。 */
+  private boolean route(String token, String path) {
+    ResponseEntity<JsonNode> response = call(HttpMethod.GET, "/api/me", token, null);
+    assertEquals(200, response.getStatusCode().value());
+    for (JsonNode route : response.getBody().path("data").path("user").path("routes")) {
+      if (route.get("method").asText().equals("GET") && route.get("path").asText().equals(path))
+        return true;
+    }
+    return false;
+  }
+
   /** 响应只比较稳定权限ID，不以API通拒代替过滤断言。 */
   private java.util.Set<Long> ids(String token) {
     ResponseEntity<JsonNode> response = call(HttpMethod.GET, MY_PERMISSIONS, token, null);
     assertEquals(200, response.getStatusCode().value());
     java.util.Set<Long> ids = new java.util.HashSet<>();
-    response.getBody().path("data").forEach(item -> ids.add(item.path("id").asLong()));
+    response
+        .getBody()
+        .path("data")
+        .path("permissions")
+        .forEach(item -> ids.add(item.path("id").asLong()));
     return ids;
   }
 }

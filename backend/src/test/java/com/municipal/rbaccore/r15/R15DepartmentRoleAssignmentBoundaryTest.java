@@ -37,7 +37,7 @@ class R15DepartmentRoleAssignmentBoundaryTest extends RoleBoundaryFixture {
             role(department(2L, 1L, true)), 3, Set.of(2L), Set.of(2L)));
     assertFalse(RoleAssignmentPolicy.departmental(valid, 3, Set.of(1L), Set.of(2L)));
     assertFalse(RoleAssignmentPolicy.departmental(valid, 3, Set.of(2L), Set.of(1L)));
-    assertFalse(role(null).applicable(Set.of(2L)));
+    assertFalse(role(null).applicable(2L, Set.of(2L)));
     Role empty = Role.custom("empty", "空角色", true);
     assertTrue(RoleAssignmentPolicy.canAssign(empty, 5, true, Set.of(), Set.of("rbac")));
     assertFalse(
@@ -69,7 +69,8 @@ class R15DepartmentRoleAssignmentBoundaryTest extends RoleBoundaryFixture {
                 f.users,
                 f.departments,
                 f.permissionRows,
-                () -> Set.of("rbac"));
+                () -> Set.of("rbac"),
+                mock(com.municipal.rbaccore.service.port.identity.ApiOperationCatalog.class));
         assertTrue(effective.applicableRoleIds(2L).isEmpty());
         TransferUserCommand move = new TransferUserCommand();
         move.setDepartmentId(1L);

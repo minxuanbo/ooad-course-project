@@ -1,0 +1,113 @@
+import { expect } from '@playwright/test'
+
+const people = [
+  { id: 2, username: 'fixture-member', name: '测试下级', departmentId: 1,
+    departmentName: '测试部门', enabled: true, writable: true, roles: [] },
+  { id: 3, username: 'outside-member', name: '范围外员工', departmentId: 9,
+    departmentName: '其他部门', enabled: true, writable: false, roles: [] },
+]
+
+const departments = [
+  { id: 1, parentId: null, name: '测试部门', type: 'DEPARTMENT', directUsers: 1, totalUsers: 1,
+    canCreate: false, canEdit: false, canDelete: false },
+]
+
+const selfPermissions = [
+  { id: 90, systemId: 1, systemCode: 'rbac', systemName: '权限管理系统', systemEnabled: true,
+    parentId: null, type: 'MENU', login: true, code: 'rbac.login', name: '登录RBAC',
+    sources: [{ roleId: 7, roleCode: 'fixture-role', roleName: '测试角色', roleEnabled: true }] },
+
+]
+
+const targetPermissions = [
+  { id: 92, systemId: 1, systemCode: 'rbac', systemName: '权限管理系统', systemEnabled: true,
+    parentId: null, type: 'BUTTON', login: false, code: 'rbac.users.read', name: '查询人员',
+    sources: [{ roleId: 7, roleCode: 'fixture-role', roleName: '测试角色', roleEnabled: true }] },
+]
+
+const rbac = { id: 1, code: 'rbac', name: '权限管理系统', enabled: true, connectionStatus: 'CONNECTED' }
+const stoppedCourse = { id: 2, code: 'course', name: '课程系统', enabled: false, connectionStatus: 'PENDING' }
+const stoppedRole = { roleId: 8, roleCode: 'course-role', roleName: '课程角色', roleEnabled: false }
+function response(permissions, applications, extraRoles = []) {
+  const sources = permissions.flatMap(item => item.sources)
+  return { permissions, applications, roles: [...new Map([...sources, ...extraRoles].map(role => [role.roleId, role])).values()] }
+}
+
+/** 执行正式Vue页面，HTTP仅用虚构夹具；未授权的请求直接记为越权测试失败。 */
+async function fixture(page, grants, {
+  selfPermissionItems = selfPermissions,
+  targetPermissionItems = targetPermissions,
+  permissionStatus = 200,
+} = {}) {
+  const state = { calls: [], denied: [], errors: [], created: [] }
+  const user = { id: 1, username: 'fixture-reader', name: '测试操作员', enabled: true,
+    departmentId: 1, departmentName: '测试部门', managementLevel: 5, globalScope: true }
+  const routes = () => grants.map((grant) => {
+    const [method, path] = grant.split(' ')
+    return { method, path }
+  })
+  page.on('pageerror', (error) => state.errors.push(error.message))
+  await page.route('**/api/**', async (route) => {
+    const request = route.request()
+    const { pathname: path } = new URL(request.url())
+    const method = request.method()
+    state.calls.push({ method, path, body: method === 'POST' ? request.postDataJSON() : undefined })
+    if (path === '/api/auth/login') {
+      await route.fulfill({ json: { code: 'OK', data: {
+        token: 'personnel-render-fixture', user: { ...user, routes: routes() }, expiresIn: 3600,
+      } } })
+      return
+    }
+    if (path === '/api/me') {
+      await route.fulfill({ json: { code: 'OK', data: { user: { ...user, routes: routes() } } } })
+      return
+    }
+    if (path === '/api/me/permissions') {
+      await route.fulfill({ json: { code: 'OK', data: response(selfPermissionItems, [rbac, stoppedCourse], [stoppedRole]) } })
+      return
+    }
+    const template = path.replace(/\/users\/\d+/g, '/users/{id}')
+      .replace(/\/permissions\/\d+/g, '/permissions/{id}')
+    if (!grants.includes(method + ' ' + template)) {
+      state.denied.push({ method, path })
+      await route.fulfill({ status: 403, json: { code: 'PERMISSION_DENIED', message: '未授权的夹具请求' } })
+      return
+    }
+    if (path === '/api/departments/tree') {
+      await route.fulfill({ json: { code: 'OK', data: departments } })
+      return
+    }
+    if (path === '/api/users' && method === 'GET') {
+      await route.fulfill({ json: { code: 'OK', data: { items: people, total: people.length } } })
+      return
+    }
+    if (path === '/api/users' && method === 'POST') {
+      expect(request.postDataJSON()).toMatchObject({ departmentId: 1 })
+      const { password, phone, ...profile } = request.postDataJSON()
+      const created = { id: 99, ...profile, enabled: true, roleIds: [] }
+      state.created.push({ ...created, password, phone })
+      await route.fulfill({ status: 201, json: { code: 'OK', data: created } })
+      return
+    }
+    if (/^\/api\/users\/\d+\/permissions$/.test(path)) {
+      if (permissionStatus !== 200) {
+        await route.fulfill({ status: permissionStatus,
+          json: permissionStatus === 403
+            ? { code: 'PERMISSION_DENIED', message: '测试人员权限读取被拒绝' }
+            : { code: 'INTERNAL_ERROR', message: '测试服务器读取失败' } })
+        return
+      }
+      await route.fulfill({ json: { code: 'OK', data: response(targetPermissionItems, [rbac]) } })
+      return
+    }
+    throw Error('夹具缺少已授权的响应：' + method + ' ' + path)
+  })
+  await page.goto('/login')
+  await page.getByLabel('工号或手机号', { exact: true }).fill('fixture-reader')
+  await page.getByLabel('登录密码', { exact: true }).fill('fixture-only-password')
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '已进入权限管理工作区', exact: true })).toBeVisible()
+  return state
+}
+
+export { fixture }

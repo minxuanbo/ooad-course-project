@@ -1,6 +1,6 @@
-<script setup>
-defineProps({ page: Number, size: Number, total: Number, busy: Boolean })
-const emit = defineEmits(['change'])
+<script setup lang="ts">
+defineProps<{ page: number; size: number; total: number; busy?: boolean }>()
+const emit = defineEmits<{ change: [page: number] }>()
 </script>
 <template>
   <div class="pagination">

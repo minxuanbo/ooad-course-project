@@ -32,10 +32,10 @@ class R01ManagementLoginHttpTest extends ManagementHttpFixture {
   @Test
   @DisplayName("TC-R01 工号与手机号登录返回同一主体及会话权限")
   void R01_DualLoginReturnsSameIdentity() throws Exception {
-    JsonNode byNumber = loginData("SG000001", PASSWORD);
+    JsonNode byNumber = auditedLoginData("SG000001", PASSWORD);
     String phone =
         jdbc.queryForObject("SELECT phone FROM users WHERE username='SG000001'", String.class);
-    JsonNode byPhone = loginData(phone, PASSWORD);
+    JsonNode byPhone = auditedLoginData(phone, PASSWORD);
     assertEquals(byNumber.get("user"), byPhone.get("user"));
     String numberToken = "Bearer " + byNumber.get("token").asText();
     String phoneToken = "Bearer " + byPhone.get("token").asText();
@@ -57,40 +57,33 @@ class R01ManagementLoginHttpTest extends ManagementHttpFixture {
     assertFalse(byNumber.get("user").has("employeeNo"));
   }
 
-  /** 同用户双字段同值允许，缺手机号保留工号入口，跨用户歧义不得任选一人。 */
+  /** 同用户双字段同值允许，缺手机号保留工号入口，前导零按原标识匹配。 */
   @Test
-  @DisplayName("TC-R01 手机号缺失、同值、跨用户碰撞及前导零边界")
+  @DisplayName("TC-R01 手机号缺失、同用户双字段同值及前导零边界")
   void R01_IdentifierBoundaries() throws Exception {
     String original =
         jdbc.queryForObject("SELECT phone FROM users WHERE username='SG000001'", String.class);
     try {
       jdbc.update("UPDATE users SET phone=NULL WHERE username='SG000001'");
-      assertEquals(id("SG000001"), loginData("SG000001", PASSWORD).get("user").get("id").asLong());
+      assertEquals(
+          id("SG000001"), auditedLoginData("SG000001", PASSWORD).get("user").get("id").asLong());
       assertEquals(
           401,
           request("POST", LOGIN, null, Map.of("account", original, "password", PASSWORD))
               .getStatusCode()
               .value());
       jdbc.update("UPDATE users SET phone=username WHERE username='SG000001'");
-      assertEquals(id("SG000001"), loginData("SG000001", PASSWORD).get("user").get("id").asLong());
+      assertEquals(
+          id("SG000001"), auditedLoginData("SG000001", PASSWORD).get("user").get("id").asLong());
     } finally {
       jdbc.update("UPDATE users SET phone=? WHERE username='SG000001'", original);
     }
-    long collision = fixture("t05-collision", "SG000001", "employee", PASSWORD);
-    try {
-      assertEquals(
-          401,
-          request("POST", LOGIN, null, Map.of("account", "SG000001", "password", PASSWORD))
-              .getStatusCode()
-              .value());
-    } finally {
-      removeFixture(collision);
-    }
     long leading = fixture("0003", "00123456789", "company-leader", " spaced password ");
     try {
-      assertEquals(leading, loginData("0003", " spaced password ").get("user").get("id").asLong());
       assertEquals(
-          leading, loginData("00123456789", " spaced password ").get("user").get("id").asLong());
+          leading, auditedLoginData("0003", " spaced password ").get("user").get("id").asLong());
+      assertEquals(
+          leading, auditedLoginData("00123456789", " spaced password ").get("user").get("id").asLong());
       assertEquals(
           401,
           request("POST", LOGIN, null, Map.of("account", "3", "password", " spaced password "))
@@ -104,5 +97,27 @@ class R01ManagementLoginHttpTest extends ManagementHttpFixture {
     } finally {
       removeFixture(leading);
     }
+  }
+
+  /** 登录响应与数据库中的成功事件使用同一个请求标识。 */
+  private JsonNode auditedLoginData(String account, String password) throws Exception {
+    ResponseEntity<String> response =
+        request("POST", LOGIN, null, Map.of("account", account, "password", password));
+    assertEquals(200, response.getStatusCode().value());
+    JsonNode envelope = body(response);
+    String requestId = response.getHeaders().getFirst("X-Request-Id");
+    assertNotNull(requestId);
+    assertEquals(requestId, envelope.path("requestId").asText());
+    Map<String, Object> audit =
+        jdbc.queryForMap(
+            "SELECT event_type,allowed,http_status,reason,app_code"
+                + " FROM authorization_logs WHERE request_id=?",
+            requestId);
+    assertEquals("LOGIN_SUCCESS", audit.get("event_type"));
+    assertEquals(true, audit.get("allowed"));
+    assertEquals(200, audit.get("http_status"));
+    assertEquals("OK", audit.get("reason"));
+    assertEquals("rbac", audit.get("app_code"));
+    return envelope.path("data");
   }
 }

@@ -30,7 +30,11 @@ class R05PermissionProjectionHttpTest extends OrganizationManagementHttpFixture 
             + " VALUES(997,1,'unassigned.parent','未授父菜单','MENU',1)");
     jdbc.update("UPDATE permissions SET parent_id=997 WHERE id=?", child);
     try {
-      JsonNode data = call(HttpMethod.GET, MY_PERMISSIONS, token(1), null).getBody().path("data");
+      JsonNode data =
+          call(HttpMethod.GET, MY_PERMISSIONS, token(1), null)
+              .getBody()
+              .path("data")
+              .path("permissions");
       JsonNode selected =
           java.util.stream.StreamSupport.stream(data.spliterator(), false)
               .filter(item -> item.path("id").asLong() == child)

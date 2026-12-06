@@ -100,17 +100,17 @@
       ],
       "model": [
         "belongTo",
-        "grantPermission",
-        "revokePermission"
+        "replacePermissions"
       ],
       "support": [
         "require",
-        "write"
+        "writeAsActor"
       ],
       "fields": [
         "id",
         "type",
         "ownerDepartment",
+        "departmentRules",
         "application",
         "managementLevel",
         "enabled",
@@ -128,30 +128,26 @@
     "port": "ResourceUseCase",
     "selected": {
       "repo": [
+        "findBySystemIdOrderByIdAsc",
         "findById",
-        "saveAndFlush"
-      ],
-      "apiRepo": [
         "findAllById"
       ],
       "model": [
         "changeType",
         "moveTo",
-        "getApis",
         "mapApi",
         "unmapApi"
       ],
       "support": [
         "require",
-        "write"
+        "writeAsActor"
       ],
       "fields": [
         "id",
         "system",
         "parent",
         "type",
-        "enabled",
-        "apis"
+        "enabled"
       ]
     }
   },
@@ -184,6 +180,33 @@
         "name",
         "type",
         "deleted"
+      ]
+    }
+  },
+  {
+    "id": "department-role-policy",
+    "name": "class-structured-department-role-policy",
+    "service": "StructuredDepartmentRoleService",
+    "repository": "RoleJpaRepository",
+    "support": "StructuredGlobalManagementAccess",
+    "model": "RoleEntity",
+    "port": "DepartmentRoleUseCase",
+    "selected": {
+      "repo": [
+        "findById",
+        "save"
+      ],
+      "model": [
+        "setDepartmentRule"
+      ],
+      "support": [
+        "writeAsActor"
+      ],
+      "fields": [
+        "id",
+        "type",
+        "ownerDepartment",
+        "departmentRules"
       ]
     }
   },
@@ -328,7 +351,7 @@
       ],
       "support": [
         "require",
-        "write"
+        "writeAsActor"
       ],
       "fields": [
         "id",
@@ -438,7 +461,14 @@
         "code",
         "enabled",
         "connectionStatus"
-      ]
+      ],
+      "administrator": {
+        "role": "authority",
+        "type": "StructuredPersonnelAuthority",
+        "methods": [
+          "level"
+        ]
+      }
     }
   }
 ]

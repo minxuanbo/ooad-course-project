@@ -37,7 +37,7 @@ class R19ResourceContractTest extends ResourceContractFixture {
     String token = token("t07-admin");
     JsonNode roots = data(request("GET", TREE, token, null));
     assertEquals(1, roots.size());
-    assertEquals(34, roots.get(0).get("children").size());
+    assertEquals(36, roots.get(0).get("children").size());
     assertTrue(roots.get(0).get("parentId").isNull());
     long target = permissionIds.get("rbac.resources.read");
     JsonNode mapping = data(request("GET", mapping(target), token, null));
@@ -273,5 +273,16 @@ class R19ResourceContractTest extends ResourceContractFixture {
             denied.getHeaders().getFirst("X-Request-Id")));
     assertError(
         request("PATCH", APIS + "/" + foreign[1], admin, Map.of()), 400, "INVALID_ARGUMENT");
+  }
+
+  /** 预检和 MVC 绑定使用同一种数字解释，空白不改变该应用的范围判定。 */
+  @Test
+  @DisplayName("TC-R19 正常绑定的目标应用须先于非法分页核对范围")
+  void R19_MatchesMvcNumberBindingForTargetScope() throws Exception {
+    String token = token("t07-admin");
+    assertError(
+        request("GET", APIS + "?systemId=%20999999999%20&size=0", token, null),
+        403,
+        "MANAGEMENT_SCOPE_DENIED");
   }
 }

@@ -29,7 +29,12 @@ public record ApplicationOnboarding(
       Type type,
       String parentCode,
       Boolean enabled,
-      List<String> apiKeys) {}
+      List<String> apiKeys) {
+    /** 映射集合由配置自身持有，避免确认后修改。 */
+    public Permission {
+      apiKeys = List.copyOf(apiKeys);
+    }
+  }
 
   /** 复杂对象操作可通过显式元数据留给接入方判断。 */
   public record Operation(
@@ -37,10 +42,20 @@ public record ApplicationOnboarding(
       String method,
       String path,
       Boolean requiresPermission,
-      List<String> permissionRoles) {}
+      List<String> permissionRoles) {
+    /** 操作门禁快照不与外部列表共享。 */
+    public Operation {
+      permissionRoles = List.copyOf(permissionRoles);
+    }
+  }
 
   /** 仅替换当前应用子集，不调整人员角色。 */
-  public record Grant(Long roleId, List<String> permissionCodes) {}
+  public record Grant(Long roleId, List<String> permissionCodes) {
+    /** 已校验选权不可通过原始集合修改。 */
+    public Grant {
+      permissionCodes = List.copyOf(permissionCodes);
+    }
+  }
 
   /** 范围与状态来自真实角色定义，不以展示名称授予资格。 */
   public record RoleOption(Long id, String code, String name, String type, Boolean enabled) {}
@@ -52,7 +67,15 @@ public record ApplicationOnboarding(
       List<Api> apis,
       List<Permission> permissions,
       List<Operation> operations,
-      List<Grant> roleGrants) {}
+      List<Grant> roleGrants) {
+    /** 子配置均为不可变值，聚合持有输入集合的独立快照。 */
+    public Configuration {
+      apis = List.copyOf(apis);
+      permissions = List.copyOf(permissions);
+      operations = List.copyOf(operations);
+      roleGrants = List.copyOf(roleGrants);
+    }
+  }
 
   /** 检查配置完整性，启用应用另需满足运行准入条件。 */
   public List<String> problems(Configuration desired, boolean activating) {
@@ -78,9 +101,10 @@ public record ApplicationOnboarding(
       for (String key : permission.apiKeys())
         if (!apiIndex.containsKey(key)) errors.add("API映射不属于当前应用草稿：" + key);
       if (permission.enabled()) {
-        boolean fullyMapped = !permission.apiKeys().isEmpty()
-            && permission.apiKeys().stream()
-                .allMatch(key -> apiIndex.containsKey(key) && apiIndex.get(key).enabled());
+        boolean fullyMapped =
+            !permission.apiKeys().isEmpty()
+                && permission.apiKeys().stream()
+                    .allMatch(key -> apiIndex.containsKey(key) && apiIndex.get(key).enabled());
         if (fullyMapped) {
           effectivelyMappedApis.addAll(permission.apiKeys());
         } else if (permission.type() == Type.API) {
@@ -124,9 +148,7 @@ public record ApplicationOnboarding(
       if (operation.requiresPermission()) {
         String key = operation.method() + " " + operation.path();
         if (!apiIndex.containsKey(key)) errors.add("受控操作缺少本应用API：" + operation.operationId());
-        else if (activating
-            && apiIndex.get(key).enabled()
-            && !effectivelyMappedApis.contains(key))
+        else if (activating && apiIndex.get(key).enabled() && !effectivelyMappedApis.contains(key))
           errors.add("受控操作缺少有效权限映射：" + operation.operationId());
       }
     }
@@ -145,10 +167,15 @@ public record ApplicationOnboarding(
         errors.add("角色权限不属于本应用草稿或重复：" + grant.roleId());
       permissionsByRole.put(grant.roleId(), grant.permissionCodes());
     }
-    if (activating && login != null && roles.stream().noneMatch(
-        role -> role.enabled()
-            && permissionsByRole.getOrDefault(role.id(), List.of())
-                .contains(desired.loginPermissionCode()))) {
+    if (activating
+        && login != null
+        && roles.stream()
+            .noneMatch(
+                role ->
+                    role.enabled()
+                        && permissionsByRole
+                            .getOrDefault(role.id(), List.of())
+                            .contains(desired.loginPermissionCode()))) {
       errors.add("至少一个启用角色需要被明确授予登录资格");
     }
     return errors.stream().distinct().toList();
@@ -161,9 +188,10 @@ public record ApplicationOnboarding(
       throw new DomainRuleViolation(
           DomainRuleViolation.Rule.ONBOARDING_INVALID, String.join("；", errors));
     }
-    ApplicationSystem updated = activate
-        ? application.revise(null, true, ApplicationSystem.Connection.CONNECTED)
-        : application;
+    ApplicationSystem updated =
+        activate
+            ? application.revise(null, true, ApplicationSystem.Connection.CONNECTED)
+            : application;
     return new ApplicationOnboarding(updated, desired, roles);
   }
 }

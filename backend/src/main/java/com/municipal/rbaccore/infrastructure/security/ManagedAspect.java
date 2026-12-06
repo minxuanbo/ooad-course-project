@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.infrastructure.security;
 
+import com.municipal.rbaccore.infrastructure.web.ManagementPreflight;
 import com.municipal.rbaccore.infrastructure.web.RequestAuditFilter;
 import com.municipal.rbaccore.service.port.audit.AuditEvent;
 import com.municipal.rbaccore.service.port.audit.AuditWriter;
@@ -7,6 +8,7 @@ import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
+import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -15,9 +17,8 @@ import org.aspectj.lang.annotation.Aspect;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
-import org.springframework.web.servlet.HandlerMapping;
 
-/** 真实Controller的AOP门禁，匹配服务端HTTP方法及Spring模板，不接受前端授权结论。 */
+/** 复用同次MVC入口鉴权并采集实际结果，缺少匹配结论时执行AOP门禁。 */
 @Aspect
 @Component
 @Order(0)
@@ -36,14 +37,23 @@ public class ManagedAspect {
     if (request == null) {
       throw BusinessException.unauthorized();
     }
-    CurrentIdentity actor = auth.require(request.getHeader("Authorization"));
-    String template =
-        String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+    String template = ManagementPreflight.requireTemplate(request);
+    ManagementPreflight.Approval approval = ManagementPreflight.approval(request, template);
+    Long actorId;
+    String account;
+    if (approval == null) {
+      CurrentIdentity actor = auth.require(request.getHeader("Authorization"));
+      actorId = actor.id();
+      account = actor.username();
+    } else {
+      actorId = approval.actorId();
+      account = approval.account();
+    }
     int status = 200;
     boolean allowed = false;
     String reason = "OK";
     try {
-      if (!permissions.allows(actor.id(), request.getMethod(), template)) {
+      if (approval == null && !permissions.allows(actorId, request.getMethod(), template)) {
         throw BusinessException.forbidden();
       }
       allowed = true;
@@ -68,8 +78,8 @@ public class ManagedAspect {
       RequestAuditFilter.recorded();
       audit.record(
           new AuditEvent(
-              actor.id(),
-              actor.username(),
+              actorId,
+              account,
               "AUTHORIZATION",
               allowed,
               RequestAuditFilter.requestId(),
@@ -77,7 +87,7 @@ public class ManagedAspect {
               request.getMethod(),
               template,
               status,
-              com.municipal.rbaccore.service.port.security.RbacCatalog.SYSTEM_CODE,
+              RbacCatalog.SYSTEM_CODE,
               RequestAuditFilter.clientIp()));
     }
   }

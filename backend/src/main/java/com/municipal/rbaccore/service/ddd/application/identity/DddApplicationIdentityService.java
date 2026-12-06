@@ -123,13 +123,7 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
         operation.requiresPermission()
             && (operation.permissionRoles().isEmpty()
                 || identity.roles().stream().anyMatch(operation.permissionRoles()::contains));
-    boolean allowed =
-        !gated
-            || hasRoute(
-                facts(tokens.requireForSystem(header, identity.system())),
-                identity.system(),
-                operation.method(),
-                operation.path());
+    boolean allowed = !gated || identity.allowsRoute(operation.method(), operation.path());
     requests.permissionCheck(allowed);
     return allowed;
   }
@@ -137,18 +131,9 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
   /** 真实目录和用户读取进入统一鉴权日志，授权来自当前领域投影。 */
   private void requireRoute(String header, String path) {
     ApplicationIdentityResult identity = current(header);
-    AuthorizationFacts authorizationFacts =
-        facts(tokens.requireForSystem(header, identity.system()));
-    boolean allowed = hasRoute(authorizationFacts, identity.system(), "GET", path);
+    boolean allowed = identity.allowsRoute("GET", path);
     requests.authorizationDecision(allowed);
     if (!allowed) throw BusinessException.forbidden();
-  }
-
-  /** 单应用的API路由只从完整有效权限导出，拒绝跨应用混用。 */
-  private boolean hasRoute(AuthorizationFacts facts, String system, String method, String path) {
-    return ApplicationAuthorizationPolicy.exported(facts, system).stream()
-        .flatMap(permission -> permission.apis().stream())
-        .anyMatch(api -> api.route().equals(new ApiResource.Route(method, path)));
   }
 
   /** 已通过本应用目录鉴权后，未知和删除部门均按不存在处理。 */
@@ -171,9 +156,7 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
     Set<Long> ids =
         direct.stream().map(Permission::id).collect(java.util.stream.Collectors.toSet());
     List<String> roles =
-        facts.user().roles().stream()
-            .filter(Role::enabled)
-            .filter(role -> role.applicable(facts.ancestorIds()))
+        facts.applicableRoles()
             .filter(
                 role ->
                     role.permissions().stream()

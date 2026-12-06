@@ -27,7 +27,6 @@ public class DddDepartmentView {
 
   /** 目录可从真实组织根投影，操作标记仍受管理子树限制。 */
   public View build(User actor, OrganizationFacts facts, Long rootId) {
-    Long own = actor.department().id();
     OrganizationFacts.Scope scope = OrganizationPolicy.scope(facts, rootId);
     OrganizationFacts.Statistics statistics = users.statistics(scope);
     Map<Long, Long> counts =
@@ -46,19 +45,14 @@ public class DddDepartmentView {
     }
     if (root == null) throw BusinessException.scopeDenied();
     Set<Route> routes = authorization.routes(actor.id());
-    Set<Long> writableDepartments =
-        own.equals(rootId) ? scope.departmentIds() : OrganizationPolicy.scope(facts, own).departmentIds();
+    DepartmentMaintenance maintenance = new DepartmentMaintenance(actor, facts);
     Capabilities capabilities =
         new Capabilities(
-            actor.level() >= Role.FIRST_MANAGER_LEVEL,
-            actor.level() == Role.ADMIN_LEVEL && OrganizationPolicy.global(facts, own),
+            maintenance,
             routes.contains(new Route("POST", "/api/departments")),
             routes.contains(new Route("PATCH", "/api/departments/{id}")),
             routes.contains(new Route("DELETE", "/api/departments/{id}")),
-            facts.trustedRootId(),
-            facts.roleOwnerIds(),
-            own,
-            writableDepartments);
+            facts.roleOwnerIds());
     List<DepartmentResult> tree = new ArrayList<>();
     append(root, null, children, counts, capabilities, tree);
     return new View(tree, statistics.enabled());
@@ -80,24 +74,16 @@ public class DddDepartmentView {
     node.setName(department.name());
     node.setType(DepartmentType.valueOf(department.type().name()));
     node.setDirectUsers(direct);
-    boolean manageable = capabilities.manager()
-        && capabilities.writableDepartments().contains(department.id());
-    boolean editable = manageable
-        && (!department.id().equals(capabilities.own()) || capabilities.administrator());
+    OrganizationFacts.Usage usage =
+        new OrganizationFacts.Usage(
+            direct != 0,
+            !descendants.isEmpty(),
+            capabilities.roleOwners().contains(department.id()));
     node.setCanCreate(
-        manageable
-            && capabilities.create()
-            && department.type() != Department.Type.PROJECT
-            && (department.type() != Department.Type.HEADQUARTERS
-                || department.id().equals(capabilities.root())));
-    node.setCanEdit(editable && capabilities.edit());
+        capabilities.create() && capabilities.maintenance().canCreateBelow(department));
+    node.setCanEdit(capabilities.edit() && capabilities.maintenance().canEdit(department));
     node.setCanDelete(
-        editable
-            && capabilities.delete()
-            && !department.id().equals(capabilities.root())
-            && direct == 0
-            && descendants.isEmpty()
-            && !capabilities.roleOwners().contains(department.id()));
+        capabilities.delete() && capabilities.maintenance().canDelete(department, usage));
     result.add(node);
     long total = direct;
     for (Department child : descendants) {
@@ -112,13 +98,9 @@ public class DddDepartmentView {
 
   /** 本次查询的可见操作能力，用于生成按钮提示。 */
   private record Capabilities(
-      boolean manager,
-      boolean administrator,
+      DepartmentMaintenance maintenance,
       boolean create,
       boolean edit,
       boolean delete,
-      Long root,
-      Set<Long> roleOwners,
-      Long own,
-      Set<Long> writableDepartments) {}
+      Set<Long> roleOwners) {}
 }

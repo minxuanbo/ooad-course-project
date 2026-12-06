@@ -28,9 +28,9 @@ final class JpaDomainMapper {
         row.isEnabled());
   }
 
-  /** 投影全部直接API，不过滤无效或跨系统边。 */
+  /** 装载完整映射，由权限聚合区分有效归属与历史异常关联。 */
   static Permission permission(PermissionEntity row) {
-    return new Permission(
+    return Permission.restore(
         row.getId(),
         system(row.getSystem()),
         row.getParent() == null ? null : row.getParent().getId(),
@@ -57,11 +57,19 @@ final class JpaDomainMapper {
 
   /** 角色写入和授权策略使用角色的完整直接关联。 */
   static Role role(RoleEntity row) {
-    return roleSummary(row)
-        .replacePermissions(
-            row.getPermissions().stream()
-                .map(JpaDomainMapper::permission)
-                .collect(Collectors.toUnmodifiableSet()));
+    return new Role(
+        row.getId(),
+        row.getCode(),
+        row.getName(),
+        row.getManagementLevel(),
+        row.isEnabled(),
+        row.getPermissions().stream()
+            .map(JpaDomainMapper::permission)
+            .collect(Collectors.toUnmodifiableSet()),
+        Role.Type.valueOf(row.getType().name()),
+        row.getOwnerDepartment() == null ? null : department(row.getOwnerDepartment()),
+        row.getApplication() == null ? null : system(row.getApplication()),
+        row.getDepartmentRules());
   }
 
   /** 保留组织身份和墓碑，在领域内判断节点可见性。 */

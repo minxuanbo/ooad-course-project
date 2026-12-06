@@ -8,14 +8,15 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
-import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.resource.ApiPageResult;
 import com.municipal.rbaccore.service.port.resource.ApiQuery;
 import com.municipal.rbaccore.service.port.resource.ApiResult;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.CreateSystemCommand;
 import com.municipal.rbaccore.service.port.resource.PermissionApisResult;
+import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.resource.ReplacePermissionApisCommand;
 import com.municipal.rbaccore.service.port.resource.ResourcePermissionResult;
 import com.municipal.rbaccore.service.port.resource.ResourceUseCase;
@@ -25,11 +26,14 @@ import com.municipal.rbaccore.service.port.resource.SystemResult;
 import com.municipal.rbaccore.service.port.resource.UpdateApiCommand;
 import com.municipal.rbaccore.service.port.resource.UpdatePermissionCommand;
 import com.municipal.rbaccore.service.port.resource.UpdateSystemCommand;
+import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import com.municipal.rbaccore.service.structured.onboarding.StructuredOnboardingService;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
+import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
@@ -52,8 +56,9 @@ public class StructuredResourceService implements ResourceUseCase {
   private final ApplicationSystemJpaRepository systems;
   private final PermissionJpaRepository permissions;
   private final ApiResourceJpaRepository apis;
+  private final ApiOperationCatalog operations;
   private final StructuredGlobalManagementAccess access;
-  private final AuthenticationUseCase authentication;
+  private final StructuredPersonnelAuthority authority;
   private final StructuredOnboardingService onboarding;
 
   /** 使用同一数据库谓词完成筛选、计数和分页，越末页保留真实总数。 */
@@ -97,9 +102,9 @@ public class StructuredResourceService implements ResourceUseCase {
   /** 根锁内检查已保存配置，统一维护外部应用的启用状态。 */
   @Override
   public SystemResult patchSystem(String header, Long id, UpdateSystemCommand command) {
-    return write(
+    return writeAsActor(
         header,
-        () -> {
+        actor -> {
           ApplicationSystemEntity system = selectSystem(id);
           if (RbacCatalog.SYSTEM_CODE.equals(system.getCode())) {
             CloneFactory.copyNotNull(system, command);
@@ -107,8 +112,7 @@ public class StructuredResourceService implements ResourceUseCase {
           } else {
             Boolean enabled = requestedAvailability(command);
             if (Boolean.TRUE.equals(enabled)) {
-              if (!Integer.valueOf(5).equals(authentication.me(header).getManagementLevel()))
-                throw BusinessException.scopeDenied();
+              if (authority.level(actor) != 5) throw BusinessException.scopeDenied();
               onboarding.requireReady(system);
             }
             if (enabled != null) {
@@ -157,13 +161,19 @@ public class StructuredResourceService implements ResourceUseCase {
         .toList();
   }
 
-  /** 同系统权限一次读取，按ID组合树，保留停用项且不补角色授权。 */
+  /** 同一事务快照读取树及登录配置，按稳定ID组装并保留停用节点。 */
+  @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public List<ResourcePermissionResult> tree(String header, Long systemId) {
     access.require(header);
     ApplicationSystemEntity system = selectSystem(systemId);
+    String loginCode = operations.loginCodeFor(system.getCode()).orElse(null);
     Map<Long, ResourcePermissionResult> indexed = new LinkedHashMap<>();
     for (PermissionEntity permission : permissions.findBySystemIdOrderByIdAsc(system.getId())) {
       ResourcePermissionResult result = permissionResult(permission);
+      result.setLogin(permission.getCode().equals(loginCode));
+      result.setIncludedInMenu(
+          RbacCatalog.SYSTEM_CODE.equals(system.getCode()) && includedInMenu(permission));
       result.setChildren(new ArrayList<>());
       indexed.put(permission.getId(), result);
     }
@@ -177,6 +187,21 @@ public class StructuredResourceService implements ResourceUseCase {
       }
     }
     return roots;
+  }
+
+  /** 基础读取只有被启用的对应菜单完整映射时，才从新增选权候选中收起。 */
+  private boolean includedInMenu(PermissionEntity permission) {
+    PermissionEntity parent = permission.getParent();
+    if (parent == null || parent.getType() != PermissionType.MENU || !parent.isEnabled()
+        || permission.getType() != PermissionType.BUTTON
+        || !RbacCatalog.isMenuBaseRead(permission.getCode(), parent.getCode())
+        || permission.getApis().isEmpty()) {
+      return false;
+    }
+    Set<Long> menuApiIds = new HashSet<>();
+    parent.getApis().forEach(api -> menuApiIds.add(api.getId()));
+    return permission.getApis().stream()
+        .allMatch(api -> "GET".equals(api.getHttpMethod()) && menuApiIds.contains(api.getId()));
   }
 
   /** 同一个系统及搜索谓词负责范围、分页和总数，极大越末页不进入JPA偏移转换。 */
@@ -299,8 +324,13 @@ public class StructuredResourceService implements ResourceUseCase {
 
   /** 所有资源写入共用根锁；拿锁后再读身份/授权，数据库错误在实际保存边界翻译。 */
   private <T> T write(String header, Supplier<T> change) {
+    return writeAsActor(header, actor -> change.get());
+  }
+
+  /** 复用锁后身份执行状态规则，资源写冲突保持统一语义。 */
+  private <T> T writeAsActor(String header, Function<CurrentIdentity, T> change) {
     try {
-      return access.write(header, change);
+      return access.writeAsActor(header, change);
     } catch (DataAccessException | TransactionException exception) {
       throw new BusinessException(409, "DATA_CONFLICT", "资源保存冲突，请刷新后重试");
     }

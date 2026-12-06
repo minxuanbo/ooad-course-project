@@ -1,5 +1,7 @@
 package com.municipal.rbaccore.service.ddd.domain.model;
 
+import java.util.Set;
+
 /** 搜索约束包含当前页窗口，所有可扩张列表都在数据库计算总数。 */
 public final class SearchCriteria {
   /** 应用管理目录按名称、编码及启停状态筛选。 */
@@ -13,7 +15,8 @@ public final class SearchCriteria {
 
   /** 全组织角色目录按名称、编码、启停、类型及所属部门筛选。 */
   public record Roles(
-      String q, Boolean enabled, int page, int size, Role.Type type, Long ownerDepartmentId) {}
+      String q, Boolean enabled, int page, int size, Role.Type type, Long ownerDepartmentId,
+      Long policyDepartmentId, Set<Long> policyAncestors, boolean policyAllowed) {}
 
   /** API目录按系统、方法及模板分页。 */
   public record Apis(ApplicationSystem system, String q, int page, int size) {}

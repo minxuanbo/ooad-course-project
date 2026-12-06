@@ -1,17 +1,19 @@
-<script setup>
+<script setup lang="ts">
+import { queryPath } from '../lib/http-query.ts'
+import type { Schema } from '../types/contracts'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { api, canRoute, session } from '../api.js'
-import { errorText, RequestGeneration, formatBeijingTime } from '../lib/presentation.js'
-import { authorizationResultLabel } from '../lib/presentation.js'
-import { resourcePageAvailable } from '../lib/presentation.js'
+import { api, canRoute, session } from '../api.ts'
+import { errorText, RequestGeneration, formatBeijingTime } from '../lib/presentation.ts'
+import { authorizationResultLabel } from '../lib/presentation.ts'
+import { canOpenWorkspace, workspaceNavigation } from '../lib/workspaces.ts'
 import AppIcon from '../components/AppIcon.vue'
 import PageActions from '../components/PageActions.vue'
 import MemberList from '../components/MemberList.vue'
-const members = ref(null)
-const result = ref(null),
+const members = ref<{ id: number; name: string } | null>(null)
+const result = ref<Schema<"OverviewVO"> | null>(null),
   error = ref(''),
   busy = ref(false),
-  activity = ref([]),
+  activity = ref<Schema<"LogEntryVO">[]>([]),
   activityError = ref(''),
   activityBusy = ref(false)
 const generation = new RequestGeneration()
@@ -53,30 +55,9 @@ const metrics = computed(() =>
 const maximum = computed(() =>
   Math.max(1, ...(result.value?.distribution || []).map((item) => item.totalUsers)),
 )
-const shortcuts = computed(() =>
-  [
-    { path: '/departments', capability: '/departments', name: '部门管理', icon: 'building' },
-    { path: '/users', capability: '/users', name: '人员管理', icon: 'users' },
-    { path: '/roles', capability: '/roles', name: '角色与权限', icon: 'shield' },
-    { path: '/applications', capability: '/systems/page', name: '应用管理', icon: 'resource', global: true },
-    {
-      path: '/resources',
-      resource: true,
-      name: '资源与API',
-      icon: 'resource',
-      global: true,
-    },
-    {
-      path: '/logs',
-      capability: '/authorization-logs',
-      name: '鉴权日志',
-      icon: 'history',
-      global: true,
-    },
-  ].filter((item) =>
-    item.resource ? resourcePageAvailable(canRoute) : canRoute('GET', item.capability, item.global),
-  ),
-)
+const shortcutItems = ['/departments', '/users', '/roles', '/applications', '/resources', '/logs']
+  .map((path) => workspaceNavigation.find((item) => item.path === path))
+const shortcuts = computed(() => shortcutItems.filter((item): item is NonNullable<typeof item> => !!item && canOpenWorkspace(item, canRoute)))
 /** 主统计与辅助日志分开反馈；日志失败不能阻塞或清除已取得的范围统计。 */
 async function load() {
   const version = generation.next()
@@ -106,7 +87,7 @@ async function loadActivity() {
   activityBusy.value = true
   activityError.value = ''
   try {
-    const logs = await api('/authorization-logs?limit=5')
+    const logs = await api(queryPath('/authorization-logs', { limit: 5 }))
     if (activityGeneration.current(version)) activity.value = logs.items
   } catch (e) {
     if (activityGeneration.current(version)) activityError.value = errorText(e)
@@ -114,7 +95,7 @@ async function loadActivity() {
     if (activityGeneration.current(version)) activityBusy.value = false
   }
 }
-const labels = {
+const labels: Record<string, string> = {
   LOGIN_SUCCESS: '身份认证成功',
   LOGIN_FAILED: '身份认证失败',
   UNAUTHENTICATED: '未认证访问',
@@ -139,7 +120,7 @@ onUnmounted(() => {
     <section class="overview-welcome">
       <div>
         <span class="overview-eyebrow">WORKSPACE OVERVIEW</span>
-        <h2>{{ session.me.user.name }}，欢迎回来</h2>
+        <h2>{{ session.me?.user.name }}，欢迎回来</h2>
         <p>从组织到授权，让每一项管理都有清晰的边界。</p>
         <span class="overview-scope"
           ><AppIcon name="building" />{{ result.departmentName }}及下级</span
@@ -166,18 +147,19 @@ onUnmounted(() => {
     <div class="overview-columns">
       <section class="card overview-distribution">
         <div class="overview-section-heading">
-          <h2>{{ session.me.user.globalScope ? '公司组织概况' : '管理范围概况' }}</h2>
+          <h2>{{ session.me?.user.globalScope ? '公司组织概况' : '管理范围概况' }}</h2>
           <span class="badge blue">{{ result.departmentName }}</span>
         </div>
         <div class="overview-distribution-body">
-          <p class="overview-hint">下级组织人员分布 · 点击查看对应人员</p>
-          <button
+          <p class="overview-hint">
+            下级组织人员分布<span v-if="canRoute('GET', '/users')"> · 点击查看对应人员</span>
+          </p>
+          <component
             v-for="item in result.distribution"
+            :is="canRoute('GET', '/users') ? 'button' : 'div'"
             :key="item.id"
             class="overview-distribution-row"
-            :disabled="!canRoute('GET', '/users')"
-            :title="!canRoute('GET', '/users') ? '没有查看员工的权限' : ''"
-            @click="members = item"
+            @click="canRoute('GET', '/users') && (members = item)"
           >
             <span>{{ item.name }}</span
             ><span class="overview-bar"
@@ -185,8 +167,8 @@ onUnmounted(() => {
                 :style="{ width: Math.max(3, (item.totalUsers / maximum) * 100) + '%' }"
               ></i></span
             ><strong>{{ item.totalUsers }}<small>人</small></strong
-            ><AppIcon name="chevron" />
-          </button>
+            ><AppIcon v-if="canRoute('GET', '/users')" name="chevron" />
+          </component>
           <div v-if="!result.distribution.length" class="overview-leaf">
             <AppIcon name="project" />
             <h3>当前已是末级组织</h3>
@@ -209,7 +191,7 @@ onUnmounted(() => {
         </div>
         <div class="overview-shortcut-grid">
           <RouterLink v-for="item in shortcuts" :key="item.path" :to="item.path"
-            ><span><AppIcon :name="item.icon" /></span><strong>{{ item.name }}</strong
+            ><span><AppIcon :name="item.icon" /></span><strong>{{ item.label }}</strong
             ><AppIcon name="chevron"
           /></RouterLink>
         </div>
@@ -437,10 +419,10 @@ onUnmounted(() => {
   color: #7991b1;
   font-size: 11px;
 }
-.overview-distribution-row:hover:not(:disabled) {
+button.overview-distribution-row:hover {
   color: #3865ef;
 }
-.overview-distribution-row:disabled {
+div.overview-distribution-row {
   color: #8993a1;
   background: #f0f2f5;
 }

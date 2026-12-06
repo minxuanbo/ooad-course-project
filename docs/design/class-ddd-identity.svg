@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1820" height="1120" viewBox="0 0 1820 1120"><defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="1820" height="1142" viewBox="0 0 1820 1142"><defs>
   <marker id="open" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto"><path d="M1,1 L11,6 L1,11" fill="none" stroke="#223046" stroke-width="1.5"/></marker>
   <marker id="triangle" markerWidth="14" markerHeight="14" refX="13" refY="7" orient="auto"><path d="M1,1 L13,7 L1,13 Z" fill="white" stroke="#245a93" stroke-width="1.4"/></marker>
   <marker id="filled" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto"><path d="M1,1 L11,6 L1,11 Z" fill="#223046"/></marker></defs>
@@ -6,7 +6,7 @@
   <path d="M580,448H1220 M580,496H1220" stroke="#223046"/>
   <text x="900" y="432" font-size="23" text-anchor="middle" fill="#223046">DddAuthenticationService</text>
   <text x="593" y="476" font-size="18" text-anchor="start" fill="#223046">- users: UserRepository</text>
-  <text x="593" y="522" font-size="18" text-anchor="start" fill="#223046">+ login(command): LoginResult</text><text x="593" y="550" font-size="18" text-anchor="start" fill="#223046">+ require(header): CurrentIdentity</text><text x="593" y="578" font-size="18" text-anchor="start" fill="#223046">+ me(header): IdentityResult</text><rect x="580" y="105" width="640" height="190" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="593" y="522" font-size="18" text-anchor="start" fill="#223046">+ login(command): LoginResult</text><text x="593" y="550" font-size="18" text-anchor="start" fill="#223046">+ require(header): CurrentIdentity</text><text x="593" y="578" font-size="18" text-anchor="start" fill="#223046">+ me(header): IdentityResult</text><text x="593" y="606" font-size="18" text-anchor="start" fill="#223046">+ myPermissions(header): EffectivePermissionsResult</text><rect x="580" y="105" width="640" height="190" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M580,153H1220 M580,201H1220" stroke="#223046"/>
   <text x="900" y="137" font-size="23" text-anchor="middle" fill="#223046">«interface» AuthenticationUseCase</text>
   <text x="593" y="181" font-size="18" text-anchor="start" fill="#223046">—</text>
@@ -22,8 +22,8 @@
   <path d="M580,898H1220 M580,946H1220" stroke="#223046"/>
   <text x="900" y="882" font-size="23" text-anchor="middle" fill="#223046">AuthenticationPolicy</text>
   <text x="593" y="926" font-size="18" text-anchor="start" fill="#223046">—</text>
-  <text text-decoration="underline" x="593" y="972" font-size="18" text-anchor="start" fill="#223046">+ eligibleAccount(matches): Optional&lt;User&gt;</text><rect x="20" y="850" width="450" height="224" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
-  <path d="M20,898H470 M20,1002H470" stroke="#223046"/>
+  <text text-decoration="underline" x="593" y="972" font-size="18" text-anchor="start" fill="#223046">+ eligibleAccount(matches): Optional&lt;User&gt;</text><rect x="20" y="850" width="450" height="252" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <path d="M20,898H470 M20,1030H470" stroke="#223046"/>
   <text x="245" y="882" font-size="23" text-anchor="middle" fill="#223046">JpaUserRepositoryAdapter</text>
-  <text x="33" y="926" font-size="18" text-anchor="start" fill="#223046">- rows: UserJpaRepository</text><text x="33" y="954" font-size="18" text-anchor="start" fill="#223046">- roles: RoleJpaRepository</text><text x="33" y="982" font-size="18" text-anchor="start" fill="#223046">- departments: DepartmentJpaRepository</text>
-  <text x="33" y="1028" font-size="14.666205465236944" text-anchor="start" fill="#223046">+ match(identity: User.LoginIdentity): List&lt;User&gt;</text><text x="33" y="1056" font-size="18" text-anchor="start" fill="#223046">+ find(key: User.Key): Optional&lt;User&gt;</text></g></svg>
+  <text x="33" y="926" font-size="18" text-anchor="start" fill="#223046">- rows: UserJpaRepository</text><text x="33" y="954" font-size="18" text-anchor="start" fill="#223046">- roles: RoleJpaRepository</text><text x="33" y="982" font-size="18" text-anchor="start" fill="#223046">- departments: DepartmentJpaRepository</text><text x="33" y="1010" font-size="18" text-anchor="start" fill="#223046">- sources: ImportSourceJpaRepository</text>
+  <text x="33" y="1056" font-size="14.666205465236944" text-anchor="start" fill="#223046">+ match(identity: User.LoginIdentity): List&lt;User&gt;</text><text x="33" y="1084" font-size="18" text-anchor="start" fill="#223046">+ find(key: User.Key): Optional&lt;User&gt;</text></g></svg>

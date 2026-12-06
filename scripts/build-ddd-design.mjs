@@ -396,10 +396,17 @@ async function applicationIdentityDiagram(ddd) {
   })
   if (ddd && !serviceSource.includes('ApplicationAuthorizationPolicy.exported('))
     throw Error(`身份类图策略调用失效：${service}`)
+  const resultSource = requireJava('ApplicationIdentityResult')
+  if (!resultSource.includes('Map<String, List<RbacCatalog.Route>> permissionApis') ||
+      !serviceSource.includes('identity.allowsRoute('))
+    throw Error(`身份类图路由投影失效：${service}`)
 
   const boxes = [
     { id: 'service', x: 645, y: 385, w: 700, h: 520, title: service, fields, methods: identityOperations(serviceSource, names), center: true },
     { id: 'port', x: 645, y: 105, w: 700, h: 185, title: `«interface» ${port}`, methods: identityOperations(portSource, names.slice(0, 2)) },
+    { id: 'result', x: 20, y: 920, w: 500, h: 155, title: 'ApplicationIdentityResult',
+      fields: ['- permissionApis: Map<String, List<RbacCatalog.Route>>'],
+      methods: identityOperations(resultSource, ['allowsRoute']) },
     ...collaborators.map(({ id, type, operations, x, y }) => {
       const source = requireJava(type)
       const title = (new RegExp(`\\binterface ${type}\\b`).test(source) ? '«interface» ' : '') + type
@@ -409,6 +416,7 @@ async function applicationIdentityDiagram(ddd) {
   ]
   const edges = [
     { from: 'service', to: 'port', kind: 'realization', points: [[995, 385], [995, 290]] },
+    { from: 'service', to: 'result', points: [[645, 859], [580, 859], [580, 995], [520, 995]] },
     ...collaborators.map(({ id: to, role, x, y }) => {
       if (to === 'directory') return { from: 'service', to, kind: 'association',
         points: [[995, 905], [995, y]], role: [979, 970, role, 16, 'end'] }
@@ -437,9 +445,15 @@ for (const item of design.entries) {
   const serviceSource = requireJava(item.service)
   const repositorySource = requireJava(item.repository)
   const supportSource = requireJava(item.policy)
-  const showsApiSelection = item.id === 'resource'
-  if (showsApiSelection && !/\bApiResourceRepository\s+apis\s*;/.test(serviceSource))
-    throw Error(`图件字段不对应实际Service：${item.service}/apis`)
+  const administrator = item.administratorRepository
+  if (administrator &&
+      (!serviceSource.includes(`${administrator.type} ${administrator.role};`) ||
+       !requireJava(administrator.type).includes('find(')))
+    throw Error(`应用配置类图的管理员事实来源失效：${item.service}`)
+  if (item.loginCatalog &&
+      (!serviceSource.includes('ApiOperationCatalog operations;') ||
+       !requireJava('ApiOperationCatalog').includes('loginCodeFor(')))
+    throw Error(`图件登录配置来源失效：${item.service}`)
   requireJava(item.model)
   const adapterSource = requireJava(item.adapter)
   const adapterFields = [...adapterSource.matchAll(/private\s+final\s+([\w.<>?, ]+)\s+(\w+)\s*;/g)]
@@ -448,7 +462,7 @@ for (const item of design.entries) {
   const adapterHeight = Math.max(215, 84 + (adapterFields.length + item.repoMethods.length) * 28)
   const portRoot = resolve(root, 'backend/src/main/java/com/municipal/rbaccore/service/port')
   const portFile = readdirSync(portRoot, { recursive: true }).find((value) =>
-    value.endsWith(item.port + '.java'),
+    value.split(/[\\/]/).at(-1) === item.port + '.java',
   )
   if (!portFile) throw Error(`共用契约不存在：${item.port}`)
   const portSource = readFileSync(resolve(portRoot, portFile), 'utf8')
@@ -462,7 +476,7 @@ for (const item of design.entries) {
     [item.policy, supportSource, item.policyMethods],
   ]) {
     for (const operation of methods) {
-      const method = operation.match(/^\+ (\w+)\(/)?.[1]
+      const method = operation.match(/^[+~] (\w+)\(/)?.[1]
       if (!method || !source.includes(method + '(')) throw Error(`图件方法已失效：${type}/${operation}`)
     }
   }
@@ -498,8 +512,9 @@ for (const item of design.entries) {
       title: item.service,
       fields: [
         `- ${item.repoRole || 'repository'}: ${item.repository}`,
-        ...(showsApiSelection ? ['- apis: ApiResourceRepository'] : []),
         ...(item.supportRole ? [`- ${item.supportRole}: ${item.policy}`] : []),
+        ...(administrator ? [`- ${administrator.role}: ${administrator.type}`] : []),
+        ...(item.loginCatalog ? ['- operations: ApiOperationCatalog'] : []),
       ],
       methods: item.serviceMethods,
       center: true,
@@ -607,19 +622,19 @@ for (const item of design.entries) {
     boxes.pop()
     edges.pop()
   }
-  if (showsApiSelection) {
-    if (!requireJava('ApiResourceRepository').includes('select('))
-      throw Error('图件方法已失效：ApiResourceRepository/select')
-    boxes.push({
-      id: 'apiRepo', x: 1330, y: 850, w: 450, h: 190,
-      title: '«interface» ApiResourceRepository', fields: [],
-      methods: ['+ select(keys: Set<ApiResource.Key>): Set<ApiResource>'],
-    })
-    edges.push({
-      from: 'service', to: 'apiRepo', kind: 'association',
-      points: [[1220, 665], [1270, 665], [1270, 930], [1330, 930]],
-      role: [1260, 790, 'apis', 16, 'end'],
-    })
+  if (administrator) {
+    boxes.push({ id: 'administrator', x: 1330, y: 850, w: 450, h: 170,
+      title: `«interface» ${administrator.type}`, methods: [administrator.method] })
+    edges.push({ from: 'service', to: 'administrator', kind: 'association',
+      points: [[1220, 680], [1275, 680], [1275, 930], [1330, 930]],
+      role: [1260, 800, administrator.role, 16, 'end'] })
+  }
+  if (item.loginCatalog) {
+    boxes.push({ id: 'loginCatalog', x: 1330, y: 105, w: 450, h: 170,
+      title: '«interface» ApiOperationCatalog', methods: ['+ loginCodeFor(system): Optional<String>'] })
+    edges.push({ from: 'service', to: 'loginCatalog', kind: 'association',
+      points: [[1220, 447], [1275, 447], [1275, 190], [1330, 190]],
+      role: [1260, 325, 'operations', 16, 'end'] })
   }
   assertGeometry(boxes, edges)
   await emit(
@@ -753,8 +768,9 @@ for (const scenario of design.scenarios) {
     for(const note of data.notes || []) {
       const left=centers[note.who]+30, top=notesTop
       const height=30+note.lines.length*25
+      const noteWidth=note.width ?? 660
       if(top+height>=end-25)throw Error('说明压到执行条结尾：'+scenario.id)
-      body += `<rect x="${left}" y="${top}" width="660" height="${height}" fill="#fffbea" stroke="#b6a56d"/>${note.lines.map((line,i)=>text(left+12,top+25+i*25,line,16,'start',636)).join('')}`
+      body += `<rect x="${left}" y="${top}" width="${noteWidth}" height="${height}" fill="#fffbea" stroke="#b6a56d"/>${note.lines.map((line,i)=>text(left+12,top+25+i*25,line,16,'start',noteWidth-24)).join('')}`
     }
     let callNumber = 0
     for (let i = 0; i < data.calls.length; i++) {

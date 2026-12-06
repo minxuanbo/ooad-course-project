@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 /** 登录页复用获批原型的固定线性图标，不改变工作区图标及任何授权判断。 */
 defineProps({ name: { type: String, required: true } })
 </script>

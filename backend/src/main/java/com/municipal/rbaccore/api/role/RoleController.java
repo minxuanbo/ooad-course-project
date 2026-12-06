@@ -44,6 +44,7 @@ public class RoleController {
       RoleQueryDTO dto) {
     RoleQuery query = CloneFactory.copy(new RoleQuery(), dto);
     query.setEnabled(dto.getEnabled() == null ? null : Boolean.valueOf(dto.getEnabled()));
+    query.setPolicyAllowed(!"false".equals(dto.getPolicyAllowed()));
     RolePageResult result = service.list(header, query);
     RolePageVO view = CloneFactory.copy(new RolePageVO(), result);
     view.setItems(result.getItems().stream().map(this::roleView).toList());
@@ -113,6 +114,11 @@ public class RoleController {
 
   /** 结果对象与对外VO分离，直接权限ID保持既定顺序。 */
   private RolePermissionsVO permissionsView(RolePermissionsResult result) {
-    return CloneFactory.copy(new RolePermissionsVO(), result);
+    RolePermissionsVO view = CloneFactory.copy(new RolePermissionsVO(), result);
+    view.setItems(
+        result.getItems().stream()
+            .map(item -> CloneFactory.copy((RolePermissionsVO.Item) null, item))
+            .toList());
+    return view;
   }
 }

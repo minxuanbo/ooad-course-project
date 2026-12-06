@@ -26,6 +26,7 @@ async function api(page, path, method = 'GET', body) {
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       })
+      if (response.status === 204) return null
       const result = await response.json()
       if (!response.ok) throw Error(result.code + ': ' + result.message)
       return result.data
@@ -46,7 +47,7 @@ async function nav(page, name) {
 /** 权限树按编码筛选后选中目标，右侧详情仍读取真实完整映射。 */
 async function selectPermission(page, code) {
   await page.getByLabel('搜索权限名称或编码').fill(code)
-  await page.locator('.permission-tree button').last().click()
+  await page.locator('.permission-tree .permission-choice').last().click()
 }
 
 /** 页内筛选通过回车提交，等待后端结果进入表格。 */

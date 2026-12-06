@@ -85,7 +85,8 @@ class R09DddPersonnelTransferBoundaryTest {
             authorization,
             scope,
             requests,
-            writes);
+            writes,
+            mock(com.municipal.rbaccore.service.port.security.PasswordHashing.class));
     TransferUserCommand command = new TransferUserCommand();
     command.setDepartmentId(2L);
     assertEquals(

@@ -9,11 +9,11 @@
 | 业务概念                  | 责任、行为与不变量                                                                                                    |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | 用户User                  | 单一内部身份、一个所属部门、零到多个角色；分配角色、停用、调动保持同一id。工号/手机号定位同一账号，不按姓名唯一定位。 |
-| 角色Role                  | 具有显式来源分类的权限集合；部门自定义须有所属部门，应用预置须有来源应用；可改名/启停/整体替换权限，编码稳定。停用不删除关联，恢复后按当前资源状态重算。                    |
+| 角色Role                  | 全局共享的权限集合；部门可用资格为独立节点关系，应用预置保留来源应用；可改名/启停/整体替换权限，编码稳定。停用不删除关联，恢复后按当前资源状态重算。                    |
 | 权限Permission            | 同一系统的菜单、按钮或通用API权限；维护父级、类型、有效状态及显式API映射。父菜单组织展示，可显式映射自己的读取API，不隐含子按钮写权限。                           |
 | API资源ApiResource        | 单一系统的方法+路径模板，表达后端操作入口。多个权限可覆盖同一API，以有效链OR判定。                                    |
 | 应用系统ApplicationSystem | 权限与API的归属和有效性边界；目录从数据库已登记应用及状态读取；默认初始化只登记rbac，课程等应用独立配置。                                         |
-| 部门Department            | 总公司/分公司/部门/项目的层级节点；定义人员归属与子树范围，不直接给人授予权限。                                       |
+| 部门Department            | 总公司/分公司/部门/项目的层级节点；表达员工任职和管理子树，维护可用角色资格。员工授权来自独立的角色分配。                                       |
 
 系统管理员的人员保护例外及部门本级维护资格取决于有效基础级别5和可信根范围，操作仍须对应实际API权限；“完整维护者”另要求同一启用User覆盖全部K，是写后保底业务谓词。二者不单列实体或管理员字段，也不按角色名称判断。首次admin只是初始化来源；其他用户可通过合法授权取得相同资格，资格失效后按最新事实处理。单次操作不要求该操作者本人覆盖完整K，但相关写后必须至少保留一名完整维护者。
 
@@ -30,21 +30,23 @@
 | 类型              | 自身状态与行为                                                                                                   | 跨聚合所需事实                          |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
 | User              | 内部ID、工号/手机号、哈希、姓名、只读职位、Department快照、启用、Set<Role>；replaceRoles/disable/transfer              | 操作者/目标级别与范围、角色有效权限、K  |
-| Role              | code稳定、name、enabled、managementLevel、type、ownerDepartment、application、Set<Permission>；custom/departmental/revise/replacePermissions | 权限存在/启用/已登记应用、编码唯一、K       |
-| Permission        | ApplicationSystem、parentId、type、enabled、Set<ApiResource>；revise/replaceApis                       | 同系统树无环、BUTTON无子、映射同系统、K |
+| Role              | code稳定、name、enabled、managementLevel、type、ownerDepartment（历史）、application、departmentRules、Set<Permission>；applicable/revise/replacePermissions/changeDepartmentAvailability | 权限存在/启用/已登记应用、编码唯一、K       |
+| Permission        | ApplicationSystem、parentId、type、enabled、Set<ApiResource>；reviseNode/changeAvailability/replaceApis                       | 同系统树无环、BUTTON无子、映射同系统、K |
 | ApiResource       | 系统、方法/模板只读、enabled；changeAvailability                                                                      | 系统状态和K                             |
-| Department        | 稳定code、parentId、type、name、deleted；child/rename/tombstone，变更前由OrganizationPolicy核验相关不变量       | 可信根与范围、同父名称、人员/下级存在性 |
+| Department        | 稳定code、parentId、type、name、deleted；由 DepartmentMaintenance 根据操作者及组织事实创建、改名和删除       | 可信根与范围、同父名称、人员/下级存在性 |
 | ApplicationSystem | 稳定code、名称、启用与接入事实；revise返回新值                                                                                     | 目录登记、逻辑移除/恢复、有效授权链同系统边界及维护者保护    |
 
-领域record保存只读领域快照：User含Department与Set<Role>，Role含Set<Permission>，Permission含ApplicationSystem与Set<ApiResource>，不嵌入JPA对象。关系集合返回只读副本，替换行为明确增删，不通过公开setter任意修改权限关系。来源导入通过受控reconstitute或factory建立完整快照，不调用运行时HTTP补造数据。User只包含自身已分配角色快照，不包含全公司员工；Role不持有所有用户。关联事实由仓储批量装配，跨对象不变量仍由策略和应用用例协调。
+领域record保存只读领域快照：User含Department与Set<Role>，Role含Set<Permission>，Permission含ApplicationSystem与Set<ApiResource>，不嵌入JPA对象。关系集合保存为不可变快照，不通过公开setter任意修改权限关系。来源导入通过受控reconstitute或factory建立完整快照，不调用运行时HTTP补造数据。User只包含自身已分配角色快照，不包含全公司员工；Role不持有所有用户。关联事实由仓储批量装配，跨对象不变量仍由策略和应用用例协调。
 
-`Permission.replaceApis` 用当前权限的应用身份校验 API 映射。应用服务提供按请求加载的 API 及经接口校验的请求 ID 数，权限对象拒绝缺少对应 API 或包含其他应用的替换，通过校验才返回新的不可变状态。空集合表达清空，最后维护者的全局校验仍在同一写事务内执行。
+`Permission.replaceApis` 对照实际 API 的完整 ID 与请求集合，校验每个 API 和当前权限同属一个应用，然后产生新的权限快照。领域构造也执行同应用校验。装载旧库时，Permission 把历史跨应用关联单独保存为异常事实。外部短码拒绝包含这一异常的整个权限，管理端仍可读回完整关联。普通按 API 授权继续匹配有效的同应用路由。只有显式映射替换同步关联，启停和改树保留原映射行。
+
+`Role.replacePermissions` 核对旧关联的应用是否仍在目录内、实际选权是否等于请求和各权限能否选用。空集合表达清空。历史部门归属和显式节点规则由 Role 共同决定；`User.transfer` 同时更新人员任职并保留源和目标部门都适用的角色。最后维护者的全局校验仍在同一写事务内执行。
 
 领域状态/属性常量由对应对象以public static final声明：Role归口DEFAULT_LEVEL、PROJECT_MANAGER_LEVEL、DEPARTMENT_MANAGER_LEVEL、COMPANY_LEADER_LEVEL、ADMIN_LEVEL五基础级别，FIRST_MANAGER_LEVEL引用PROJECT_MANAGER_LEVEL；自定义角色的managementLevel为空。InitialAuthorizationPolicy引用Role的级别常量进行首次分类。Department归口四种类型，Permission归口MENU/BUTTON/API，ApplicationSystem归口RBAC系统编码。应用/领域不引用公共协议枚举作为自身状态，也不按角色名称猜级别；应用Mapper在领域取值与现有DepartmentType等协议值间显式转换。布尔启用状态保持其既有语义，不虚构额外生命周期。
 
 UserKey、RoleKey、PermissionKey、ApiKey、DepartmentKey等不可变标识只用于领域/仓储边界的类型安全；HTTP仍为正安全整数，工号仍为字符串。PageWindow、DepartmentScope、ApiOperation、UserCriteria、RoleCriteria、AuthorizationFacts、OrganizationFacts、DepartmentUsage、MaintenanceFacts等值/事实都归domain.model；直接同字段不可变转换可使用0.0.2构造器映射并接收新值；领域业务工厂及跨层关联装配显式处理，不写final字段。
 
-跨聚合策略在model.policy：AuthorizationPolicy逐链计算有效Permission/API及OR，按显式映射计算，不把父菜单当继承；RoleAssignmentPolicy同时检查目标保护、授予上限及完整有效Permission子集，新增/删除逐项验权，现有不可改角色可锁定保留，自定义角色不冻结人员；OrganizationPolicy核实来源根并计算有效子树/合法父子，以requireNonRoot保护可信根、requireEmpty拒绝存在人员、下级或所属角色的删除、requireUnique保证同父有效部门名称唯一；MaintenancePolicy判断一个启用、可信根、级别5的用户独自覆盖K，不把多人权限拼接。策略接受明确事实，不访问仓储、HTTP、Spring或全局缓存。
+跨聚合策略在model.policy：AuthorizationPolicy逐链计算有效Permission/API及OR，按显式映射计算，不把父菜单当继承；RoleAssignmentPolicy 检查目标保护、授予上限及完整有效 Permission 子集。UserRoleAssignment 根据同一组事实计算锁定项，校验实际增删后返回新的 User 状态，现有不可改角色可锁定保留，自定义角色不冻结人员；OrganizationPolicy核实来源根并计算有效子树/合法父子，以requireNonRoot保护可信根、requireEmpty拒绝存在人员、下级或所属角色的删除、requireUnique保证同父有效部门名称唯一；MaintenancePolicy判断一个启用、可信根、级别5的用户独自覆盖K，不把多人权限拼接。策略接受明确事实，不访问仓储、HTTP、Spring或全局缓存。
 
 DDD仓储位于service.ddd.domain.repository，Infrastructure实现适配与装配；应用只依赖领域模型/仓储及公共用例抽象。事务、端口签名及复杂读模型见后端设计第4、6、9章。
 
@@ -70,11 +72,15 @@ DDD仓储位于service.ddd.domain.repository，Infrastructure实现适配与装�
 
 记D(u)为u部门的有效子树，P(u)为u经启用且适用角色取得的计划授权Permission ID集合（含无API映射菜单），A(u)为本RBAC同系统实际API集合。目标人员v的管理先具具体操作API，再检查department(v)∈D(u)。候选角色同时满足固定授予级别及P(r)⊆P(u)，已登记停用外部应用的权限也纳入子集。
 
-部门自定义角色有且只有一个所属节点。节点角色列表按所属部门精确筛选。创建时从部门入口取当前节点，从“角色与权限”入口选择有效部门，归属创建后固定。两个入口以同一角色ID维护名称、状态及权限集合。所属节点及其后代限定角色的人员适用范围。员工角色授撤使用操作者任职部门及其下级的管理范围。人员调动按新归属重新计算管理范围，撤权提交后重新判断各入口权限，空节点删除保留墓碑并从有效组织树移除。
+角色定义、节点可用关系、员工任职和操作者管理范围分别记录。DEPARTMENT_CUSTOM 的新定义无历史归属，可由多个部门分别配置，子节点独立配置。既有角色的 ownerDepartment 继续兼容历史子树，显式节点配置优先。员工调动只保留在原节点与目标节点均适用的部门角色。其余部门关联同事务撤回，避免已有失效关联在调动后自行生效。空节点软删除清理该节点配置，保留共享定义。
 
 后续角色继承可参与有效权限计算。管理范围继续取当前任职节点及下级，候选和实际授撤仍需分别校验目标范围和有效权限子集。
 
-人员与部门保护规则：非系统管理员还须满足目标级别严格低于本人，本人、同级、上级只读；系统管理员例外仍受实际API、范围及完整维护者保护。自定义角色不提升操作者级别，全局/应用关联仅可信根有效五级管理员可授，部门关联由所属或上级范围内领导按完整权限子集授撤，但可在原人员范围内维护较低级持有人，锁定原样保留项不算重新授予。部门新增父级∈D(u)，局部改名/删除须为严格下级；删除仅空且非根，类型固定，无层级调整。删除保留来源墓碑，不参与有效子树。两套实现均使用当前事务的角色与部门事实执行上述规则。
+人员与部门保护规则：非系统管理员还须满足目标级别严格低于本人，本人、同级、上级只读；系统管理员例外仍受实际API、范围及完整维护者保护。自定义角色不提升操作者级别，全局/应用关联仅可信根有效五级管理员可授，部门关联由目标任职节点在管理子树内的领导按节点政策和完整权限子集授撤，但可在原人员范围内维护较低级持有人，锁定原样保留项不算重新授予。部门新增父级∈D(u)，局部改名/删除须为严格下级；删除仅空且非根，类型固定，无层级调整。删除保留来源墓碑，不参与有效子树。两套实现均使用当前事务的角色与部门事实执行上述规则。
+
+部门可用关系的增加和移除由可信根有效五级管理员在共同根锁内执行。若变更会改变当前适用性且节点内仍有员工持有此角色，拒绝变更并要求先显式撤权。停用员工与停用角色的关联也计入检查，以免日后恢复时改变现有资格。保护父级及同级的员工规则不因节点配置而改变。
+
+#69 的继承入口应以本节可授的直接角色为前提，将计划继承权限纳入操作者子集校验；继承不扩大人员管理子树或部门可授角色目录。#76 的有效权限读取以当前员工任职、已授且启用并适用的角色、目标应用和启用的权限/API链为依据。同一应用同一权限取去重并集并保留每个有效来源，撤一个来源仍可由另一来源生效。应用预置来源仅表明创建来源并保留授予保护，许可仍由权限所属应用分组，登录和 API 映射按请求应用独立核验。
 
 初始只配置RBAC与课程，不导入其他业务矩阵。后续新应用PENDING阶段登录、短码和API通行失败关闭。课程系统按 R22–R26 显式接入老师已有身份协议和真实API，不自行设计课程业务接口；沿用同一六实体模型，课程数据仍只在老师数据库。
 
@@ -122,7 +128,7 @@ R01–R05 对应认证和有效授权，R06–R12 对应组织与人员，R13–
 | --- | --- | --- |
 | SYSTEM_BUILTIN | 五个基础级别5/4/3/2/1，无应用归属 | 按现行级别、人员范围和完整权限子集授予 |
 | APPLICATION_PRESET | 无管理级别，来源应用必填 | 课程独立配置三角色，可信根有效五级分配 |
-| DEPARTMENT_CUSTOM | 无管理级别，取创建时的部门，归属固定 | 可信根有效五级管理员凭对应API从所属节点或全组织角色页维护；领导按范围及完整权限子集授撤 |
+| DEPARTMENT_CUSTOM | 无管理级别，可供多个部门节点单独配置，历史归属可选 | 可信根有效五级管理员维护定义及节点关系。领导按目标部门政策、管理范围及完整权限子集授撤 |
 | GLOBAL_CUSTOM | 无管理级别，无所属部门 | 可信根有效五级分配；不扩大持有人数据范围 |
 
 初始受管目录为RBAC及课程，未来通过应用管理登记并配置第三个系统。外部应用停用时为enabled=false、PENDING，启用校验通过后为enabled=true、CONNECTED。运行仍同时核对两项技术事实及用户资格。角色可跨应用选权，Permission—API必须同应用。人员授撤锁后只检查实际差集，自定义角色保持持有人的管理级别和账号状态。

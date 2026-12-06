@@ -6,7 +6,7 @@
   <path d="M580,448H1220 M580,524H1220" stroke="#223046"/>
   <text x="900" y="432" font-size="23" text-anchor="middle" fill="#223046">StructuredUserQueryService</text>
   <text x="593" y="476" font-size="18" text-anchor="start" fill="#223046">- users: UserJpaRepository</text><text x="593" y="504" font-size="18" text-anchor="start" fill="#223046">- scope: StructuredDepartmentScopeService</text>
-  <text x="593" y="550" font-size="18" text-anchor="start" fill="#223046">+ list(header, query): UserPageResult</text><text x="593" y="578" font-size="18" text-anchor="start" fill="#223046">+ tree(header): List&lt;DepartmentResult&gt;</text><rect x="580" y="105" width="640" height="190" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="593" y="550" font-size="18" text-anchor="start" fill="#223046">+ list(header, query): UserPageResult</text><text x="593" y="578" font-size="18" text-anchor="start" fill="#223046">+ tree(header): List&lt;DepartmentResult&gt;</text><text x="593" y="606" font-size="16.785128485511198" text-anchor="start" fill="#223046">+ effectivePermissions(header, id): EffectivePermissionsResult</text><rect x="580" y="105" width="640" height="190" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M580,153H1220 M580,201H1220" stroke="#223046"/>
   <text x="900" y="137" font-size="23" text-anchor="middle" fill="#223046">«interface» UserQueryUseCase</text>
   <text x="593" y="181" font-size="18" text-anchor="start" fill="#223046">—</text>

@@ -30,7 +30,8 @@
       "serviceMethods": [
         "+ login(command): LoginResult",
         "+ require(header): CurrentIdentity",
-        "+ me(header): IdentityResult"
+        "+ me(header): IdentityResult",
+        "+ myPermissions(header): EffectivePermissionsResult"
       ],
       "adapter": "JpaUserRepositoryAdapter",
       "repoRole": "users"
@@ -43,7 +44,8 @@
       "repository": "UserRepository",
       "repoMethods": [
         "+ find(key: User.Key): Optional<User>",
-        "+ save(user: User): User"
+        "+ save(user: User): User",
+        "+ create(user: User): User"
       ],
       "model": "User",
       "fields": [
@@ -54,21 +56,21 @@
         "- position: String"
       ],
       "methods": [
-        "+ replaceRoles(selected): User",
+        "~ replaceRoles(selected): User",
         "+ disable(): User",
-        "+ transfer(target: Department): User"
+        "+ transfer(target, sourceAncestors, targetAncestors): User"
       ],
-      "policy": "RoleAssignmentPolicy",
+      "policy": "UserRoleAssignment",
       "policyMethods": [
-        "+ canManage(actor, global, target): boolean {static}",
-        "+ departmental(role, level, owners, ancestors): boolean {static}",
-        "+ canAssign(role, level, admin, ids, systems, owners, ancestors): boolean {static}",
-        "+ canRemove(role, level, admin, ids, systems, owners, ancestors): boolean {static}"
+        "+ requireEditable(): void",
+        "+ lockedRoleIds(): List<Long>",
+        "+ replaceWith(selected, requestedIds): User"
       ],
       "serviceMethods": [
         "+ replaceRoles(header, id, command): UserWithRolesResult",
         "+ disable(header, id): UserWithRolesResult",
-        "+ move(header, id, command): UserWithRolesResult"
+        "+ move(header, id, command): UserWithRolesResult",
+        "+ create(header, command): UserWithRolesResult"
       ],
       "adapter": "JpaUserRepositoryAdapter",
       "repoRole": "users"
@@ -98,7 +100,8 @@
       ],
       "serviceMethods": [
         "+ list(header, query): UserPageResult",
-        "+ tree(header): List<DepartmentResult>"
+        "+ tree(header): List<DepartmentResult>",
+        "+ effectivePermissions(header, id): EffectivePermissionsResult"
       ],
       "adapter": "JpaUserRepositoryAdapter",
       "repoRole": "users"
@@ -108,6 +111,7 @@
       "title": "共享角色及直接权限",
       "service": "DddRoleService",
       "port": "RoleUseCase",
+      "loginCatalog": true,
       "repository": "RoleRepository",
       "repoMethods": [
         "+ find(key: Role.Key): Optional<Role>",
@@ -121,21 +125,24 @@
         "- type: Role.Type",
         "- ownerDepartment: Department",
         "- application: ApplicationSystem",
+        "- departmentRules: Map<Long, Boolean>",
         "- enabled: boolean",
         "- permissions: Set<Permission>"
       ],
       "methods": [
         "+ custom(code, name, enabled): Role {static}",
-        "+ departmental(code, name, owner): Role {static}",
-        "+ applicable(ancestors): boolean",
+        "+ departmental(code, name): Role {static}",
+        "+ applicable(departmentId, legacyAncestors): boolean",
         "+ revise(name, enabled): Role",
-        "+ replacePermissions(selected): Role"
+        "+ replacePermissions(selected, requested, registeredSystems): Role",
+        "+ changeDepartmentAvailability(…): DepartmentAvailability"
       ],
-      "policy": "PermissionSelectionPolicy",
+      "policy": "Permission",
       "policyMethods": [
-        "+ replace(role, selected, requested, systems): Role {static}"
+        "+ selectableIn(registeredSystems): boolean"
       ],
       "serviceMethods": [
+        "+ selected(header, id): RolePermissionsResult",
         "+ create(header, command): RoleResult",
         "+ replacePermissions(header, id, command): RolePermissionsResult",
         "+ patch(header, id, command): RoleResult"
@@ -148,10 +155,13 @@
       "title": "权限树及API映射",
       "service": "DddResourceService",
       "port": "ResourceUseCase",
+      "loginCatalog": true,
       "repository": "PermissionRepository",
       "repoMethods": [
+        "+ tree(system: ApplicationSystem): List<Permission>",
         "+ find(key: Permission.Key): Optional<Permission>",
-        "+ save(value: Permission): Permission"
+        "+ save(value: Permission): Permission",
+        "+ saveMapping(value: Permission): Permission"
       ],
       "model": "Permission",
       "fields": [
@@ -160,20 +170,25 @@
         "- code, name: String",
         "- type: Permission.Type",
         "- enabled: boolean",
-        "- apis: Set<ApiResource>"
+        "- apis: Set<ApiResource>",
+        "- legacyForeignApis: Set<ApiResource>"
       ],
       "methods": [
-        "+ revise(parent, name, type, active): Permission",
-        "+ replaceApis(selected, requestedCount): Permission"
+        "+ reviseNode(tree, parent, type, enabled): Permission",
+        "+ changeAvailability(enabled): Permission",
+        "+ replaceApis(selected, requested): Permission",
+        "+ configuredApis(): Stream<ApiResource>",
+        "+ exportable(): boolean"
       ],
-      "policy": "PermissionTreePolicy",
+      "policy": "PermissionTree",
       "policyMethods": [
-        "+ revise(current, tree, parentId, type, enabled): Permission {static}"
+        "~ checkPlacement(current, parent, type): void"
       ],
       "serviceMethods": [
-        "+ replaceMapping(header, id, command): PermissionApisResult",
+        "+ tree(header, systemId): List<ResourcePermissionResult>",
         "+ patchPermission(header, id, command): ResourcePermissionResult",
-        "+ patchApi(header, id, command): ApiResult"
+        "+ patchApi(header, id, command): ApiResult",
+        "+ replaceMapping(header, id, command): PermissionApisResult"
       ],
       "adapter": "JpaPermissionRepositoryAdapter",
       "repoRole": "permissions"
@@ -197,17 +212,18 @@
         "- deleted: boolean"
       ],
       "methods": [
-        "+ child(code, name, parent, type): Department {static}",
-        "+ rename(name): Department",
-        "+ tombstone(): Department"
+        "~ child(code, name, parent, type): Department {static}",
+        "~ rename(name): Department",
+        "~ tombstone(): Department"
       ],
-      "policy": "OrganizationPolicy",
+      "policy": "DepartmentMaintenance",
       "policyMethods": [
-        "+ allowsChild(parent, type, trustedRoot): boolean {static}",
-        "+ scope(facts, root): OrganizationFacts.Scope {static}",
-        "+ requireNonRoot(node, facts): void {static}",
-        "+ requireEmpty(usage): void {static}",
-        "+ requireUnique(facts, parent, name, existing): void {static}"
+        "+ canCreateBelow(parent): boolean",
+        "+ canEdit(node): boolean",
+        "+ canDelete(node, usage): boolean",
+        "+ createChild(parent, code, name, type): Department",
+        "+ rename(node, name): Department",
+        "+ remove(node, usage): Department"
       ],
       "serviceMethods": [
         "+ create(header, command): DepartmentResult",
@@ -216,6 +232,41 @@
       ],
       "adapter": "JpaOrganizationRepositoryAdapter",
       "repoRole": "departments"
+    },
+    {
+      "id": "department-role-policy",
+      "title": "部门可用角色配置",
+      "service": "DddDepartmentRoleService",
+      "port": "DepartmentRoleUseCase",
+      "repository": "RoleRepository",
+      "repoMethods": [
+        "+ find(key: Role.Key): Optional<Role>",
+        "+ assignedInDepartment(rule): boolean",
+        "+ saveDepartmentRule(rule): void"
+      ],
+      "model": "Role",
+      "fields": [
+        "- id: Long",
+        "- type: Role.Type",
+        "- ownerDepartment: Department",
+        "- departmentRules: Map<Long, Boolean>"
+      ],
+      "methods": [
+        "+ applicable(departmentId, legacyAncestors): boolean",
+        "+ legacyApplies(ancestors): boolean",
+        "+ changeDepartmentAvailability(…): DepartmentAvailability"
+      ],
+      "policy": "DddWrite",
+      "policyMethods": [
+        "+ scoped(header, change): T"
+      ],
+      "serviceMethods": [
+        "+ setAvailability(header, departmentId, roleId, allowed): void"
+      ],
+      "adapter": "JpaRoleRepositoryAdapter",
+      "repoRole": "roles",
+      "supportRole": "writes",
+      "supportInterface": false
     },
     {
       "id": "overview",
@@ -264,7 +315,7 @@
       "methods": [],
       "policy": "ManagementAccessUseCase",
       "policyMethods": [
-        "+ require(header: String): void"
+        "+ require(header: String): CurrentIdentity"
       ],
       "serviceMethods": [
         "+ list(header, query): LogPageResult"
@@ -479,7 +530,7 @@
         "+ global(facts, departmentId): boolean {static}"
       ],
       "serviceMethods": [
-        "+ require(header): void"
+        "+ require(header): CurrentIdentity"
       ],
       "adapter": "JpaOrganizationRepositoryAdapter",
       "repoRole": "scope",
@@ -492,7 +543,8 @@
       "port": "OnboardingUseCase",
       "repository": "OnboardingRepository",
       "repoMethods": [
-        "+ find(key: ApplicationOnboarding.Key): Optional<ApplicationOnboarding>",
+        "+ findSystem(key): Optional<ApplicationSystem>",
+        "+ find(key): Optional<ApplicationOnboarding>",
         "+ save(value: ApplicationOnboarding): void"
       ],
       "model": "ApplicationOnboarding",
@@ -502,14 +554,15 @@
         "- roles: List<RoleOption>"
       ],
       "methods": [
-        "+ problems(desired: Configuration, activating): List<String>",
-        "+ configure(desired: Configuration, activate): ApplicationOnboarding"
+        "+ problems(desired, activating): List<String>",
+        "+ configure(desired, activate): ApplicationOnboarding"
       ],
       "policy": "OnboardingCodec",
       "policyMethods": [
         "+ fingerprint(plan, facts): String"
       ],
       "serviceMethods": [
+        "+ checkTarget(header, id): void",
         "+ snapshot(header, id): OnboardingSnapshot",
         "+ save(header, id, plan, activate): OnboardingSnapshot",
         "+ check(header, id, plan, account, password): OnboardingReport",
@@ -517,7 +570,12 @@
       ],
       "adapter": "JpaOnboardingRepositoryAdapter",
       "repoRole": "repository",
-      "supportRole": "codec"
+      "supportRole": "codec",
+      "administratorRepository": {
+        "role": "users",
+        "type": "UserRepository",
+        "method": "+ find(key: User.Key): Optional<User>"
+      }
     }
   ],
   "scenarios": [
@@ -675,13 +733,10 @@
       "ddd": {
         "lifelines": [
           "service: DddUserManagementService",
-          "users: UserRepository",
+          "authorization: AuthorizationRepository",
+          "assignment: UserRoleAssignment",
           "roles: RoleRepository",
-          "RoleAssignmentPolicy",
-          "target: User"
-        ],
-        "meta": [
-          4
+          "users: UserRepository"
         ],
         "calls": [
           [
@@ -692,44 +747,46 @@
           [
             1,
             2,
-            "target = find(User.Key(id))"
+            "operatorFacts = facts(User.Key(actorId))"
           ],
           [
             1,
-            4,
-            "canManage(actor, global, target)"
+            2,
+            "targetFacts = facts(User.Key(id))"
           ],
           [
             1,
             3,
+            "UserRoleAssignment(operatorFacts, targetFacts, organization, codes)",
+            "create"
+          ],
+          [
+            1,
+            3,
+            "requireEditable()"
+          ],
+          [
+            1,
+            4,
             "selected = select(Role.Selection(ids))"
           ],
           [
             1,
-            4,
-            "canAssign(added, level, custom, ids, systems, owners, ancestors)"
-          ],
-          [
-            1,
-            4,
-            "canRemove(removed, level, custom, ids, systems, owners, ancestors)"
+            3,
+            "changed = replaceWith(selected, requestedIds)"
           ],
           [
             1,
             5,
-            "changed = replaceRoles(selected)"
+            "saved = save(changed)"
           ]
         ],
-        "loops": [
+        "notes": [
           {
-            "first": 4,
-            "last": 4,
-            "text": "[新增项 selected − existing]"
-          },
-          {
-            "first": 5,
-            "last": 5,
-            "text": "[删除项 existing − selected]"
+            "who": 1,
+            "lines": [
+              "UserRoleAssignment 校验实际授撤，原样保留锁定关联。"
+            ]
           }
         ]
       },
@@ -761,36 +818,16 @@
           [
             1,
             3,
-            "revokePermission(existing)"
-          ],
-          [
-            1,
-            3,
-            "grantPermission(permission)"
+            "replacePermissions(selected)"
           ]
-        ],
-        "loops": [
-          {
-            "first": 2,
-            "last": 2,
-            "text": "[原权限不在wanted内]"
-          },
-          {
-            "first": 3,
-            "last": 3,
-            "text": "[selected]"
-          }
         ]
       },
       "ddd": {
         "lifelines": [
           "service: DddRoleService",
           "permissions: PermissionRepository",
-          "PermissionSelectionPolicy",
+          "role: Role",
           "roles: RoleRepository"
-        ],
-        "meta": [
-          3
         ],
         "calls": [
           [
@@ -806,15 +843,19 @@
           [
             1,
             2,
-            "selected = select(Permission.Selection(ids))"
+            "selected = select(requested)"
           ],
           [
             1,
             3,
-            "changed = replace(role, selected, requestedCount, systems)"
+            "changed = replacePermissions(selected, requested, registeredSystems)"
+          ],
+          [
+            1,
+            4,
+            "saved = save(changed)"
           ]
-        ],
-        "loops": []
+        ]
       },
       "dddSource": "DddRoleService",
       "dddAnchor": "replacePermissions"
@@ -884,11 +925,7 @@
         "lifelines": [
           "service: DddResourceService",
           "permissions: PermissionRepository",
-          "PermissionTreePolicy",
           "current: Permission"
-        ],
-        "meta": [
-          3
         ],
         "calls": [
           [
@@ -904,12 +941,12 @@
           [
             1,
             3,
-            "changed = revise(current, tree, parent, type, enabled)"
+            "changed = reviseNode(tree, parent, type, enabled)"
           ],
           [
             1,
-            4,
-            "changed = revise(parent, null, null, enabled)"
+            3,
+            "changed = changeAvailability(enabled)"
           ]
         ],
         "alts": [
@@ -920,6 +957,14 @@
             "elseFirst": 3,
             "elseLast": 3,
             "elseText": "仅修改enabled，无需读取整棵树"
+          }
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "Permission 使用 PermissionTree 核对类型、父节点归属和循环。"
+            ]
           }
         ]
       },
@@ -962,12 +1007,7 @@
       "ddd": {
         "lifelines": [
           "service: DddDepartmentService",
-          "OrganizationPolicy",
-          "Department"
-        ],
-        "meta": [
-          2,
-          3
+          "maintenance: DepartmentMaintenance"
         ],
         "calls": [
           [
@@ -978,20 +1018,9 @@
           [
             1,
             2,
-            "allowsChild(parent, type, trustedRoot)"
-          ],
-          [
-            1,
-            2,
-            "requireUnique(facts, parentId, name, null)"
-          ],
-          [
-            1,
-            3,
-            "child = child(code, name, parentId, type)"
+            "child = createChild(parent, code, name, type)"
           ]
-        ],
-        "loops": []
+        ]
       },
       "dddSource": "DddDepartmentService",
       "dddAnchor": "create"
@@ -1256,7 +1285,7 @@
           [
             1,
             1,
-            "filter = assignableFilter(ownIds, operator, search, owners, ancestors)"
+            "filter = assignableFilter(ownIds, operator, search, owners, ancestors, departmentId)"
           ],
           [
             1,
@@ -1354,7 +1383,8 @@
       "structured": {
         "lifelines": [
           "service: StructuredUserManagementService",
-          "target: UserEntity"
+          "target: UserEntity",
+          "StructuredEffectivePermissionService"
         ],
         "calls": [
           [
@@ -1369,8 +1399,13 @@
           ],
           [
             1,
+            3,
+            "sourceApplicable = applicable(role, sourceId, sourceAncestors)"
+          ],
+          [
             1,
-            "valid = applicable(role, ancestors)"
+            3,
+            "targetApplicable = applicable(role, departmentId, ancestors)"
           ],
           [
             1,
@@ -1387,15 +1422,23 @@
           {
             "first": 3,
             "last": 3,
-            "text": "[角色不适用新部门]"
+            "text": "[角色适用原节点]"
+          },
+          {
+            "first": 4,
+            "last": 4,
+            "text": "[原节点或目的节点不适用]"
           }
         ],
         "loops": [
           {
             "first": 2,
-            "last": 3,
+            "last": 4,
             "text": "[遍历人员现有角色]"
           }
+        ],
+        "meta": [
+          3
         ]
       },
       "ddd": {
@@ -1403,9 +1446,7 @@
           "service: DddUserManagementService",
           "scope: DddScope",
           "target: User",
-          "role: Role",
-          "OrganizationPolicy",
-          "transferred: User"
+          "OrganizationPolicy"
         ],
         "calls": [
           [
@@ -1416,43 +1457,28 @@
           [
             1,
             2,
-            "filter(organization, actor.departmentId(), departmentId)"
-          ],
-          [
-            1,
-            5,
-            "ancestors = ancestors(organization, department.id)"
+            "department = filter(organization, actorDepartmentId, departmentId)"
           ],
           [
             1,
             4,
-            "applicable(ancestors)"
+            "ancestors = ancestors(organization, department.id)"
           ],
           [
             1,
             3,
-            "transferred = transfer(department)"
-          ],
-          [
-            3,
-            6,
-            "User(id, …, target, enabled, roles)",
-            "create"
-          ],
-          [
-            1,
-            6,
-            "changed = replaceRoles(retained)"
+            "changed = transfer(department, sourceAncestors, ancestors)"
           ]
         ],
         "meta": [
-          5
+          4
         ],
-        "loops": [
+        "notes": [
           {
-            "first": 3,
-            "last": 3,
-            "text": "[过滤人员现有角色]"
+            "who": 1,
+            "lines": [
+              "User.transfer 同时生成新任职部门并保留在两端均适用的角色。"
+            ]
           }
         ]
       }
@@ -1642,9 +1668,7 @@
       "structured": {
         "lifelines": [
           "service: StructuredResourceService",
-          "permission: PermissionEntity",
-          "apis: ApiResourceJpaRepository",
-          "permissions: PermissionJpaRepository"
+          "permission: PermissionEntity"
         ],
         "calls": [
           [
@@ -1654,43 +1678,32 @@
           ],
           [
             1,
-            3,
-            "selected = findAllById(ids)"
-          ],
-          [
-            1,
             2,
             "unmapApi(current)"
           ],
           [
             1,
             2,
-            "mapApi(api)"
-          ],
-          [
-            1,
-            4,
-            "saveAndFlush(permission)"
+            "mapApi(selected)"
           ]
         ],
         "notes": [
           {
             "who": 1,
             "lines": [
-              "Service核对数量与系统归属；校验通过后才修改托管实体。",
-              "实体维护关联，JPA 将关联差集刷入数据库。"
+              "Service先检查完整API数量与同系统；仅更改关系差集。"
             ]
           }
         ],
         "loops": [
           {
-            "first": 2,
-            "last": 2,
+            "first": 1,
+            "last": 1,
             "text": "逐项删除不再需要的映射"
           },
           {
-            "first": 3,
-            "last": 3,
+            "first": 2,
+            "last": 2,
             "text": "逐项关联选中API"
           }
         ]
@@ -1698,8 +1711,8 @@
       "ddd": {
         "lifelines": [
           "service: DddResourceService",
-          "permission: Permission",
           "apis: ApiResourceRepository",
+          "current: Permission",
           "permissions: PermissionRepository"
         ],
         "calls": [
@@ -1710,28 +1723,19 @@
           ],
           [
             1,
-            3,
-            "selected = select(keys)"
+            2,
+            "selected = select(Set.copyOf(requested))"
           ],
           [
             1,
-            2,
-            "changed = replaceApis(selected, requestedCount)"
+            3,
+            "changed = replaceApis(selected, requested)"
           ],
           [
             1,
             4,
-            "saved = save(changed)"
+            "saved = saveMapping(changed)"
           ]
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "Permission校验请求数量和系统归属，并返回完整的新领域值。",
-              "校验失败时不调用仓储保存；适配器负责写入关联差集。"
-            ]
-          }
         ]
       }
     },
@@ -1770,8 +1774,7 @@
       "ddd": {
         "lifelines": [
           "service: DddDepartmentService",
-          "OrganizationPolicy",
-          "node: Department"
+          "maintenance: DepartmentMaintenance"
         ],
         "calls": [
           [
@@ -1782,16 +1785,8 @@
           [
             1,
             2,
-            "requireUnique(facts, parentId, name, id)"
-          ],
-          [
-            1,
-            3,
-            "changed = rename(name)"
+            "changed = rename(node, name)"
           ]
-        ],
-        "meta": [
-          2
         ]
       }
     },
@@ -1849,9 +1844,8 @@
       "ddd": {
         "lifelines": [
           "service: DddDepartmentService",
-          "OrganizationPolicy",
-          "departments: OrganizationRepository",
-          "node: Department"
+          "maintenance: DepartmentMaintenance",
+          "departments: OrganizationRepository"
         ],
         "calls": [
           [
@@ -1861,27 +1855,14 @@
           ],
           [
             1,
-            2,
-            "requireNonRoot(node, facts)"
-          ],
-          [
-            1,
             3,
             "usage = usage(Department.Key(id))"
           ],
           [
             1,
             2,
-            "requireEmpty(usage)"
-          ],
-          [
-            1,
-            4,
-            "changed = tombstone()"
+            "changed = remove(node, usage)"
           ]
-        ],
-        "meta": [
-          2
         ]
       }
     },
@@ -1931,6 +1912,14 @@
             2,
             "projection = build(actor, facts, facts.trustedRootId())"
           ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "DddDepartmentView 使用 DepartmentMaintenance 计算新增、编辑和删除标记。"
+            ]
+          }
         ]
       }
     },
@@ -1961,8 +1950,16 @@
           [
             1,
             3,
-            "enabled = countByDepartmentIdInAndEnabledTrue(scopeIds)"
+            "enabled = countByDepartmentIdInAndEnabledTrue(departmentIds)"
           ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "从已装配的组织树提取 departmentIds，再查询启用人数。"
+            ]
+          }
         ]
       },
       "ddd": {
@@ -2249,6 +2246,17 @@
             1,
             "catalog = createCatalog()"
           ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "width": 420,
+            "lines": [
+              "createCatalog 先通过 JPA 建立权限节点。",
+              "取得登录节点后，用 moveTo 将菜单",
+              "逐个挂到登录节点下。"
+            ]
+          }
         ]
       },
       "ddd": {
@@ -2266,7 +2274,7 @@
           [
             1,
             2,
-            "plan = plan(manifest, permissions, codes)"
+            "plan = plan(manifest, RECEIPT_PERMISSIONS, CODES)"
           ],
           [
             1,
@@ -2281,6 +2289,17 @@
         ],
         "meta": [
           2
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "width": 420,
+            "lines": [
+              "规划按既有回执的权限定义生成摘要。",
+              "发布传入当前权限种子，菜单的",
+              "parentCode 指向登录节点。"
+            ]
+          }
         ]
       }
     },
@@ -2482,11 +2501,6 @@
           [
             1,
             1,
-            "before = current(system)"
-          ],
-          [
-            1,
-            1,
             "errors = problems(before, desired, activate)"
           ],
           [
@@ -2499,9 +2513,8 @@
           {
             "who": 1,
             "lines": [
-              "Service读取JPA事实，检查树、映射和角色子集。",
-              "启用还要检查LOGIN和受控操作；通过后才写关联差集。",
-              "activate为真时同时更新应用启用和接入状态。"
+              "事务脚本检查树、映射和角色子集，启用时校验准入条件。",
+              "persist差量保存关联，并按activate更新启用状态。"
             ]
           }
         ]
@@ -2520,11 +2533,6 @@
           ],
           [
             1,
-            3,
-            "found = find(key)"
-          ],
-          [
-            1,
             2,
             "updated = configure(desired, activate)"
           ],
@@ -2538,9 +2546,178 @@
           {
             "who": 1,
             "lines": [
-              "Service 的 select(id) 从 find 返回的 Optional 取出当前聚合，并排除 RBAC 自身。",
-              "聚合校验计划和启用前置条件，形成新的配置和应用状态。",
-              "校验不通过时不进入保存；仓储适配器负责差量写入。"
+              "configure 校验草稿，返回持有不可变配置快照的新聚合。",
+              "仓储适配器差量保存配置及启用状态。"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "user-create",
+      "title": "新增员工的唯一性与持久化差异",
+      "source": "service/structured/user/StructuredUserManagementService.java",
+      "anchor": "create(",
+      "dddSource": "DddUserManagementService",
+      "dddAnchor": "create",
+      "structured": {
+        "lifelines": [
+          "service: StructuredUserManagementService",
+          "users: UserJpaRepository",
+          "user: UserEntity"
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "create 的差异片段"
+          ],
+          [
+            1,
+            2,
+            "matches = findByUsernameOrPhone(identifier, identifier)"
+          ],
+          [
+            1,
+            3,
+            "UserEntity(username, hash, name, department, true)",
+            "create"
+          ],
+          [
+            1,
+            3,
+            "updateProfile(phone, position)"
+          ],
+          [
+            1,
+            2,
+            "saveAndFlush(user)"
+          ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "省略共同根锁、锁后鉴权、范围校验和口令哈希。"
+            ]
+          }
+        ]
+      },
+      "ddd": {
+        "lifelines": [
+          "service: DddUserManagementService",
+          "users: UserRepository",
+          "user: User"
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "create 的差异片段"
+          ],
+          [
+            1,
+            2,
+            "matches = match(LoginIdentity(identifier))"
+          ],
+          [
+            1,
+            3,
+            "User(…, department, true, roles)",
+            "create"
+          ],
+          [
+            1,
+            2,
+            "saved = create(user)"
+          ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "领域仓储适配器保存人员实体并回读领域用户。"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "effective-permission-view",
+      "title": "按应用读取权限来源的策略差异",
+      "source": "service/structured/security/StructuredEffectivePermissionService.java",
+      "anchor": "permissionOverview(",
+      "dddSource": "DddResults",
+      "dddAnchor": "permissionOverview",
+      "structured": {
+        "lifelines": [
+          "permissions: StructuredEffectivePermissionService",
+          "rows: PermissionJpaRepository"
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "result = permissionOverview(user)"
+          ],
+          [
+            1,
+            1,
+            "applicable = applicableRoleIds(user.id)"
+          ],
+          [
+            1,
+            2,
+            "pairs = permissionsWithAssignedRoles(userId, systems)"
+          ],
+          [
+            1,
+            1,
+            "permissionResult(permission, loginCode)"
+          ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "JPA查询角色与权限对；事务脚本聚合有效来源。",
+              "本人和指定员工的权限查询共用此差异片段。"
+            ]
+          }
+        ]
+      },
+      "ddd": {
+        "lifelines": [
+          "DddResults",
+          "AuthorizationPolicy"
+        ],
+        "meta": [
+          1,
+          2
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "result = permissionOverview(facts, registered, operations)"
+          ],
+          [
+            1,
+            2,
+            "grouped = directPermissionsWithSources(facts, registered)"
+          ],
+          [
+            1,
+            1,
+            "effectivePermission(permission, roles, loginCode)"
+          ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "领域策略从授权事实算出有效来源，应用层组装视图。",
+              "省略双方共同的会话、读取权限检查与响应包装。"
             ]
           }
         ]
@@ -2591,8 +2768,8 @@
         "method": "GET",
         "path": "/api/me/permissions",
         "useCase": "AuthenticationUseCase.myPermissions",
-        "fragments": "authorization",
-        "reason": "使用同一有效授权差异，按稳定ID排序与输出为共同后置。"
+        "fragments": "effective-permission-view",
+        "reason": "检查当前本人登录资格，随后按应用组织直接有效权限、关联应用与已授角色。"
       },
       {
         "operationId": "listDepartments",
@@ -2608,7 +2785,15 @@
         "path": "/api/users",
         "useCase": "UserQueryUseCase.list",
         "fragments": "organization-scope / user-query",
-        "reason": "按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable。"
+        "reason": "按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable；初始化来源管理员在数据库分页前置顶。"
+      },
+      {
+        "operationId": "createUser",
+        "method": "POST",
+        "path": "/api/users",
+        "useCase": "UserManagementUseCase.create",
+        "fragments": "organization-scope / user-create",
+        "reason": "锁后校验实际写权限、部门范围与标识唯一性，口令仅哈希；两策略分别构造实体与领域用户。"
       },
       {
         "operationId": "getUserRoles",
@@ -2617,6 +2802,14 @@
         "useCase": "UserManagementUseCase.roles",
         "fragments": "personnel / assignable-roles",
         "reason": "获准读取全组织人员当前角色；lockedRoleIds保留各自的目标保护和授予资格判断。"
+      },
+      {
+        "operationId": "getUserPermissions",
+        "method": "GET",
+        "path": "/api/users/{id}/permissions",
+        "useCase": "UserQueryUseCase.effectivePermissions",
+        "fragments": "effective-permission-view",
+        "reason": "具独立详情读取能力时可查询全组织员工，按应用返回并集与独立状态。"
       },
       {
         "operationId": "replaceUserRoles",
@@ -2656,7 +2849,7 @@
         "path": "/api/roles",
         "useCase": "RoleUseCase.list",
         "fragments": "user-query（分页模式复用）",
-        "reason": "按实际读取权查询全组织角色，type、ownerDepartmentId与其他查询条件组合后计数。"
+        "reason": "全组织角色可按目标部门的可用与未配置关系分别筛选，在数据库计数。"
       },
       {
         "operationId": "createRole",
@@ -2744,7 +2937,7 @@
         "path": "/api/permissions/{id}/apis",
         "useCase": "ResourceUseCase.replaceMapping",
         "fragments": "permission-mapping",
-        "reason": "Structured校验后更新托管关联；DDD由Permission自身校验并返回新映射，再由领域仓储保存。"
+        "reason": "差集关联对完整同系统映射领域策略。"
       },
       {
         "operationId": "listAuthorizationLogs",
@@ -2775,8 +2968,8 @@
         "method": "PATCH",
         "path": "/api/departments/{id}",
         "useCase": "DepartmentUseCase.rename",
-        "fragments": "department-rename",
-        "reason": "保留组织身份及真实人数。"
+        "fragments": "department-rename / department-role-policy（类图）",
+        "reason": "同一路由按补丁字段分派改名或配置，配置由两套 DepartmentRoleUseCase 实现。"
       },
       {
         "operationId": "deleteDepartment",

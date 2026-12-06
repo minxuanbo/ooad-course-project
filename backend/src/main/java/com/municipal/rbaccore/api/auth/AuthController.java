@@ -2,7 +2,8 @@ package com.municipal.rbaccore.api.auth;
 
 import cn.edu.xmu.clonefactory.util.CloneFactory;
 import com.municipal.rbaccore.api.auth.dto.LoginDTO;
-import com.municipal.rbaccore.api.auth.vo.EffectivePermissionVO;
+import com.municipal.rbaccore.api.auth.vo.EffectivePermissionsMapping;
+import com.municipal.rbaccore.api.auth.vo.EffectivePermissionsVO;
 import com.municipal.rbaccore.api.auth.vo.IdentityVO;
 import com.municipal.rbaccore.api.auth.vo.LoginVO;
 import com.municipal.rbaccore.api.auth.vo.MeVO;
@@ -10,7 +11,6 @@ import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.auth.LoginCommand;
 import com.municipal.rbaccore.service.port.auth.LoginResult;
 import jakarta.validation.Valid;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -49,13 +49,11 @@ public class AuthController {
     return new MeVO(CloneFactory.copy(new IdentityVO(), service.me(header)));
   }
 
-  /** 只返回本系统实际有效权限，不补导航祖先或整包业务目录。 */
+  /** 跨已登记应用返回本人直接有效权限及来源角色，不补导航祖先。 */
   @GetMapping("/me/permissions")
-  public List<EffectivePermissionVO> permissions(
+  public EffectivePermissionsVO permissions(
       @RequestHeader(value = "Authorization", required = false)
       String header) {
-    return service.myPermissions(header).stream()
-        .map(result -> CloneFactory.copy(new EffectivePermissionVO(), result))
-        .toList();
+    return EffectivePermissionsMapping.view(service.myPermissions(header));
   }
 }

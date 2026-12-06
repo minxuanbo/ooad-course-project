@@ -10,7 +10,7 @@
 
 本RBAC自己保存口令并认证，不照搬课程项目的外部统一身份。课程按通用身份协议显式接入；Redis、语音、存储和其他示例集成不纳入RBAC范围。
 
-默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、37项管理HTTP操作与8项可选通用应用身份操作、稳定HTTP错误、14表首次SQL、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及API仍要求CONNECTED。课程身份适配职责见[课程接入](course-integration.md)，两策略各自计算权限，不将业务实现放入共享port。
+默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、39项管理HTTP操作与8项可选通用应用身份操作、稳定HTTP错误、15表首次SQL、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及API仍要求CONNECTED。课程身份适配职责见[课程接入](course-integration.md)，两策略各自计算权限，不将业务实现放入共享port。
 
 共享用例端口隔离HTTP与业务实现，领域仓储隔离领域与持久化，配置互斥装配两种策略。RBAC负责本地账号认证与通用应用授权；课程业务及Teacher/Student绑定属于独立课程系统。
 
@@ -64,7 +64,7 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 ### 3.3 一个请求的包路径
 
-身份及requestId过滤→操作预检→DTO校验/Controller→AOP实际门禁→选定用例实现的事务→仓储/适配器→MySQL。请求追踪通过RequestContext传递，认证技术经IdentityTokenStore和PasswordHashing隔离；预检不替代实际门禁与写锁后重验。
+管理业务请求经请求标识过滤器和 MVC 入口门禁后，解析 DTO 并调用 Controller。切面关联入口授权与最终审计，选定的用例在事务内通过仓储读写 MySQL。请求追踪沿 `RequestContext` 传递，认证技术由 `IdentityTokenStore` 和 `PasswordHashing` 封装。写入在共同根锁内独立重验。 [入口与审计](#102-请求入口业务复核与审计)
 
 ## 4. 双实现选择方式
 
@@ -74,7 +74,7 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 | 区域                                | 当前内容                                                                     | DDD边界                                                                                                                                   |
 | ----------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| api、frontend、OpenAPI              | HTTP DTO/VO、校验、错误/信封、Vue和45操作契约（37管理、8通用身份）                                | 复用同一接口/页面，Controller只调service.port，不写实现分支                                                                                   |
+| api、frontend、OpenAPI              | HTTP DTO/VO、校验、错误/信封、Vue和47操作契约（39管理、8通用身份）                                | 复用同一接口/页面，Controller只调service.port，不写实现分支                                                                                   |
 | service.port                        | 用例/支撑接口、Command/Query/Result、协议枚举、错误码、固定角色/方法路径目录 | 不导入Entity、Spring、Servlet、结构化或DDD类型；目录是协议/首次数据元信息，不执行动态权限、范围或组织层级策略                                 |
 | infrastructure.security/web/logging | BCrypt、Bearer承载的JWT、请求/游标/技术日志、MVC预检及门禁                             | 通过AuthenticationUseCase、ManagementAuthorization、ManagementAccessUseCase等端口调用当次装配实现，不能直接调用StructuredService或DDD应用服务 |
 | infrastructure.excel                | Excel解析、原件/源字段校验、LoginIdentifiers离线标识碰撞检查                 | 复用来源读取端口与技术预检；不依赖结构化服务，DDD业务仍独立保证身份不变量                                                                     |
@@ -137,18 +137,18 @@ StructuredPersonnelAuthority集中角色级别与目标保护；StructuredDepart
 | 现有公共契约                                                            | 实现类                                                          | 领域/支撑及主要职责                                                                                   | 类图模块                                        |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | AuthenticationUseCase                                                   | DddAuthenticationService                                          | User、AuthenticationPolicy、授权事实；双入口唯一定位、口令/状态、准入、身份装配；JWT签发与校验使用技术端口   | identity                                        |
-| UserManagementUseCase                                                   | DddUserManagementService                                          | User、RoleAssignmentPolicy；选权候选/保存、严格目标保护、停用和调动                                   | personnel                                       |
+| UserManagementUseCase                                                   | DddUserManagementService                                          | User、UserRoleAssignment；角色授撤、目标保护、停用和调动                                   | personnel                                       |
 | UserQueryUseCase                                                        | DddUserQueryService                                               | SearchCriteria.Users、DomainPage<User>、OrganizationFacts；全组织目录按查询条件筛选计数，管理范围单独参与写入标记 | query                                           |
-| RoleUseCase                                                             | DddRoleService                                                    | Role、PermissionSelectionPolicy；新建空角色、改名启停、直接权限整体替换                               | role                                            |
-| ResourceUseCase                                                         | DddResourceService                                                | Permission、ApiResource、ApplicationSystem、PermissionTreePolicy；树、API启停、系统只读目录及完整映射 | resource / api-resource / systems               |
-| DepartmentUseCase                                                       | DddDepartmentService                                              | Department、OrganizationPolicy；类型、范围、同级重名、根和空节点保护、墓碑                            | department                                      |
+| RoleUseCase                                                             | DddRoleService                                                    | Role 核对完整权限选择；应用服务新建、修改和保存聚合                               | role                                            |
+| ResourceUseCase                                                         | DddResourceService                                                | Permission、PermissionTree、ApiResource、ApplicationSystem；节点更新、启停及完整映射 | resource / api-resource / systems               |
+| DepartmentUseCase                                                       | DddDepartmentService                                              | Department、DepartmentMaintenance；在同一组织事实中判断节点操作                            | department                                      |
 | OverviewUseCase                                                         | DddOverviewService                                                | OrganizationFacts、OrganizationStatistics；同快照聚合，不依赖另一具体DDD Service                      | overview                                        |
 | AuditLogUseCase                                                         | DddAuditLogService                                                | 通过ManagementAccessUseCase和AuditQueryGateway；共同根+实际API、技术游标快照、脱敏结果                | audit                                           |
 | ImportUseCase                                                           | DddImportService                                                  | ImportManifest、User/Department；源数据规划转换、整批新库导入、来源/幂等                              | importing                                       |
 | AuthorizationBootstrapUseCase                                           | DddInitialAuthorizationService                                    | BootstrapPlan、Receipt；预览只读、五角色完整集合、首次回执、重复不重置                                | bootstrap                                       |
 | ManagementAuthorization、ManagementAccessUseCase、MaintenanceProtection | DddAuthorizationService、DddManagementAccess、DddMaintenanceGuard | 有效链、范围与完整维护者分别编排；注入公共接口，禁止跨调具体应用服务                                  | authorization / management-access / maintenance |
 
-部门新增和改名通过 `OrganizationPolicy.requireUnique` 检查同父名称唯一；删除通过 `requireNonRoot` 保护可信根，通过 `requireEmpty` 检查人员及有效下级占用。`DddDepartmentService` 负责加载事实，保持范围检查、可信根保护、编辑权限、占用检查的删除顺序，规则通过后才调用 `Department.tombstone`。领域规则失败由 `DddWrite` 翻译为既有 `DEPARTMENT_ROOT_REQUIRED`、`DEPARTMENT_NOT_EMPTY`、`DEPARTMENT_NAME_CONFLICT` 三种409错误，在原写事务中回滚。
+`DddDepartmentService` 在锁后装载操作者、组织和节点占用。由这些事实构造的 `DepartmentMaintenance` 检查节点范围、合法子类型和同父名称，删除时检查可信根和人员、下级及角色占用。维护标记通过同一领域对象计算。领域拒绝由 `DddWrite` 翻译为现有的 403、400 或 409 响应，原写事务回滚。
 
 角色基础级别在 `Role` 中以 `public static final` 归口：`DEFAULT_LEVEL`、`PROJECT_MANAGER_LEVEL`、`DEPARTMENT_MANAGER_LEVEL`、`COMPANY_LEADER_LEVEL`、`ADMIN_LEVEL`。`FIRST_MANAGER_LEVEL` 引用项目经理级别，`InitialAuthorizationPolicy` 使用这些领域常量完成首次分类，不再单独定义级别值。
 
@@ -209,7 +209,7 @@ StructuredUserManagementService在事务内组织根锁、锁后重验、人员�
 4. User行为整体替换roleIds，通过仓储保存，维护者策略验证同一根用户完整K仍存在。
 5. 成功提交并转Result/VO；未知关联、越界、最后管理员或数据库故障均回滚。
 
-查询候选与保存分别重验，前端旧草稿不构成授权证据。应用服务通过领域仓储取得事实，由RoleAssignmentPolicy和User.replaceRoles表达规则与变更，不调用结构化服务。
+查询候选与保存分别重验，前端旧草稿不构成授权证据。应用服务通过领域仓储取得事实，由 UserRoleAssignment 根据操作者、目标、组织和已登记应用判断锁定项及实际授撤，返回新的 User。
 
 ### 7.4 两套实现共同验收
 
@@ -242,7 +242,7 @@ StructuredUserManagementService在事务内组织根锁、锁后重验、人员�
 | `ApplicationIdentityService` 的登录、本人、权限与操作鉴权、用户查询和目录 | `REQUIRED`，`REPEATABLE_READ` | 应用状态、账号、角色、权限及操作目录共同参与判定，使用同一请求的数据库快照。目录计数与条目保持一致。退出只撤销进程内会话。 |
 | `OnboardingService` 的快照、导入预览与诊断 | `REQUIRED`，`REPEATABLE_READ` | 配置、引用和指纹读取保持一致。可选探测调用独立的 HTTP 身份入口，由该入口重新读取授权。 |
 | `InitialAuthorizationService.preview` | `REQUIRED`，`REPEATABLE_READ` | 核对来源、目录和回执；预检路径只生成清单。随后单独调用的 `initialAdminUsername` 使用池默认隔离。 |
-| 管理认证、常规详情、权限与范围守卫、日志查询 | `REQUIRED`，`READ_COMMITTED` | 管理预检和切面中的独立服务调用各自读已提交事实。日志分页靠稳定 ID 上界，应用筛选目录按当前数据读。 |
+| 管理认证、常规详情、权限与范围守卫、日志查询 | `REQUIRED`，`READ_COMMITTED` | 入口预检和业务用例各在自身边界读取已提交事实。日志分页靠稳定 ID 上界，应用筛选目录按当前数据读。 |
 | 人员、角色、部门、资源及应用管理写，首次角色发布 | `REQUIRED`，`READ_COMMITTED` | 取共同根锁后重读身份、API、范围和目标，写后在原事务中检查 K。根锁与维护者保护的 `MANDATORY` 加入该事务。 |
 | 首次资料导入 | `REQUIRED`，`READ_COMMITTED` | 来源、组织与账号在同一个导入事务中保存。 |
 | `JpaAuditWriter.record` | `REQUIRES_NEW`，`READ_COMMITTED` | 日志独立提交，故障以运维事件记录。 |
@@ -265,6 +265,10 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 写步骤：开始应用事务→DDD由DddMaintenanceGuard通过领域仓储、structured由StructuredMaintenanceGuard通过JPA仓储，锁定同一来源证据核实的根→重新读取身份/启用状态、当前实际API、范围和必要级别→加载目标及所需领域事实→调用模型/策略→适配器保存→按修改后的状态重算K→提交。发生拒绝、唯一/FK冲突、死锁或保存故障，全事务回滚。取锁前的MVC预检不替代锁后检查。
 
+应用配置保存用 `StructuredGlobalManagementAccess.writeAsActor` 或 `DddWrite.globalAsActor` 在根锁后核验当前会话、实际操作及可信根，再把已核验的操作人传给用例。用例核实有效五级和目标应用，读取一份保存前配置校验指纹，按实际角色选权差集决定是否检查额外的 PUT 权限。原实现又在同一锁内调用 `checkTarget` 检查同一个实际 API 与根，还构造本人身份视图并重复选择目标。DDD 提前预检和导入预览只查目标应用，保存成功后的聚合回读仍用于构造真实响应。根锁、写事务隔离与写后完整 K 检查均保留。
+
+应用启用、部门角色定义和部门可用关系均使用锁后操作人，直接读取有效五级。应用启用校验已保存配置，部门角色定义校验当前角色类型，节点配置复核目标部门与持有关系。Structured 总览以同一管理子树生成操作标记并统计启用人员。DDD 总览在同一部门视图中复用组织事实。查询仍使用既有事务隔离。
+
 K校验必须看见本事务的待提交变更。适配器保存时同步完整关联；只有确实需要在写边界捕获约束或让后续K查询看见写入，才使用saveAndFlush，不额外裸flush。不能在未同步的JPA旧实体图上或独立事务中检查K。检索候选维护者可按页批量取事实，一人完整成立即可；不缓存“曾经有管理员”。最后保留者必须启用、直属可信根、有效基础级别5，且其一个人的有效API覆盖原17项K。
 
 读/写不把授权存入Bearer或跨请求缓存；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志继续独立REQUIRES_NEW及脱敏/去重，业务日志写失败不能改变授权结论。
@@ -273,7 +277,7 @@ K校验必须看见本事务的待提交变更。适配器保存时同步完整�
 
 ## 10. API、安全与错误
 
-OpenAPI定义45个操作（37项管理操作，含部门及总览5项扩展；另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
+OpenAPI定义47个操作（39项管理操作，含部门及总览5项扩展；另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
 
 账号唯一性和口令校验后还需管理端准入。Bearer索引保留在进程内，重启失效；每次管理请求重读最新状态/授权/部门，不把token内旧权限当真。用户停用后已有身份不能管理。统一{code,message,data,requestId}，401/403/404/409各按规范，500不泄露栈、SQL或输入。
 
@@ -284,6 +288,27 @@ OpenAPI定义45个操作（37项管理操作，含部门及总览5项扩展；�
 认证技术共用IdentityTokenStore、PasswordHashing、RequestContext，业务链独立：UserRepository按同一输入精确匹配工号/手机号→AuthenticationPolicy要求唯一、启用、口令符合→AuthorizationPolicy计算当前有效路由，DddAuthorizationService要求覆盖POST /api/auth/login→发令牌。未知/歧义/停用/错口令仍401 LOGIN_FAILED，正确口令但无管理准入仍403；不新增会话实体，也不依赖另一个统一身份提供方。
 
 领域异常DomainViolation只包含领域原因和可公开提示，不携HTTP、SQL或JPA对象；application.support的DddFailureTranslator翻译为既有BusinessException及现行HTTP错误；通用应用准入错误为APPLICATION_ACCESS_DENIED，API Advice保持共用。基础设施在保存发生处把数据库冲突翻译为既有错误，不在全局Advice按表名判断。框架路由404/405仍沿共用Advice；离线初始化错误保持既有CLI语义。
+
+### 10.2 请求入口、业务复核与审计
+
+管理接口以 Spring 已匹配的 HandlerMethod、HTTP 方法和路由模板为准。33 个 `@Managed` 操作在 MVC 参数解析前检查当前管理身份、登录资格和对应实际 API。提前校验的目标从路由变量或特定目录查询参数读取，业务对象与请求体引用由用例继续核对。`ManagedAspect` 复用同一请求中相同方法和模板的预检结论，缺少匹配结论时执行现场鉴权，按实际处理结果写审计。预检只作用于当次 HTTP 入口，写事务在共同根锁后重新读库。下面的接口路径以 `/api` 为前缀。
+
+| 管理路由 | 目标、范围及事务内检查 |
+| --- | --- |
+| `GET /users`、`GET /departments/tree` | 用实际读取 API 获准后查全组织。部门筛选和统计标记在查询快照中装配。 |
+| `GET /overview` | 用例按操作者部门子树聚合，保留总览范围。 |
+| `GET /authorization-logs` | 用例核实可信根资格，按独立的日志可见性和游标规则读取。 |
+| `GET /users/{id}/roles`、`GET /users/{id}/assignable-roles`、`PUT /users/{id}/roles`、`PATCH /users/{id}/status`、`PUT /users/{id}/department` | 角色详情按全组织读取。候选和写入预检目标管理范围与人员保护。写入在根锁后核对当前源部门、目标及实际增删，最后检查维护者。 |
+| `GET/POST /departments`、`PATCH/DELETE /departments/{id}` | 读取全树。写入预检部门维护资格及已知目标，根锁后重查父子关系、范围、重复和删除条件。 |
+| `GET/POST /roles`、`GET/PUT /roles/{id}/permissions`、`PATCH /roles/{id}` | 目录与选权读取按实际 API，定义与选权写需共同根资格。锁后校验当前目标、选权子集及维护者。 |
+| `GET /systems`、`GET /systems/page`、`POST /systems`、`PATCH/DELETE /systems/{id}` | 共同根门禁。已知目录目标提前核实，锁后重查应用、启停的附加条件及维护者。 |
+| `GET /permissions/tree`、`GET /api-resources`、`GET/PUT /permissions/{id}/apis`、`PATCH /permissions/{id}`、`PATCH /api-resources/{id}` | 共同根门禁及对应目标应用边界。锁后重新取权限、API 和关联事实，验证树、映射及维护者。 |
+| `GET /systems/{id}/onboarding`、同路径的 `POST /import`、`POST /check`、`POST /complete` | 共同根有效五级及目标应用预检。保存流程在根锁后核实当前身份、该操作、应用、角色选权写权限、指纹及维护者。 |
+| `POST /auth/login`、`POST /auth/logout`、`GET /me`、`GET /me/permissions` | 管理身份由认证用例处理。登录验证凭据及有效 LOGIN，退出保留原会话语义，本人查询复核当前有效 LOGIN。 |
+
+外部应用走独立 `/auth` 协议。登录核对应用启用与接入状态、凭据和当前应用授权。退出仅撤该令牌。本人与权限短码查询重读有效授权。`GET /auth/users/{userId}`、`GET /auth/departments`、`GET /auth/departments/{departmentId}/users` 先按固定的真实 GET 路由检查本应用的有效 API，再读目标或目录。`GET /auth/api-permissions/{operationId}` 从本应用登记的操作解析方法与模板，再按角色条件和对应映射决定放行。课程对象权限仍由课程系统判断。外部鉴权/目录用例在原 `REPEATABLE_READ` 事务中读取同一次授权投影，复用其中的同应用有效路由，全新的请求重新读取。
+
+匿名 401 由过滤器记录。可识别的入口拒绝由预检记录，进入用例的最终授权结果由切面记录。已记录的请求使用同一请求标识跳过过滤器回填，避免同次拒绝写两条。已获准但在 MVC 层校验失败的 400 无拒绝鉴权事件。外部身份和目录使用过滤器记录，权限码和操作检查记录独立的权限核验结果。外部目录通过路由门禁后，若最终范围校验返回 403，审计以最终拒绝及稳定错误码为准。 [认证与会话用例](requirements/authentication-cases.md) · [外部应用用例](requirements/external-cases.md) · [验收记录](testing-acceptance.md)
 
 ## 11. 测试方案
 
@@ -465,6 +490,18 @@ DDD：`DddDepartmentService`，领域仓储/模型及策略边界如下。
 
 [DDD SVG](design/class-ddd-department.svg)
 
+#### 部门可用角色配置（department-role-policy）
+
+Structured 通过 JPA 查改目标角色关系。DDD 用 RoleRepository 读取角色条件、核对持有人和保存单条节点规则。两套 Service 都与人员授撤共用根锁。
+
+![Structured 部门可用角色配置](design/class-structured-department-role-policy.png)
+
+[Structured SVG](design/class-structured-department-role-policy.svg)
+
+![DDD 部门可用角色配置](design/class-ddd-department-role-policy.png)
+
+[DDD SVG](design/class-ddd-department-role-policy.svg)
+
 #### 范围总览（overview）
 
 structured：`StructuredOverviewService`，直接依赖`UserJpaRepository`及`StructuredDepartmentService`。
@@ -615,7 +652,7 @@ DDD：`DddManagementAccess`，领域仓储/模型及策略边界如下。
 
 ### 17.3 差异顺序图
 
-45个HTTP操作、2类离线入口和横切支撑涉及26组独立差异，每组structured/DDD各1张，共52张。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
+47 个 HTTP 操作、2 类离线入口和横切支撑涉及 28 组差异，Structured 和 DDD 各一张，共 56 张。新增员工和有效权限详情分别追溯到各自的数据读取与写入差异。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
 
 共同HTTP绑定/校验、Controller、DTO/VO映射、JWT签发/解析、AOP、技术日志、根锁取得、锁后重鉴权、最终保护调用、保存后的提交/回滚不画。普通保存本身不再作为两套差异重复展示；ImportBatch/Publication是领域批次边界，属于真实接口差异。`maintenance`组只画完整维护者资格算法，不重复最终保护/锁的共同编排。
 
@@ -637,7 +674,7 @@ structured直接查询有效API链；DDD读取AuthorizationFacts并调用Authori
 
 #### 人员角色整体替换（personnel）
 
-锁后仅校验角色差集：structured在Service操作Entity关联，DDD以RoleAssignmentPolicy校验并返回新的User。
+锁后仅校验角色差集：structured在Service操作Entity关联，DDD 由 UserRoleAssignment 核验新增和撤销，只有整组变更合法才返回新 User。
 
 源码：`service/structured/user/StructuredUserManagementService.java`的`replaceRoles`；DDD：`DddUserManagementService.replaceRoles`。
 
@@ -651,7 +688,7 @@ structured直接查询有效API链；DDD读取AuthorizationFacts并调用Authori
 
 #### 角色权限整体替换（role-permissions）
 
-structured校验集合后增删Entity关联；DDD由PermissionSelectionPolicy一次校验并替换不可变Role。
+Structured 先校验完整选择，再对托管 RoleEntity 的权限集合调用 `replacePermissions`。方法原地清空并加入已校验的权限，Hibernate 根据事务内的集合快照同步关联。DDD 由 `Role.replacePermissions` 核对实际 ID、应用登记和权限启用条件，再把新 Role 交给仓储。两套实现均在根锁后复核、在提交前执行最后维护者检查。
 
 源码：`service/structured/role/StructuredRoleService.java`的`replacePermissions`；DDD：`DddRoleService.replacePermissions`。
 
@@ -665,7 +702,7 @@ structured校验集合后增删Entity关联；DDD由PermissionSelectionPolicy一
 
 #### 权限树修改（permission-tree）
 
-structured调用Entity局部树保护；DDD读取完整树后由PermissionTreePolicy生成新Permission。
+Structured 调用实体的树操作。DDD 由 `Permission.reviseNode` 依据当前应用的 `PermissionTree` 校验类型、父节点和环后生成新权限，仅启停时调用 `changeAvailability`。
 
 源码：`service/structured/resource/StructuredResourceService.java`的`patchPermission`；DDD：`DddResourceService.patchPermission`。
 
@@ -679,7 +716,7 @@ structured调用Entity局部树保护；DDD读取完整树后由PermissionTreePo
 
 #### 新增合法下级部门（department-create）
 
-structured的Service校验类型/重名并移动Entity；DDD调用OrganizationPolicy与Department.child。
+Structured 的 Service 校验类型和同名后设置实体父节点。DDD 由 `DepartmentMaintenance.createChild` 依据当前操作者和组织事实决定能否创建下级。
 
 源码：`service/structured/department/StructuredDepartmentService.java`的`create`；DDD：`DddDepartmentService.create`。
 
@@ -704,6 +741,30 @@ structured直接count/findAll；DDD构造Users条件，由领域仓储返回Doma
 ![DDD 人员筛选与分页差异](design/sequence-user-query-ddd.png)
 
 [DDD SVG](design/sequence-user-query-ddd.svg)
+
+#### 新增员工（user-create）
+
+Structured 在 JPA 实体中组装员工和所属部门，调用 JPA 仓储保存。DDD 构造领域员工，通过领域仓储创建。两策略共享的输入校验和响应转换保留在 HTTP 边界。
+
+![Structured 新增员工差异](design/sequence-user-create-structured.png)
+
+[Structured SVG](design/sequence-user-create-structured.svg)
+
+![DDD 新增员工差异](design/sequence-user-create-ddd.png)
+
+[DDD SVG](design/sequence-user-create-ddd.svg)
+
+#### 本人与人员有效权限（effective-permission-view）
+
+Structured 直接读取 JPA 权限来源及关联应用。DDD 根据领域授权事实计算来源和有效状态。本人读取校验当前会话，人员详情按独立读取权查询全组织。
+
+![Structured 有效权限读取差异](design/sequence-effective-permission-view-structured.png)
+
+[Structured SVG](design/sequence-effective-permission-view-structured.svg)
+
+![DDD 有效权限读取差异](design/sequence-effective-permission-view-ddd.png)
+
+[DDD SVG](design/sequence-effective-permission-view-ddd.svg)
 
 #### 凭据匹配与账号有效性（credentials）
 
@@ -777,7 +838,7 @@ structured修改受管Entity.enabled；DDD调用User.disable返回新领域对�
 
 #### 人员调动的双范围与归属（user-transfer）
 
-structured校验范围后调用Entity.moveTo；DDD用领域范围和User.transfer形成新User。共同写事务及保存省略。
+Structured 校验范围后在 Service 筛掉失效角色并调用 `moveTo`。DDD 的应用服务加载双范围所需事实，`User.transfer` 一次生成保留两端适用角色的新 User。差异图省略共同写事务和提交流程。
 
 源码：`service/structured/user/StructuredUserManagementService.java`的`move`；DDD：`DddUserManagementService.move`。
 
@@ -833,7 +894,7 @@ structured原地更新ApiResourceEntity；DDD调用ApiResource.changeAvailabilit
 
 #### 权限与API的同系统映射（permission-mapping）
 
-Structured 在事务脚本内核对 API 数量和应用归属，再逐项更新 `PermissionEntity` 的关系差集。DDD 把已装载的 API 和请求数量交给 `Permission.replaceApis`，由权限对象核对自身应用边界并返回新的权限状态，应用服务经 `PermissionRepository` 保存。
+Structured 在事务脚本内核对 API 数量和应用归属，再逐项更新 `PermissionEntity` 的关系差集。DDD 把已装载的 API 和完整请求 ID 集合交给 `Permission.replaceApis`，由权限对象核对应用归属和选择的完整性。应用服务通过 `PermissionRepository.saveMapping` 保存新权限的关联。
 
 源码：`service/structured/resource/StructuredResourceService.java`的`replaceMapping`；DDD：`DddResourceService.replaceMapping`。
 
@@ -847,7 +908,7 @@ Structured 在事务脚本内核对 API 数量和应用归属，再逐项更新 
 
 #### 部门改名与唯一性（department-rename）
 
-structured在Service判同父重名后修改Entity；DDD用OrganizationPolicy判重及Department.rename。
+Structured 的 Service 判同父重名后修改实体。DDD 的 `DepartmentMaintenance.rename` 根据操作者和同父节点事实生成改名结果。
 
 源码：`service/structured/department/StructuredDepartmentService.java`的`rename`；DDD：`DddDepartmentService.rename`。
 
@@ -861,7 +922,7 @@ structured在Service判同父重名后修改Entity；DDD用OrganizationPolicy判
 
 #### 部门空节点与可信根保护（department-delete）
 
-structured直接查人员/下级并设墓碑；DDD用usage事实、requireNonRoot/requireEmpty和Department.tombstone。
+Structured 分别查询人员、下级和角色占用并设置墓碑。DDD 把仓储的占用事实交给 `DepartmentMaintenance.remove`，校验可信根、目标范围和占用后生成墓碑。
 
 源码：`service/structured/department/StructuredDepartmentService.java`的`delete`；DDD：`DddDepartmentService.delete`。
 
@@ -875,7 +936,7 @@ structured直接查人员/下级并设墓碑；DDD用usage事实、requireNonRoo
 
 #### 组织树及人数投影（department-view）
 
-structured在部门Service计数、排序及递归组树；DDD部门Service委托DddDepartmentView装配领域事实投影。
+Structured 在部门 Service 计数、排序和递归组树。DDD 由 DddDepartmentView 装配投影，维护标记使用与写操作相同的 DepartmentMaintenance。
 
 源码：`service/structured/department/StructuredDepartmentService.java`的`project`；DDD：`DddDepartmentService.list`。
 
@@ -987,15 +1048,17 @@ structured直接维护ApplicationSystemEntity，DDD调用ApplicationSystem.revis
 | `POST /api/auth/login` | `AuthenticationUseCase.login` | credentials / authorization / global-scope | 两类实现独立校验账号和管理准入；JWT签发共用。 |
 | `POST /api/auth/logout` | `AuthenticationUseCase.logout` | 共同流程，不画 | 两套均调用IdentityTokenStore.revoke；幂等管理退出完全相同。 |
 | `GET /api/me` | `AuthenticationUseCase.me` | credentials / authorization / global-scope | 账号读取和有效能力按上述差异复用；DTO/Result装配相同，不再画。 |
-| `GET /api/me/permissions` | `AuthenticationUseCase.myPermissions` | authorization | 使用同一有效授权差异，按稳定ID排序与输出为共同后置。 |
+| `GET /api/me/permissions` | `AuthenticationUseCase.myPermissions` | effective-permission-view | 检查当前本人登录资格，随后按应用组织直接有效权限、关联应用与已授角色。 |
 | `GET /api/departments/tree` | `UserQueryUseCase.tree` | department-view | 两策略按可信组织根投影完整目录；标记依当前操作者管理范围和实际API。 |
-| `GET /api/users` | `UserQueryUseCase.list` | organization-scope / user-query | 按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable。 |
+| `GET /api/users` | `UserQueryUseCase.list` | organization-scope / user-query | 按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable；初始化来源管理员在数据库分页前置顶。 |
+| `POST /api/users` | `UserManagementUseCase.create` | organization-scope / user-create | 锁后校验实际写权限、部门范围与标识唯一性，口令仅哈希；两策略分别构造实体与领域用户。 |
 | `GET /api/users/{id}/roles` | `UserManagementUseCase.roles` | personnel / assignable-roles | 获准读取全组织人员当前角色；lockedRoleIds保留各自的目标保护和授予资格判断。 |
+| `GET /api/users/{id}/permissions` | `UserQueryUseCase.effectivePermissions` | effective-permission-view | 具独立详情读取能力时可查询全组织员工，按应用返回并集与独立状态。 |
 | `PUT /api/users/{id}/roles` | `UserManagementUseCase.replaceRoles` | personnel | 只检查新增/删除角色，保留无权改变的现有项。 |
 | `GET /api/users/{id}/assignable-roles` | `UserManagementUseCase.assignableRoles` | organization-scope / assignable-roles | 完整权限子集、有效级别、自定义资格及范围均在分页前过滤。 |
 | `PATCH /api/users/{id}/status` | `UserManagementUseCase.disable` | user-disable | 目标保护后实体修改与领域行为不同，原JWT停用即时拒绝相同。 |
 | `PUT /api/users/{id}/department` | `UserManagementUseCase.move` | user-transfer | 原部门和目标部门的双范围及不可变归属修改。 |
-| `GET /api/roles` | `RoleUseCase.list` | user-query（分页模式复用） | 按实际读取权查询全组织角色，type、ownerDepartmentId与其他查询条件组合后计数。 |
+| `GET /api/roles` | `RoleUseCase.list` | user-query（分页模式复用） | 全组织角色可按目标部门的可用与未配置关系分别筛选，在数据库计数。 |
 | `POST /api/roles` | `RoleUseCase.create` | role-create | 空权限角色构造及唯一约束翻译边界。 |
 | `PATCH /api/roles/{id}` | `RoleUseCase.patch` | role-update | 字段原地拷贝对领域Role.revise。 |
 | `GET /api/roles/{id}/permissions` | `RoleUseCase.selected` | 共同集合读取，不画 | 实际API读取权核实后查询指定角色的已选完整集合。仓储差异见角色类图。 |
@@ -1006,11 +1069,11 @@ structured直接维护ApplicationSystemEntity，DDD调用ApplicationSystem.revis
 | `PATCH /api/permissions/{id}` | `ResourceUseCase.patchPermission` | permission-tree | 父级显式null、类型及循环/同系统不变量。 |
 | `PATCH /api/api-resources/{id}` | `ResourceUseCase.patchApi` | api-availability | API启停的实体状态对不可变领域值。 |
 | `GET /api/permissions/{id}/apis` | `ResourceUseCase.mapping` | 共同集合读取，不画 | 读取完整映射、包含停用项并排序；不重复画与getRolePermissions相同的关联读取模式。 |
-| `PUT /api/permissions/{id}/apis` | `ResourceUseCase.replaceMapping` | permission-mapping | Structured校验后更新托管关联；DDD由Permission自身校验并返回新映射，再由领域仓储保存。 |
+| `PUT /api/permissions/{id}/apis` | `ResourceUseCase.replaceMapping` | permission-mapping | 差集关联对完整同系统映射领域策略。 |
 | `GET /api/authorization-logs` | `AuditLogUseCase.list` | global-scope / authorization | 日志准入复用；两套都调用同一AuditQueryGateway，游标/快照/脱敏流程相同，不画双份。 |
 | `GET /api/departments` | `DepartmentUseCase.list` | department-view | 与人员部门树采用相同全组织投影，管理操作标记继续单独计算。 |
 | `POST /api/departments` | `DepartmentUseCase.create` | department-create | 合法父子类型、同父重名及构造。 |
-| `PATCH /api/departments/{id}` | `DepartmentUseCase.rename` | department-rename | 保留组织身份及真实人数。 |
+| `PATCH /api/departments/{id}` | `DepartmentUseCase.rename` | department-rename / department-role-policy（类图） | 同一路由按补丁字段分派改名或配置，配置由两套 DepartmentRoleUseCase 实现。 |
 | `DELETE /api/departments/{id}` | `DepartmentUseCase.delete` | department-delete | 可信根和空节点保护后软删除。 |
 | `GET /api/overview` | `OverviewUseCase.overview` | overview / department-view | 同一管理子树快照聚合人数和直接下级分布；两策略投影边界不同。 |
 | `POST /auth/login` | `ApplicationIdentityUseCase.login` | credentials / application-projection | 登记应用检查及JWT签发相同；只画账号和有效投影差异。 |
@@ -1061,11 +1124,11 @@ JWT签名、issuer及时间由标准JOSE/Nimbus校验，编解码器继续核对
 
 ## 19. 应用目录和部门角色职责
 
-ApplicationSystem保留Connection技术状态，外部应用启停写入时同步维护enabled和Connection。角色Role记录Type、ownerDepartment及application。枚举在领域对象内部归口，传输端口使用对应协议枚举，JPA适配器显式转换。source_json只保存首次配置来源，不参与授权。
+ApplicationSystem保留Connection技术状态，外部应用启停写入时同步维护enabled和Connection。角色 Role 记录 Type、历史 ownerDepartment、application 和独立的 departmentRules。枚举在领域对象内部归口，传输端口使用对应协议枚举，JPA适配器显式转换。source_json只保存首次配置来源，不参与授权。
 
-structured在StructuredUserManagementService直接读取实体、祖先事实和当前权限，数据库候选先过滤所属部门/目标适用范围及完整子集；整体保存只验锁后差集。DDD由Role.applicable、RoleAssignmentPolicy.departmental及OrganizationPolicy.ancestors表达适用与组织规则，AuthorizationFacts携带当前祖先事实；JpaAuthorizationRepositoryAdapter仅装配事实和执行明确筛选条件。Service事务中调动与不适用角色撤回一起提交，部门删除核对所属角色。
+StructuredUserManagementService 读取目标任职、关系规则及当前权限，在数据库执行政策和完整子集筛选，整体保存只校验锁后差集。DDD 由 Role.applicable、RoleAssignmentPolicy 表达部门适用性与授予边界，UserRoleAssignment 使用同一份事实计算锁定项并执行实际授撤，JpaAuthorizationRepositoryAdapter 使用明确的目标部门事实筛选。调动只保留原、目标节点均适用的部门角色。空部门墓碑与关系清理一起提交。
 
-StructuredRoleService与DddRoleService为角色读取提供受限部门范围，ManagementPreflight调用RoleUseCase.checkTarget在输入解析前核实；定义写入仍沿共同根门禁，部门定义额外要求有效五级。领导读取不开放角色选权、启停或归属变更。两种身份授权实现每次过滤不适用部门角色，再检查CONNECTED；角色导出同样过滤，不能借其他角色同名权限带出过期身份。
+角色列表按实际读取权查询全组织，也可分页查询指定部门的允许或待配置角色。StructuredDepartmentRoleService 和 DddDepartmentRoleService 在人员授撤共用的根锁内重验管理员及已有分配。运行期按当前任职过滤角色，按目标应用计算角色编码、权限和 API 路由。DDD 权限与角色编码使用同一份 AuthorizationFacts 的适用角色；按角色触发的 API 门禁基于该投影。
 
 部署首次配置只登记真实课程，原Excel中其余18项系统不进入运行目录；移除其批量初始化入口。新增应用从应用管理登记，停用期间可配置方法、路径模板、operationId和角色授权，保存后可启用。目录按数据库记录读取。课程对象规则由课程系统验证。
 
@@ -1073,7 +1136,7 @@ StructuredRoleService与DddRoleService为角色读取提供受限部门范围，
 
 ApplicationController适配分页、新增、PATCH和DELETE，ResourceController原GET /api/systems保持选择器数组。两策略分别实现searchSystems/createSystem/patchSystem/removeSystem。DDD仓储接收SearchCriteria.Systems并返回DomainPage<ApplicationSystem>，structured使用Spring Data Specification。两者分页均使用同一REPEATABLE_READ快照。新登记外部应用初始停用，编码稳定。PATCH启用在共同根锁内复核可信根直属有效五级及实际PATCH资格，并按当前已保存配置校验。两策略各自复用本策略的应用配置校验。停用保留资源和授权关系，接口继续执行完整维护者保护。
 
-管理准入以有效链覆盖POST /api/auth/login判断，初始rbac.login仅为稳定目录标识，不按某个code硬授权。只授登录的用户可进入空工作台；七个菜单显式映射页面读取API，各按钮独立映射真实操作。撤回登录资格后原JWT的管理本人查询也拒绝，退出保持幂等；维护者除K17及有效五级/可信根外还须有效LOGIN。课程对象权限继续由课程系统负责。
+管理准入按有效授权链是否覆盖 `POST /api/auth/login` 判断。首次授权用 `rbac.login` 作为目录根，七个业务菜单显式映射页面基础读取，按钮分别映射其实际操作。只授登录的用户进入空工作台。撤回登录资格后，旧 JWT 的管理本人查询也拒绝，退出保持幂等。维护者还须具备 K17、有效五级和可信根资格。树查询在同一快照标记登录与父菜单覆盖的基础读取，角色选权只保存显式选择的 ID。课程对象权限继续由课程系统负责。
 
 外部身份目录使用Spring Data JPA专用投影和同条件计数；JpaIdentityDirectoryGateway不再直接持有EntityManager或拼接动态JPQL。投影属于技术读模型，不把DTO或JPA类型泄漏到领域仓储。装配选择器只扫描所选策略；StructuredImportService没有组件注解，须保留显式导入，不能误认为被重复注册。
 
@@ -1086,7 +1149,7 @@ ApplicationController适配分页、新增、PATCH和DELETE，ResourceController
 | 观察点 | Structured | DDD |
 | --- | --- | --- |
 | 当前配置 | `StructuredOnboardingService` 在事务脚本内读取应用及 JPA 资源，重算指纹。 | `DddOnboardingService` 通过 `OnboardingRepository` 装载 `ApplicationOnboarding`，应用服务比较指纹。 |
-| 配置规则 | `problems` 执行树、映射和允许选择的角色检查。若请求启用，再校验登录授权及受控操作映射。 | `ApplicationOnboarding.configure` 使用 `problems` 检查同一组业务规则。只有有效配置才能产生新的聚合状态，启用决定同时反映在新 `ApplicationSystem` 中。 |
+| 配置规则 | `problems` 执行树、映射和允许选择的角色检查。若请求启用，再校验登录授权及受控操作映射。 | `ApplicationOnboarding.configure` 使用 `problems` 检查同一组业务规则。只有有效配置才能产生新的聚合状态，启用决定同时反映在新 `ApplicationSystem` 中，草稿数据被保存为不可变快照。 |
 | 保存结果 | `persist` 直接以实体及关联差量写库，保留原有资源 ID。 | 应用服务把新 `ApplicationOnboarding` 交给 `OnboardingRepository.save`，由 JPA 适配器计算关系差集。 |
 
 在两套策略中执行同一 [R18 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r18/R18OnboardingContractTest.java) 和 [R20 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r20/R20OnboardingContractTest.java)，对照保存后的 API 记录、登录权限关联和应用状态，验证非法配置及过期指纹返回前后数据一致。界面从「应用管理」打开配置，保存请求由 `Onboarding.vue` 发送 `activate=false`。启用按钮单独调用 `PATCH /api/systems/{id}`，使用已保存的配置。带旧确认字段的兼容请求由 `OnboardingController.complete` 进入同一策略的保存流程。 [应用配置类图](#应用配置onboarding) · [应用配置差异图](#应用配置校验与保存onboarding-publication) · [页面调用](../frontend/src/pages/Onboarding.vue)
@@ -1095,26 +1158,32 @@ ApplicationController适配分页、新增、PATCH和DELETE，ResourceController
 
 ### 20.2 替换权限的 API 映射
 
-`PUT /api/permissions/{id}/apis` 用 `ids` 替换一个权限节点的整个 API 集合。写入和读取分别对应 `rbac.resources.apis.write` 和 `rbac.resources.apis.read`。测试先保留原 API 并加入同应用的另一项，随后重复提交并用 GET 读回映射。在非法场景，请求中的 API ID 不存在或包含其他应用的 API 会得到 `400 INVALID_ARGUMENT`，原关联保持。通过完整维护者保护时，提交空集合可清空映射。 [实际权限目录](../backend/src/main/java/com/municipal/rbaccore/service/port/security/RbacCatalog.java)
+`PUT /api/permissions/{id}/apis` 用 `ids` 替换一个权限节点的整个 API 集合。写入和读取分别对应 `rbac.resources.apis.write` 和 `rbac.resources.apis.read`。测试先保留原 API 并加入同应用的另一项，随后重复提交并用 GET 读回映射。在非法场景，请求中的 API ID 不存在或包含其他应用的 API 会得到 `400 INVALID_ARGUMENT`，原关联保持。通过完整维护者保护时，提交空集合可清空映射。若旧库同时存在本应用和跨应用的关联，管理端仍可读回已登记的完整映射，外部短码保持拒绝。显式提交合法全集才会修复旧关联。 [实际权限目录](../backend/src/main/java/com/municipal/rbaccore/service/port/security/RbacCatalog.java)
 
 | 观察点 | Structured | DDD |
 | --- | --- | --- |
-| 决策位置 | `StructuredResourceService.replaceMapping` 查询 JPA 实体，比较已找到数量与请求数量，并逐个核对应用归属。 | `DddResourceService.replaceMapping` 通过 `ApiResourceRepository` 取得领域值，`Permission.replaceApis` 用权限自身的应用和请求数校验完整替换并产生新状态。 |
-| 落库位置 | 对 `PermissionEntity` 执行 `unmapApi` 和 `mapApi`，由 JPA 事务跟踪关系变化。 | 应用服务把新 `Permission` 交给 `PermissionRepository.save`，JPA 适配器同步关系。领域对象拒绝不完整或跨应用的替换。 |
+| 决策位置 | `StructuredResourceService.replaceMapping` 查询 JPA 实体，比较已找到数量与请求数量，并逐个核对应用归属。 | `DddResourceService.replaceMapping` 通过 `ApiResourceRepository` 取得领域值，`Permission.replaceApis` 用权限自身的应用和精确的 ID 集合校验完整替换并产生新状态。 |
+| 落库位置 | 对 `PermissionEntity` 执行 `unmapApi` 和 `mapApi`，由 JPA 事务跟踪关系变化。 | 应用服务把新 `Permission` 交给 `PermissionRepository.saveMapping`，JPA 适配器同步关系。新建和替换拒绝跨应用的 API，替换还须匹配请求 ID 全集。恢复旧库时保留异常关联事实。 |
 
 R19 检查重复保存、映射读取和空集合。R21 校验跨应用请求被拒且原关联保留，R37 校验关系写入故障时回滚及重试后保存的具体 API ID。R05 复用同一个 Bearer 验证实际权限变化，有其他映射来源时人员查询仍返回 200，撤销最后一个有效来源后返回 403。界面从「资源与API」的权限详情进入「配置映射」，独立检查读取和整体替换资格。 [R19](../backend/src/test/java/com/municipal/rbaccore/r19/R19ResourceContractTest.java) · [R21](../backend/src/test/java/com/municipal/rbaccore/r21/R21ResourceContractTest.java) · [R37](../backend/src/test/java/com/municipal/rbaccore/r37/R37ResourceContractTest.java) · [R05](../backend/src/test/java/com/municipal/rbaccore/r05/R05ResourceContractTest.java) · [权限与 API 类图](#权限树及api映射resource) · [映射差异图](#权限与api的同系统映射permission-mapping) · [页面调用](../frontend/src/pages/Resources.vue)
 
-### 20.3 演示入口鉴权和根锁复核
+### 20.3 替换角色的直接权限
 
-1. **从页面到 HTTP。** `App.vue` 用 `canRoute` 决定侧栏入口，Vue Router 的 `beforeEach` 分别核对登录与目标路由能力。页面再按实际 GET、POST 或 PUT 能力决定是否允许保存。即使用户手工发起请求，服务器也会独立检查真实 HTTP 方法和匹配的路径模板。 [侧栏](../frontend/src/App.vue) · [路由守卫](../frontend/src/main.js) · [能力判断](../frontend/src/api.js)
-2. **入口所用的注解。** `ManagementPreflight` 处理相应管理入口的提前检查。Controller 上的 `@Managed` 由 `ManagedAspect` 拦截，读取 Bearer、请求方法及 `BEST_MATCHING_PATTERN_ATTRIBUTE`，并校验当前账号的有效 API。`@RequiredArgsConstructor` 为 `final` 依赖生成构造器，Spring 在启动时注入所选策略的用例实现。两策略共用 Controller、端口及 DTO/VO。配置 DTO 的同名、同类型字段沿用真实 CloneFactory 0.0.2 的构造器映射，Controller 接收返回的新值并组装外层命令。 [提前检查](../backend/src/main/java/com/municipal/rbaccore/infrastructure/web/ManagementPreflight.java) · [入口切面](../backend/src/main/java/com/municipal/rbaccore/infrastructure/security/ManagedAspect.java) · [Controller](../backend/src/main/java/com/municipal/rbaccore/api/onboarding/OnboardingController.java) · [映射依据](#141-领域及不可变对象映射)
-3. **事务内的决定。** Service 上的 `@Transactional` 使配置写入、关联变更及维护者校验进入同一事务。Structured 由 `StructuredGlobalManagementAccess.write` 取根锁后复核实际权限，DDD 由 `DddWrite.global` 取同一根锁后复核。应用保存继续检查目标和管理员资格，实际改变角色选权时再检查该写入 API。映射写入校验应用归属。两个用例都在提交前检查最后维护者，失败时整体回滚。 [Structured 根锁写入](../backend/src/main/java/com/municipal/rbaccore/service/structured/security/StructuredGlobalManagementAccess.java) · [DDD 根锁写入](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/support/DddWrite.java)
+`PUT /api/roles/{id}/permissions` 用 `ids` 提交完整的直接权限集合。可以保留一个旧权限，同时撤去另一个旧权限并加入当前已登记应用的启用权限。保存后 GET 返回提交的集合。空集合表达清空，通过锁后授权及最后维护者检查才能提交。校验失败和数据库关联写入失败时，原集合保留。
+
+Structured 由 `StructuredRoleService` 检查当前和目标权限，再原地更新托管集合。DDD 由 `Role.replacePermissions` 根据自身旧权限、准确的请求 ID 与已登记应用判断新集合是否合法，应用服务持久化新 Role。两个持久化路径都将已验证的完整集合交给 `RoleEntity.replacePermissions`。实体在同一托管集合中清空并加入目标项，Hibernate 据事务内的集合快照同步连接表。 [角色差异图](#角色权限整体替换role-permissions) · [R14 全集与维护者保护](../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceHttpTest.java) · [R37 写入失败回滚](../backend/src/test/java/com/municipal/rbaccore/r37/R37RoleWriteTransactionHttpTest.java)
+
+### 20.4 演示入口鉴权和根锁复核
+
+1. **从页面到 HTTP。** `App.vue` 用 `canRoute` 决定侧栏入口，Vue Router 的 `beforeEach` 分别核对登录与目标路由能力。页面再按实际 GET、POST 或 PUT 能力决定是否允许保存。即使用户手工发起请求，服务器也会独立检查真实 HTTP 方法和匹配的路径模板。 [侧栏](../frontend/src/App.vue) · [路由守卫](../frontend/src/main.ts) · [能力判断](../frontend/src/api.ts)
+2. **入口所用的注解。** `ManagementPreflight` 处理相应管理入口的提前检查。Controller 上的 `@Managed` 由 `ManagedAspect` 拦截。它复用同请求和匹配路径的预检决定。无预检结果时，由切面读取 Bearer 并按真实请求方法和 `BEST_MATCHING_PATTERN_ATTRIBUTE` 校验有效 API。`@RequiredArgsConstructor` 为 `final` 依赖生成构造器，Spring 在启动时注入所选策略的用例实现。两策略共用 Controller、端口及 DTO/VO。配置 DTO 的同名、同类型字段沿用真实 CloneFactory 0.0.2 的构造器映射，Controller 接收返回的新值并组装外层命令。 [提前检查](../backend/src/main/java/com/municipal/rbaccore/infrastructure/web/ManagementPreflight.java) · [入口切面](../backend/src/main/java/com/municipal/rbaccore/infrastructure/security/ManagedAspect.java) · [Controller](../backend/src/main/java/com/municipal/rbaccore/api/onboarding/OnboardingController.java) · [映射依据](#141-领域及不可变对象映射)
+3. **事务内的决定。** Service 上的 `@Transactional` 使配置写入、关联变更及维护者校验进入同一事务。应用保存使用 `StructuredGlobalManagementAccess.writeAsActor` 和 `DddWrite.globalAsActor`。映射替换通过各自的 `write` 和 `global` 进入同一根锁复核边界。应用保存继续检查目标和管理员资格，实际改变角色选权时再检查该写入 API。映射写入校验应用归属。两个用例都在提交前检查最后维护者，失败时整体回滚。 [Structured 根锁写入](../backend/src/main/java/com/municipal/rbaccore/service/structured/security/StructuredGlobalManagementAccess.java) · [DDD 根锁写入](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/support/DddWrite.java)
 4. **现场核对。** 先用 `R20_RejectBeforeParsing` 或 `R19_ChecksAccessBeforeInvalidInput` 展示入口拒绝顺序。再调试 `R19_PersistsNodeAndMappingChanges` 的同一个 PUT 请求，依次观察 `ManagedAspect.authorize`、目标策略的 `replaceMapping`、`StructuredGlobalManagementAccess.write` 或 `DddWrite.global`，以及锁后的实际权限校验。继续执行后用 GET 读取映射。R16 另外使用 `PATCH /api/permissions/{id}` 演示共享全局写边界在等待根锁期间发生撤权时的拒绝结果。差异顺序图展示各实现自己的决策与持久化调用，共用入口、事务、根锁及回读按本节和覆盖表讲解。 [R16 资源并发用例](../backend/src/test/java/com/municipal/rbaccore/r16/R16ResourceContractTest.java)
 
 按[隔离 MySQL 配置](../backend/README.md#2-本地回归与隔离)准备专库和测试凭据。用 `APP_BACKEND_STRATEGY=structured` 与 `APP_BACKEND_STRATEGY=ddd` 各执行一次，分别使用新测试库。HTTP 用例向真实 Controller 发请求，并通过响应、重读及落库断言核对结果。聚合单元测试直接调用 `Permission.replaceApis` 核对领域约束。
 
 ```powershell
-mvn -B -f backend/pom.xml '-Djacoco.skip=true' '-DfailIfNoTests=true' '-Dtest=R05ResourceContractTest,R16ResourceContractTest,R18OnboardingContractTest,R19OnboardingContractTest,R19ResourceContractTest,R19PermissionMappingAggregateTest,R20OnboardingContractTest,R21ResourceContractTest,R37ResourceContractTest' test
+mvn -B -f backend/pom.xml '-Djacoco.skip=true' '-DfailIfNoTests=true' '-Dtest=R05ResourceContractTest,R14RoleMaintenanceHttpTest,R16ResourceContractTest,R18OnboardingContractTest,R19OnboardingContractTest,R19ResourceContractTest,R19PermissionMappingAggregateTest,R20OnboardingContractTest,R21ResourceContractTest,R22ExternalIdentityContractTest,R37ResourceContractTest,R37RoleWriteTransactionHttpTest' test
 ```
 
-这两条链的入口、事务和 JPA 边界以当前 `main` 实现为准。入口覆盖、重复读库与三处原生查询的专题整改另见 [Issue #84](https://github.com/minxuanbo/ooad-course-project/issues/84)。
+入口覆盖、锁前重复读库与三处原生查询的前置整改见 [Issue #84](https://github.com/minxuanbo/ooad-course-project/issues/84)。

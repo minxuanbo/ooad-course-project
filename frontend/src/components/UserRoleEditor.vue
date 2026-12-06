@@ -1,9 +1,10 @@
-<script setup>
-import { canRoute } from '../api.js'
-import { canEditUserRoles, canReadUserRoleCandidates } from '../lib/presentation.js'
+<script setup lang="ts">
+import type { User } from '../types/contracts'
+import { canRoute } from '../api.ts'
+import { canEditUserRoles, canReadUserRoleCandidates } from '../lib/presentation.ts'
 import CollectionEditor from './CollectionEditor.vue'
 
-defineProps({ user: { type: Object, required: true } })
+defineProps<{ user: User }>()
 defineEmits(['close', 'saved', 'invalidated'])
 </script>
 
@@ -11,8 +12,7 @@ defineEmits(['close', 'saved', 'invalidated'])
   <CollectionEditor
     :title="user.name + ' · 当前角色'"
     kind="roles"
-    :read-path="`/users/${user.id}/roles`"
-    :save-path="`/users/${user.id}/roles`"
+    :target-id="user.id"
     :readonly="!canEditUserRoles(user, canRoute)"
     :browse-readonly="canReadUserRoleCandidates(user, canRoute)"
     @close="$emit('close')"

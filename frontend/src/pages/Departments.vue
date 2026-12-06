@@ -1,32 +1,34 @@
-<script setup>
+<script setup lang="ts">
+import type { Department } from '../types/contracts'
+import { errorStatus } from '../lib/http-error.ts'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { api, canRoute, notify, session } from '../api.js'
-import { errorText, organizationRows, RequestGeneration } from '../lib/presentation.js'
+import { api, canRoute, notify, session } from '../api.ts'
+import { errorText, organizationRows, RequestGeneration } from '../lib/presentation.ts'
 import Modal from '../components/Modal.vue'
 import MemberList from '../components/MemberList.vue'
 import RoleWorkspace from '../components/RoleWorkspace.vue'
 import AppIcon from '../components/AppIcon.vue'
 import PageActions from '../components/PageActions.vue'
-const members = ref(null)
-const roleDepartment = ref(null)
-const nodes = ref([]),
+const members = ref<Department | null>(null)
+const roleDepartment = ref<Department | null>(null)
+const nodes = ref<Department[]>([]),
   q = ref(''),
   busy = ref(false),
   error = ref(''),
-  editing = ref(null),
+  editing = ref<(Department & { create?: false }) | { create: true } | null>(null),
   name = ref(''),
   parentId = ref(''),
-  type = ref(''),
+  type = ref<Department['type'] | ''>(''),
   saving = ref(false),
   actionError = ref('')
-const deleting = ref(null)
+const deleting = ref<Department | null>(null)
 const actionDenied = ref(false)
 const generation = new RequestGeneration()
-const selectedId = ref(null)
-const expanded = ref(new Set())
+const selectedId = ref<number | null>(null)
+const expanded = ref(new Set<number>())
 let initialized = false
 const labels = { HEADQUARTERS: '总公司', COMPANY: '分公司', DEPARTMENT: '部门', PROJECT: '项目' }
-const children = {
+const children: Record<Department['type'], Department['type'][]> = {
   HEADQUARTERS: ['COMPANY', 'DEPARTMENT', 'PROJECT'],
   COMPANY: ['DEPARTMENT', 'PROJECT'],
   DEPARTMENT: ['PROJECT'],
@@ -39,9 +41,9 @@ const directChildren = computed(() =>
 const breadcrumbs = computed(() => {
   const path = []
   for (
-    let node = selected.value;
+    let node: Department | null | undefined = selected.value;
     node;
-    node = nodes.value.find((item) => item.id === node.parentId)
+    node = nodes.value.find((item) => item.id === node?.parentId)
   )
     path.unshift(node)
   return path
@@ -51,9 +53,9 @@ const treeRows = computed(() =>
   organizationRows(nodes.value, q.value).filter((node) => {
     if (q.value.trim()) return true
     for (
-      let parent = nodes.value.find((item) => item.id === node.parentId);
+      let parent = nodes.value.find((item) => item.id === node?.parentId);
       parent;
-      parent = nodes.value.find((item) => item.id === parent.parentId)
+      parent = nodes.value.find((item) => item.id === parent?.parentId)
     ) {
       if (!expanded.value.has(parent.id)) return false
     }
@@ -67,7 +69,7 @@ const matchCount = computed(
 )
 const parents = computed(() => organizationRows(nodes.value).filter((item) => item.canCreate))
 const childTypes = computed(
-  () => children[nodes.value.find((item) => item.id === Number(parentId.value))?.type] || [],
+  () => children[nodes.value.find((item) => item.id === Number(parentId.value))?.type ?? 'PROJECT'],
 )
 /** 组织响应只用于发起请求的身份与部门范围，不回填已卸载或较旧的请求。 */
 function identityKey() {
@@ -112,12 +114,12 @@ async function load() {
   }
 }
 /** 切换当前部门并展开其祖先，右侧保持直接下级口径，不发起额外查询。 */
-function selectDepartment(node) {
+function selectDepartment(node: Department) {
   if (busy.value || saving.value || !nodes.value.some((item) => item.id === node?.id)) return
   selectedId.value = node.id
   for (const ancestor of breadcrumbs.value.slice(0, -1)) expanded.value.add(ancestor.id)
 }
-function toggleDepartment(id) {
+function toggleDepartment(id: number) {
   if (expanded.value.has(id)) expanded.value.delete(id)
   else expanded.value.add(id)
 }
@@ -125,10 +127,10 @@ function expandAll() {
   q.value = ''
   expanded.value = new Set(nodes.value.map((node) => node.id))
 }
-function hasChildren(node) {
+function hasChildren(node: Department) {
   return nodes.value.some((item) => item.parentId === node.id)
 }
-function departmentIcon(node) {
+function departmentIcon(node: Department) {
   return ['HEADQUARTERS', 'COMPANY'].includes(node.type)
     ? 'building'
     : node.type === 'PROJECT'
@@ -136,7 +138,7 @@ function departmentIcon(node) {
       : 'folder'
 }
 /** 服务端可执行标记决定维护入口，末级项目不能创建下级。 */
-function create(parent) {
+function create(parent: Department) {
   if (busy.value || saving.value || !parent?.canCreate || !children[parent.type]?.length) return
   editing.value = { create: true }
   name.value = ''
@@ -145,7 +147,7 @@ function create(parent) {
   actionError.value = ''
   actionDenied.value = false
 }
-function rename(node) {
+function rename(node: Department) {
   if (busy.value || saving.value || !node?.canEdit) return
   editing.value = node
   name.value = node.name
@@ -157,21 +159,22 @@ async function save() {
   saving.value = true
   actionError.value = ''
   try {
-    const createdParent = editing.value.create ? Number(parentId.value) : null
-    await api(
-      editing.value.create ? '/departments' : `/departments/${editing.value.id}`,
-      editing.value.create ? 'POST' : 'PATCH',
-      editing.value.create
-        ? { parentId: Number(parentId.value), type: type.value, name: name.value.trim() }
-        : { name: name.value.trim() },
-    )
+    const target = editing.value
+    if (!target) return
+    const createdParent = target.create ? Number(parentId.value) : null
+    if (target.create) {
+      if (!type.value) return
+      await api('/departments', 'POST', { parentId: Number(parentId.value), type: type.value, name: name.value.trim() })
+    } else {
+      await api(`/departments/${target.id}`, 'PATCH', { name: name.value.trim() })
+    }
     editing.value = null
     if (createdParent !== null) selectedId.value = createdParent
     notify('部门已保存。')
     await load()
   } catch (e) {
     actionError.value = errorText(e)
-    if (e.status === 403) {
+    if (errorStatus(e) === 403) {
       actionDenied.value = true
       await load()
     }
@@ -179,7 +182,7 @@ async function save() {
     saving.value = false
   }
 }
-async function remove(node) {
+async function remove(node: Department) {
   if (actionDenied.value || saving.value) return
   saving.value = true
   actionError.value = ''
@@ -191,7 +194,7 @@ async function remove(node) {
     await load()
   } catch (e) {
     actionError.value = errorText(e)
-    if (e.status === 403) {
+    if (errorStatus(e) === 403) {
       actionDenied.value = true
       await load()
     }
@@ -200,7 +203,7 @@ async function remove(node) {
   }
 }
 /** 删除确认独立于原生浏览器提示，关闭确认不改变数据。 */
-function openDelete(node) {
+function openDelete(node: Department) {
   if (busy.value || saving.value || !node?.canDelete) return
   deleting.value = node
   actionError.value = ''
@@ -210,18 +213,22 @@ function canReadDepartmentRoles() {
   return canRoute('GET', '/departments') && canRoute('GET', '/roles')
 }
 /** 身份或目录能力变化时清除旧目录与成员弹窗，重新读取组织。 */
-watch(identityKey, () => {
+const directoryIdentity = computed((previous) => session.authorizationUnavailable ? previous : identityKey())
+watch(directoryIdentity, () => {
   generation.cancel()
   nodes.value = []
   selectedId.value = null
-  expanded.value = new Set()
+  expanded.value = new Set<number>()
   initialized = false
   members.value = null
   if (session.me && canRoute('GET', '/departments')) load()
   else busy.value = false
 })
 /** 角色目录失去读权限时关闭抽屉，写资格变化由当前表单处理。 */
-watch([() => session.token, canReadDepartmentRoles], ([token, readable], [previousToken]) => {
+const departmentRolesReadable = computed((previous) => session.authorizationUnavailable
+  ? previous
+  : canReadDepartmentRoles())
+watch([() => session.token, departmentRolesReadable], ([token, readable], [previousToken]) => {
   if (!roleDepartment.value || (token === previousToken && readable)) return
   roleDepartment.value = null
   if (token && token === previousToken) notify('部门或角色目录读取权限已变化，请刷新后重试。')
@@ -309,7 +316,7 @@ onUnmounted(() => generation.cancel())
               </div>
               <p>
                 {{
-                  selected.id === session.me.user.departmentId
+                  selected.id === session.me?.user.departmentId
                     ? '你的直属部门'
                     : '上级部门：' + (breadcrumbs.at(-2)?.name || '无')
                 }}
@@ -317,23 +324,23 @@ onUnmounted(() => generation.cancel())
             </div>
           </div>
           <div class="department-actions">
-            <button
+            <button v-if="canRoute('GET', '/users')"
               class="secondary icon-label"
-              :disabled="saving || !canRoute('GET', '/users')"
+              :disabled="saving"
               :title="!canRoute('GET', '/users') ? '没有查看员工的权限' : ''"
               @click="members = selected"
             >
               <AppIcon name="users" />查看员工</button
-            ><button
+            ><button v-if="canReadDepartmentRoles()"
               class="secondary icon-label"
-              :disabled="saving || !canReadDepartmentRoles()"
+              :disabled="saving"
               :title="!canReadDepartmentRoles() ? '没有查看角色的权限' : ''"
               @click="roleDepartment = selected"
             >
               <AppIcon name="shield" />部门角色</button
-            ><button
+            ><button v-if="selected.canCreate"
               class="primary icon-label"
-              :disabled="saving || !selected.canCreate"
+              :disabled="saving"
               @click="create(selected)"
             >
               <AppIcon name="plus" />新增下级
@@ -354,15 +361,15 @@ onUnmounted(() => generation.cancel())
         <div class="department-summary-footer">
           <span>人数包含停用账号；总人数已含下级，父子节点不重复相加。</span>
           <div>
-            <button
+            <button v-if="selected.canEdit"
               class="text-button"
-              :disabled="saving || !selected.canEdit"
+              :disabled="saving"
               @click="rename(selected)"
             >
               修改当前部门名称</button
-            ><button
+            ><button v-if="selected.canDelete"
               class="text-button danger"
-              :disabled="saving || !selected.canDelete"
+              :disabled="saving"
               title="仅允许删除无人且无下级的可维护部门"
               @click="openDelete(selected)"
             >
@@ -393,7 +400,7 @@ onUnmounted(() => generation.cancel())
               </tr>
             </thead>
             <tbody>
-              <tr v-for="node in directChildren" :key="node.id" :data-department-id="node.id">
+              <tr v-for="node in directChildren" :key="node.id" v-bind="{ 'data-department-id': node.id }">
                 <td>
                   <button
                     class="department-child-name"
@@ -412,22 +419,22 @@ onUnmounted(() => generation.cancel())
                   <strong>{{ node.totalUsers }}</strong> 人
                 </td>
                 <td class="row-actions">
-                  <button
+                  <button v-if="canRoute('GET', '/users')"
                     class="text-button"
-                    :disabled="saving || !canRoute('GET', '/users')"
+                    :disabled="saving"
                     :title="!canRoute('GET', '/users') ? '没有查看员工的权限' : ''"
                     @click="members = node"
                   >
                     查看员工</button
-                  ><button
+                  ><button v-if="node.canEdit"
                     class="text-button"
-                    :disabled="saving || !node.canEdit"
+                    :disabled="saving"
                     @click="rename(node)"
                   >
                     修改名称</button
-                  ><button
+                  ><button v-if="node.canDelete"
                     class="text-button danger"
-                    :disabled="saving || !node.canDelete"
+                    :disabled="saving"
                     title="仅允许删除无人且无下级的可维护部门"
                     @click="openDelete(node)"
                   >
@@ -504,9 +511,9 @@ onUnmounted(() => generation.cancel())
         <button type="button" class="secondary" :disabled="saving" @click="editing = null">
           取消
         </button>
-        <button
+        <button v-if="!actionDenied"
           class="primary"
-          :disabled="actionDenied || saving || !name.trim() || (editing.create && !type)"
+          :disabled="saving || !name.trim() || (editing.create && !type)"
         >
           保存
         </button>
@@ -521,7 +528,7 @@ onUnmounted(() => generation.cancel())
     </p>
     <footer class="dialog-actions">
       <button class="secondary" :disabled="saving" @click="deleting = null">取消</button>
-      <button class="primary" :disabled="actionDenied || saving" @click="remove(deleting)">
+      <button v-if="!actionDenied" class="primary" :disabled="saving" @click="remove(deleting)">
         确认删除
       </button>
     </footer>

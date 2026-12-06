@@ -16,13 +16,13 @@
 | Department—User | 1:N，每人一个非空部门 |
 | Department—Department | 一个可空上级、多个下级；真实组织为单根无环连通树 |
 | ApplicationSystem—Permission/ApiResource | 各1:N，每项只属一个系统 |
-| Department—Role | 1:N；角色端0..1，DEPARTMENT_CUSTOM恰好一个所属部门 |
+| Department—Role | M:N；节点配置共享角色的可用资格，员工分配另用 user_roles |
 | ApplicationSystem—Role | 1:N；角色端0..1，APPLICATION_PRESET恰好一个来源应用，不限制跨应用选权 |
 | Permission—Permission | 一个可空父节点；同系统、无环，只有MENU可有子节点；BUTTON/API均不可有子节点 |
 
 ## 2. 关系映射
 
-六实体表为users、roles、permissions、departments、systems、api_resources；三组M:N分别落user_roles、role_permissions、permission_apis，共九张核心表。实体表使用BIGINT代理主键，关联表使用双外键联合主键。角色代码全局唯一；DEPARTMENT_CUSTOM关联一个所属部门，APPLICATION_PRESET关联一个来源应用，其余两类均无此归属。
+六实体表为users、roles、permissions、departments、systems、api_resources；三组M:N分别落user_roles、role_permissions、permission_apis，共九张核心表。实体表使用BIGINT代理主键，关联表使用双外键联合主键。角色代码全局唯一；节点角色资格落在 role_department_rules。APPLICATION_PRESET 关联一个来源应用；历史部门归属仅兼容旧数据。
 
 工号username、可空phone、password_hash及岗位position作为users的现有属性保存，不增加employee_no、login_identifiers、独立公司、会话、管理员资格或直接用户权限表。
 
@@ -34,17 +34,29 @@
 
 ## 4. 双实现共用存储
 
-structured与ddd共用同一逻辑表结构、首次初始化来源及协议；当前按用户要求直接交付新库首次SQL，不提供升级脚本。DDD领域对象与JPA Entity分开，通过适配器装配；不复制ddd_users等第二套业务表。两种策略分别测试时使用隔离的相同结构数据库，不并行修改同一套测试数据。
+structured与ddd共用同一逻辑表结构、首次初始化来源及协议；当前交付新库首次 SQL。接入旧库前，先审查及备份旧结构，增加 role_department_rules，并按首次 SQL 中的完整定义调整 ck_role_scope，允许 DEPARTMENT_CUSTOM 的历史归属为空。保留原 roles、user_roles、role_permissions、角色 ID 及 owner_department_id，不需要按子树批量重授。用隔离副本核对原有效权限和原锁定关联后再安排正式变更。DDD领域对象与JPA Entity分开，通过适配器装配；不复制ddd_users等第二套业务表。两种策略分别测试时使用隔离的相同结构数据库，不并行修改同一套测试数据。
 
 部署选择显式rbac_core，应用ddl-auto=validate、sql.init.mode=never、旧初始化关闭；建表由部署步骤显式执行，不从应用启动恢复旧模型。既有SQL不承担自动升级未知旧库的职责，结构冲突先停止并核对备份/迁移。
 
 完整字段、索引、运行支撑与初始化顺序见[物理模型](database-design.md#physical-model)及[部署说明](../deploy/README.md)。
 
+### JPA 原生查询
+
+常规列表和统计使用 Spring Data JPA 查询、投影和分页。以下三处原生查询通过 JPA 仓储执行。DDD 由基础设施适配器取得领域所需事实，Structured 直接使用 JPA 仓储。
+
+| 查询 | 实际用途与保留依据 |
+| --- | --- |
+| `DepartmentJpaRepository.ancestorIds` | 权限判定和人员管理读取任职部门及有效祖先。递归成员按 `departments.id` 主键查上一级，过滤删除节点，并通过 `UNION DISTINCT` 去重。标准 JPQL 无递归表达式，逐级投影会增加数据库往返。 |
+| `DepartmentJpaRepository.subtreeIds` | Structured 的管理范围、目录过滤和首次授权检查按 `parent_id` 遍历有效后代，只返回 ID。`uk_department_sibling_name(parent_id,active_name)` 的首列支持查找直属下级。组织写入维持无环，递归成员沿有效父子关系展开，墓碑及其分支退出遍历。Hibernate HQL 的递归 CTE 仍依赖数据库提供递归能力。 |
+| `UserJpaRepository.countBinaryLoginColumns` | 导入和首次授权读取当前库 `information_schema.columns`，核对 `users.username` 和 `users.phone` 的实际排序规则均为 `utf8mb4_0900_bin`。JPA `validate` 检查映射结构，字段排序规则需查询数据库元数据。两列的比较语义影响数据库唯一索引、工号和手机号查找及导入判重。 |
+
+两条部门递归查询各在一条 SQL 内读完路径，直接复用调用方事务的可见性。管理写入仍在共同根锁后重新判断有效授权及范围。部门范围和字段排序规则用例在真实隔离 MySQL 上运行。 [部门范围用例](../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java) · [导入排序规则用例](../backend/src/test/java/com/municipal/rbaccore/r34/R34ImportJpaContractTest.java)
+
 ## 5. 设计取舍与扩展限制
 
-MENU/BUTTON树表达导航和显式选权，API类型权限表达通用API短码；ApiResource独立表达方法/路径；多对多映射允许一个动作由多个有效权限覆盖。部门树表达人员范围和部门角色适用范围；所属角色不隐式给部门员工授权，仍需明确user_roles关联。五角色是首次清单，不在数据库设计中固化为管理员类型。
+MENU/BUTTON树表达导航和显式选权，API类型权限表达通用API短码；ApiResource独立表达方法/路径；多对多映射允许一个动作由多个有效权限覆盖。部门树表达人员任职和管理范围。节点角色资格来自独立配置，旧子树兼容只在该节点没有显式规则时启用。所有实际授权仍需 user_roles 关联。五角色是首次清单，不在数据库设计中固化为管理员类型。
 
-启停仅改变有效性，不物理删除用户、角色及历史关联。部门提供删除空节点接口并保留内部来源墓碑，其他实体没有删除接口；外键不设置级联删除，避免共享授权及日志来源被误清理。完整K、真实根和子集校验由业务事务实现，不能伪称SQL单行约束已覆盖跨对象规则。
+启停改变有效性，保留用户、角色及历史关联。部门删除保留来源墓碑，并在应用事务中显式清理该节点的可用关系。数据库物理删除时只有可用关系的两个外键级联清理配置行。完整 K、真实根和授权子集由业务事务校验。
 
 后续双实现沿同一概念/关系模型，领域聚合不与每张表一一对应。真正新增需求须先更新模型及评审。若未来需要保留已有部署数据，再另行设计迁移；当前首次SQL不承担旧库升级，不用DDL自动更新旧业务库。
 
@@ -66,7 +78,7 @@ Permission.type采用MENU/BUTTON/API。API项用于必须映射真实接口的�
 
 MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外只接受正安全整数；工号/手机号按字符串。BIT表示启用或结论，技术时间为UTC的DATETIME(3)。未声明DEFAULT的字段由业务显式赋值，不擅自补充审计字段。
 
-下面逐字段列SQL类型、空值和含义；各表后列现有主键/唯一键/外键/索引。默认无级联删除。9张核心表与5张运行支撑表不等于14个核心实体。
+下面逐字段列SQL类型、空值和含义；各表后列现有主键/唯一键/外键/索引。运行支撑关系默认无级联删除。角色可用配置的两个外键在硬删除时允许清理配置行，生产部门软删除由同一事务显式清理。
 
 <a id="physical-model-2-departments：部门树"></a>
 
@@ -119,7 +131,7 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 | enabled | BIT | 否 | 是否启用，影响实际有效性 |
 | management_level | INT | 是 | SYSTEM_BUILTIN为5/4/3/2/1，其余NULL；HTTP不可修改 |
 | role_type | VARCHAR(24) | 否 | SYSTEM_BUILTIN/APPLICATION_PRESET/DEPARTMENT_CUSTOM/GLOBAL_CUSTOM |
-| owner_department_id | BIGINT | 是 | DEPARTMENT_CUSTOM必有所属部门，其余为空；FK departments |
+| owner_department_id | BIGINT | 是 | DEPARTMENT_CUSTOM 可选历史归属；FK departments |
 | application_id | BIGINT | 是 | APPLICATION_PRESET必有来源应用，其余为空；FK systems |
 
 现有约束/索引：
@@ -328,6 +340,12 @@ structured与ddd共享逻辑表，不建ddd_users等镜像表；领域对象与J
 
 source_json、password_hash、手机号与原始日志只供必要运行/部署访问，不在公共VO和审核报告中泄露。数据库及报告访问采用最小必要范围。
 
+
+## 部门角色可用关系
+
+role_department_rules 使用联合主键 (role_id, department_id)，两列分别外键关联 roles 和 departments。allowed 为非空布尔值。正常设为可用时保存 true。移除无历史资格的配置时删除这一行；若该节点由历史所属子树得到资格，则保存 false 覆盖历史默认。显式记录总是只影响当前节点。停用员工持有关系同样参与变更保护。
+
+空部门墓碑和规则清理一并提交，其他部门的规则及全局角色定义保留。仍被旧角色引用为历史归属的节点延续旧库保护。现有任职、直接分配和角色 ID 继续使用原表，已有跨应用选权和应用预置来源不需重填。
 
 ## 接入元数据支撑表
 

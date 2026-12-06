@@ -3,6 +3,9 @@ package com.municipal.rbaccore.service.port.user;
 /** 人员角色、停用和调动的共享事务用例。 */
 public interface UserManagementUseCase {
 
+  /** 新增员工，锁后校验写资格、部门范围及登录标识唯一性。 */
+  UserWithRolesResult create(String header, CreateUserCommand command);
+
   /** 读取完整已保存角色。 */
   UserRolesResult roles(String header, Long id);
 

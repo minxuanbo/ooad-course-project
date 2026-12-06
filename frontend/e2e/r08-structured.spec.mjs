@@ -29,15 +29,15 @@ test('TC-R08 部门经理从部门节点完成真实授撤并保留锁定角色'
     code: 'ui-department-e2e-' + run,
     name: '验收部门角色' + run,
     type: 'DEPARTMENT_CUSTOM',
-    ownerDepartmentId: 2,
   })
   try {
+    await api(admin, '/departments/2', 'PATCH', { roleId: role.id, roleAllowed: true })
     await api(admin, rolesPath, 'PUT', { ids: [4, 5] })
     await login(page, 'ui-manager')
     const { row, editor } = await openEngineeringEmployee(page)
     for (const grant of [true, false]) {
       await row.getByRole('button', { name: '调整角色', exact: true }).click()
-      await expect(editor.getByRole('button', { name: '移除ID 5', exact: true })).toBeDisabled()
+      await expect(editor.getByRole('button', { name: '移除ID 5', exact: true })).toHaveCount(0)
       await editor.getByRole('textbox', { name: '搜索候选', exact: true }).fill(role.name)
       await editor.getByRole('button', { name: '查询', exact: true }).click()
       await editor.getByRole('checkbox', { name: new RegExp(role.name) }).setChecked(grant)
@@ -68,9 +68,9 @@ test('TC-R08 保留候选读取权限但撤去角色写入后，候选只读可�
     code: 'ui-department-read-' + run,
     name: '验收只读候选' + run,
     type: 'DEPARTMENT_CUSTOM',
-    ownerDepartmentId: 2,
   })
   try {
+    await api(admin, '/departments/2', 'PATCH', { roleId: role.id, roleAllowed: true })
     await api(admin, managerPermissionsPath, 'PUT', {
       ids: permissions.filter((id) => id !== assignment.id),
     })
@@ -80,7 +80,7 @@ test('TC-R08 保留候选读取权限但撤去角色写入后，候选只读可�
     await editor.getByRole('textbox', { name: '搜索候选', exact: true }).fill(role.name)
     await editor.getByRole('button', { name: '查询', exact: true }).click()
     await expect(editor.getByRole('checkbox', { name: new RegExp(role.name) })).toBeDisabled()
-    await expect(editor.getByRole('button', { name: '保存完整集合', exact: true })).toBeDisabled()
+    await expect(editor.getByRole('button', { name: '保存完整集合', exact: true })).toHaveCount(0)
   } finally {
     await api(admin, managerPermissionsPath, 'PUT', { ids: permissions })
     await api(admin, '/roles/' + role.id, 'PATCH', { enabled: false })

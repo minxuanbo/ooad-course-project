@@ -79,9 +79,10 @@ public class RequestAuditFilter extends OncePerRequestFilter {
       Boolean decision = (Boolean) request.getAttribute("applicationAuthorizationDecision");
       Boolean check = (Boolean) request.getAttribute("permissionCheckDecision");
       Boolean outcome = decision == null ? check : decision;
-      boolean authorized = outcome == null ? status < 400 : outcome;
+      boolean rejected = status == 401 || status == 403;
+      boolean authorized = !rejected && (outcome == null ? status < 400 : outcome);
       if ((path.startsWith("/api/") || identity)
-          && (login || outcome != null || status == 401 || status == 403)
+          && (login || outcome != null || rejected)
           && !Boolean.TRUE.equals(request.getAttribute("auditRecorded"))) {
         String event =
             check != null
@@ -98,7 +99,7 @@ public class RequestAuditFilter extends OncePerRequestFilter {
                 event,
                 authorized,
                 id,
-                check != null
+                check != null && !rejected
                     ? (authorized ? "OK" : "PERMISSION_NOT_GRANTED")
                     : decision != null && authorized
                     ? "OK"
