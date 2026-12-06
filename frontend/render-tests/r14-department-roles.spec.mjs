@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { disabled, fixture } from './permission-actions.fixture.mjs'
+import { hidden, fixture } from './permission-actions.fixture.mjs'
 
 const readGrants = ['GET /api/departments', 'GET /api/roles']
 const ownerRole = {
@@ -66,13 +66,13 @@ test('TC-R14 局部领导只读部门角色定义和已选权限', async ({ page
   ], { localScope: true, roleCatalog: [ownerRole] })
   const drawer = await openDepartmentRoles(page, '测试部门')
   const row = drawer.getByRole('row').filter({ hasText: ownerRole.name })
-  await disabled(drawer.getByRole('button', { name: '选择已有角色', exact: true }))
-  await disabled(row.getByRole('button', { name: '编辑', exact: true }))
-  await disabled(row.getByRole('button', { name: '停用', exact: true }))
+  await hidden(drawer.getByRole('button', { name: '选择已有角色', exact: true }))
+  await hidden(row.getByRole('button', { name: '编辑', exact: true }))
+  await hidden(row.getByRole('button', { name: '停用', exact: true }))
   await row.getByRole('button', { name: '查看权限', exact: true }).click()
   const permissions = page.getByRole('dialog', { name: ownerRole.name + ' · 权限配置', exact: true })
   await expect(permissions.getByText('已选 1 项', { exact: true })).toBeVisible()
-  await disabled(permissions.getByRole('button', { name: '保存完整集合', exact: true }))
+  await hidden(permissions.getByRole('button', { name: '保存完整集合', exact: true }))
   expect(state.calls.some(({ method, path }) => method !== 'GET' && path.startsWith('/api/roles')))
     .toBe(false)
   expect(state.denied).toEqual([])
@@ -150,7 +150,7 @@ test('TC-R14 部门角色定义被拒后保留草稿并禁用提交', async ({ p
   await editor.getByRole('button', { name: '确认保存共享配置', exact: true }).click()
   await expect(editor.getByRole('alert')).toContainText('测试中的定义资格已撤销')
   await expect(editor.getByLabel('角色名称', { exact: true })).toHaveValue('未提交的部门角色名称')
-  await disabled(editor.getByRole('button', { name: '确认保存共享配置', exact: true }))
+  await hidden(editor.getByRole('button', { name: '确认保存共享配置', exact: true }))
   expect(state.calls.filter(({ method }) => method === 'PATCH')).toHaveLength(1)
   expect(state.denied).toEqual([])
   expect(state.errors).toEqual([])

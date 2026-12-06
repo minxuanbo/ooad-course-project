@@ -8,6 +8,7 @@ import { canEditUserRoles, errorText, organizationRows, RequestGeneration } from
 import Modal from '../components/Modal.vue'
 import Pagination from '../components/Pagination.vue'
 import UserRoleEditor from '../components/UserRoleEditor.vue'
+import EffectivePermissions from '../components/EffectivePermissions.vue'
 import PageActions from '../components/PageActions.vue'
 const rows = ref<User[]>([]),
   departments = ref<(Department & { depth: number })[]>([]),
@@ -27,6 +28,28 @@ const disabling = ref<User | null>(null)
 const actionDenied = ref(false)
 const generation = new RequestGeneration()
 let departmentScope: string | null = null
+type CreateForm = {
+  username: string
+  name: string
+  departmentId: string
+  password: string
+  phone: string
+  position: string
+}
+const emptyCreateForm = (): CreateForm => ({
+  username: '',
+  name: '',
+  departmentId: '',
+  password: '',
+  phone: '',
+  position: '',
+})
+const creating = ref(false),
+  createForm = ref<CreateForm>(emptyCreateForm()),
+  createSaving = ref(false),
+  createError = ref(''),
+  createDenied = ref(false),
+  permissionsUser = ref<User | null>(null)
 /** 组织筛选使用全量树，调动目标只列出当前管理子树。 */
 const moveDepartments = computed(() => {
   const actor = session.me?.user
@@ -40,6 +63,16 @@ const moveDepartments = computed(() => {
     return false
   })
 })
+
+const mayCreate = computed(() =>
+  canRoute('POST', '/users') && canRoute('GET', '/departments/tree'),
+)
+const passwordLengthValid = computed(() =>
+  new TextEncoder().encode(createForm.value.password).length <= 72,
+)
+
+/** 人员详情读取单独授权，适用于人员列表中的所有员工。 */
+const mayViewEffectivePermissions = computed(() => canRoute('GET', '/users/{id}/permissions'))
 
 const canSelectMoveTarget = computed(() =>
   moveDepartments.value.some((department) => String(department.id) === moveTo.value),
@@ -202,6 +235,44 @@ function openDisable(user: User) {
   actionError.value = ''
   actionDenied.value = false
 }
+/** 新增员工入口默认落在本人所在子树，提交后清空口令并重新载入列表。 */
+function openCreate() {
+  createForm.value = emptyCreateForm()
+  const current = moveDepartments.value.find((item) => item.id === session.me?.user.departmentId)
+  if (current) createForm.value.departmentId = String(current.id)
+  createError.value = ''
+  createDenied.value = false
+  creating.value = true
+}
+/** 成功或取消后释放表单及口令，业务写入由后端重验范围。 */
+function closeCreate() {
+  creating.value = false
+  createForm.value = emptyCreateForm()
+}
+async function createEmployee() {
+  if (createSaving.value || createDenied.value || !mayCreate.value || !passwordLengthValid.value) return
+  createSaving.value = true
+  createError.value = ''
+  const { username, name, departmentId, password, phone, position } = createForm.value
+  try {
+    await api('/users', 'POST', {
+      username: username.trim(),
+      name: name.trim(),
+      departmentId: Number(departmentId),
+      password,
+      phone: phone.trim() || undefined,
+      position: position.trim() || undefined,
+    })
+    notify('员工已新增，可继续为其分配角色。')
+    closeCreate()
+    await load(0)
+  } catch (e) {
+    createError.value = errorText(e)
+    if (errorStatus(e) === 403) createDenied.value = true
+  } finally {
+    createSaving.value = false
+  }
+}
 onMounted(() => load())
 onUnmounted(() => generation.cancel())
 </script>
@@ -233,6 +304,16 @@ onUnmounted(() => generation.cancel())
       <button class="primary" :disabled="busy || saving">查询</button>
       <button type="button" class="secondary" :disabled="busy || saving" @click="resetFilters">
         重置
+      </button>
+      <button
+        v-if="mayCreate"
+        type="button"
+        class="secondary"
+        :disabled="busy || saving || !moveDepartments.length"
+        :title="!moveDepartments.length ? '需要部门树读取权限以选择归属' : ''"
+        @click="openCreate"
+      >
+        新增员工
       </button>
     </form>
   </section>
@@ -282,28 +363,34 @@ onUnmounted(() => generation.cancel())
           <td class="row-actions">
             <button
               class="text-button"
-              :disabled="saving || !canRoute('GET', '/users/{id}/roles')"
-              :title="!canRoute('GET', '/users/{id}/roles') ? '没有查看人员角色的权限' : ''"
+              v-if="canRoute('GET', '/users/{id}/roles')"
+              :disabled="saving"
               @click="editRoles(user)"
             >
               {{ canEditUserRoles(user, canRoute) ? '调整角色' : '查看角色' }}
             </button>
             <button
               class="text-button"
-              :disabled="
-                saving || !user.writable ||
-                !canRoute('PUT', '/users/{id}/department') ||
-                !canRoute('GET', '/departments/tree')
-              "
-              title="需具备调动及部门查询权限，且目标人员允许维护"
+              v-if="mayViewEffectivePermissions"
+              :disabled="saving"
+              @click="permissionsUser = user"
+            >
+              有效权限
+            </button>
+            <button
+              class="text-button"
+              v-if="user.writable &&
+                canRoute('PUT', '/users/{id}/department') &&
+                canRoute('GET', '/departments/tree')"
+              :disabled="saving"
               @click="openMove(user)"
             >
               调动归属
             </button>
             <button
               class="text-button danger"
-              :disabled="saving || !user.writable || !user.enabled || !canRoute('PATCH', '/users/{id}/status')"
-              title="需具备停用权限，且目标账号启用并允许维护"
+              v-if="user.writable && user.enabled && canRoute('PATCH', '/users/{id}/status')"
+              :disabled="saving"
               @click="openDisable(user)"
             >
               停用
@@ -327,6 +414,62 @@ onUnmounted(() => generation.cancel())
     @saved="saved"
     @invalidated="load(page)"
   />
+  <Modal
+    v-if="permissionsUser && mayViewEffectivePermissions"
+    :key="permissionsUser.id"
+    :title="permissionsUser.name + ' · 有效权限'"
+    drawer
+    @close="permissionsUser = null"
+  >
+    <EffectivePermissions :user-id="permissionsUser.id" />
+    <footer class="dialog-actions">
+      <button class="secondary" @click="permissionsUser = null">关闭</button>
+    </footer>
+  </Modal>
+  <Modal v-if="creating" title="新增员工" :busy="createSaving" @close="closeCreate">
+    <form @submit.prevent="createEmployee">
+      <label>
+        工号
+        <input v-model="createForm.username" required maxlength="100" placeholder="保留前导零" />
+      </label>
+      <label>
+        姓名
+        <input v-model="createForm.name" required maxlength="100" />
+      </label>
+      <label>
+        所属部门
+        <select v-model="createForm.departmentId" required>
+          <option v-for="item in moveDepartments" :key="item.id" :value="String(item.id)">
+            {{ '　'.repeat(item.depth) + item.name }}
+          </option>
+        </select>
+      </label>
+      <label>
+        初始口令
+        <input v-model="createForm.password" type="password" required autocomplete="new-password" />
+      </label>
+      <label>
+        手机号（可选）
+        <input v-model="createForm.phone" maxlength="32" />
+      </label>
+      <label>
+        岗位（可选）
+        <input v-model="createForm.position" maxlength="191" />
+      </label>
+      <p class="muted">口令只在服务端保存哈希，响应与日志不返回口令或手机号。课程档案独立维护。</p>
+      <p v-if="!passwordLengthValid" class="error" role="alert">初始口令最多 72 个 UTF-8 字节。</p>
+      <p v-if="createError" class="error" role="alert">{{ createError }}</p>
+      <footer class="dialog-actions">
+        <button type="button" class="secondary" :disabled="createSaving" @click="closeCreate">
+          取消
+        </button>
+        <button v-if="mayCreate && !createDenied" class="primary"
+          :disabled="createSaving || !createForm.departmentId || !passwordLengthValid">
+          确认新增
+        </button>
+      </footer>
+    </form>
+  </Modal>
   <Modal v-if="moving" title="调动部门归属" :busy="saving" @close="moving = null">
     <p>{{ moving.name }} · {{ moving.username }}</p>
     <p class="muted">仅修改权限系统内的部门归属，不修改职位。</p>
@@ -347,7 +490,8 @@ onUnmounted(() => generation.cancel())
         <button type="button" class="secondary" :disabled="saving" @click="moving = null">
           取消
         </button>
-        <button class="primary" :disabled="actionDenied || saving || !canSelectMoveTarget">
+        <button class="primary" v-if="!actionDenied && canRoute('PUT', '/users/{id}/department')"
+          :disabled="saving || !canSelectMoveTarget">
           确认调动
         </button>
       </footer>
@@ -365,7 +509,7 @@ onUnmounted(() => generation.cancel())
     </p>
     <footer class="dialog-actions">
       <button class="secondary" :disabled="saving" @click="disabling = null">取消</button>
-      <button class="primary" :disabled="actionDenied || saving" @click="disable(disabling)">
+      <button class="primary" v-if="!actionDenied && canRoute('PATCH', '/users/{id}/status')" :disabled="saving" @click="disable(disabling)">
         确认停用
       </button>
     </footer>

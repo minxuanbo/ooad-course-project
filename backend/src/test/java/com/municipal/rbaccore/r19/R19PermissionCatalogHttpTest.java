@@ -33,7 +33,10 @@ class R19PermissionCatalogHttpTest extends ManagementHttpFixture {
   @DisplayName("TC-R19 初始权限中文名称真实返回且未开放名称修改入口")
   void R19_ChineseCatalogNamesAndImmutableMetadata() throws Exception {
     String admin = token("admin", ADMIN_PASSWORD);
-    JsonNode data = body(request("GET", PERMISSIONS, admin, null)).get("data");
+    ResponseEntity<String> response = request("GET", PERMISSIONS, admin, null);
+    assertEquals(200, response.getStatusCode().value());
+    JsonNode data = body(response).path("data").path("permissions");
+    assertTrue(data.isArray());
     Map<String, String> expected = RbacCatalog.displayNames();
     int found = 0;
     for (JsonNode permission : data) {

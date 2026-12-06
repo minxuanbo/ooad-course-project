@@ -15,10 +15,12 @@ import com.municipal.rbaccore.service.port.role.RoleResult;
 import com.municipal.rbaccore.service.port.role.RoleType;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
+import com.municipal.rbaccore.service.port.security.PasswordHashing;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import com.municipal.rbaccore.service.port.security.RequestContext;
 import com.municipal.rbaccore.service.port.user.AssignableRolePageResult;
 import com.municipal.rbaccore.service.port.user.AssignableRoleQuery;
+import com.municipal.rbaccore.service.port.user.CreateUserCommand;
 import com.municipal.rbaccore.service.port.user.ReplaceUserRolesCommand;
 import com.municipal.rbaccore.service.port.user.TransferUserCommand;
 import com.municipal.rbaccore.service.port.user.UserManagementUseCase;
@@ -66,6 +68,49 @@ public class StructuredUserManagementService implements UserManagementUseCase {
   private final StructuredPersonnelAuthority authority;
   private final RoleJpaRepository roles;
   private final DepartmentJpaRepository departments;
+  private final PasswordHashing encoder;
+
+  /** 新增员工在根锁后校验实际写资格、目标部门范围与登录标识唯一性，口令只保存哈希。 */
+  public UserWithRolesResult create(String header, CreateUserCommand command) {
+    return write(
+        header,
+        actor -> {
+          Long departmentId = command.getDepartmentId();
+          requireInScope(actor, departmentId);
+          DepartmentEntity department =
+              departments
+                  .findById(departmentId)
+                  .filter(node -> !node.isDeleted())
+                  .orElseThrow(BusinessException::scopeDenied);
+          checkUnique(command);
+          UserEntity user =
+              new UserEntity(
+                  command.getUsername(),
+                  encoder.encode(command.getPassword()),
+                  command.getName(),
+                  department,
+                  true);
+          user.updateProfile(command.getPhone(), command.getPosition());
+          users.saveAndFlush(user);
+          return withRoles(user);
+        });
+  }
+
+  /** 工号与手机号跨用户不碰撞，任一字段被占用即拒绝，不能取第一条或部分写入。 */
+  private void checkUnique(CreateUserCommand command) {
+    String username = command.getUsername().trim();
+    if (!users.findByUsernameOrPhone(username, username).isEmpty()) {
+      throw new BusinessException(409, "DATA_CONFLICT", "工号已被占用");
+    }
+    String phone = command.getPhone();
+    if (phone != null && !phone.isBlank()) {
+      String normalized = phone.trim();
+      if (!normalized.equals(username)
+          && !users.findByUsernameOrPhone(normalized, normalized).isEmpty()) {
+        throw new BusinessException(409, "DATA_CONFLICT", "手机号已被占用");
+      }
+    }
+  }
 
   /** 当前角色读取保留全部已保存元数据，含停用或现已不可分配项。 */
   public UserRolesResult roles(String header, Long id) {

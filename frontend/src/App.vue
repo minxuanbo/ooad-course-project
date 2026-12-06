@@ -10,10 +10,12 @@ const route = useRoute(),
 const emptyWorkspace = { path: '/', label: '工作台', group: '工作台', icon: 'overview' }
 /** 分组只包含最新服务端能力允许的入口，撤权后不留下空分组。 */
 const navGroups = computed(() => {
-  const visible: { path: string; label: string; group: string; icon: string }[] = workspaceNavigation.filter((item) => canOpenWorkspace(item, canRoute))
+  const user = session.authorizationUnavailable ? undefined : session.me?.user
+  const visible: { path: string; label: string; group: string; icon: string }[] =
+    workspaceNavigation.filter((item) => canOpenWorkspace(item, canRoute, user))
   if (!visible.some((item) => item.path === '/'))
     visible.unshift(emptyWorkspace)
-  return ['工作台', '组织管理', '权限管理', '安全审计']
+  return ['工作台', '组织管理', '权限管理', '安全审计', '个人中心']
     .map((label) => ({ label, items: visible.filter((item) => item.group === label) }))
     .filter((group) => group.items.length)
 })
@@ -50,6 +52,7 @@ const descriptions: Record<string, string> = {
   '/': '查看组织概况，从当前管理范围开始。',
   '/departments': '新增下级、修改名称、删除空部门，按组织范围维护。',
   '/users': '查看人员职位与已授角色，按组织范围调整授权。',
+  '/my-permissions': '查看当前账号在各应用中的角色、有效权限和来源。',
   '/applications': '登记应用，配置完成后启用。',
   '/roles': '维护共享角色，明确每一项可执行能力。',
   '/resources': '连接菜单、按钮与实际受控接口。',

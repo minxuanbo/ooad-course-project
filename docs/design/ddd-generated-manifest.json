@@ -73,6 +73,10 @@
     "sequence-application-lifecycle-structured",
     "sequence-application-lifecycle-ddd",
     "sequence-onboarding-publication-structured",
-    "sequence-onboarding-publication-ddd"
+    "sequence-onboarding-publication-ddd",
+    "sequence-user-create-structured",
+    "sequence-user-create-ddd",
+    "sequence-effective-permission-view-structured",
+    "sequence-effective-permission-view-ddd"
   ]
 }

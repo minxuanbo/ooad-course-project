@@ -51,9 +51,8 @@ function copy<Value>(value: Value): Value {
 const administrator = () => session.me?.user.managementLevel === 5
 const canRead = computed(() => administrator() && canRoute('GET', template, true))
 const may = (suffix: string) => canRead.value && canRoute('POST', template + suffix, true)
-const editable = computed(() =>
-  may('/complete') && !denied.value && !stale.value && !pendingRole.value,
-)
+const mayEdit = computed(() => may('/complete') && !denied.value)
+const editable = computed(() => mayEdit.value && !stale.value && !pendingRole.value)
 const canWriteRoles = computed(() => editable.value && canRoute('PUT', '/roles/{id}/permissions', true))
 const canCreateRole = computed(() => canWriteRoles.value && canRoute('POST', '/roles', true) && !busy.value)
 const permission = computed(() => draft.value?.permissions[selectedPermission.value])
@@ -555,10 +554,10 @@ onUnmounted(() => {
         <h2>{{ snapshot.system.name }}</h2>
       </div>
       <div class="configuration-actions">
-        <button class="secondary" :disabled="!canChangeEnabled" @click="changeEnabled">
+        <button v-if="canRoute(enabled ? 'DELETE' : 'PATCH', '/systems/{id}', true)" class="secondary" :disabled="!canChangeEnabled" @click="changeEnabled">
           {{ enabled ? '停用应用' : '启用应用' }}
         </button>
-        <button class="primary icon-label" :disabled="!canSave" @click="save">
+        <button v-if="mayEdit" class="primary icon-label" :disabled="!canSave" @click="save">
           <AppIcon name="check" />保存配置
         </button>
       </div>
@@ -588,7 +587,7 @@ onUnmounted(() => {
         <label>操作标识（可选）
           <input v-model="apiForm.operationId" maxlength="128" :disabled="!editable || busy" />
         </label>
-        <button type="submit" class="secondary" :disabled="!editable || busy">添加 API</button>
+        <button v-if="mayEdit" type="submit" class="secondary" :disabled="!editable || busy">添加 API</button>
       </form>
       <p class="muted">变更路由时登记新接口并调整映射，再停用旧接口以保留其记录。</p>
       <details>
@@ -603,7 +602,7 @@ onUnmounted(() => {
             placeholder="粘贴 JSON 或 YAML 规范" :disabled="!editable || !may('/import') || busy"
           />
         </label>
-        <button class="secondary" :disabled="!editable || !may('/import') || !openApiDocument.trim() || busy" @click="parse">
+        <button v-if="mayEdit && may('/import')" class="secondary" :disabled="!editable || !openApiDocument.trim() || busy" @click="parse">
           预览导入
         </button>
         <div v-if="preview.length" class="import-preview">
@@ -617,7 +616,7 @@ onUnmounted(() => {
             <input v-model="overwrite" type="checkbox" :disabled="!editable || !may('/import') || busy" />
             用导入内容更新同名操作及条件门禁
           </label>
-          <button class="primary" :disabled="!editable || !may('/import') || !importSelection.length || busy"
+          <button v-if="mayEdit && may('/import')" class="primary" :disabled="!editable || !importSelection.length || busy"
             @click="applyImport">应用到草稿</button>
         </div>
       </details>
@@ -638,7 +637,7 @@ onUnmounted(() => {
                 </label>
               </td>
               <td>
-                <button v-if="isNewApi(item)" class="text-button danger"
+                <button v-if="isNewApi(item) && mayEdit" class="text-button danger"
                   :disabled="!editable || busy || !canRemoveDraftApi(item)"
                   :title="!canRemoveDraftApi(item) ? '请先解除草稿中的映射及操作标识' : ''"
                   @click="removeDraftApi(item)">移除草稿 API</button>
@@ -673,7 +672,7 @@ onUnmounted(() => {
                   />
                 </td>
                 <td>
-                  <button class="text-button danger" :disabled="!editable || busy"
+                  <button v-if="mayEdit" class="text-button danger" :disabled="!editable || busy"
                     @click="draft.operations.splice(index, 1)">移除操作标识</button>
                 </td>
               </tr>
@@ -686,7 +685,7 @@ onUnmounted(() => {
     <section v-else-if="section === 'permissions'" class="configuration-section" aria-labelledby="permission-heading">
       <div class="section-heading">
         <h3 id="permission-heading">菜单与权限</h3>
-        <button class="secondary" :disabled="!editable || busy" @click="addPermission">新增权限</button>
+        <button v-if="mayEdit" class="secondary" :disabled="!editable || busy" @click="addPermission">新增权限</button>
       </div>
       <div class="permission-editor">
         <div>
@@ -743,7 +742,7 @@ onUnmounted(() => {
             </label>
             <p v-if="!draft.apis.length" class="muted">请先到「API 接口」登记接口。</p>
           </fieldset>
-          <button v-if="!existingPermissions.has(permission)" class="text-button danger"
+          <button v-if="!existingPermissions.has(permission) && mayEdit" class="text-button danger"
             :disabled="!editable || busy" @click="removePermission">移除草稿权限</button>
         </div>
       </div>
@@ -761,7 +760,7 @@ onUnmounted(() => {
     <section v-else-if="section === 'roles'" class="configuration-section" aria-labelledby="roles-heading">
       <div class="section-heading">
         <h3 id="roles-heading">角色授权</h3>
-        <button class="secondary" :disabled="!canCreateRole" @click="openRoleForm">新增角色</button>
+        <button v-if="mayEdit && canRoute('PUT', '/roles/{id}/permissions', true) && canRoute('POST', '/roles', true)" class="secondary" :disabled="!canCreateRole" @click="openRoleForm">新增角色</button>
       </div>
       <button v-if="pendingRole" ref="retryRoleRead" class="secondary"
         :disabled="busy || !canRead" @click="refreshCreatedRole">重新读取角色</button>
@@ -851,8 +850,8 @@ onUnmounted(() => {
       <p v-if="roleError" class="error" role="alert">{{ roleError }}</p>
       <footer class="dialog-actions">
         <button type="button" class="secondary" :disabled="busy" @click="roleForm = null">取消</button>
-        <button class="primary"
-          :disabled="!canCreateRole || roleCreateDenied || !roleForm.code.trim() || !roleForm.name.trim()">
+        <button v-if="canWriteRoles && canRoute('POST', '/roles', true) && !roleCreateDenied" class="primary"
+          :disabled="busy || !roleForm.code.trim() || !roleForm.name.trim()">
           保存角色
         </button>
       </footer>

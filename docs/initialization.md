@@ -103,7 +103,7 @@ name用于人员理解，code保持稳定，不能按中文名称鉴权。两套
 | rbac.roles.permissions.write | 配置角色权限 |
 | rbac.logs.read | 查询鉴权日志 |
 
-34 个独立操作权限分别映射实际 API，其中 `rbac.login` 为目录根，其余 33 个为按钮。七个业务菜单位于根下，并显式映射本页基础读取。人员管理菜单映射人员列表和部门树。管理员初始化具备全部项，三种人员管理角色具备登录资格，普通员工仍无 RBAC 登录权限。已有回执继续保护原配置；若已初始化环境的人员菜单缺少部门树读取，获授权的管理员可在“资源与API”中为该菜单显式补上 `GET /api/departments/tree`。产品启动和重复初始化保留已保存映射。
+36 个独立操作权限分别映射实际 API，其中 `rbac.login` 为目录根，其余 35 个为按钮。七个业务菜单位于根下，并显式映射本页基础读取。人员管理菜单映射人员列表和部门树。系统管理员初始化具备全部项。新增员工和查看人员有效权限默认仅授予系统管理员。单独授予查看人员有效权限后可查全组织，普通员工初始化无 RBAC 登录权限。已有回执继续保护原配置；若已初始化环境的人员菜单缺少部门树读取，获授权的管理员可在“资源与API”中为该菜单显式补上 `GET /api/departments/tree`。产品启动和重复初始化保留已保存映射及授予关系。原有库中的人员权限详情仍取决于数据库是否已登记并授予该操作。
 
 ## 8. 业务目录与角色来源
 
@@ -198,7 +198,7 @@ java '-Dloader.main=com.municipal.rbaccore.bootstrap.BootstrapAuthorizationComma
 java '-Dloader.main=com.municipal.rbaccore.bootstrap.BootstrapAuthorizationCommand' -cp backend/target/rbac0-0.1.0.jar org.springframework.boot.loader.launch.PropertiesLauncher
 ```
 
-首次核对值：110有效组织、10000员工加独立admin、根直属11人；五角色人数1/64/106/72/9758，固定级别5/4/3/2/1；核心阶段仅1个rbac系统及34个独立操作API资源；课程独立配置后共2项，不导入其他业务目录。普通员工默认无RBAC管理权限，拒绝登录属于正确结果。
+首次核对值：110有效组织、10000员工加独立admin、根直属11人；五角色人数1/64/106/72/9758，固定级别5/4/3/2/1；核心阶段仅1个rbac系统及36个独立操作API资源；课程独立配置后共2项，不导入其他业务目录。普通员工默认无RBAC管理权限，拒绝登录属于正确结果。
 
 <a id="reproduction-4-分别启动前后端"></a>
 

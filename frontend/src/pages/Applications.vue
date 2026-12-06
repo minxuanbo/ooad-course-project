@@ -70,9 +70,15 @@ function edit(system: System | null = null) {
   actionDenied.value = false
 }
 
+function maySaveApplication() {
+  return editing.value?.create
+    ? may('POST', '/systems')
+    : may('PATCH', '/systems/{id}')
+}
+
 /** 新应用停用期间即可配置资源。 */
 async function save() {
-  if (!editing.value || saving.value || actionDenied.value) return
+  if (!editing.value || saving.value || actionDenied.value || !maySaveApplication()) return
   saving.value = true
   actionError.value = ''
   try {
@@ -145,7 +151,7 @@ onUnmounted(() => {
 </script>
 <template>
   <PageActions :busy="busy || saving" @refresh="load(page)">
-    <button class="primary icon-label" :disabled="busy || saving || !may('POST', '/systems')"
+    <button v-if="may('POST', '/systems')" class="primary icon-label" :disabled="busy || saving"
       :title="!may('POST', '/systems') ? '没有新增应用的权限' : ''" @click="edit()">
       <AppIcon name="plus" />新增应用
     </button>
@@ -164,11 +170,11 @@ onUnmounted(() => {
         <td>{{ system.name }}</td><td class="mono">{{ system.code }}</td>
         <td><span class="badge" :class="{ green: applicationEnabled(system) }">{{ applicationEnabled(system) ? '已启用' : '已停用' }}</span></td>
         <td class="row-actions">
-          <button class="text-button" :disabled="busy || saving || !canConfigure(system)" @click="configure(system)">
+          <button v-if="canConfigure(system)" class="text-button" :disabled="busy || saving" @click="configure(system)">
             {{ system.code === 'rbac' ? '资源与API' : '配置应用' }}
           </button>
-          <button class="text-button" :disabled="saving || !may('PATCH', '/systems/{id}')" title="需具备应用资料维护权限" @click="edit(system)">编辑</button>
-          <button class="text-button" :class="{ danger: applicationEnabled(system) }" :disabled="saving || !canChange(system)" title="需具备对应启用或停用权限" @click="change(system)">{{ applicationEnabled(system) ? '停用' : '启用' }}</button>
+          <button v-if="may('PATCH', '/systems/{id}')" class="text-button" :disabled="saving" title="需具备应用资料维护权限" @click="edit(system)">编辑</button>
+          <button v-if="canChange(system)" class="text-button" :class="{ danger: applicationEnabled(system) }" :disabled="saving" title="需具备对应启用或停用权限" @click="change(system)">{{ applicationEnabled(system) ? '停用' : '启用' }}</button>
         </td>
       </tr><tr v-if="!rows.length"><td colspan="4" class="empty">{{ busy ? '正在读取应用…' : error ? '应用读取失败' : '暂无匹配应用' }}</td></tr></tbody>
     </table></div>
@@ -180,7 +186,7 @@ onUnmounted(() => {
       <label>系统名称<input v-model="form.name" required maxlength="191" :disabled="saving" /></label>
       <p v-if="editing.create" class="muted">应用登记后处于停用状态，可以先配置 API 和权限。</p>
       <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
-      <footer class="dialog-actions"><button type="button" class="secondary" :disabled="saving" @click="editing = null">取消</button><button class="primary" :disabled="saving || actionDenied || !form.name.trim()">保存</button></footer>
+      <footer class="dialog-actions"><button type="button" class="secondary" :disabled="saving" @click="editing = null">取消</button><button v-if="!actionDenied && maySaveApplication()" class="primary" :disabled="saving || !form.name.trim()">保存</button></footer>
     </form>
   </Modal>
   <Modal v-if="changing" :title="applicationEnabled(changing) ? '停用应用' : '启用应用'" :busy="saving" @close="changing = null">
@@ -192,7 +198,7 @@ onUnmounted(() => {
     <footer class="dialog-actions">
       <button class="secondary" :disabled="saving" @click="changing = null">取消</button>
       <button v-if="configurationNeeded" class="primary" :disabled="saving" @click="configureFromChange">配置应用</button>
-      <button v-else class="primary" :disabled="saving || actionDenied" @click="confirmChange">{{ applicationEnabled(changing) ? '确认停用' : '确认启用' }}</button>
+      <button v-else-if="!actionDenied && canChange(changing)" class="primary" :disabled="saving" @click="confirmChange">{{ applicationEnabled(changing) ? '确认停用' : '确认启用' }}</button>
     </footer>
   </Modal>
 </template>

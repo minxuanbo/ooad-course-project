@@ -10,7 +10,7 @@
 
 本RBAC自己保存口令并认证，不照搬课程项目的外部统一身份。课程按通用身份协议显式接入；Redis、语音、存储和其他示例集成不纳入RBAC范围。
 
-默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、37项管理HTTP操作与8项可选通用应用身份操作、稳定HTTP错误、14表首次SQL、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及API仍要求CONNECTED。课程身份适配职责见[课程接入](course-integration.md)，两策略各自计算权限，不将业务实现放入共享port。
+默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、39项管理HTTP操作与8项可选通用应用身份操作、稳定HTTP错误、15表首次SQL、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及API仍要求CONNECTED。课程身份适配职责见[课程接入](course-integration.md)，两策略各自计算权限，不将业务实现放入共享port。
 
 共享用例端口隔离HTTP与业务实现，领域仓储隔离领域与持久化，配置互斥装配两种策略。RBAC负责本地账号认证与通用应用授权；课程业务及Teacher/Student绑定属于独立课程系统。
 
@@ -74,7 +74,7 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 | 区域                                | 当前内容                                                                     | DDD边界                                                                                                                                   |
 | ----------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| api、frontend、OpenAPI              | HTTP DTO/VO、校验、错误/信封、Vue和45操作契约（37管理、8通用身份）                                | 复用同一接口/页面，Controller只调service.port，不写实现分支                                                                                   |
+| api、frontend、OpenAPI              | HTTP DTO/VO、校验、错误/信封、Vue和47操作契约（39管理、8通用身份）                                | 复用同一接口/页面，Controller只调service.port，不写实现分支                                                                                   |
 | service.port                        | 用例/支撑接口、Command/Query/Result、协议枚举、错误码、固定角色/方法路径目录 | 不导入Entity、Spring、Servlet、结构化或DDD类型；目录是协议/首次数据元信息，不执行动态权限、范围或组织层级策略                                 |
 | infrastructure.security/web/logging | BCrypt、Bearer承载的JWT、请求/游标/技术日志、MVC预检及门禁                             | 通过AuthenticationUseCase、ManagementAuthorization、ManagementAccessUseCase等端口调用当次装配实现，不能直接调用StructuredService或DDD应用服务 |
 | infrastructure.excel                | Excel解析、原件/源字段校验、LoginIdentifiers离线标识碰撞检查                 | 复用来源读取端口与技术预检；不依赖结构化服务，DDD业务仍独立保证身份不变量                                                                     |
@@ -277,7 +277,7 @@ K校验必须看见本事务的待提交变更。适配器保存时同步完整�
 
 ## 10. API、安全与错误
 
-OpenAPI定义45个操作（37项管理操作，含部门及总览5项扩展；另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
+OpenAPI定义47个操作（39项管理操作，含部门及总览5项扩展；另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
 
 账号唯一性和口令校验后还需管理端准入。Bearer索引保留在进程内，重启失效；每次管理请求重读最新状态/授权/部门，不把token内旧权限当真。用户停用后已有身份不能管理。统一{code,message,data,requestId}，401/403/404/409各按规范，500不泄露栈、SQL或输入。
 
@@ -652,7 +652,7 @@ DDD：`DddManagementAccess`，领域仓储/模型及策略边界如下。
 
 ### 17.3 差异顺序图
 
-45个HTTP操作、2类离线入口和横切支撑涉及26组独立差异，每组structured/DDD各1张，共52张。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
+47 个 HTTP 操作、2 类离线入口和横切支撑涉及 28 组差异，Structured 和 DDD 各一张，共 56 张。新增员工和有效权限详情分别追溯到各自的数据读取与写入差异。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
 
 共同HTTP绑定/校验、Controller、DTO/VO映射、JWT签发/解析、AOP、技术日志、根锁取得、锁后重鉴权、最终保护调用、保存后的提交/回滚不画。普通保存本身不再作为两套差异重复展示；ImportBatch/Publication是领域批次边界，属于真实接口差异。`maintenance`组只画完整维护者资格算法，不重复最终保护/锁的共同编排。
 
@@ -741,6 +741,30 @@ structured直接count/findAll；DDD构造Users条件，由领域仓储返回Doma
 ![DDD 人员筛选与分页差异](design/sequence-user-query-ddd.png)
 
 [DDD SVG](design/sequence-user-query-ddd.svg)
+
+#### 新增员工（user-create）
+
+Structured 在 JPA 实体中组装员工和所属部门，调用 JPA 仓储保存。DDD 构造领域员工，通过领域仓储创建。两策略共享的输入校验和响应转换保留在 HTTP 边界。
+
+![Structured 新增员工差异](design/sequence-user-create-structured.png)
+
+[Structured SVG](design/sequence-user-create-structured.svg)
+
+![DDD 新增员工差异](design/sequence-user-create-ddd.png)
+
+[DDD SVG](design/sequence-user-create-ddd.svg)
+
+#### 本人与人员有效权限（effective-permission-view）
+
+Structured 直接读取 JPA 权限来源及关联应用。DDD 根据领域授权事实计算来源和有效状态。本人读取校验当前会话，人员详情按独立读取权查询全组织。
+
+![Structured 有效权限读取差异](design/sequence-effective-permission-view-structured.png)
+
+[Structured SVG](design/sequence-effective-permission-view-structured.svg)
+
+![DDD 有效权限读取差异](design/sequence-effective-permission-view-ddd.png)
+
+[DDD SVG](design/sequence-effective-permission-view-ddd.svg)
 
 #### 凭据匹配与账号有效性（credentials）
 
@@ -1024,10 +1048,12 @@ Structured在事务脚本中校验树、映射和角色子集，由 `persist` �
 | `POST /api/auth/login` | `AuthenticationUseCase.login` | credentials / authorization / global-scope | 两类实现独立校验账号和管理准入；JWT签发共用。 |
 | `POST /api/auth/logout` | `AuthenticationUseCase.logout` | 共同流程，不画 | 两套均调用IdentityTokenStore.revoke；幂等管理退出完全相同。 |
 | `GET /api/me` | `AuthenticationUseCase.me` | credentials / authorization / global-scope | 账号读取和有效能力按上述差异复用；DTO/Result装配相同，不再画。 |
-| `GET /api/me/permissions` | `AuthenticationUseCase.myPermissions` | authorization | 使用同一有效授权差异，按稳定ID排序与输出为共同后置。 |
+| `GET /api/me/permissions` | `AuthenticationUseCase.myPermissions` | effective-permission-view | 检查当前本人登录资格，随后按应用组织直接有效权限、关联应用与已授角色。 |
 | `GET /api/departments/tree` | `UserQueryUseCase.tree` | department-view | 两策略按可信组织根投影完整目录；标记依当前操作者管理范围和实际API。 |
-| `GET /api/users` | `UserQueryUseCase.list` | organization-scope / user-query | 按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable。 |
+| `GET /api/users` | `UserQueryUseCase.list` | organization-scope / user-query | 按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable；初始化来源管理员在数据库分页前置顶。 |
+| `POST /api/users` | `UserManagementUseCase.create` | organization-scope / user-create | 锁后校验实际写权限、部门范围与标识唯一性，口令仅哈希；两策略分别构造实体与领域用户。 |
 | `GET /api/users/{id}/roles` | `UserManagementUseCase.roles` | personnel / assignable-roles | 获准读取全组织人员当前角色；lockedRoleIds保留各自的目标保护和授予资格判断。 |
+| `GET /api/users/{id}/permissions` | `UserQueryUseCase.effectivePermissions` | effective-permission-view | 具独立详情读取能力时可查询全组织员工，按应用返回并集与独立状态。 |
 | `PUT /api/users/{id}/roles` | `UserManagementUseCase.replaceRoles` | personnel | 只检查新增/删除角色，保留无权改变的现有项。 |
 | `GET /api/users/{id}/assignable-roles` | `UserManagementUseCase.assignableRoles` | organization-scope / assignable-roles | 完整权限子集、有效级别、自定义资格及范围均在分页前过滤。 |
 | `PATCH /api/users/{id}/status` | `UserManagementUseCase.disable` | user-disable | 目标保护后实体修改与领域行为不同，原JWT停用即时拒绝相同。 |

@@ -123,6 +123,9 @@ public abstract class PersonnelManagementHttpFixture {
     assertEquals("rbac_core_t11_test", jdbc.queryForObject("SELECT DATABASE()", String.class));
     jdbc.execute("DROP TRIGGER IF EXISTS t11_fail_roles");
     jdbc.execute("DROP TRIGGER IF EXISTS t11_fail_move");
+    // 先前用例可能留下带父级的权限或部门，先解除自引用再整表清理。
+    jdbc.update("UPDATE permissions SET parent_id=NULL");
+    jdbc.update("UPDATE departments SET parent_id=NULL");
     for (String table :
         List.of(
             "api_operations",

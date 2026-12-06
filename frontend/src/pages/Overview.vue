@@ -151,14 +151,15 @@ onUnmounted(() => {
           <span class="badge blue">{{ result.departmentName }}</span>
         </div>
         <div class="overview-distribution-body">
-          <p class="overview-hint">下级组织人员分布 · 点击查看对应人员</p>
-          <button
+          <p class="overview-hint">
+            下级组织人员分布<span v-if="canRoute('GET', '/users')"> · 点击查看对应人员</span>
+          </p>
+          <component
             v-for="item in result.distribution"
+            :is="canRoute('GET', '/users') ? 'button' : 'div'"
             :key="item.id"
             class="overview-distribution-row"
-            :disabled="!canRoute('GET', '/users')"
-            :title="!canRoute('GET', '/users') ? '没有查看员工的权限' : ''"
-            @click="members = item"
+            @click="canRoute('GET', '/users') && (members = item)"
           >
             <span>{{ item.name }}</span
             ><span class="overview-bar"
@@ -166,8 +167,8 @@ onUnmounted(() => {
                 :style="{ width: Math.max(3, (item.totalUsers / maximum) * 100) + '%' }"
               ></i></span
             ><strong>{{ item.totalUsers }}<small>人</small></strong
-            ><AppIcon name="chevron" />
-          </button>
+            ><AppIcon v-if="canRoute('GET', '/users')" name="chevron" />
+          </component>
           <div v-if="!result.distribution.length" class="overview-leaf">
             <AppIcon name="project" />
             <h3>当前已是末级组织</h3>
@@ -418,10 +419,10 @@ onUnmounted(() => {
   color: #7991b1;
   font-size: 11px;
 }
-.overview-distribution-row:hover:not(:disabled) {
+button.overview-distribution-row:hover {
   color: #3865ef;
 }
-.overview-distribution-row:disabled {
+div.overview-distribution-row {
   color: #8993a1;
   background: #f0f2f5;
 }

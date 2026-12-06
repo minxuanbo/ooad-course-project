@@ -47,7 +47,13 @@ class R06OrganizationDirectoryHttpTest extends OrganizationManagementHttpFixture
         .executeWithoutResult(
             status -> {
               JpaUserRepositoryAdapter adapter =
-                  new JpaUserRepositoryAdapter(userRows, roleRows, departmentRows);
+                  new JpaUserRepositoryAdapter(
+                      userRows,
+                      roleRows,
+                      departmentRows,
+                      org.mockito.Mockito.mock(
+                          com.municipal.rbaccore.infrastructure.persistence.repository
+                              .ImportSourceJpaRepository.class));
               OrganizationFacts.Scope empty = new OrganizationFacts.Scope(java.util.Set.of());
               assertEquals(
                   0,

@@ -223,17 +223,17 @@ onUnmounted(() => {
     <div :class="{ 'department-role-actions': department }">
       <PageActions :inline="!!department" :busy="busy || saving" @refresh="load(page)">
         <button
-          v-if="department"
+          v-if="(department) && (canConfigureDepartment())"
           class="primary"
-          :disabled="busy || saving || !canConfigureDepartment()"
+          :disabled="busy || saving"
           @click="togglePolicyList"
         >
           {{ policyAllowed ? '选择已有角色' : '返回可用角色' }}
         </button>
         <button
-          v-else
+          v-if="!department && canCreateRole()"
           class="primary role-create"
-          :disabled="busy || saving || !canCreateRole()"
+          :disabled="busy || saving"
           :title="!canCreateRole() ? '没有新建角色的权限' : ''"
           @click="edit()"
         >
@@ -309,34 +309,34 @@ onUnmounted(() => {
                 >
                   {{ policyAllowed ? '移除可用关系' : '设为可用' }}
                 </button>
-                <button
+                <button v-if="canRoute('GET', '/users')"
                   class="text-button"
-                  :disabled="saving || !canRoute('GET', '/users')"
+                  :disabled="saving"
                   :title="!canRoute('GET', '/users') ? '没有查看角色成员的权限' : ''"
                   @click="members = role"
                 >
                   查看成员
                 </button>
-                <button
+                <button v-if="canRoute('GET', '/roles/{id}/permissions')"
                   class="text-button"
-                  :disabled="saving || !canRoute('GET', '/roles/{id}/permissions')"
+                  :disabled="saving"
                   :title="!canRoute('GET', '/roles/{id}/permissions') ? '没有读取角色权限的权限' : ''"
                   @click="assigning = role"
                 >
                   {{ canDefine(role, 'PUT', '/roles/{id}/permissions') ? '配置权限' : '查看权限' }}
                 </button>
-                <button
+                <button v-if="canDefine(role, 'PATCH', '/roles/{id}')"
                   class="text-button"
-                  :disabled="saving || !canDefine(role, 'PATCH', '/roles/{id}')"
+                  :disabled="saving"
                   :title="!canDefine(role, 'PATCH', '/roles/{id}') ? '没有维护此角色定义的权限' : ''"
                   @click="edit(role)"
                 >
                   编辑
                 </button>
-                <button
+                <button v-if="canDefine(role, 'PATCH', '/roles/{id}')"
                   class="text-button"
                   :class="{ danger: role.enabled }"
-                  :disabled="saving || !canDefine(role, 'PATCH', '/roles/{id}')"
+                  :disabled="saving"
                   :title="!canDefine(role, 'PATCH', '/roles/{id}') ? '没有维护此角色状态的权限' : ''"
                   @click="openToggle(role)"
                 >
@@ -405,8 +405,9 @@ onUnmounted(() => {
         </button>
         <button
           class="primary"
-          :disabled="actionDenied || saving || !form.name.trim() ||
-            (editing.create ? !canSaveCreation() : !canDefine(editing, 'PATCH', '/roles/{id}'))"
+          v-if="!actionDenied &&
+            (editing.create ? canSaveCreation() : canDefine(editing, 'PATCH', '/roles/{id}'))"
+          :disabled="saving || !form.name.trim()"
         >
           {{ confirmChange ? '确认保存共享配置' : '保存' }}
         </button>
@@ -435,9 +436,9 @@ onUnmounted(() => {
     <p v-if="actionDenied" class="error">权限或范围已变化，请关闭后重新进入。</p>
     <footer class="dialog-actions">
       <button class="secondary" :disabled="saving" @click="toggling = null">取消</button
-      ><button
+      ><button v-if="!actionDenied && canDefine(toggling, 'PATCH', '/roles/{id}')"
         class="primary"
-        :disabled="saving || actionDenied || !canDefine(toggling, 'PATCH', '/roles/{id}')"
+        :disabled="saving"
         @click="toggleRole"
       >
         {{ toggling.enabled ? '确认停用' : '确认启用' }}

@@ -1,0 +1,75 @@
+package com.municipal.rbaccore.r40;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.municipal.rbaccore.config.RuntimeConfiguration;
+import com.municipal.rbaccore.shared.ManagementHttpFixture;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+
+/** 核对初始化来源管理员置顶及数据库分页。 */
+@SpringBootTest(
+    classes = RuntimeConfiguration.class,
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
+      "spring.config.name=application-core-runtime-test",
+      "management.endpoints.web.exposure.include=health,prometheus",
+      "management.prometheus.metrics.export.enabled=true"
+    })
+@ActiveProfiles("core-http-test")
+@Import(ManagementHttpFixture.Fixtures.class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class R40InitialAdministratorOrderingHttpTest extends ManagementHttpFixture {
+  /** 初始化来源管理员置顶且兼容自定义工号，筛选排除时不插回，翻页不重复。 */
+  @Test
+  @DisplayName("TC-R40 初始化管理员按来源置顶且筛选排除不插回")
+  void R40_InitialAdminOrdering() throws Exception {
+    long adminId =
+        jdbc.queryForObject(
+            "SELECT user_id FROM import_sources WHERE source_type='BOOTSTRAP'", Long.class);
+    try {
+      // 管理员按导入来源识别，不按工号猜测：改名后仍固定首位。
+      jdbc.update("UPDATE users SET username=? WHERE id=?", "ceo-custom-100001", adminId);
+      String admin = token("ceo-custom-100001", ADMIN_PASSWORD);
+      JsonNode first = body(request("GET", USERS + "?size=1", admin, null)).get("data");
+      assertEquals(adminId, first.get("items").get(0).get("id").asLong());
+      assertEquals("ceo-custom-100001", first.get("items").get(0).get("username").asText());
+      java.util.Set<Long> seen = new java.util.LinkedHashSet<>();
+      for (int page = 0; page < 5; page++) {
+        JsonNode slice =
+            body(request("GET", USERS + "?size=100&page=" + page, admin, null)).get("data");
+        slice.get("items").forEach(item -> assertTrue(seen.add(item.get("id").asLong())));
+      }
+      assertTrue(seen.contains(adminId));
+      // 选择不含管理员的部门直属筛选，管理员不得插回，其余按id升序。
+      long otherDepartment =
+          jdbc.queryForObject(
+              "SELECT d.id FROM departments d WHERE d.id<>(SELECT department_id FROM users WHERE"
+                  + " id=?) AND EXISTS(SELECT 1 FROM users u WHERE u.department_id=d.id)"
+                  + " ORDER BY d.id LIMIT 1",
+              Long.class,
+              adminId);
+      JsonNode filtered =
+          body(request(
+                  "GET",
+                  USERS + "?departmentId=" + otherDepartment + "&departmentScope=DIRECT&size=100",
+                  admin,
+                  null))
+              .get("data");
+      long previous = 0;
+      for (JsonNode item : filtered.get("items")) {
+        long id = item.get("id").asLong();
+        assertNotEquals(adminId, id);
+        assertTrue(id > previous);
+        previous = id;
+      }
+    } finally {
+      jdbc.update("UPDATE users SET username=? WHERE id=?", "admin", adminId);
+    }
+  }
+}

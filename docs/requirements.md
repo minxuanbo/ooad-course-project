@@ -1,8 +1,8 @@
 # RBAC 需求说明
 
-本文按使用者要完成的事情组织。需求按 R01–R38 连续编号。表内每条给出可观察结果，同时列出整份主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。[逐条覆盖核验](requirements/coverage.md)记录场景、实际入口、断言与缺口，[测试与验收](testing-acceptance.md)记录执行结果。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
+本文按使用者要完成的事情组织。需求按 R01–R40 连续编号。表内每条给出可观察结果，同时列出整份主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。[逐条覆盖核验](requirements/coverage.md)记录场景、实际入口、断言与缺口，[测试与验收](testing-acceptance.md)记录执行结果。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
 
-Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.12.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
+Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.13.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
 
 ## 1. 认证与会话
 
@@ -25,6 +25,8 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | R10 | 新增、改名和删除部门 | 有操作权的管理者可新增合法下级、改名或删除可管理的空节点。局部管理者可在本人节点新增，只能改删严格下级。删除空节点清理其角色配置。 | [组织与人员用例](requirements/organization-cases.md) | [部门维护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r10/R10DepartmentMaintenanceHttpTest.java) · [部门领域规则](../backend/src/test/java/com/municipal/rbaccore/r10/R10DepartmentDomainPolicyTest.java) |
 | R11 | 全量读取与写入标记 | 可读取的范围外人员和部门显示为只读。服务端仍校验管理范围、本人与同级上级保护及实际 API。 | [组织与人员用例](requirements/organization-cases.md) | [人员写入保护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r11/R11ProtectedPersonnelWritesHttpTest.java) · [人员写入标记 HTTP](../backend/src/test/java/com/municipal/rbaccore/r11/R11PersonnelWriteFlagsHttpTest.java) · [DDD 部门标记](../backend/src/test/java/com/municipal/rbaccore/r11/R11DddDepartmentWriteFlagsTest.java) · [Structured 部门标记](../backend/src/test/java/com/municipal/rbaccore/r11/R11StructuredDepartmentWriteFlagsTest.java) · [部门标记刷新](../frontend/tests/r11-department-workspace.test.mjs) · [越界写入浏览器](../frontend/e2e/r11-structured.spec.mjs) |
 | R12 | 列表分页契约 | 人员、角色、可授角色、API 和应用列表从第 0 页开始，默认大小 20、上限 100。列表与总数使用同一筛选条件。 | [组织与人员用例](requirements/organization-cases.md) | [五个入口的分页等价类](../backend/src/test/java/com/municipal/rbaccore/r12/R12ManagementPaginationContractTest.java) · [候选分页](../backend/src/test/java/com/municipal/rbaccore/r12/R12AssignableRolesPaginationHttpTest.java) · [角色分页快照](../backend/src/test/java/com/municipal/rbaccore/r12/R12RolePaginationHttpTest.java) |
+| R39 | 新增员工 | 具新增员工实际 API 且目标部门在管理子树内的操作者，录入工号、姓名、所属部门和初始口令新增员工，手机号及岗位沿用人员字段。锁后校验写资格、部门范围及工号/手机号跨用户唯一性；口令只保存哈希，响应与日志不含口令或手机号；失败整体回滚无部分记录。课程档案独立维护。 | [组织与人员用例](requirements/organization-cases.md) | [新增员工 HTTP](../backend/src/test/java/com/municipal/rbaccore/r39/R39PersonnelCreateHttpTest.java) · [新增员工渲染](../frontend/render-tests/r39-create-user.spec.mjs) |
+| R40 | 人员列表管理员前置排序 | 默认人员列表按初始化来源识别独立管理员并在数据库分页前置顶，兼容自定义工号；当前筛选结果内管理员优先，普通员工维持 id 稳定顺序。首页首条为管理员，翻页无重复，筛选排除管理员时不插回。 | [组织与人员用例](requirements/organization-cases.md) | [管理员排序 HTTP](../backend/src/test/java/com/municipal/rbaccore/r40/R40InitialAdministratorOrderingHttpTest.java) |
 
 ## 3. 角色与维护者保护
 
@@ -67,10 +69,10 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
-| R30 | 按授权进入页面与使用操作 | 导航和页面内操作反映最新能力。只读、受保护和无权操作不可执行；加载、失败和零项分别提示。 | [应用和界面用例](requirements/applications-cases.md) | [入口和操作页面](../frontend/render-tests/r30-permission-actions.spec.mjs) · [应用只读配置](../frontend/render-tests/r30-onboarding.spec.mjs) · [导航决策](../frontend/tests/r30-navigation.test.mjs) |
+| R30 | 按授权进入页面与使用操作 | 导航和页面内操作反映最新能力。隐藏无权操作及受保护目标的操作；加载、失败和零项分别提示。 | [应用和界面用例](requirements/applications-cases.md) | [入口和操作页面](../frontend/render-tests/r30-permission-actions.spec.mjs) · [应用只读配置](../frontend/render-tests/r30-onboarding.spec.mjs) · [导航决策](../frontend/tests/r30-navigation.test.mjs) |
 | R31 | 保留跨应用选权草稿 | 角色选权的已选摘要只统计当前应用，搜索不缩小摘要，切换保留未保存的全部选项。 | [应用和界面用例](requirements/applications-cases.md) | [跨应用选权草稿](../frontend/render-tests/r31-permission-summary.spec.mjs) |
 | R32 | 菜单与登录资格选权 | 权限目录和授权界面以已登记的登录资格为根，子菜单和按钮独立勾选。展开、折叠、搜索或切换应用保留已选项。已选摘要显示业务名称，登录资格优先。RBAC 菜单授予页面基础读取，按钮另授。侧栏、总览快捷入口和直达页面按当前实际路由权限开放。 | [应用和界面用例](requirements/applications-cases.md) | [目录、登录和菜单 HTTP](../backend/src/test/java/com/municipal/rbaccore/r32/R32PermissionNavigationHttpTest.java) · [角色已选名称 HTTP](../backend/src/test/java/com/municipal/rbaccore/r32/R32RolePermissionLabelsHttpTest.java) · [权限树渲染](../frontend/render-tests/r32-permission-tree.spec.mjs) · [导航渲染](../frontend/render-tests/r32-navigation.spec.mjs) · [树单元](../frontend/tests/r32-permission-tree.test.mjs) · [导航单元](../frontend/tests/r32-navigation.test.mjs) · [课程首次目录](../scripts/tests/test_r32_course_permission_tree.py) |
-| R33 | 查本人及人员有效权限 | 本人可查自己的角色和有效权限；操作人具相应详情读取权时可查员工的有效权限。应用内取有效来源并集。此项由 Task 8 交付。 | [应用和界面用例](requirements/applications-cases.md) | 待 Task 8 实现后接入测试 |
+| R33 | 查本人及人员有效权限 | 成功登录后可从左侧导航末尾的「个人中心」打开「我的权限」页面，查看自己的角色和有效权限；获授独立详情读取权时可查看全组织员工的有效权限，缺该权限时隐藏按钮且直接请求返回 403。按应用组织登录、菜单和按钮权限，同一应用取有效角色权限的去重并集，同名权限跨应用分别展示，每项返回来源角色及状态；区分缺读取权、无有效权限、应用停用与读取失败。 | [应用和界面用例](requirements/applications-cases.md) | [有效权限 HTTP](../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionHttpTest.java) · [本人及人员权限渲染](../frontend/render-tests/r33-effective-permissions.spec.mjs) |
 
 ## 8. 首次初始化与工程约束
 

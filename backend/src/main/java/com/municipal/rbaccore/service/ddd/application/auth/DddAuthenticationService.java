@@ -1,19 +1,18 @@
 package com.municipal.rbaccore.service.ddd.application.auth;
 
+import com.municipal.rbaccore.service.ddd.application.support.DddResults;
 import com.municipal.rbaccore.service.ddd.application.support.DddScope;
-import com.municipal.rbaccore.service.ddd.domain.model.Permission;
+import com.municipal.rbaccore.service.ddd.domain.model.AuthorizationFacts;
 import com.municipal.rbaccore.service.ddd.domain.model.User;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.AuthenticationPolicy;
-import com.municipal.rbaccore.service.ddd.domain.model.policy.AuthorizationPolicy;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.OrganizationPolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.AuthorizationRepository;
 import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.auth.*;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.resource.PermissionType;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.security.*;
 import java.util.Comparator;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +28,8 @@ public class DddAuthenticationService implements AuthenticationUseCase {
   private final IdentityTokenStore tokens;
   private final ManagementAuthorization authorization;
   private final RequestContext requests;
+  private final ManagedApplications applications;
+  private final ApiOperationCatalog operations;
   private final DddScope scope;
 
   /** 同一工号或手机号定位唯一启用账号，再依当前权限判断管理准入。 */
@@ -79,16 +80,13 @@ public class DddAuthenticationService implements AuthenticationUseCase {
     return result(active(require(header).id()));
   }
 
-  /** 本人权限只包含实际可达API的直接项，按稳定ID排序。 */
+  /** 跨已登记应用返回本人直接有效权限及来源角色，按稳定ID排序。 */
   @Override
-  public List<EffectivePermissionResult> myPermissions(String header) {
+  public EffectivePermissionsResult myPermissions(String header) {
     User.Key user = new User.Key(require(header).id());
-    return AuthorizationPolicy.effectivePermissions(
-            facts.facts(user).orElseThrow(BusinessException::unauthorized))
-        .stream()
-        .sorted(Comparator.comparing(Permission::id))
-        .map(this::permissionResult)
-        .toList();
+    AuthorizationFacts factsForUser =
+        facts.facts(user).orElseThrow(BusinessException::unauthorized);
+    return DddResults.permissionOverview(factsForUser, applications.codes(), operations);
   }
 
   /** 沿公共令牌存储幂等撤销会话。 */
@@ -123,17 +121,5 @@ public class DddAuthenticationService implements AuthenticationUseCase {
                     .thenComparing(RbacCatalog.Route::method))
             .toList());
     return identity;
-  }
-
-  /** 返回公共权限形状，关系编号和枚举显式处理。 */
-  private EffectivePermissionResult permissionResult(Permission permission) {
-    EffectivePermissionResult result = new EffectivePermissionResult();
-    result.setId(permission.id());
-    result.setSystemId(permission.system().id());
-    result.setParentId(permission.parentId());
-    result.setCode(permission.code());
-    result.setName(permission.name());
-    result.setType(PermissionType.valueOf(permission.type().name()));
-    return result;
   }
 }

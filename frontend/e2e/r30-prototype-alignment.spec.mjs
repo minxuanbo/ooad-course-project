@@ -36,7 +36,7 @@ test('TC-R30 原型五页与人员页在桌面和窄屏可用，刷新统一放�
   expect(errors).toEqual([])
 })
 
-test('TC-R30 缺少操作权限时按钮置灰，无映射读取权限时不请求详情', async ({ page }) => {
+test('TC-R30 缺少操作权限时隐藏按钮，无映射读取权限时不请求详情', async ({ page }) => {
   const { requests } = await preview(page, [
     'GET /api/roles',
     'GET /api/systems',
@@ -44,13 +44,13 @@ test('TC-R30 缺少操作权限时按钮置灰，无映射读取权限时不请�
   ])
   await page.goto('/roles')
   await expect(page.getByRole('button', { name: '查询', exact: true })).toBeEnabled()
-  await expect(page.getByRole('button', { name: '新建角色', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '新建角色', exact: true })).toHaveCount(0)
   const role = page.getByRole('row').filter({ hasText: 'SYSTEM_ADMIN' })
-  await expect(role.getByRole('button', { name: '编辑', exact: true })).toBeDisabled()
-  await expect(role.getByRole('button', { name: '查看权限', exact: true })).toBeDisabled()
+  await expect(role.getByRole('button', { name: '编辑', exact: true })).toHaveCount(0)
+  await expect(role.getByRole('button', { name: '查看权限', exact: true })).toHaveCount(0)
   await page.goto('/resources')
   await expect(page.getByText('当前没有读取映射的权限。')).toBeVisible()
-  await expect(page.getByRole('button', { name: '查看映射', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '查看映射', exact: true })).toHaveCount(0)
   expect(requests.some((item) => /^\/permissions\/\d+\/apis$/.test(item.path))).toBe(false)
 })
 

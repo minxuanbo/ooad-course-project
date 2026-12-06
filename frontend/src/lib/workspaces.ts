@@ -8,7 +8,11 @@ type WorkspaceDisplay = { path: string; label: string; group: string; icon?: str
 export type Workspace = WorkspaceDisplay & {
   global?: boolean
   managementLevel?: number
-} & ({ capability: string; resource?: false } | { resource: true })
+} & (
+  | { capability: string; resource?: false }
+  | { resource: true }
+  | { sessionOnly: true }
+)
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -42,6 +46,10 @@ export const workspaceNavigation = [
     capability: '/users',
   },
   {
+    path: '/my-permissions', label: '我的权限', group: '个人中心', icon: 'user',
+    sessionOnly: true,
+  },
+  {
     path: '/roles', label: '角色与权限', group: '权限管理', icon: 'shield',
     capability: '/roles',
   },
@@ -55,9 +63,10 @@ export const workspaceNavigation = [
   },
 ] as const satisfies readonly (Workspace & { icon: string })[]
 
-/** 入口依据实际路由和所需范围，人员页面仍兼容只有列表读取的角色。 */
+/** 本人页面只要求已确认的登录身份，业务工作区按路由权限和所需范围开放。 */
 export function canOpenWorkspace(workspace: Workspace, canRoute: CanRoute, user?: Pick<Identity, 'managementLevel'>) {
   if (workspace.managementLevel && user?.managementLevel !== workspace.managementLevel) return false
+  if ('sessionOnly' in workspace) return !!user
   return workspace.resource
     ? resourcePageAvailable(canRoute)
     : canRoute('GET', workspace.capability, workspace.global)

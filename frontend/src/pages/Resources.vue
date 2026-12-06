@@ -156,10 +156,14 @@ function edit(node: PermissionNode | ApiResource) {
   actionDenied.value = false
   confirmChange.value = false
 }
+function canEditResource(item: { api: boolean }) {
+  return canRoute('PATCH', item.api ? '/api-resources/{id}' : '/permissions/{id}', true)
+}
+
 /** 显式null表示根权限；父级和类型规则仍由后端事务独立检查。 */
 async function save() {
   const item = editing.value
-  if (!item || actionDenied.value || saving.value) return
+  if (!item || actionDenied.value || saving.value || !canEditResource(item)) return
   if (!confirmChange.value) {
     confirmChange.value = true
     return
@@ -265,19 +269,19 @@ onUnmounted(() => {
       </select>
     </form>
     <div class="resource-tabs" aria-label="资源分类">
-      <button
+      <button v-if="canRoute('GET', '/permissions/tree', true)"
         :class="{ active: tab === 'permissions' }"
         :aria-pressed="tab === 'permissions'"
-        :disabled="saving || !canRoute('GET', '/permissions/tree', true)"
+        :disabled="saving"
         :title="!canRoute('GET', '/permissions/tree', true) ? '没有读取菜单与按钮目录的权限' : ''"
         @click="selectTab('permissions')"
       >
         菜单与按钮
       </button>
-      <button
+      <button v-if="canRoute('GET', '/api-resources', true)"
         :class="{ active: tab === 'apis' }"
         :aria-pressed="tab === 'apis'"
-        :disabled="saving || !canRoute('GET', '/api-resources', true)"
+        :disabled="saving"
         :title="!canRoute('GET', '/api-resources', true) ? '没有查询API资源的权限' : ''"
         @click="selectTab('apis')"
       >
@@ -346,9 +350,9 @@ onUnmounted(() => {
               }}</span>
             </dd>
           </dl>
-          <button
+          <button v-if="canRoute('PATCH', '/permissions/{id}', true)"
             class="secondary"
-            :disabled="saving || !canRoute('PATCH', '/permissions/{id}', true)"
+            :disabled="saving"
             :title="!canRoute('PATCH', '/permissions/{id}', true) ? '没有编辑权限属性的权限' : ''"
             @click="edit(selected)"
           >
@@ -358,9 +362,9 @@ onUnmounted(() => {
             <h3>
               已映射API <span>{{ permissionApis?.length ?? '—' }}</span>
             </h3>
-            <button
+            <button v-if="canRoute('GET', '/permissions/{id}/apis', true)"
               class="text-button"
-              :disabled="busy || saving || !canRoute('GET', '/permissions/{id}/apis', true)"
+              :disabled="busy || saving"
               :title="!canRoute('GET', '/permissions/{id}/apis', true) ? '没有读取API映射的权限' : ''"
               @click="mapping = selected"
             >
@@ -427,9 +431,9 @@ onUnmounted(() => {
               </span>
             </td>
             <td>
-              <button
+              <button v-if="canRoute('PATCH', '/api-resources/{id}', true)"
                 class="text-button"
-                :disabled="saving || !canRoute('PATCH', '/api-resources/{id}', true)"
+                :disabled="saving"
                 :title="!canRoute('PATCH', '/api-resources/{id}', true) ? '没有启停API资源的权限' : ''"
                 @click="edit(item)"
               >
@@ -496,7 +500,7 @@ onUnmounted(() => {
         <button type="button" class="secondary" :disabled="saving" @click="editing = null">
           取消
         </button>
-        <button class="primary" :disabled="actionDenied || saving">
+        <button v-if="!actionDenied && canEditResource(editing)" class="primary" :disabled="saving">
           {{ confirmChange ? '确认保存共享配置' : '保存' }}
         </button>
       </footer>

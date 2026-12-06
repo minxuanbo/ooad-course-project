@@ -287,12 +287,12 @@ public abstract class ManagementHttpFixture {
     assertEquals(10001, bootstrap.initialize(TestProjectPaths.sources()).createdAssignments());
     assertEquals(5, roles.count());
     assertEquals(10001, jdbc.queryForObject("SELECT count(*) FROM user_roles", Integer.class));
-    assertEquals(34, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
+    assertEquals(36, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
     assertEquals(
         8,
         jdbc.queryForObject("SELECT count(*) FROM permissions WHERE type='MENU'", Integer.class));
     assertEquals(
-        33,
+        35,
         jdbc.queryForObject("SELECT count(*) FROM permissions WHERE type='BUTTON'", Integer.class));
     assertEquals(
         0,

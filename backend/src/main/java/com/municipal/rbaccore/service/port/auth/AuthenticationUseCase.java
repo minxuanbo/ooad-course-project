@@ -20,7 +20,7 @@ public interface AuthenticationUseCase {
   IdentityResult me(String header);
 
   /** 查询本人当前有效权限。 */
-  java.util.List<EffectivePermissionResult> myPermissions(String header);
+  EffectivePermissionsResult myPermissions(String header);
 
   /** 幂等撤销所带身份。 */
   void logout(String header);

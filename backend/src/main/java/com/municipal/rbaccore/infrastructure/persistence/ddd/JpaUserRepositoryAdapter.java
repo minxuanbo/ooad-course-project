@@ -1,7 +1,9 @@
 package com.municipal.rbaccore.infrastructure.persistence.ddd;
 
+import com.municipal.rbaccore.infrastructure.persistence.entity.ImportSourceEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.ImportSourceJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
@@ -15,6 +17,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
 
@@ -25,6 +28,7 @@ public class JpaUserRepositoryAdapter implements UserRepository {
   private final UserJpaRepository rows;
   private final RoleJpaRepository roles;
   private final DepartmentJpaRepository departments;
+  private final ImportSourceJpaRepository sources;
 
   /** 读取账号及目标保护需要的角色摘要。 */
   @Override
@@ -59,6 +63,25 @@ public class JpaUserRepositoryAdapter implements UserRepository {
         });
   }
 
+  /** 持久化新人员，只写账号、归属、状态和联系资料，角色由后续授权入口维护。 */
+  @Override
+  public User create(User user) {
+    return JpaWriteErrors.persist(
+        "人员",
+        false,
+        () -> {
+          UserEntity row =
+              new UserEntity(
+                  user.username(),
+                  user.passwordHash(),
+                  user.name(),
+                  departments.getReferenceById(user.department().id()),
+                  user.enabled());
+          row.updateProfile(user.phone(), user.position());
+          return JpaDomainMapper.person(rows.saveAndFlush(row));
+        });
+  }
+
   /** 先按领域给定部门集合过滤，再应用搜索、状态和分页。 */
   @Override
   public DomainPage<User> search(SearchCriteria.Users criteria) {
@@ -66,6 +89,7 @@ public class JpaUserRepositoryAdapter implements UserRepository {
       return new DomainPage<>(criteria.page(), criteria.size(), 0, List.of());
     }
     String text = JpaDomainQueries.pattern(criteria.q());
+    Long adminId = adminUserId();
     Specification<UserEntity> specification =
         (root, query, builder) -> {
           List<Predicate> clauses = new ArrayList<>();
@@ -79,10 +103,39 @@ public class JpaUserRepositoryAdapter implements UserRepository {
                   builder.like(builder.lower(root.get("username")), text, '\\')));
           if (criteria.enabled() != null)
             clauses.add(builder.equal(root.get("enabled"), criteria.enabled()));
+          applyPersonnelOrder(query, builder, root, adminId);
           return builder.and(clauses.toArray(Predicate[]::new));
         };
     return JpaDomainQueries.read(
-        rows, specification, criteria.page(), criteria.size(), this::loadPageRoles);
+        rows, specification, criteria.page(), criteria.size(), Sort.unsorted(), this::loadPageRoles);
+  }
+
+  /** 默认列表把独立初始化管理员放在数据库分页前首位，其余人员维持id稳定顺序。 */
+  private void applyPersonnelOrder(
+      jakarta.persistence.criteria.CriteriaQuery<?> query,
+      jakarta.persistence.criteria.CriteriaBuilder builder,
+      jakarta.persistence.criteria.Root<UserEntity> root,
+      Long adminId) {
+    // 计数查询的结果类型为Long，排序只用于内容查询，避免聚合查询携带无效ORDER BY。
+    if (query.getResultType() == Long.class || query.getResultType() == long.class) return;
+    if (adminId == null) {
+      query.orderBy(builder.asc(root.get("id")));
+      return;
+    }
+    query.orderBy(
+        builder.asc(
+            builder.selectCase()
+                .when(builder.equal(root.get("id"), adminId), 0)
+                .otherwise(1)),
+        builder.asc(root.get("id")));
+  }
+
+  /** 独立初始化账号唯一，按来源类别定位，不按自定义工号猜测身份。 */
+  private Long adminUserId() {
+    return sources.findAllByKind(ImportSourceEntity.Kind.BOOTSTRAP).stream()
+        .findFirst()
+        .map(source -> source.getUser().getId())
+        .orElse(null);
   }
 
   /** 批量读取同一页的角色，再依查询窗口原有顺序映射。 */

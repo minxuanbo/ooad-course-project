@@ -41,6 +41,9 @@ public final class RbacCatalog {
     definitions.put("rbac.departments.delete", List.of(route("DELETE", "/api/departments/{id}")));
     definitions.put("rbac.departments.tree.read", List.of(route("GET", "/api/departments/tree")));
     definitions.put("rbac.users.read", List.of(route("GET", "/api/users")));
+    definitions.put("rbac.users.create", List.of(route("POST", "/api/users")));
+    definitions.put(
+        "rbac.users.permissions.read", List.of(route("GET", "/api/users/{id}/permissions")));
     definitions.put("rbac.users.roles.read", List.of(route("GET", "/api/users/{id}/roles")));
     definitions.put(
         "rbac.users.roles.candidates.read",
@@ -104,6 +107,8 @@ public final class RbacCatalog {
         Map.entry("rbac.departments.delete", "删除空部门"),
         Map.entry("rbac.departments.tree.read", "查看部门树"),
         Map.entry("rbac.users.read", "查询人员"),
+        Map.entry("rbac.users.create", "新增员工"),
+        Map.entry("rbac.users.permissions.read", "查看人员有效权限"),
         Map.entry("rbac.users.roles.read", "查看人员角色"),
         Map.entry("rbac.users.roles.candidates.read", "查询可授予角色"),
         Map.entry("rbac.users.roles.write", "分配人员角色"),
@@ -141,7 +146,8 @@ public final class RbacCatalog {
   public static Map<String, List<Route>> menuRoutes() {
     return Map.of(
         "rbac.overview.menu", List.of(route("GET", "/api/overview")),
-        "rbac.workspace", List.of(route("GET", "/api/users"), route("GET", "/api/departments/tree")),
+        "rbac.workspace",
+            List.of(route("GET", "/api/users"), route("GET", "/api/departments/tree")),
         "rbac.departments.menu", List.of(route("GET", "/api/departments")),
         "rbac.roles.menu", List.of(route("GET", "/api/roles")),
         "rbac.resources.menu",
@@ -154,9 +160,17 @@ public final class RbacCatalog {
   /** 标识首次目录中已有对应页面菜单的基础读取编码。 */
   public static boolean isMenuBaseRead(String code, String menuCode) {
     return switch (code) {
-      case "rbac.overview.read", "rbac.users.read", "rbac.departments.tree.read",
-          "rbac.departments.read", "rbac.roles.read", "rbac.systems.read", "rbac.systems.page.read",
-          "rbac.resources.read", "rbac.apis.read", "rbac.logs.read" -> parentCode(code).equals(menuCode);
+      case "rbac.overview.read",
+          "rbac.users.read",
+          "rbac.departments.tree.read",
+          "rbac.departments.read",
+          "rbac.roles.read",
+          "rbac.systems.read",
+          "rbac.systems.page.read",
+          "rbac.resources.read",
+          "rbac.apis.read",
+          "rbac.logs.read" ->
+          parentCode(code).equals(menuCode);
       default -> false;
     };
   }
@@ -190,6 +204,8 @@ public final class RbacCatalog {
                         "rbac.systems.write",
                         "rbac.systems.remove",
                         "rbac.logs.read",
+                        "rbac.users.create",
+                        "rbac.users.permissions.read",
                         "rbac.users.disable",
                         "rbac.users.department.write",
                         "rbac.overview.read",

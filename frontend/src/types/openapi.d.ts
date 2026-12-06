@@ -69,8 +69,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 本人本系统有效权限
-         * @description 只返回实际有效权限；不补导航祖先，不直接推断具体API可调用性。 当前RBAC登录权限被撤销时返回403；仅返回实际有效权限，不自动补授菜单祖先。
+         * 本人跨应用有效权限
+         * @description 返回本人跨应用直接有效权限及关联应用和已授角色状态。RBAC登录资格撤销返回403。
          */
         get: operations["getMyPermissions"];
         put?: never;
@@ -114,7 +114,11 @@ export interface paths {
          */
         get: operations["listUsers"];
         put?: never;
-        post?: never;
+        /**
+         * 新增员工
+         * @description 录入工号、姓名、所属部门和初始口令，手机号与岗位沿用人员字段。锁后校验实际写入API、目标部门在本人管理子树内、部门未删除及工号/手机号跨用户唯一。口令只保存BCrypt哈希，响应与日志不含口令或手机号。课程档案独立维护，本入口不触碰课程身份。
+         */
+        post: operations["createUser"];
         delete?: never;
         options?: never;
         head?: never;
@@ -138,6 +142,26 @@ export interface paths {
          * @description 锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。全局自定义及应用预置角色仅可信根有效五级增删。部门自定义角色由所属或上级范围内领导按完整计划权限子集授撤。人员停用或调动按原级别和部门范围判断。
          */
         put: operations["replaceUserRoles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/users/${number}/permissions`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看人员有效权限
+         * @description 具有独立详情读取权限时可查询全组织员工的直接有效权限、已授角色和关联应用状态。缺权限返回403，未知人员返回404。
+         */
+        get: operations["getUserPermissions"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -801,7 +825,7 @@ export interface components {
         };
         IdentityVO: {
             id: number;
-            /** @description 工号，保留前导零；不另返回employeeNo或手机号 */
+            /** @description 工号，保留前导零；不另返回独立员工编号或手机号 */
             username: string;
             name: string;
             departmentId: number;
@@ -853,11 +877,23 @@ export interface components {
         PermissionVO: {
             id: number;
             systemId: number;
+            systemCode: string;
+            systemName: string;
+            systemEnabled: boolean;
             parentId: number | null;
             /** @enum {string} */
             type: "MENU" | "BUTTON" | "API";
             code: string;
             name: string;
+            /** @description 当前应用登记的登录资格 */
+            login: boolean;
+            sources: components["schemas"]["PermissionSourceVO"][];
+        };
+        PermissionSourceVO: {
+            roleId: number;
+            roleCode: string;
+            roleName: string;
+            roleEnabled: boolean;
         };
         ResourcePermissionVO: {
             id: number;
@@ -913,7 +949,7 @@ export interface components {
         };
         UserWithRolesVO: {
             id: number;
-            /** @description 工号，保留前导零；不另返回employeeNo或手机号 */
+            /** @description 工号，保留前导零；不另返回独立员工编号或手机号 */
             username: string;
             name: string;
             departmentId: number;
@@ -1058,6 +1094,18 @@ export interface components {
         };
         UserDepartmentDTO: {
             departmentId: number;
+        };
+        UserCreateDTO: {
+            /** @description 工号，去首尾空白后参与登录与唯一性检查 */
+            username: string;
+            /** @description 姓名，去首尾空白 */
+            name: string;
+            departmentId: number;
+            /** @description 初始口令按 UTF-8 计最多 72 字节，保持原值，不回显、不记录，服务端只保存哈希 */
+            password: string;
+            /** @description 手机号可选，空白不参与唯一性检查 */
+            phone?: string;
+            position?: string;
         };
         Error: {
             /** @enum {string} */
@@ -1218,7 +1266,14 @@ export interface components {
             /** @constant */
             code: "OK";
             message: string;
-            data: components["schemas"]["PermissionVO"][];
+            data: {
+                /** @description 去重后的直接有效权限 */
+                permissions: components["schemas"]["PermissionVO"][];
+                /** @description 已分配角色及其当前启停状态 */
+                roles: components["schemas"]["PermissionSourceVO"][];
+                /** @description 已分配角色关联的应用及当前状态，包含停用项 */
+                applications: components["schemas"]["SystemVO"][];
+            };
             requestId: string;
         };
         DepartmentListResponse: {
@@ -1853,6 +1908,84 @@ export interface operations {
             };
         };
     };
+    createUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCreateDTO"];
+            };
+        };
+        responses: {
+            /** @description 创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserWithRolesVOResponse"];
+                };
+            };
+            /** @description 输入格式/字段长度或标识约束错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 目标部门不存在或已删除 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 工号或手机号冲突；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getUserRoles: {
         parameters: {
             query?: never;
@@ -1984,6 +2117,74 @@ export interface operations {
             };
             /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getUserPermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionListResponse"];
+                };
+            };
+            /** @description 输入格式错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前管理准入或实际读取授权不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 指定人员不存在 */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

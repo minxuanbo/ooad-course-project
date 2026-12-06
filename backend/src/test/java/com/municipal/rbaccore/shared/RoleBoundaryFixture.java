@@ -158,7 +158,8 @@ public abstract class RoleBoundaryFixture {
               users,
               authority,
               roles,
-              departments);
+              departments,
+              mock(PasswordHashing.class));
     }
   }
 

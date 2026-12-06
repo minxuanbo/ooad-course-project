@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { disabled, fixture } from './permission-actions.fixture.mjs'
+import { hidden, fixture } from './permission-actions.fixture.mjs'
 
 test('TC-R32 人员菜单基础读取与侧栏、快捷入口和直达规则保持一致', async ({ page }) => {
   const state = await fixture(page, [
@@ -18,8 +18,8 @@ test('TC-R32 人员菜单基础读取与侧栏、快捷入口和直达规则保�
   const row = page.getByRole('row').filter({ hasText: 'fixture-member' })
   await expect(row).toBeVisible()
   await expect(page.getByRole('combobox', { name: '部门及下级' })).toBeEnabled()
-  await disabled(row.getByRole('button', { name: '停用', exact: true }))
-  await disabled(row.getByRole('button', { name: '调动归属', exact: true }))
+  await hidden(row.getByRole('button', { name: '停用', exact: true }))
+  await hidden(row.getByRole('button', { name: '调动归属', exact: true }))
   expect(state.calls.some(({ path }) => path === '/api/departments/tree')).toBe(true)
   expect(state.calls.some(({ path }) => path === '/api/departments')).toBe(false)
   expect(state.calls.every(({ method, path }) => method === 'GET' || path === '/api/auth/login')).toBe(true)
@@ -91,7 +91,7 @@ test('TC-R32 仍可访问人员菜单时仅停用失败，保留操作对话框'
   const confirm = dialog.getByRole('button', { name: '确认停用', exact: true })
   await confirm.click()
   await expect(dialog).toContainText('测试权限已撤销')
-  await expect(confirm).toBeDisabled()
+  await expect(confirm).toHaveCount(0)
   await expect(row).toContainText('启用')
   expect(state.calls.filter(({ method }) => method === 'PATCH')).toHaveLength(1)
 })
@@ -199,7 +199,7 @@ test('TC-R32 重新核验确认撤销角色权限读取时，只关闭原授权�
   await page.unroute('**/api/me', identityUnavailable)
   await retry.click()
   await expect(page.getByRole('row').filter({ hasText: '测试角色' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '查看权限', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '查看权限', exact: true })).toHaveCount(0)
   await expect(page.locator('dialog')).toHaveCount(0)
 })
 
@@ -232,7 +232,7 @@ for (const revoked of ['菜单与按钮', 'API资源']) {
 
     await expect(page.locator('dialog')).toHaveCount(0)
     await expect(oldContent).toHaveCount(0)
-    await expect(page.getByRole('button', { name: revoked, exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: revoked, exact: true })).toHaveCount(0)
     const remaining = revokesTree ? 'API资源' : '菜单与按钮'
     await expect(page.getByRole('button', { name: remaining, exact: true })).toHaveAttribute('aria-pressed', 'true')
     if (revokesTree) await expect(page.getByRole('row').filter({ hasText: '/fixture' })).toBeVisible()
@@ -252,7 +252,7 @@ test('TC-R32 撤销映射读取时关闭旧映射编辑器并清除关联详情'
   grants.splice(grants.indexOf(mappingRead), 1)
   await page.getByRole('button', { name: '查看映射', exact: true }).click()
 
-  await expect(page.getByRole('button', { name: '查看映射', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '查看映射', exact: true })).toHaveCount(0)
   await expect(page.locator('dialog')).toHaveCount(0)
   await expect(currentMapping).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '已映射API —' })).toBeVisible()

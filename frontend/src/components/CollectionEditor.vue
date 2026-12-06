@@ -227,8 +227,8 @@ onUnmounted(() => {
               {{ labels.get(id) || (canBrowseCandidates ? `ID ${id}（不在当前候选）` : `ID ${id}`) }}
               <small v-if="displayedKinds.has(id)">{{ displayedKinds.get(id) }}</small>
               <small v-if="locked.has(id)">（锁定，保留现有授权）</small>
-              <button
-                :disabled="saving || readonly || accessDenied || locked.has(id)"
+              <button v-if="!readonly && !accessDenied && !locked.has(id)"
+                :disabled="saving"
                 :title="locked.has(id) ? '锁定项必须保留现有授权' : readonly ? '当前仅可查看，不能移除' : ''"
                 :aria-label="'移除ID ' + id"
                 @click="toggle(id, false)"
@@ -264,11 +264,11 @@ onUnmounted(() => {
             搜索候选
             <input v-model="q" :disabled="!canBrowseCandidates || accessDenied || saving" maxlength="100" placeholder="名称或编码" />
           </label>
-          <button v-if="kind !== 'permissions'" class="secondary" :disabled="!canBrowseCandidates || accessDenied || saving || loading || candidateBusy">查询</button>
+          <button v-if="(kind !== 'permissions') && (canBrowseCandidates && !accessDenied)" class="secondary" :disabled="saving || loading || candidateBusy">查询</button>
         </form>
         <p v-if="candidateError" class="error" role="alert">
           {{ candidateError }}
-          <button class="secondary" :disabled="!canBrowseCandidates || accessDenied || saving || candidateBusy" @click="loadCandidates(page)">重试候选</button>
+          <button v-if="canBrowseCandidates && !accessDenied" class="secondary" :disabled="saving || candidateBusy" @click="loadCandidates(page)">重试候选</button>
         </p>
         <p v-if="candidateBusy" role="status">正在读取候选…</p>
         <div v-else-if="canBrowseCandidates" class="candidate-list">
@@ -337,9 +337,9 @@ onUnmounted(() => {
       <button class="secondary" :disabled="saving" @click="emit('close')">
         {{ readonly ? '关闭' : '取消' }}
       </button>
-      <button
+      <button v-if="!readonly && !accessDenied"
         class="primary"
-        :disabled="readonly || !ready || loading || saving || accessDenied"
+        :disabled="!ready || loading || saving"
         :title="readonly ? '当前仅可查看，没有保存权限' : ''"
         @click="save"
       >

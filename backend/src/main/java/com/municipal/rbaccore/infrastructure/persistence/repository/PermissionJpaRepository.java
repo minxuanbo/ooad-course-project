@@ -28,7 +28,8 @@ public interface PermissionJpaRepository extends JpaRepository<PermissionEntity,
   @Query(
       "select distinct p from UserEntity u join u.roles r join r.permissions p where u.id=:userId"
           + " and r.id in :roleIds and u.enabled=true and r.enabled=true and p.enabled=true and"
-          + " (p.system.enabled=true or p.system.code<>'rbac') and p.system.code in :systems order by p.id")
+          + " (p.system.enabled=true or p.system.code<>'rbac') and p.system.code in :systems order"
+          + " by p.id")
   List<PermissionEntity> plannedPermissions(
       Long userId, java.util.Set<Long> roleIds, java.util.Set<String> systems);
 
@@ -45,4 +46,10 @@ public interface PermissionJpaRepository extends JpaRepository<PermissionEntity,
           + " p.system.code=:system order by p.id")
   List<PermissionEntity> effectivePermissions(
       Long userId, java.util.Set<Long> roleIds, String system);
+
+  /** 一次读取已授角色的权限关联，停用项用于展示状态。 */
+  @Query(
+      "select p, r from UserEntity u join u.roles r join r.permissions p where u.id=:userId"
+          + " and p.system.code in :systems order by p.id, r.id")
+  List<Object[]> permissionsWithAssignedRoles(Long userId, java.util.Set<String> systems);
 }
