@@ -4,7 +4,7 @@ import Modal from './Modal.vue'
 import { api } from '../api.ts'
 import { errorStatus } from '../lib/http-error.ts'
 import { errorText, RequestGeneration } from '../lib/presentation.ts'
-import type { Schema } from '../types/contracts'
+import type { ApiData, Schema } from '../types/contracts'
 
 type Permission = Schema<'PermissionVO'>
 const props = defineProps<{ title: string; userId?: number }>()
@@ -13,19 +13,29 @@ const generation = new RequestGeneration()
 const loading = ref(true)
 const error = ref('')
 const denied = ref(false)
-const items = ref<Permission[]>([])
-const kindLabel: Record<Permission['type'], string> = { MENU: '菜单', BUTTON: '按钮', API: '接口' }
-/** 按应用分组，同名权限跨应用分别展示；停用应用显式标注状态。 */
+const details = ref<ApiData<'/me/permissions', 'GET'> | null>(null)
+const kindLabel: Record<Permission['type'], string> = {
+  MENU: '菜单',
+  BUTTON: '按钮',
+  API: '接口',
+}
+
+/** 权限按应用分组，应用组包含当前停用项，已授角色状态独立显示。 */
 const groups = computed(() => {
-  const bySystem = new Map<string, { key: string; name: string; enabled: boolean; items: Permission[] }>()
-  for (const item of items.value) {
-    const key = item.systemCode
-    const group = bySystem.get(key) ?? { key, name: item.systemName, enabled: item.systemEnabled, items: [] }
-    group.items.push(item)
-    bySystem.set(key, group)
+  if (!details.value) return []
+  const bySystem = new Map<number, Permission[]>()
+  for (const item of details.value.permissions) {
+    const items = bySystem.get(item.systemId) ?? []
+    items.push(item)
+    bySystem.set(item.systemId, items)
   }
-  return [...bySystem.values()]
+  return details.value.applications.map((system) => ({
+    ...system,
+    items: (bySystem.get(system.id) ?? []).sort((left, right) => Number(right.login) - Number(left.login)),
+  }))
 })
+
+/** 丢弃弹窗关闭后到达的旧请求。 */
 async function load() {
   const version = generation.next()
   loading.value = true
@@ -36,10 +46,10 @@ async function load() {
       ? ('/me/permissions' as const)
       : (`/users/${props.userId}/permissions` as const)
     const value = await api(path)
-    if (generation.current(version)) items.value = value
+    if (generation.current(version)) details.value = value
   } catch (e) {
     if (generation.current(version)) {
-      items.value = []
+      details.value = null
       error.value = errorText(e)
       denied.value = errorStatus(e) === 403
     }
@@ -56,21 +66,37 @@ onUnmounted(() => generation.cancel())
     <p v-if="loading" role="status">正在读取有效权限…</p>
     <p v-else-if="error" class="error" role="alert">
       {{ denied ? '当前没有查看该人员有效权限的权限。' : error }}
-      <button class="secondary" @click="load">重试</button>
+      <button v-if="!denied" class="secondary" @click="load">重试</button>
     </p>
-    <p v-else-if="!items.length" class="muted">当前没有任何有效权限。</p>
-    <div v-else class="permission-groups">
-      <section v-for="group in groups" :key="group.key" class="card panel">
+    <div v-else-if="details" class="permission-groups">
+      <section v-if="details.roles.length" class="card panel" aria-label="已授角色">
+        <h3>已授角色</h3>
+        <div class="permission-sources">
+          <span
+            v-for="role in details.roles"
+            :key="role.roleId"
+            class="badge"
+            :class="role.roleEnabled ? 'blue' : 'red'"
+          >
+            {{ role.roleName }} · {{ role.roleEnabled ? '启用' : '停用' }}
+          </span>
+        </div>
+      </section>
+      <p v-if="!details.permissions.length" class="muted">当前没有任何有效权限。</p>
+      <section v-for="group in groups" :key="group.id" class="card panel">
         <h3>
-          {{ group.name || group.key }}
-          <small>{{ group.key }}</small>
-          <span class="badge" :class="group.enabled ? 'green' : 'red'">{{ group.enabled ? '启用' : '停用' }}</span>
+          {{ group.name }}
+          <small>{{ group.code }}</small>
+          <span class="badge" :class="group.enabled && group.connectionStatus === 'CONNECTED' ? 'green' : 'red'">
+            {{ !group.enabled ? '停用' : group.connectionStatus === 'CONNECTED' ? '启用' : '待接入' }}
+          </span>
         </h3>
+        <p v-if="!group.items.length" class="muted">该应用当前没有有效权限。</p>
         <ul class="permission-list">
           <li v-for="item in group.items" :key="item.id">
             <div class="permission-line">
               <strong>{{ item.name }}</strong>
-              <small>{{ kindLabel[item.type] }} · {{ item.code }}</small>
+              <small>{{ item.login ? '登录资格' : kindLabel[item.type] }} · {{ item.code }}</small>
             </div>
             <div class="permission-sources">
               <span class="muted">来源：</span>

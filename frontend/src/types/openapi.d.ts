@@ -69,8 +69,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 本人本系统有效权限
-         * @description 只返回实际有效权限；不补导航祖先，不直接推断具体API可调用性。 当前RBAC登录权限被撤销时返回403；仅返回实际有效权限，不自动补授菜单祖先。
+         * 本人跨应用有效权限
+         * @description 返回本人跨应用直接有效权限及关联应用和已授角色状态。RBAC登录资格撤销返回403。
          */
         get: operations["getMyPermissions"];
         put?: never;
@@ -158,7 +158,7 @@ export interface paths {
         };
         /**
          * 查看人员有效权限
-         * @description 具详情读取权时按全组织查询规则返回指定人员的有效权限。按应用组织登录、菜单和按钮权限，同一应用取有效角色权限的去重并集，同名权限跨应用分别展示，每项返回来源角色及状态。缺读取权403，无有效权限为空数组，停用应用不参与，未知人员404。
+         * @description 具有独立详情读取权限时可查询全组织员工的直接有效权限、已授角色和关联应用状态。缺权限返回403，未知人员返回404。
          */
         get: operations["getUserPermissions"];
         put?: never;
@@ -885,6 +885,8 @@ export interface components {
             type: "MENU" | "BUTTON" | "API";
             code: string;
             name: string;
+            /** @description 当前应用登记的登录资格 */
+            login: boolean;
             sources: components["schemas"]["PermissionSourceVO"][];
         };
         PermissionSourceVO: {
@@ -1099,7 +1101,7 @@ export interface components {
             /** @description 姓名，去首尾空白 */
             name: string;
             departmentId: number;
-            /** @description 初始口令不trim，不回显、不记录，服务端只保存哈希 */
+            /** @description 初始口令按 UTF-8 计最多 72 字节，保持原值，不回显、不记录，服务端只保存哈希 */
             password: string;
             /** @description 手机号可选，空白不参与唯一性检查 */
             phone?: string;
@@ -1264,7 +1266,14 @@ export interface components {
             /** @constant */
             code: "OK";
             message: string;
-            data: components["schemas"]["PermissionVO"][];
+            data: {
+                /** @description 去重后的直接有效权限 */
+                permissions: components["schemas"]["PermissionVO"][];
+                /** @description 已分配角色及其当前启停状态 */
+                roles: components["schemas"]["PermissionSourceVO"][];
+                /** @description 已分配角色关联的应用及当前状态，包含停用项 */
+                applications: components["schemas"]["SystemVO"][];
+            };
             requestId: string;
         };
         DepartmentListResponse: {

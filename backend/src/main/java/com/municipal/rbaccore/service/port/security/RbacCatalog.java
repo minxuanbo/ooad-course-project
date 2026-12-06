@@ -146,7 +146,8 @@ public final class RbacCatalog {
   public static Map<String, List<Route>> menuRoutes() {
     return Map.of(
         "rbac.overview.menu", List.of(route("GET", "/api/overview")),
-        "rbac.workspace", List.of(route("GET", "/api/users"), route("GET", "/api/departments/tree")),
+        "rbac.workspace",
+            List.of(route("GET", "/api/users"), route("GET", "/api/departments/tree")),
         "rbac.departments.menu", List.of(route("GET", "/api/departments")),
         "rbac.roles.menu", List.of(route("GET", "/api/roles")),
         "rbac.resources.menu",
@@ -159,9 +160,17 @@ public final class RbacCatalog {
   /** 标识首次目录中已有对应页面菜单的基础读取编码。 */
   public static boolean isMenuBaseRead(String code, String menuCode) {
     return switch (code) {
-      case "rbac.overview.read", "rbac.users.read", "rbac.departments.tree.read",
-          "rbac.departments.read", "rbac.roles.read", "rbac.systems.read", "rbac.systems.page.read",
-          "rbac.resources.read", "rbac.apis.read", "rbac.logs.read" -> parentCode(code).equals(menuCode);
+      case "rbac.overview.read",
+          "rbac.users.read",
+          "rbac.departments.tree.read",
+          "rbac.departments.read",
+          "rbac.roles.read",
+          "rbac.systems.read",
+          "rbac.systems.page.read",
+          "rbac.resources.read",
+          "rbac.apis.read",
+          "rbac.logs.read" ->
+          parentCode(code).equals(menuCode);
       default -> false;
     };
   }

@@ -1,8 +1,8 @@
 package com.municipal.rbaccore.api.user;
 
 import cn.edu.xmu.clonefactory.util.CloneFactory;
-import com.municipal.rbaccore.api.auth.vo.EffectivePermissionSourceVO;
-import com.municipal.rbaccore.api.auth.vo.EffectivePermissionVO;
+import com.municipal.rbaccore.api.auth.vo.EffectivePermissionsMapping;
+import com.municipal.rbaccore.api.auth.vo.EffectivePermissionsVO;
 import com.municipal.rbaccore.api.role.vo.RoleVO;
 import com.municipal.rbaccore.api.shared.ApiLimits;
 import com.municipal.rbaccore.api.user.dto.UserAssignableQueryDTO;
@@ -17,7 +17,6 @@ import com.municipal.rbaccore.api.user.vo.UserPageVO;
 import com.municipal.rbaccore.api.user.vo.UserRolesVO;
 import com.municipal.rbaccore.api.user.vo.UserVO;
 import com.municipal.rbaccore.api.user.vo.UserWithRolesVO;
-import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
 import com.municipal.rbaccore.service.port.role.RoleResult;
 import com.municipal.rbaccore.service.port.security.Managed;
 import com.municipal.rbaccore.service.port.user.AssignableRolePageResult;
@@ -113,14 +112,14 @@ public class UserController {
 
   /** 具详情读取权时查看指定人员的有效权限及来源角色。 */
   @GetMapping("/users/{id}/permissions")
-  public List<EffectivePermissionVO> permissions(
+  public EffectivePermissionsVO permissions(
       @RequestHeader(value = "Authorization", required = false)
       String header,
       @PathVariable
       @Positive
       @Max(ApiLimits.MAX_ID)
       Long id) {
-    return service.effectivePermissions(header, id).stream().map(this::permissionView).toList();
+    return EffectivePermissionsMapping.view(service.effectivePermissions(header, id));
   }
 
   /** 候选角色由服务端按目标范围及本人最新有效权限计算，前端不提交候选。 */
@@ -198,13 +197,4 @@ public class UserController {
     return CloneFactory.copy(new RoleVO(), result);
   }
 
-  /** 来源角色列表无法由课程映射器按同名字段展开，显式逐项映射。 */
-  private EffectivePermissionVO permissionView(EffectivePermissionResult result) {
-    EffectivePermissionVO view = CloneFactory.copy(new EffectivePermissionVO(), result);
-    view.setSources(
-        result.getSources().stream()
-            .map(source -> CloneFactory.copy(new EffectivePermissionSourceVO(), source))
-            .toList());
-    return view;
-  }
 }

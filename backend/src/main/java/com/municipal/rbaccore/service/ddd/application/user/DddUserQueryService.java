@@ -2,14 +2,14 @@ package com.municipal.rbaccore.service.ddd.application.user;
 
 import com.municipal.rbaccore.service.ddd.application.support.*;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
-import com.municipal.rbaccore.service.ddd.domain.model.policy.AuthorizationPolicy;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.OrganizationPolicy;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.RoleAssignmentPolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.AuthorizationRepository;
 import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
-import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
+import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.user.*;
 import java.util.List;
@@ -28,6 +28,7 @@ public class DddUserQueryService implements UserQueryUseCase {
   private final UserRepository users;
   private final AuthorizationRepository authorization;
   private final ManagedApplications applications;
+  private final ApiOperationCatalog operations;
   private final DddScope scope;
   private final DddDepartmentView departments;
 
@@ -45,12 +46,19 @@ public class DddUserQueryService implements UserQueryUseCase {
     User actor = actor(header);
     OrganizationFacts facts = scope.facts();
     OrganizationFacts.Scope visible = scope.directory(facts, query.getDepartmentId());
-    OrganizationFacts.Scope selected = UserQuery.DIRECT.equals(query.getDepartmentScope())
-        ? new OrganizationFacts.Scope(Set.of(query.getDepartmentId())) : visible;
+    OrganizationFacts.Scope selected =
+        UserQuery.DIRECT.equals(query.getDepartmentScope())
+            ? new OrganizationFacts.Scope(Set.of(query.getDepartmentId()))
+            : visible;
     DomainPage<User> page =
         users.search(
             new SearchCriteria.Users(
-                selected, query.getQ(), query.getEnabled(), query.getRoleId(), query.getPage(), query.getSize()));
+                selected,
+                query.getQ(),
+                query.getEnabled(),
+                query.getRoleId(),
+                query.getPage(),
+                query.getSize()));
     Long own = actor.department().id();
     boolean global = OrganizationPolicy.global(facts, own);
     OrganizationFacts.Scope writable = OrganizationPolicy.scope(facts, own);
@@ -68,16 +76,15 @@ public class DddUserQueryService implements UserQueryUseCase {
         page.size());
   }
 
-  /** 按全组织读取规则查询指定人员有效权限，未知目标对获准调用者返回404。 */
+  /** 先校验实际详情读取权限，再从领域仓储读取员工授权事实。 */
   @Override
-  public List<EffectivePermissionResult> effectivePermissions(String header, Long id) {
-    actor(header);
-    AuthorizationFacts targetFacts =
+  public EffectivePermissionsResult effectivePermissions(String header, Long id) {
+    authentication.require(header);
+    AuthorizationFacts target =
         authorization
             .facts(new User.Key(id))
             .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "人员不存在"));
-    return DddResults.effectivePermissions(
-        AuthorizationPolicy.directPermissionsWithSources(targetFacts, applications.codes()));
+    return DddResults.permissionOverview(target, applications.codes(), operations);
   }
 
   /** 最新有效身份只在本次查询中复用。 */

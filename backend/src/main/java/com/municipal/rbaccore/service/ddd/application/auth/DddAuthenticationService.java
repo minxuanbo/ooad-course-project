@@ -5,15 +5,14 @@ import com.municipal.rbaccore.service.ddd.application.support.DddScope;
 import com.municipal.rbaccore.service.ddd.domain.model.AuthorizationFacts;
 import com.municipal.rbaccore.service.ddd.domain.model.User;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.AuthenticationPolicy;
-import com.municipal.rbaccore.service.ddd.domain.model.policy.AuthorizationPolicy;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.OrganizationPolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.AuthorizationRepository;
 import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.auth.*;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.security.*;
 import java.util.Comparator;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +29,7 @@ public class DddAuthenticationService implements AuthenticationUseCase {
   private final ManagementAuthorization authorization;
   private final RequestContext requests;
   private final ManagedApplications applications;
+  private final ApiOperationCatalog operations;
   private final DddScope scope;
 
   /** 同一工号或手机号定位唯一启用账号，再依当前权限判断管理准入。 */
@@ -82,12 +82,11 @@ public class DddAuthenticationService implements AuthenticationUseCase {
 
   /** 跨已登记应用返回本人直接有效权限及来源角色，按稳定ID排序。 */
   @Override
-  public List<EffectivePermissionResult> myPermissions(String header) {
+  public EffectivePermissionsResult myPermissions(String header) {
     User.Key user = new User.Key(require(header).id());
     AuthorizationFacts factsForUser =
         facts.facts(user).orElseThrow(BusinessException::unauthorized);
-    return DddResults.effectivePermissions(
-        AuthorizationPolicy.directPermissionsWithSources(factsForUser, applications.codes()));
+    return DddResults.permissionOverview(factsForUser, applications.codes(), operations);
   }
 
   /** 沿公共令牌存储幂等撤销会话。 */

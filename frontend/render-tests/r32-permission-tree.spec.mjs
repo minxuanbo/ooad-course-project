@@ -83,7 +83,7 @@ test('TC-R32 只读角色摘要优先显示登录及已有菜单和按钮', asyn
   await expect(items.nth(1)).toContainText('菜单')
   await expect(items.nth(2)).toContainText('下载文档')
   await expect(items.nth(2)).toContainText('按钮')
-  await expect(dialog.getByRole('button', { name: '保存完整集合' })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: '保存完整集合' })).toHaveCount(0)
   expect(requests).not.toContain('/api/permissions/tree')
 })
 

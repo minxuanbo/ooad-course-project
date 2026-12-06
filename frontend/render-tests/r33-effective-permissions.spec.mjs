@@ -14,13 +14,15 @@ test('TC-R33 本人有效权限按应用分组并显示来源角色状态', asyn
   await expect(dialog).toContainText('测试角色')
   await expect(dialog).toContainText('课程系统')
   // 停用应用与停用来源角色分别标注停用。
-  await expect(dialog.getByText('停用', { exact: false }).first()).toBeVisible()
+  await expect(dialog.getByText('停用', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('课程角色 · 停用', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('登录资格', { exact: false })).toBeVisible()
   expect(state.denied).toEqual([])
   expect(state.errors).toEqual([])
 })
 
 /** 具读取权时可查看指定人员的有效权限及来源。 */
-test('TC-R33 查看人员有效权限显示来源角色', async ({ page }) => {
+test('TC-R33 可查看不同部门人员的有效权限和来源角色', async ({ page }) => {
   const state = await fixture(page, [...BASE_GRANTS, 'GET /api/users/{id}/permissions'])
   await page.getByRole('navigation').getByRole('link', { name: '人员管理', exact: true }).click()
   const row = page.getByRole('row').filter({ hasText: 'fixture-member' })
@@ -29,18 +31,23 @@ test('TC-R33 查看人员有效权限显示来源角色', async ({ page }) => {
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('查询人员')
   await expect(dialog).toContainText('测试角色')
+  await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
+  const other = page.getByRole('row').filter({ hasText: 'outside-member' })
+  await other.getByRole('button', { name: '有效权限', exact: true }).click()
+  const otherDialog = page.getByRole('dialog', { name: '范围外员工 · 有效权限', exact: true })
+  await expect(otherDialog).toContainText('测试角色')
+  expect(state.calls.some(call => call.path === '/api/users/3/permissions')).toBe(true)
   expect(state.denied).toEqual([])
   expect(state.errors).toEqual([])
 })
 
-/** 缺读取权时按钮禁用，原生点击也不发起人员权限请求。 */
-test('TC-R33 缺少读取权时有效权限入口禁用', async ({ page }) => {
+/** 缺读取权时隐藏按钮且不发起人员权限请求。 */
+test('TC-R33 缺少读取权时隐藏有效权限入口', async ({ page }) => {
   const state = await fixture(page, BASE_GRANTS)
   await page.getByRole('navigation').getByRole('link', { name: '人员管理', exact: true }).click()
-  const row = page.getByRole('row').filter({ hasText: 'fixture-member' })
-  const button = row.getByRole('button', { name: '有效权限', exact: true })
-  await expect(button).toBeDisabled()
-  await button.evaluate((element) => element.click())
+  await expect(page.getByRole('row').filter({ hasText: 'fixture-member' })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'outside-member' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '有效权限', exact: true })).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(state.calls.some((call) => /\/users\/\d+\/permissions$/.test(call.path))).toBe(false)
   expect(state.denied).toEqual([])
@@ -59,7 +66,7 @@ test('TC-R33 区分无有效权限与读取失败', async ({ page }) => {
   expect(empty.denied).toEqual([])
 })
 
-test('TC-R33 读取失败显示无权限提示并可重试', async ({ page }) => {
+test('TC-R33 读取授权失效时显示拒绝且隐藏重试按钮', async ({ page }) => {
   const denied = await fixture(page, [...BASE_GRANTS, 'GET /api/users/{id}/permissions'], {
     permissionStatus: 403,
   })
@@ -68,6 +75,35 @@ test('TC-R33 读取失败显示无权限提示并可重试', async ({ page }) =>
     .getByRole('button', { name: '有效权限', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('当前没有查看该人员有效权限的权限。')
-  await expect(dialog.getByRole('button', { name: '重试', exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '重试', exact: true })).toHaveCount(0)
   expect(denied.errors).toEqual([])
+})
+
+/** 读取失败与授权拒绝、空集合各有独立反馈。 */
+test('TC-R33 服务器读取失败单独提示且允许重试', async ({ page }) => {
+  await fixture(page, [...BASE_GRANTS, 'GET /api/users/{id}/permissions'], { permissionStatus: 500 })
+  await page.getByRole('link', { name: '人员管理', exact: true }).click()
+  await page.getByRole('row').filter({ hasText: 'fixture-member' })
+    .getByRole('button', { name: '有效权限', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('alert')).toContainText('测试服务器读取失败')
+  await expect(dialog.getByRole('button', { name: '重试', exact: true })).toBeVisible()
+})
+
+/** 会话失效后不在登录页遗留前一身份的详情。 */
+test('TC-R33 会话失效清除已加载的本人权限弹窗', async ({ page }) => {
+  await fixture(page, BASE_GRANTS)
+  let releaseResponse
+  const delayed = new Promise(resolve => { releaseResponse = resolve })
+  await page.route(url => url.pathname === '/api/users', async route => {
+    await delayed
+    await route.fulfill({ status: 401, json: { code: 'AUTHENTICATION_REQUIRED' } })
+  })
+  await page.getByRole('link', { name: '人员管理', exact: true }).click()
+  await page.getByRole('button', { name: '我的权限', exact: true }).click()
+  const drawer = page.getByRole('dialog', { name: '我的有效权限', exact: true })
+  await expect(drawer).toContainText('测试角色')
+  releaseResponse()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(drawer).toHaveCount(0)
 })

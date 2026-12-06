@@ -1,4 +1,4 @@
-# R01–R38 逐条覆盖核验
+# R01–R40 逐条覆盖核验
 
 每条以 TC-R 编号列出已核对的等价类、实际入口和可观察断言。源码链接以整份文件为目标，正文写明场景或测试方法。各主题用例保留操作前置、输入及预期。 [需求与用例索引](../requirements.md)
 
@@ -168,7 +168,7 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 ### R30 · 按授权进入页面与使用操作
 
-- **TC-R30，导航准入、只读与撤权。** Vue 实际页面从登录、侧栏和直达路由操作。导航白盒 `导航仅请求一次本人能力，下一导航仍读取最新撤权结果` 断言 `/api/me` 重读和路由重定向。构建渲染模拟资源只读、无映射读权和保存收到 403，分别断言置灰、不发无权请求及立即刷新能力。无权写的服务端结果由 R05/R08 HTTP 契约验证。 [导航单测](../../frontend/tests/r30-navigation.test.mjs) · [页面构建渲染](../../frontend/render-tests/r30-permission-actions.spec.mjs) · [管理授权 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r05/R05ManagementAuthorizationHttpTest.java)
+- **TC-R30，导航准入、只读与撤权。** Vue 实际页面从登录、侧栏和直达路由操作。导航白盒 `导航仅请求一次本人能力，下一导航仍读取最新撤权结果` 断言 `/api/me` 重读和路由重定向。构建渲染模拟资源只读、无映射读权和保存收到 403，分别断言隐藏、无权请求缺席及立即刷新能力。无权写的服务端结果由 R05/R08 HTTP 契约验证。 [导航单测](../../frontend/tests/r30-navigation.test.mjs) · [页面构建渲染](../../frontend/render-tests/r30-permission-actions.spec.mjs) · [管理授权 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r05/R05ManagementAuthorizationHttpTest.java)
 - **TC-R30，失败、零项与布局。** 读取失败不会把旧映射或零项当成功，撤权后旧按钮关闭，恢复可重试。独立 Chrome 场景在 390–1280 px 检验管理路由可见及无页面横向溢出，通过真实 `GET/PUT /api/users/{id}/roles` 在模拟失败后回读原授权 `[4]`，重试成功后回读 `[4,8]`。页面提示、布局和浏览器状态需要浏览器断言，后端 HTTP 只验证实际权限和持久状态。 [资源视图单测](../../frontend/tests/r30-resource-workspace.test.mjs) · [浏览器验收](../../frontend/e2e/r30-structured.spec.mjs)
 
 ### R31 · 保留跨应用选权草稿
@@ -183,18 +183,18 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 ### R33 · 查本人及人员有效权限
 
-- **TC-R33-A，本人与人员有效权限并集及来源。** `R33EffectivePermissionHttpTest` 在双策略隔离 MySQL 中经 Controller 验证：同一权限多角色时只出现一次并保留两个来源角色；人员详情按应用返回 `systemCode/systemName/systemEnabled` 与来源角色。本人入口使用 `/api/me/permissions`，人员入口使用 `/users/{id}/permissions`。 [有效权限 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionHttpTest.java)
-- **TC-R33-B，提交后重算与停用。** 同例撤单个来源仍保留权限，撤完全部来源即失效，旧JWT下一请求重算；停用角色仅移除其来源，停用外部应用仅移除该应用权限而保留 RBAC 权限；部门可用角色关系由拒绝改为允许时即时生效。负例覆盖缺读取权403、未知人员404与无有效权限空数组。前端渲染核对应用分组、来源角色状态、无读取权置灰、空结果与403提示。 [权限渲染](../../frontend/render-tests/r33-effective-permissions.spec.mjs)
-- **未验证：** 读取失败的专门500注入、同名权限跨应用同名的显式断言（以系统+权限ID为键的结构保证）、真实浏览器端到端。
+- **TC-R33-A，本人与人员有效权限并集及来源。** `R33EffectivePermissionHttpTest` 在双策略隔离 MySQL 中经 Controller 验证：同一权限多角色时只出现一次并保留两个来源角色；人员详情返回直接权限与来源、已授角色和关联应用状态，并用 `login` 标记登记的登录资格。本人入口使用 `/api/me/permissions`，人员入口使用 `/api/users/{id}/permissions`。 [有效权限 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionHttpTest.java)
+- **TC-R33-B，提交后重算与停用。** 同例撤单个来源仍保留权限，撤完全部来源即失效，旧JWT下一请求重算；停用角色仅移除其来源，停用外部应用仅移除该应用权限而保留 RBAC 权限；部门可用角色关系由拒绝改为允许时即时生效。独立人员详情权获授后跨部门可读，撤回后原令牌返回 403。覆盖未知人员 404、无有效权限空集合。前端覆盖跨部门详情、无权隐藏、403、500、已授角色状态和会话失效。 [权限渲染](../../frontend/render-tests/r33-effective-permissions.spec.mjs) · [真实浏览器独立授权验证](../../frontend/e2e/r33-structured.spec.mjs)
+- **未验证：** 后端读取失败的专项注入、前端连接后端的浏览器端到端。
 
 ### R39 · 新增员工
 
-- **TC-R39-A/B，写入与脱敏。** `R39PersonnelCreateHttpTest` 双策略验证：有权者在管理子树内新增，工号/姓名去空白、部门与可选手机号岗位落库，响应不含口令或手机号，口令只存BCrypt哈希；空白手机号存空值。缺新增API返回403 PERMISSION_DENIED；越界部门返回403 MANAGEMENT_SCOPE_DENIED；共同根范围请求未知部门404；工号或手机号冲突、非法输入均整体回滚且用户数不变。前端渲染核对新增入口仅在具备写API时显示，提交归一化字段并刷新列表。 [新增员工 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r39/R39PersonnelCreateHttpTest.java) · [新增员工渲染](../../frontend/render-tests/r39-create-user.spec.mjs)
+- **TC-R39-A/B，写入与脱敏。** `R39PersonnelCreateHttpTest` 双策略验证：有权者在管理子树内新增，工号/姓名去空白、部门与可选手机号岗位落库，响应不含口令或手机号，口令只存BCrypt哈希；空白手机号存空值。前后端校验口令上限为 72 个 UTF-8 字节，覆盖未超限和超限的多字节口令。缺新增API返回403 PERMISSION_DENIED；越界部门返回403 MANAGEMENT_SCOPE_DENIED；共同根范围请求未知部门404；工号或手机号冲突、非法输入均整体回滚且用户数不变。前端渲染核对新增入口仅在具备写API时显示，提交归一化字段并刷新列表。 [新增员工 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r39/R39PersonnelCreateHttpTest.java) · [新增员工渲染](../../frontend/render-tests/r39-create-user.spec.mjs) · [真实浏览器新增及回读](../../frontend/e2e/r39-structured.spec.mjs)
 - **未验证：** 并发唯一冲突的独立注入、课程档案同步（课程为独立库，本入口不触碰）。
 
 ### R40 · 人员列表管理员前置排序
 
-- **TC-R40-A，管理员置顶与稳定分页。** `R06PersonnelDirectoryHttpTest.R06_InitialAdminOrdering` 在真实导入的万人库中按 `import_sources` 的 BOOTSTRAP 来源识别管理员，验证自定义工号仍固定首位、跨页ID无重复、选择不含管理员的部门直属筛选后不插回且其余按 ID 升序；同文件总览查询断言首页首条为管理员、第二页首条为最小非管理员ID。双策略通过。 [人员目录与排序](../../backend/src/test/java/com/municipal/rbaccore/r06/R06PersonnelDirectoryHttpTest.java)
+- **TC-R40-A，管理员置顶与稳定分页。** `R40InitialAdministratorOrderingHttpTest.R40_InitialAdminOrdering` 在真实导入的万人库中按 `import_sources` 的 BOOTSTRAP 来源识别管理员，验证自定义工号仍固定首位、跨页ID无重复、选择不含管理员的部门直属筛选后不插回且其余按 ID 升序。双策略通过。 [管理员排序](../../backend/src/test/java/com/municipal/rbaccore/r40/R40InitialAdministratorOrderingHttpTest.java)
 - **未验证：** 无 BOOTSTRAP 来源的旧库回退为纯 ID 排序（由 `adminId` 为空分支保证，未单独 HTTP 断言）。
 
 ### R34 · 显式导入账号及组织

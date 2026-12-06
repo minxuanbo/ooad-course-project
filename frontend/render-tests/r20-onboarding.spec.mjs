@@ -60,7 +60,7 @@ test('TC-R20 无角色新增资格时仍可编辑已有角色授权', async ({ p
   const existing = page.getByRole('checkbox', { name: '查询文档（DOC_READ）', exact: true })
   await expect(existing).toBeEnabled()
   const create = page.getByRole('button', { name: '新增角色', exact: true })
-  await expect(create).toBeDisabled()
+  await expect(create).toHaveCount(0)
 
   await existing.uncheck()
   await page.getByRole('button', { name: '保存配置', exact: true }).click()

@@ -3,6 +3,8 @@ import { expect } from '@playwright/test'
 const people = [
   { id: 2, username: 'fixture-member', name: '测试下级', departmentId: 1,
     departmentName: '测试部门', enabled: true, writable: true, roles: [] },
+  { id: 3, username: 'outside-member', name: '范围外员工', departmentId: 9,
+    departmentName: '其他部门', enabled: true, writable: false, roles: [] },
 ]
 
 const departments = [
@@ -12,18 +14,24 @@ const departments = [
 
 const selfPermissions = [
   { id: 90, systemId: 1, systemCode: 'rbac', systemName: '权限管理系统', systemEnabled: true,
-    parentId: null, type: 'MENU', code: 'rbac.login', name: '登录RBAC',
+    parentId: null, type: 'MENU', login: true, code: 'rbac.login', name: '登录RBAC',
     sources: [{ roleId: 7, roleCode: 'fixture-role', roleName: '测试角色', roleEnabled: true }] },
-  { id: 91, systemId: 2, systemCode: 'course', systemName: '课程系统', systemEnabled: false,
-    parentId: null, type: 'MENU', code: 'course.login', name: '课程登录',
-    sources: [{ roleId: 8, roleCode: 'course-role', roleName: '课程角色', roleEnabled: false }] },
+
 ]
 
 const targetPermissions = [
   { id: 92, systemId: 1, systemCode: 'rbac', systemName: '权限管理系统', systemEnabled: true,
-    parentId: null, type: 'BUTTON', code: 'rbac.users.read', name: '查询人员',
+    parentId: null, type: 'BUTTON', login: false, code: 'rbac.users.read', name: '查询人员',
     sources: [{ roleId: 7, roleCode: 'fixture-role', roleName: '测试角色', roleEnabled: true }] },
 ]
+
+const rbac = { id: 1, code: 'rbac', name: '权限管理系统', enabled: true, connectionStatus: 'CONNECTED' }
+const stoppedCourse = { id: 2, code: 'course', name: '课程系统', enabled: false, connectionStatus: 'PENDING' }
+const stoppedRole = { roleId: 8, roleCode: 'course-role', roleName: '课程角色', roleEnabled: false }
+function response(permissions, applications, extraRoles = []) {
+  const sources = permissions.flatMap(item => item.sources)
+  return { permissions, applications, roles: [...new Map([...sources, ...extraRoles].map(role => [role.roleId, role])).values()] }
+}
 
 /** 执行正式Vue页面，HTTP仅用虚构夹具；未授权的请求直接记为越权测试失败。 */
 async function fixture(page, grants, {
@@ -55,7 +63,7 @@ async function fixture(page, grants, {
       return
     }
     if (path === '/api/me/permissions') {
-      await route.fulfill({ json: { code: 'OK', data: selfPermissionItems } })
+      await route.fulfill({ json: { code: 'OK', data: response(selfPermissionItems, [rbac, stoppedCourse], [stoppedRole]) } })
       return
     }
     const template = path.replace(/\/users\/\d+/g, '/users/{id}')
@@ -75,18 +83,21 @@ async function fixture(page, grants, {
     }
     if (path === '/api/users' && method === 'POST') {
       expect(request.postDataJSON()).toMatchObject({ departmentId: 1 })
-      const created = { id: 99, ...request.postDataJSON(), enabled: true, roleIds: [] }
-      state.created.push(created)
+      const { password, phone, ...profile } = request.postDataJSON()
+      const created = { id: 99, ...profile, enabled: true, roleIds: [] }
+      state.created.push({ ...created, password, phone })
       await route.fulfill({ status: 201, json: { code: 'OK', data: created } })
       return
     }
     if (/^\/api\/users\/\d+\/permissions$/.test(path)) {
       if (permissionStatus !== 200) {
         await route.fulfill({ status: permissionStatus,
-          json: { code: 'PERMISSION_DENIED', message: '测试人员权限读取被拒绝' } })
+          json: permissionStatus === 403
+            ? { code: 'PERMISSION_DENIED', message: '测试人员权限读取被拒绝' }
+            : { code: 'INTERNAL_ERROR', message: '测试服务器读取失败' } })
         return
       }
-      await route.fulfill({ json: { code: 'OK', data: targetPermissionItems } })
+      await route.fulfill({ json: { code: 'OK', data: response(targetPermissionItems, [rbac]) } })
       return
     }
     throw Error('夹具缺少已授权的响应：' + method + ' ' + path)

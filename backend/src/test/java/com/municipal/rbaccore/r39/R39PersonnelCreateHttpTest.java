@@ -71,7 +71,8 @@ class R39PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
   void R39_RequiresCreatePermission() throws Exception {
     long before = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
     assertError(
-        request("POST", USERS, token(DEPT), createPayload("r39-no-perm", childId)), 403,
+        request("POST", USERS, token(DEPT), createPayload("r39-no-perm", childId)),
+        403,
         "PERMISSION_DENIED");
     assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class));
   }
@@ -88,14 +89,17 @@ class R39PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
     long before = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
     // 祖先根部门在本人子树之外。
     assertError(
-        request("POST", USERS, creator, createPayload("r39-outside-root", rootId)), 403,
+        request("POST", USERS, creator, createPayload("r39-outside-root", rootId)),
+        403,
         "MANAGEMENT_SCOPE_DENIED");
     assertError(
-        request("POST", USERS, creator, createPayload("r39-outside-sibling", siblingId)), 403,
+        request("POST", USERS, creator, createPayload("r39-outside-sibling", siblingId)),
+        403,
         "MANAGEMENT_SCOPE_DENIED");
     // 共同根范围请求未知部门返回404，其它范围统一范围拒绝。
     assertError(
-        request("POST", USERS, token(ROOT), createPayload("r39-unknown", 999999999L)), 404,
+        request("POST", USERS, token(ROOT), createPayload("r39-unknown", 999999999L)),
+        404,
         "RESOURCE_NOT_FOUND");
     assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class));
   }
@@ -120,8 +124,7 @@ class R39PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
     assertEquals(afterFirst, jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class));
     assertEquals(
         1,
-        jdbc.queryForObject(
-            "SELECT COUNT(*) FROM users WHERE phone=?", Long.class, "13900000001"));
+        jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE phone=?", Long.class, "13900000001"));
   }
 
   /** 空白手机号不参与唯一性检查，按空值落库。 */
@@ -147,6 +150,9 @@ class R39PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
     assertError(request("POST", USERS, admin, missingPassword), 400, "INVALID_ARGUMENT");
     Map<String, Object> blankUsername = createPayload("   ", childId);
     assertError(request("POST", USERS, admin, blankUsername), 400, "INVALID_ARGUMENT");
+    Map<String, Object> longPassword = createPayload("r39-long-password", childId);
+    longPassword.put("password", "密".repeat(25));
+    assertError(request("POST", USERS, admin, longPassword), 400, "INVALID_ARGUMENT");
     assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class));
   }
 

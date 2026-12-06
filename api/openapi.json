@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "市政公司统一权限管理系统 API",
-    "version": "1.12.0",
-    "description": "structured/DDD共享37项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的人员、部门、角色和外部目录读取覆盖全组织，总览、可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，登录单独开放。初始受管范围为RBAC与课程，保留从界面新增第三个应用。"
+    "version": "1.13.0",
+    "description": "structured/DDD共享39项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织，总览、可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。"
   },
   "servers": [
     {
@@ -189,8 +189,8 @@
               }
             }
           },
-          "500": {
-            "description": "安全内部错误，requestId可追踪",
+          "403": {
+            "description": "缺少实际操作权限、登录资格或可信根范围",
             "content": {
               "application/json": {
                 "schema": {
@@ -199,8 +199,8 @@
               }
             }
           },
-          "403": {
-            "description": "缺少实际操作权限、登录资格或可信根范围",
+          "500": {
+            "description": "安全内部错误，requestId可追踪",
             "content": {
               "application/json": {
                 "schema": {
@@ -220,8 +220,8 @@
         "tags": [
           "认证与本人"
         ],
-        "summary": "本人本系统有效权限",
-        "description": "只返回实际有效权限；不补导航祖先，不直接推断具体API可调用性。 当前RBAC登录权限被撤销时返回403；仅返回实际有效权限，不自动补授菜单祖先。",
+        "summary": "本人跨应用有效权限",
+        "description": "返回本人跨应用直接有效权限及关联应用和已授角色状态。RBAC登录资格撤销返回403。",
         "responses": {
           "200": {
             "description": "成功",
@@ -243,8 +243,8 @@
               }
             }
           },
-          "500": {
-            "description": "安全内部错误，requestId可追踪",
+          "403": {
+            "description": "缺少实际操作权限、登录资格或可信根范围",
             "content": {
               "application/json": {
                 "schema": {
@@ -253,8 +253,8 @@
               }
             }
           },
-          "403": {
-            "description": "缺少实际操作权限、登录资格或可信根范围",
+          "500": {
+            "description": "安全内部错误，requestId可追踪",
             "content": {
               "application/json": {
                 "schema": {
@@ -699,7 +699,7 @@
           "人员授权"
         ],
         "summary": "查看人员有效权限",
-        "description": "具详情读取权时按全组织查询规则返回指定人员的有效权限。按应用组织登录、菜单和按钮权限，同一应用取有效角色权限的去重并集，同名权限跨应用分别展示，每项返回来源角色及状态。缺读取权403，无有效权限为空数组，停用应用不参与，未知人员404。",
+        "description": "具有独立详情读取权限时可查询全组织员工的直接有效权限、已授角色和关联应用状态。缺权限返回403，未知人员返回404。",
         "responses": {
           "200": {
             "description": "成功",
@@ -2366,8 +2366,8 @@
               }
             }
           },
-          "500": {
-            "description": "安全内部错误，requestId可追踪",
+          "409": {
+            "description": "数据冲突或写后失去最后完整维护者；全回滚",
             "content": {
               "application/json": {
                 "schema": {
@@ -2376,8 +2376,8 @@
               }
             }
           },
-          "409": {
-            "description": "数据冲突或写后失去最后完整维护者；全回滚",
+          "500": {
+            "description": "安全内部错误，requestId可追踪",
             "content": {
               "application/json": {
                 "schema": {
@@ -2449,8 +2449,8 @@
               }
             }
           },
-          "500": {
-            "description": "安全内部错误，requestId可追踪",
+          "409": {
+            "description": "数据冲突或写后失去最后完整维护者；全回滚",
             "content": {
               "application/json": {
                 "schema": {
@@ -2459,8 +2459,8 @@
               }
             }
           },
-          "409": {
-            "description": "数据冲突或写后失去最后完整维护者；全回滚",
+          "500": {
+            "description": "安全内部错误，requestId可追踪",
             "content": {
               "application/json": {
                 "schema": {
@@ -2547,8 +2547,8 @@
               }
             }
           },
-          "500": {
-            "description": "安全内部错误，requestId可追踪",
+          "409": {
+            "description": "名称或数据冲突、已有角色持有者阻止变更 ROLE_AVAILABILITY_IN_USE，或最后完整维护者保护；全回滚",
             "content": {
               "application/json": {
                 "schema": {
@@ -2557,8 +2557,8 @@
               }
             }
           },
-          "409": {
-            "description": "名称或数据冲突、已有角色持有者阻止变更 ROLE_AVAILABILITY_IN_USE，或最后完整维护者保护；全回滚",
+          "500": {
+            "description": "安全内部错误，requestId可追踪",
             "content": {
               "application/json": {
                 "schema": {
@@ -2645,8 +2645,8 @@
               }
             }
           },
-          "500": {
-            "description": "安全内部错误，requestId可追踪",
+          "409": {
+            "description": "数据冲突或写后失去最后完整维护者；全回滚",
             "content": {
               "application/json": {
                 "schema": {
@@ -2655,8 +2655,8 @@
               }
             }
           },
-          "409": {
-            "description": "数据冲突或写后失去最后完整维护者；全回滚",
+          "500": {
+            "description": "安全内部错误，requestId可追踪",
             "content": {
               "application/json": {
                 "schema": {
@@ -2735,8 +2735,8 @@
               }
             }
           },
-          "500": {
-            "description": "安全内部错误，requestId可追踪",
+          "409": {
+            "description": "数据冲突或写后失去最后完整维护者；全回滚",
             "content": {
               "application/json": {
                 "schema": {
@@ -2745,8 +2745,8 @@
               }
             }
           },
-          "409": {
-            "description": "数据冲突或写后失去最后完整维护者；全回滚",
+          "500": {
+            "description": "安全内部错误，requestId可追踪",
             "content": {
               "application/json": {
                 "schema": {
@@ -4645,6 +4645,10 @@
             "type": "string",
             "maxLength": 191
           },
+          "login": {
+            "type": "boolean",
+            "description": "当前应用登记的登录资格"
+          },
           "sources": {
             "type": "array",
             "items": {
@@ -4662,6 +4666,7 @@
           "type",
           "code",
           "name",
+          "login",
           "sources"
         ]
       },
@@ -5597,10 +5602,10 @@
           },
           "password": {
             "type": "string",
-            "maxLength": 200,
+            "maxLength": 72,
             "minLength": 1,
             "writeOnly": true,
-            "description": "初始口令不trim，不回显、不记录，服务端只保存哈希"
+            "description": "初始口令按 UTF-8 计最多 72 字节，保持原值，不回显、不记录，服务端只保存哈希"
           },
           "phone": {
             "type": "string",
@@ -6234,10 +6239,36 @@
             "type": "string"
           },
           "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PermissionVO"
-            }
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "permissions": {
+                "type": "array",
+                "description": "去重后的直接有效权限",
+                "items": {
+                  "$ref": "#/components/schemas/PermissionVO"
+                }
+              },
+              "roles": {
+                "type": "array",
+                "description": "已分配角色及其当前启停状态",
+                "items": {
+                  "$ref": "#/components/schemas/PermissionSourceVO"
+                }
+              },
+              "applications": {
+                "type": "array",
+                "description": "已分配角色关联的应用及当前状态，包含停用项",
+                "items": {
+                  "$ref": "#/components/schemas/SystemVO"
+                }
+              }
+            },
+            "required": [
+              "permissions",
+              "roles",
+              "applications"
+            ]
           },
           "requestId": {
             "type": "string",

@@ -30,7 +30,8 @@
       "serviceMethods": [
         "+ login(command): LoginResult",
         "+ require(header): CurrentIdentity",
-        "+ me(header): IdentityResult"
+        "+ me(header): IdentityResult",
+        "+ myPermissions(header): EffectivePermissionsResult"
       ],
       "adapter": "JpaUserRepositoryAdapter",
       "repoRole": "users"
@@ -43,7 +44,8 @@
       "repository": "UserRepository",
       "repoMethods": [
         "+ find(key: User.Key): Optional<User>",
-        "+ save(user: User): User"
+        "+ save(user: User): User",
+        "+ create(user: User): User"
       ],
       "model": "User",
       "fields": [
@@ -68,7 +70,8 @@
       "serviceMethods": [
         "+ replaceRoles(header, id, command): UserWithRolesResult",
         "+ disable(header, id): UserWithRolesResult",
-        "+ move(header, id, command): UserWithRolesResult"
+        "+ move(header, id, command): UserWithRolesResult",
+        "+ create(header, command): UserWithRolesResult"
       ],
       "adapter": "JpaUserRepositoryAdapter",
       "repoRole": "users"
@@ -98,7 +101,8 @@
       ],
       "serviceMethods": [
         "+ list(header, query): UserPageResult",
-        "+ tree(header): List<DepartmentResult>"
+        "+ tree(header): List<DepartmentResult>",
+        "+ effectivePermissions(header, id): EffectivePermissionsResult"
       ],
       "adapter": "JpaUserRepositoryAdapter",
       "repoRole": "users"
@@ -2606,6 +2610,176 @@
           }
         ]
       }
+    },
+    {
+      "id": "user-create",
+      "title": "新增员工的唯一性与持久化差异",
+      "source": "service/structured/user/StructuredUserManagementService.java",
+      "anchor": "create(",
+      "dddSource": "DddUserManagementService",
+      "dddAnchor": "create",
+      "structured": {
+        "lifelines": [
+          "service: StructuredUserManagementService",
+          "users: UserJpaRepository",
+          "user: UserEntity"
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "create 的差异片段"
+          ],
+          [
+            1,
+            2,
+            "matches = findByUsernameOrPhone(identifier, identifier)"
+          ],
+          [
+            1,
+            3,
+            "UserEntity(username, hash, name, department, true)",
+            "create"
+          ],
+          [
+            1,
+            3,
+            "updateProfile(phone, position)"
+          ],
+          [
+            1,
+            2,
+            "saveAndFlush(user)"
+          ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "省略共同根锁、锁后鉴权、范围校验和口令哈希。"
+            ]
+          }
+        ]
+      },
+      "ddd": {
+        "lifelines": [
+          "service: DddUserManagementService",
+          "users: UserRepository",
+          "user: User"
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "create 的差异片段"
+          ],
+          [
+            1,
+            2,
+            "matches = match(LoginIdentity(identifier))"
+          ],
+          [
+            1,
+            3,
+            "User(…, department, true, roles)",
+            "create"
+          ],
+          [
+            1,
+            2,
+            "saved = create(user)"
+          ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "领域仓储适配器保存人员实体并回读领域用户。"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "effective-permission-view",
+      "title": "按应用读取权限来源的策略差异",
+      "source": "service/structured/security/StructuredEffectivePermissionService.java",
+      "anchor": "permissionOverview(",
+      "dddSource": "DddResults",
+      "dddAnchor": "permissionOverview",
+      "structured": {
+        "lifelines": [
+          "permissions: StructuredEffectivePermissionService",
+          "rows: PermissionJpaRepository"
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "result = permissionOverview(user)"
+          ],
+          [
+            1,
+            1,
+            "applicable = applicableRoleIds(user.id)"
+          ],
+          [
+            1,
+            2,
+            "pairs = permissionsWithAssignedRoles(userId, systems)"
+          ],
+          [
+            1,
+            1,
+            "permissionResult(permission, loginCode)"
+          ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "JPA查询角色与权限对；事务脚本聚合有效来源。",
+              "本人和指定员工的权限查询共用此差异片段。"
+            ]
+          }
+        ]
+      },
+      "ddd": {
+        "lifelines": [
+          "DddResults",
+          "AuthorizationPolicy"
+        ],
+        "meta": [
+          1,
+          2
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "result = permissionOverview(facts, registered, operations)"
+          ],
+          [
+            1,
+            2,
+            "grouped = directPermissionsWithSources(facts, registered)"
+          ],
+          [
+            1,
+            1,
+            "effectivePermission(permission, roles, loginCode)"
+          ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "领域策略从授权事实算出有效来源，应用层组装视图。",
+              "省略双方共同的会话、读取权限检查与响应包装。"
+            ]
+          }
+        ]
+      }
     }
   ],
   "sharedSequenceExcluded": [
@@ -2652,8 +2826,8 @@
         "method": "GET",
         "path": "/api/me/permissions",
         "useCase": "AuthenticationUseCase.myPermissions",
-        "fragments": "authorization",
-        "reason": "按应用组织直接有效权限并聚合来源角色；两策略复用同一授权差异，按稳定ID排序与输出为共同后置。"
+        "fragments": "effective-permission-view",
+        "reason": "检查当前本人登录资格，随后按应用组织直接有效权限、关联应用与已授角色。"
       },
       {
         "operationId": "listDepartments",
@@ -2676,7 +2850,7 @@
         "method": "POST",
         "path": "/api/users",
         "useCase": "UserManagementUseCase.create",
-        "fragments": "common（差异图待补）",
+        "fragments": "organization-scope / user-create",
         "reason": "锁后校验实际写权限、部门范围与标识唯一性，口令仅哈希；两策略分别构造实体与领域用户。"
       },
       {
@@ -2692,8 +2866,8 @@
         "method": "GET",
         "path": "/api/users/{id}/permissions",
         "useCase": "UserQueryUseCase.effectivePermissions",
-        "fragments": "authorization（差异图待补）",
-        "reason": "按应用组织直接有效权限并聚合来源角色；两策略复用同一授权差异，输出为共同后置。"
+        "fragments": "effective-permission-view",
+        "reason": "具独立详情读取能力时可查询全组织员工，按应用返回并集与独立状态。"
       },
       {
         "operationId": "replaceUserRoles",

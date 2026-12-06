@@ -151,9 +151,9 @@ onUnmounted(() => generation.cancel())
               }}</span>
             </td>
             <td v-if="department">
-              <button
+              <button v-if="canRoute('GET', '/users/{id}/roles')"
                 class="text-button"
-                :disabled="busy || applied !== queryKey() || !canRoute('GET', '/users/{id}/roles')"
+                :disabled="busy || applied !== queryKey()"
                 @click="editing = user"
               >
                 {{ canEditUserRoles(user, canRoute) ? '调整角色' : '查看角色' }}

@@ -56,7 +56,7 @@
 
 ## TC-R39 · 新增员工
 
-- 前置与等价类。有权与缺新增 API 操作者；目标部门分别为管理子树内、祖先/兄弟越界、未知、已删除、空；工号/姓名首尾空白与 1、100、101 字符；工号或手机号与既有用户冲突；手机号空白；缺口令；初始口令合法。
+- 前置与等价类。有权与缺新增 API 操作者；目标部门分别为管理子树内、祖先/兄弟越界、未知、已删除、空；工号/姓名首尾空白与 1、100、101 字符；工号或手机号与既有用户冲突；手机号空白；缺口令，纯 ASCII 与中文输入的 UTF-8 字节边界。
 - 操作。经 `POST /api/users` 新增并回读数据库与列表，核对响应字段、口令哈希与角色集合。
 - 预期。合法输入在锁后校验写资格、部门范围与标识唯一性后创建，返回 201，部门与可选字段落库，口令只存 BCrypt 哈希，响应与日志不含口令或手机号，新账号无角色。缺新增 API 403 PERMISSION_DENIED；越界 403 MANAGEMENT_SCOPE_DENIED；共同根范围未知部门 404；标识冲突 409 DATA_CONFLICT；非法输入 400。失败不产生部分记录。 [新增员工 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r39/R39PersonnelCreateHttpTest.java)
 
@@ -64,7 +64,7 @@
 
 - 前置与等价类。真实初始化来源含唯一 BOOTSTRAP 管理员（工号可自定义），其余为员工；默认列表、翻页、按不含管理员的部门直属筛选。
 - 操作。读取人员列表各页并与数据库核实首条及顺序。
-- 预期。管理员按初始化来源识别并置于数据库分页前首位，工号可自定义；其余按 id 稳定升序，跨页 ID 无重复；筛选排除管理员时不插回。 [人员目录与排序](../../backend/src/test/java/com/municipal/rbaccore/r06/R06PersonnelDirectoryHttpTest.java)
+- 预期。管理员按初始化来源识别并置于数据库分页前首位，工号可自定义；其余按 id 稳定升序，跨页 ID 无重复；筛选排除管理员时不插回。 [管理员排序](../../backend/src/test/java/com/municipal/rbaccore/r40/R40InitialAdministratorOrderingHttpTest.java)
 
 ## 已有覆盖与缺口
 

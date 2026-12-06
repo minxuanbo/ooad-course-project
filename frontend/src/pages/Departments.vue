@@ -324,23 +324,23 @@ onUnmounted(() => generation.cancel())
             </div>
           </div>
           <div class="department-actions">
-            <button
+            <button v-if="canRoute('GET', '/users')"
               class="secondary icon-label"
-              :disabled="saving || !canRoute('GET', '/users')"
+              :disabled="saving"
               :title="!canRoute('GET', '/users') ? '没有查看员工的权限' : ''"
               @click="members = selected"
             >
               <AppIcon name="users" />查看员工</button
-            ><button
+            ><button v-if="canReadDepartmentRoles()"
               class="secondary icon-label"
-              :disabled="saving || !canReadDepartmentRoles()"
+              :disabled="saving"
               :title="!canReadDepartmentRoles() ? '没有查看角色的权限' : ''"
               @click="roleDepartment = selected"
             >
               <AppIcon name="shield" />部门角色</button
-            ><button
+            ><button v-if="selected.canCreate"
               class="primary icon-label"
-              :disabled="saving || !selected.canCreate"
+              :disabled="saving"
               @click="create(selected)"
             >
               <AppIcon name="plus" />新增下级
@@ -361,15 +361,15 @@ onUnmounted(() => generation.cancel())
         <div class="department-summary-footer">
           <span>人数包含停用账号；总人数已含下级，父子节点不重复相加。</span>
           <div>
-            <button
+            <button v-if="selected.canEdit"
               class="text-button"
-              :disabled="saving || !selected.canEdit"
+              :disabled="saving"
               @click="rename(selected)"
             >
               修改当前部门名称</button
-            ><button
+            ><button v-if="selected.canDelete"
               class="text-button danger"
-              :disabled="saving || !selected.canDelete"
+              :disabled="saving"
               title="仅允许删除无人且无下级的可维护部门"
               @click="openDelete(selected)"
             >
@@ -419,22 +419,22 @@ onUnmounted(() => generation.cancel())
                   <strong>{{ node.totalUsers }}</strong> 人
                 </td>
                 <td class="row-actions">
-                  <button
+                  <button v-if="canRoute('GET', '/users')"
                     class="text-button"
-                    :disabled="saving || !canRoute('GET', '/users')"
+                    :disabled="saving"
                     :title="!canRoute('GET', '/users') ? '没有查看员工的权限' : ''"
                     @click="members = node"
                   >
                     查看员工</button
-                  ><button
+                  ><button v-if="node.canEdit"
                     class="text-button"
-                    :disabled="saving || !node.canEdit"
+                    :disabled="saving"
                     @click="rename(node)"
                   >
                     修改名称</button
-                  ><button
+                  ><button v-if="node.canDelete"
                     class="text-button danger"
-                    :disabled="saving || !node.canDelete"
+                    :disabled="saving"
                     title="仅允许删除无人且无下级的可维护部门"
                     @click="openDelete(node)"
                   >
@@ -511,9 +511,9 @@ onUnmounted(() => generation.cancel())
         <button type="button" class="secondary" :disabled="saving" @click="editing = null">
           取消
         </button>
-        <button
+        <button v-if="!actionDenied"
           class="primary"
-          :disabled="actionDenied || saving || !name.trim() || (editing.create && !type)"
+          :disabled="saving || !name.trim() || (editing.create && !type)"
         >
           保存
         </button>
@@ -528,7 +528,7 @@ onUnmounted(() => generation.cancel())
     </p>
     <footer class="dialog-actions">
       <button class="secondary" :disabled="saving" @click="deleting = null">取消</button>
-      <button class="primary" :disabled="actionDenied || saving" @click="remove(deleting)">
+      <button v-if="!actionDenied" class="primary" :disabled="saving" @click="remove(deleting)">
         确认删除
       </button>
     </footer>

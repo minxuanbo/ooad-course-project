@@ -23,6 +23,7 @@ public class EffectivePermissionVO {
   private PermissionType type;
   private String code;
   private String name;
+  private Boolean login;
 
   @CopyFrom.Exclude(EffectivePermissionResult.class)
   private List<EffectivePermissionSourceVO> sources;

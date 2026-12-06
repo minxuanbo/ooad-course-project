@@ -78,7 +78,11 @@ class R05ApplicationManagementContractTest extends ApplicationManagementContract
     ResponseEntity<JsonNode> response = call(HttpMethod.GET, MY_PERMISSIONS, token, null);
     assertEquals(200, response.getStatusCode().value());
     java.util.Set<Long> ids = new java.util.HashSet<>();
-    response.getBody().path("data").forEach(item -> ids.add(item.path("id").asLong()));
+    response
+        .getBody()
+        .path("data")
+        .path("permissions")
+        .forEach(item -> ids.add(item.path("id").asLong()));
     return ids;
   }
 }

@@ -152,11 +152,9 @@ async function fixture(page, grants, {
   return state
 }
 
-/** 无权按钮必须真实disabled，原生点击也不能打开弹窗或发起新请求。 */
-async function disabled(button) {
-  await expect(button).toBeVisible()
-  await expect(button).toBeDisabled()
-  await button.evaluate((element) => element.click())
+/** 未获准的按钮从 DOM 移除。 */
+async function hidden(button) {
+  await expect(button).toHaveCount(0)
 }
 
 /** 从当前部门节点进入员工名单，保持页面和名单操作区独立。 */
@@ -167,4 +165,4 @@ async function openDepartmentMembers(page, name) {
   return page.getByRole('dialog', { name: `${name} · 员工名单`, exact: true })
 }
 
-export { role, permission, fixture, disabled, openDepartmentMembers }
+export { role, permission, fixture, hidden, openDepartmentMembers }

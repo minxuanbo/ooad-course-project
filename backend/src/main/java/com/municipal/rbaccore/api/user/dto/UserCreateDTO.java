@@ -1,13 +1,16 @@
 package com.municipal.rbaccore.api.user.dto;
 
 import cn.edu.xmu.clonefactory.CopyTo;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.municipal.rbaccore.api.shared.ApiLimits;
 import com.municipal.rbaccore.service.port.user.CreateUserCommand;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.nio.charset.StandardCharsets;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -37,6 +40,13 @@ public class UserCreateDTO {
 
   @Size(max = 191)
   private String position;
+
+  /** BCrypt 的输入上限按 UTF-8 字节计算，原始口令不去空白。 */
+  @JsonIgnore
+  @AssertTrue(message = "初始口令不得超过 72 个 UTF-8 字节")
+  public boolean isPasswordLengthValid() {
+    return password == null || password.getBytes(StandardCharsets.UTF_8).length <= 72;
+  }
 
   /** 工号先去首尾空白，再执行长度与唯一性校验。 */
   public void setUsername(String username) {

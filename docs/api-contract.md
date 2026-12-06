@@ -36,7 +36,7 @@ GET /api/users在取得该实际API权限后查询全组织。departmentId、rol
 
 默认列表按初始化来源（import_sources 的 BOOTSTRAP 记录）识别独立管理员，不按自定义工号判断，在数据库分页前把该管理员置于首位，其余人员维持 id 稳定升序。管理员在当前筛选结果内才置顶，筛选排除时不插回，翻页不重复。
 
-POST /api/users新增员工：工号、姓名、所属部门（必填）、初始口令，手机号与岗位可选。锁后校验实际新增权限、目标部门在本人管理子树且未删除、工号与手机号跨用户唯一；口令只保存 BCrypt 哈希，响应与日志不返回口令或手机号；标识冲突或校验失败整体回滚，不产生部分记录。新增员工不授角色，课程档案独立维护。
+POST /api/users新增员工：工号、姓名、所属部门（必填）、初始口令（最多 72 个 UTF-8 字节），手机号与岗位可选。锁后校验实际新增权限、目标部门在本人管理子树且未删除、工号与手机号跨用户唯一；口令只保存 BCrypt 哈希，响应与日志不返回口令或手机号；标识冲突或校验失败整体回滚，不产生部分记录。新增员工不授角色，课程档案独立维护。
 
 沿启用用户→启用角色→启用权限→同系统启用API/系统，按服务端方法和路径模板判定。多角色/多权限OR，同一API可由多个权限覆盖；初始权限编码仅用于追溯，不是强制的授权入口。七个菜单显式映射各自读取API；父菜单或为导航补祖先不授予子按钮写API；父停用不级联撤销直接授予子项。
 
@@ -74,9 +74,9 @@ RBAC目录包含36个独立操作权限/API资源及7个菜单。原17项K仍为
 
 ### 2.4 本人及人员有效权限
 
-`GET /api/me/permissions` 返回本人跨已登记应用的有效权限明细；`GET /api/users/{id}/permissions` 在具详情读取实际 API 时按全组织读取规则返回指定人员的有效权限。有效权限沿「启用账号 → 启用且适用角色 → 启用权限 → 启用应用」计算，含登录、菜单和按钮，不要求权限映射 API。同一应用内按权限取去重并集，不同应用的同名权限按各自系统分别展示（以系统+权限为键）。
+`GET /api/me/permissions` 返回本人跨已登记应用的有效权限明细；`GET /api/users/{id}/permissions` 要求独立的详情读取 API，获准后可查看全组织员工。有效权限沿「启用账号 → 启用且适用角色 → 启用权限 → 已启用且已接入应用」计算，含登录、菜单和按钮，不要求权限映射 API。同一应用内按权限取去重并集，不同应用的同名权限按各自系统分别展示（以系统+权限为键）。
 
-每项返回所属应用的 `systemCode`、`systemName`、`systemEnabled`，以及来源角色列表 `sources`（角色 ID、编码、名称、启停）。撤销某个来源角色后，只要仍有其他有效来源覆盖该权限即继续有效，全部来源撤销即失效；角色或应用停用、部门可用角色关系变更、调动等情况在提交后的下一请求按最新事实重算，无需重新登录。缺读取权返回 403，无有效权限返回空数组，停用应用不贡献有效权限，读取失败与无权限分别提示。
+`data.permissions` 按稳定权限 ID 去重，`login` 标记登记的登录资格，每项保留 `sources`。已授角色与关联应用及状态分别返回在 `data.roles` 和 `data.applications`。撤销某个来源角色后，只要仍有其他有效来源覆盖该权限即继续有效，全部来源撤销即失效；角色或应用停用、部门可用角色关系变更、调动等情况在提交后的下一请求按最新事实重算，无需重新登录。缺读取权返回 403。获准查询后，未知人员返回 404。无有效权限时 `permissions` 为空，关联停用应用仍显示状态。
 
 ## 3. 各操作组的业务边界
 
@@ -181,7 +181,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 认证与本人 | `POST /api/auth/login` | 工号或手机号登录 | LoginDTO | LoginVO |
 | 认证与本人 | `POST /api/auth/logout` | 退出当前身份 | 路径/query/无body，见规范 | null |
 | 认证与本人 | `GET /api/me` | 本人身份 | 路径/query/无body，见规范 | MeVO |
-| 认证与本人 | `GET /api/me/permissions` | 本人本系统有效权限明细；保留契约，正式导航不再额外调用 | 路径/query/无body，见规范 | 数组 |
+| 认证与本人 | `GET /api/me/permissions` | 本人跨应用有效权限及状态 | 路径/query/无body，见规范 | 有效权限明细 |
 | 范围总览 | `GET /api/overview` | 人员启停及直接下级分布 | 无body | OverviewVO |
 | 部门管理 | `GET /api/departments` | 完整范围层级及人数 | 无body | DepartmentVO数组 |
 | 部门管理 | `POST /api/departments` | 新增合法下级 | DepartmentCreateDTO | DepartmentVO |
@@ -190,7 +190,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 部门与人员 | `GET /api/departments/tree` | 全组织部门树 | 路径/query/无body，见规范 | 数组 |
 | 部门与人员、部门员工/角色成员弹窗 | `GET /api/users` | departmentScope直属/子树、roleId关联与搜索状态组合分页；初始化来源管理员在数据库分页前置顶 | 路径/query/无body，见规范 | UserPageVO |
 | 部门与人员 | `POST /api/users` | 新增员工，锁后校验写资格、部门范围与标识唯一性 | UserCreateDTO | UserWithRolesVO（201） |
-| 人员授权 | `GET /api/users/{id}/permissions` | 查看人员有效权限及来源角色 | 路径/query/无body，见规范 | 数组 |
+| 人员授权 | `GET /api/users/{id}/permissions` | 按独立授权查看全组织人员有效权限及来源角色 | 路径/query/无body，见规范 | 有效权限明细 |
 | 人员授权 | `GET /api/users/{id}/roles` | 当前完整角色 | 路径/query/无body，见规范 | UserRolesVO |
 | 人员授权 | `GET /api/users/{id}/assignable-roles` | 受限候选角色分页 | 路径/query/无body，见规范 | AssignableRolePageVO |
 | 人员授权 | `PUT /api/users/{id}/roles` | 整体替换人员角色 | IdsDTO | UserWithRolesVO |

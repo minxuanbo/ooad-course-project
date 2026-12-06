@@ -5,7 +5,7 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.ImportSourceEnti
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ImportSourceJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
-import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
+import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.user.DepartmentResult;
@@ -54,8 +54,10 @@ public class StructuredUserQueryService implements UserQueryUseCase {
   public UserPageResult list(String header, UserQuery query) {
     CurrentIdentity actor = auth.require(header);
     List<Long> departmentIds = scope.directoryIds(query.getDepartmentId());
-    List<Long> selectedDepartments = UserQuery.DIRECT.equals(query.getDepartmentScope())
-        ? List.of(query.getDepartmentId()) : departmentIds;
+    List<Long> selectedDepartments =
+        UserQuery.DIRECT.equals(query.getDepartmentScope())
+            ? List.of(query.getDepartmentId())
+            : departmentIds;
     String search = query.getQ() == null ? "" : query.getQ().toLowerCase(Locale.ROOT);
     Long adminId = adminUserId();
     Specification<UserEntity> specification =
@@ -105,8 +107,9 @@ public class StructuredUserQueryService implements UserQueryUseCase {
                   result.setDepartmentId(user.getDepartment().getId());
                   result.setDepartmentName(user.getDepartment().getName());
                   UserEntity assigned = pageUsers.get(user.getId());
-                  result.setWritable(writableDepartments.contains(user.getDepartment().getId())
-                      && authority.canManage(actorAuthority, assigned));
+                  result.setWritable(
+                      writableDepartments.contains(user.getDepartment().getId())
+                          && authority.canManage(actorAuthority, assigned));
                   result.setRoles(
                       assigned.getRoles().stream()
                           .sorted(
@@ -130,13 +133,15 @@ public class StructuredUserQueryService implements UserQueryUseCase {
     return new UserPageResult(items, total, query.getPage(), query.getSize());
   }
 
-  /** 按全组织读取规则查询指定人员有效权限；未知目标对获准调用者返回404。 */
-  public List<EffectivePermissionResult> effectivePermissions(String header, Long id) {
+  /** 先校验实际详情读取权限，再查询指定员工。 */
+  @Override
+  public EffectivePermissionsResult effectivePermissions(String header, Long id) {
     auth.require(header);
-    if (users.findById(id).isEmpty()) {
-      throw new BusinessException(404, "RESOURCE_NOT_FOUND", "人员不存在");
-    }
-    return permissions.directPermissionsWithSources(id);
+    UserEntity target =
+        users
+            .findById(id)
+            .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "人员不存在"));
+    return permissions.permissionOverview(target);
   }
 
   /** 默认列表把独立初始化管理员放在数据库分页前首位，其余人员维持id稳定顺序。 */
@@ -153,9 +158,7 @@ public class StructuredUserQueryService implements UserQueryUseCase {
     }
     criteria.orderBy(
         builder.asc(
-            builder.selectCase()
-                .when(builder.equal(root.get("id"), adminId), 0)
-                .otherwise(1)),
+            builder.selectCase().when(builder.equal(root.get("id"), adminId), 0).otherwise(1)),
         builder.asc(root.get("id")));
   }
 

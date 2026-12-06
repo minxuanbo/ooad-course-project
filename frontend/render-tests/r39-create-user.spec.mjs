@@ -41,3 +41,24 @@ test('TC-R39 缺少新增权限时不显示入口', async ({ page }) => {
   expect(state.denied).toEqual([])
   expect(state.errors).toEqual([])
 })
+
+/** 字符少于 72 但 UTF-8 超限的口令不提交，边界内可继续填写。 */
+test('TC-R39 初始口令按 UTF-8 字节校验', async ({ page }) => {
+  const state = await fixture(page, ['GET /api/users', 'GET /api/departments/tree', 'POST /api/users'])
+  await page.getByRole('link', { name: '人员管理', exact: true }).click()
+  await page.getByRole('button', { name: '新增员工', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('工号', { exact: true }).fill('r39-byte-limit')
+  await dialog.getByLabel('姓名', { exact: true }).fill('测试口令')
+  const submit = dialog.getByRole('button', { name: '确认新增', exact: true })
+  const password = dialog.getByLabel('初始口令', { exact: true })
+  for (const value of ['a'.repeat(73), '密'.repeat(25)]) {
+    await password.fill(value)
+    await expect(password).toHaveValue(value)
+    await expect(dialog.getByRole('alert')).toContainText('72 个 UTF-8 字节')
+    await expect(submit).toBeDisabled()
+  }
+  expect(state.created).toEqual([])
+  await password.fill('密'.repeat(24))
+  await expect(submit).toBeEnabled()
+})

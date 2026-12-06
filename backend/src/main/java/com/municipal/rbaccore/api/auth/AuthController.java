@@ -2,17 +2,15 @@ package com.municipal.rbaccore.api.auth;
 
 import cn.edu.xmu.clonefactory.util.CloneFactory;
 import com.municipal.rbaccore.api.auth.dto.LoginDTO;
-import com.municipal.rbaccore.api.auth.vo.EffectivePermissionSourceVO;
-import com.municipal.rbaccore.api.auth.vo.EffectivePermissionVO;
+import com.municipal.rbaccore.api.auth.vo.EffectivePermissionsMapping;
+import com.municipal.rbaccore.api.auth.vo.EffectivePermissionsVO;
 import com.municipal.rbaccore.api.auth.vo.IdentityVO;
 import com.municipal.rbaccore.api.auth.vo.LoginVO;
 import com.municipal.rbaccore.api.auth.vo.MeVO;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
-import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
 import com.municipal.rbaccore.service.port.auth.LoginCommand;
 import com.municipal.rbaccore.service.port.auth.LoginResult;
 import jakarta.validation.Valid;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -53,19 +51,9 @@ public class AuthController {
 
   /** 跨已登记应用返回本人直接有效权限及来源角色，不补导航祖先。 */
   @GetMapping("/me/permissions")
-  public List<EffectivePermissionVO> permissions(
+  public EffectivePermissionsVO permissions(
       @RequestHeader(value = "Authorization", required = false)
       String header) {
-    return service.myPermissions(header).stream().map(this::permissionView).toList();
-  }
-
-  /** 来源角色列表无法由课程映射器按同名字段展开，显式逐项映射。 */
-  private EffectivePermissionVO permissionView(EffectivePermissionResult result) {
-    EffectivePermissionVO view = CloneFactory.copy(new EffectivePermissionVO(), result);
-    view.setSources(
-        result.getSources().stream()
-            .map(source -> CloneFactory.copy(new EffectivePermissionSourceVO(), source))
-            .toList());
-    return view;
+    return EffectivePermissionsMapping.view(service.myPermissions(header));
   }
 }

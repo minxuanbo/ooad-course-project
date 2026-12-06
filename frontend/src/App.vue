@@ -60,6 +60,7 @@ const descriptions: Record<string, string> = {
 watch(
   () => session.token,
   (token) => {
+    showMyPermissions.value = false
     if (!token) router.replace('/login')
   },
 )
@@ -117,7 +118,7 @@ async function logout() {
             {{ session.me.user.name }}
             <small>{{ session.me.user.username }}</small>
           </div>
-          <button class="text-button" @click="showMyPermissions = true">我的权限</button>
+          <button v-if="!workspaceSuspended" class="text-button" @click="showMyPermissions = true">我的权限</button>
           <button class="text-button" @click="logout">退出</button>
         </div>
       </header>
@@ -155,7 +156,8 @@ async function logout() {
     </div>
   </div>
   <EffectivePermissions
-    v-if="showMyPermissions"
+    v-if="showMyPermissions && session.me && !workspaceSuspended && route.path !== '/login'"
+    :key="session.token"
     title="我的有效权限"
     @close="showMyPermissions = false"
   />

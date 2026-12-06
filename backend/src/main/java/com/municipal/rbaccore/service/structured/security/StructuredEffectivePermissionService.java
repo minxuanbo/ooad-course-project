@@ -1,23 +1,32 @@
 package com.municipal.rbaccore.service.structured.security;
 
+import cn.edu.xmu.clonefactory.util.CloneFactory;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationSystemEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
+import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionSource;
+import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
+import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
+import com.municipal.rbaccore.service.port.resource.SystemResult;
 import com.municipal.rbaccore.service.port.role.RoleType;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -57,12 +66,14 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
 
   /** 既有子树资格只在历史所属部门有效且仍处于祖先链时成立。 */
   public static boolean legacyApplies(RoleEntity role, Set<Long> ancestors) {
-    return role.getOwnerDepartment() != null && !role.getOwnerDepartment().isDeleted()
+    return role.getOwnerDepartment() != null
+        && !role.getOwnerDepartment().isDeleted()
         && ancestors.contains(role.getOwnerDepartment().getId());
   }
 
   private final PermissionJpaRepository permissions;
   private final ManagedApplications applications;
+  private final ApiOperationCatalog operations;
 
   /** 当前账号的有效API按完整同系统启用链计算。 */
   public Set<RbacCatalog.Route> routes(Long userId) {
@@ -87,37 +98,62 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
         userId, applicableRoleIds(userId), RbacCatalog.SYSTEM_CODE);
   }
 
-  /** 跨全部已登记应用返回直接有效权限及来源角色，同一权限多来源时分别列出。 */
-  public List<EffectivePermissionResult> directPermissionsWithSources(Long userId) {
-    Set<Long> roleIds = applicableRoleIds(userId);
-    if (roleIds.isEmpty()) return List.of();
-    List<Object[]> rows =
-        permissions.directPermissionsWithRoles(userId, roleIds, applications.codes());
-    Map<Long, EffectivePermissionResult> indexed = new LinkedHashMap<>();
-    for (Object[] row : rows) {
+  /** 同一事务内返回权限并集、已授角色状态和关联应用状态。 */
+  public EffectivePermissionsResult permissionOverview(UserEntity user) {
+    Set<Long> applicable = applicableRoleIds(user.getId());
+    Map<Long, EffectivePermissionResult> effective = new LinkedHashMap<>();
+    Map<Long, SystemResult> systems = new TreeMap<>();
+    Map<String, String> loginCodes = new HashMap<>();
+    for (Object[] row :
+        permissions.permissionsWithAssignedRoles(user.getId(), applications.codes())) {
       PermissionEntity permission = (PermissionEntity) row[0];
       RoleEntity role = (RoleEntity) row[1];
-      EffectivePermissionResult result =
-          indexed.computeIfAbsent(permission.getId(), ignored -> permissionResult(permission));
-      result.getSources().add(roleSource(role));
+      ApplicationSystemEntity system = permission.getSystem();
+      systems.computeIfAbsent(system.getId(), ignored -> permissionSystem(system));
+      if (user.isEnabled()
+          && role.isEnabled()
+          && applicable.contains(role.getId())
+          && permission.isEnabled()
+          && system.isEnabled()
+          && system.getConnectionStatus() == ConnectionStatus.CONNECTED) {
+        String loginCode =
+            loginCodes.computeIfAbsent(
+                system.getCode(), code -> operations.loginCodeFor(code).orElse(""));
+        EffectivePermissionResult item =
+            effective.computeIfAbsent(
+                permission.getId(), ignored -> permissionResult(permission, loginCode));
+        item.getSources().add(roleSource(role));
+      }
     }
-    return new ArrayList<>(indexed.values());
+    return new EffectivePermissionsResult(
+        new ArrayList<>(effective.values()),
+        user.getRoles().stream()
+            .sorted(Comparator.comparing(RoleEntity::getId))
+            .map(this::roleSource)
+            .toList(),
+        new ArrayList<>(systems.values()));
   }
 
-  /** 关系编号和状态显式补充，不依赖实体关系代理在HTTP序列化阶段展开。 */
-  private EffectivePermissionResult permissionResult(PermissionEntity permission) {
-    EffectivePermissionResult result = new EffectivePermissionResult();
-    result.setId(permission.getId());
+  /** 关系、状态与登录标记补充在生成映射之后。 */
+  private EffectivePermissionResult permissionResult(
+      PermissionEntity permission, String loginCode) {
+    EffectivePermissionResult result =
+        CloneFactory.copy(new EffectivePermissionResult(), permission);
     ApplicationSystemEntity system = permission.getSystem();
     result.setSystemId(system.getId());
     result.setSystemCode(system.getCode());
     result.setSystemName(system.getName());
     result.setSystemEnabled(system.isEnabled());
     result.setParentId(permission.getParent() == null ? null : permission.getParent().getId());
-    result.setType(permission.getType());
-    result.setCode(permission.getCode());
-    result.setName(permission.getName());
+    result.setLogin(permission.getCode().equals(loginCode));
     result.setSources(new ArrayList<>());
+    return result;
+  }
+
+  /** 关联应用即使停用也单独返回，供详情展示。 */
+  private SystemResult permissionSystem(ApplicationSystemEntity system) {
+    SystemResult result = CloneFactory.copy(new SystemResult(), system);
+    result.setEnabled(system.isEnabled());
     return result;
   }
 

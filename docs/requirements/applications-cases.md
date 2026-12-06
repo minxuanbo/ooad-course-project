@@ -82,9 +82,9 @@
 | --- | --- | --- |
 | TC-R33-A | 比较无授权、单一有效角色、两个有效角色授同一权限和不同应用有同名权限的本人及人员详情。 | 同一应用内权限去重并显示来源，不同应用分别显示。无有效权限时显示成功的空结果。 |
 | TC-R33-B | 逐一撤销重复来源，或停用角色、调动使部门角色不适用。另准备未开放应用的权限。 | 尚有有效来源时保留，失去最后一个有效来源后移除。停用与不适用来源不提供有效权限，未开放应用与可通行权限区分。 |
-| TC-R33-C | 缺人员详情读取权时直达详情，再以有权账号查询未知目标并模拟读取失败。 | 无权被拒绝。目标不存在及请求失败分别显示，不误报为空结果。 |
+| TC-R33-C | 分别以缺详情读取权的账号、获授读取权的局部领导和共同根账号查看人员。选择同部门、下级部门、范围外及未知目标，再模拟读取故障。 | 有独立读取权即可查看全组织员工，未知目标返回 404。授权撤回后原会话下一请求返回 403。前端仅在获授时显示有效权限按钮，读取失败与空结果分别显示。 |
 
-以上场景由 Task 8 交付；双策略 HTTP 与前端渲染覆盖见[有效权限 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionHttpTest.java)及[权限渲染](../../frontend/render-tests/r33-effective-permissions.spec.mjs)。停用应用与停用角色分别由 `systemEnabled` 与来源角色 `roleEnabled` 表达，同名权限以系统+权限ID为键分别展示。
+以上场景由 Task 8 交付；双策略 HTTP 与前端渲染覆盖见[有效权限 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionHttpTest.java)及[权限渲染](../../frontend/render-tests/r33-effective-permissions.spec.mjs)。有效权限、关联应用和已授角色分别返回。停用或待接入应用以及停用角色保留状态，无有效权限时返回空并集。人员详情需要独立读取权，具备时全组织可查。
 
 ## 已有覆盖与缺口
 

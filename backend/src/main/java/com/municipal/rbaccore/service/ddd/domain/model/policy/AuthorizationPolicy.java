@@ -33,8 +33,10 @@ public final class AuthorizationPolicy {
   }
 
   /** 两类权限集合沿相同人员、角色及组织事实计算。 */
-  private static Set<Permission> permissions(AuthorizationFacts facts, Predicate<Permission> eligible) {
-    return facts.applicableRoles()
+  private static Set<Permission> permissions(
+      AuthorizationFacts facts, Predicate<Permission> eligible) {
+    return facts
+        .applicableRoles()
         .flatMap(role -> role.permissions().stream())
         .filter(eligible)
         .collect(Collectors.toUnmodifiableSet());
@@ -69,11 +71,14 @@ public final class AuthorizationPolicy {
   /** 跨已登记应用返回直接有效权限及其来源角色，按权限ID稳定排序，同一权限多来源并集。 */
   public static LinkedHashMap<Permission, Set<Role>> directPermissionsWithSources(
       AuthorizationFacts facts, Set<String> systems) {
-    return facts.applicableRoles()
+    return facts
+        .applicableRoles()
         .flatMap(
             role ->
                 role.permissions().stream()
-                    .filter(permission -> active(permission, systems))
+                    .filter(
+                        permission ->
+                            active(permission, systems) && permission.system().connected())
                     .map(permission -> Map.entry(permission, role)))
         .sorted(Map.Entry.comparingByKey(Comparator.comparing(Permission::id)))
         .collect(
