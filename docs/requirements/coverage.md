@@ -185,7 +185,7 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 - **TC-R33-A，本人与人员有效权限并集及来源。** `R33EffectivePermissionHttpTest` 在双策略隔离 MySQL 中经 Controller 验证：同一权限多角色时只出现一次并保留两个来源角色；人员详情返回直接权限与来源、已授角色和关联应用状态，并用 `login` 标记登记的登录资格。本人入口使用 `/api/me/permissions`，人员入口使用 `/api/users/{id}/permissions`。 [有效权限 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionHttpTest.java)
 - **TC-R33-B，提交后重算与停用。** 同例撤单个来源仍保留权限，撤完全部来源即失效，旧JWT下一请求重算；停用角色仅移除其来源，停用外部应用仅移除该应用权限而保留 RBAC 权限；部门可用角色关系由拒绝改为允许时即时生效。独立人员详情权获授后跨部门可读，撤回后原令牌返回 403。覆盖未知人员 404、无有效权限空集合。前端覆盖跨部门详情、无权隐藏、403、500、已授角色状态和会话失效。 [权限渲染](../../frontend/render-tests/r33-effective-permissions.spec.mjs) · [真实浏览器独立授权验证](../../frontend/e2e/r33-structured.spec.mjs)
-- **TC-R33-D，本人权限导航。** Chrome 构建渲染使用模拟 HTTP，验证仅有登录资格时也可从侧栏进入「我的权限」，有人员读取权时两个菜单同级。进入后才加载本人权限，支持直接刷新。导航校验失败或详情读取时确认撤回登录资格，均回到登录页。 [本人权限渲染](../../frontend/render-tests/r33-effective-permissions.spec.mjs)
+- **TC-R33-D，本人权限导航。** Chrome 构建渲染使用模拟 HTTP，验证仅有登录资格时也可从侧栏进入「我的权限」。同时具备人员目录、角色目录及审计读取权时，「个人中心」作为最后一组独立展示，「人员管理」位于「组织管理」。进入后才加载本人权限，支持直接刷新。导航校验失败或详情读取时确认撤回登录资格，均回到登录页。 [本人权限渲染](../../frontend/render-tests/r33-effective-permissions.spec.mjs)
 - **验证范围。** 人员详情已在真实浏览器连接隔离后端验证。本人菜单路由和读取失败界面以模拟 HTTP 验证。
 
 ### R39 · 新增员工

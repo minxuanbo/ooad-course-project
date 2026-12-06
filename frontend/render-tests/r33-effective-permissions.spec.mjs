@@ -36,14 +36,18 @@ test('TC-R33 我的权限从侧栏进入独立页面，显示角色和来源', a
 
 /** 具读取权时可查看指定人员的有效权限及来源。 */
 test('TC-R33 可查看不同部门人员的有效权限和来源角色', async ({ page }) => {
-  const state = await fixture(page, [...BASE_GRANTS, 'GET /api/users/{id}/permissions'])
+  const state = await fixture(page, [
+    ...BASE_GRANTS,
+    'GET /api/users/{id}/permissions',
+    'GET /api/roles',
+    'GET /api/authorization-logs',
+  ])
   const navigation = page.getByRole('navigation', { name: '管理工作区' })
-  const personnel = navigation.getByRole('link', { name: '人员管理', exact: true })
-  const group = navigation.locator('.nav-group').filter({
-    has: page.getByRole('link', { name: '人员管理', exact: true }),
-  })
-  await expect(group.getByRole('link', { name: '我的权限', exact: true })).toBeVisible()
-  await personnel.click()
+  const groups = navigation.locator('.nav-group')
+  await expect(navigation.locator('.nav-label')).toHaveText(['工作台', '组织管理', '权限管理', '安全审计', '个人中心'])
+  await expect(groups.last().getByRole('link')).toHaveText(['我的权限'])
+  const organization = groups.filter({ hasText: '组织管理' })
+  await organization.getByRole('link', { name: '人员管理', exact: true }).click()
   const row = page.getByRole('row').filter({ hasText: 'fixture-member' })
   await row.getByRole('button', { name: '有效权限', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '测试下级 · 有效权限', exact: true })

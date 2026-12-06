@@ -29,7 +29,9 @@ RBAC 前端类型检查、Vite 生产构建、65 项单元测试及 78 项 Chrom
 
 OpenAPI 1.13.0 的 YAML、JSON 和前端类型同步，共 47 个操作、38 条路径和 96 个模型。新增员工、有效权限详情各补一组 Structured/DDD 差异顺序图，同时更新受影响的类图。17 项完整维护能力保留原有判定。 [后端设计](backend-design.md#17-结构化与ddd-uml) · [权限与人员覆盖](requirements/coverage.md#r33--查本人及人员有效权限)
 
-2026-12-06 的菜单修订将「我的权限」放到左侧「组织管理」，紧接「人员管理」并打开独立页面。Chrome 先复现旧界面缺少菜单，以及详情读取发现撤回登录资格后仍停留在原页的问题。最终版本通过前端类型检查、Vite 构建、65 项单元测试及 80 项 Chrome 渲染测试。使用模拟 HTTP 验证两菜单同级、仅登录可见、直达及刷新、确认撤权后返回登录和原有人员详情抽屉。上面的双策略 Maven 和真实后端端到端证据属于菜单修订前的 a0f9b54。 [R33 渲染用例](../frontend/render-tests/r33-effective-permissions.spec.mjs)
+2026-12-06 的菜单修订 4997464 首次将「我的权限」移到左侧导航，归入当时的「组织管理」分组。Chrome 先复现旧界面缺少菜单，以及详情读取发现撤回登录资格后仍停留在原页的问题。该修订通过前端类型检查、Vite 构建、65 项单元测试及 80 项 Chrome 渲染测试。使用模拟 HTTP 验证两菜单同级、仅登录可见、直达及刷新、确认撤权后返回登录和原有人员详情抽屉。上面的双策略 Maven 和真实后端端到端证据属于菜单修订前的 a0f9b54。 [R33 渲染用例](../frontend/render-tests/r33-effective-permissions.spec.mjs)
+
+随后在左侧导航末尾设置独立的「个人中心」分组，将「我的权限」归入该组。通过前端类型检查、Vite 构建、65 项单元测试和 80 项 Chrome 渲染测试。另复跑 R33，确认五个分组均可见时「个人中心」始终排在最后。以上导航使用模拟 HTTP。 [R33 渲染用例](../frontend/render-tests/r33-effective-permissions.spec.mjs)
 
 2026-12-03 验证 Task 4 补项 [PR #85](https://github.com/minxuanbo/ooad-course-project/pull/85) 的修订 `af2f2db`。该版本已纳入 Task 6 主线。Structured 和 DDD 在 JDK 21 与独立的本机 MySQL 8.4.8 下各通过 436 项完整 Maven 测试，失败、错误和跳过均为 0。两套构建和浏览器使用的 JAR 有 426 个一致的生产 class。按 SHA-256 核对测试输入，测试期间后续差异限于 OpenAPI 的调动文字和 UML 生成配置。
 

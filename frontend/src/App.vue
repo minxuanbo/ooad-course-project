@@ -15,7 +15,7 @@ const navGroups = computed(() => {
     workspaceNavigation.filter((item) => canOpenWorkspace(item, canRoute, user))
   if (!visible.some((item) => item.path === '/'))
     visible.unshift(emptyWorkspace)
-  return ['工作台', '组织管理', '权限管理', '安全审计']
+  return ['工作台', '组织管理', '权限管理', '安全审计', '个人中心']
     .map((label) => ({ label, items: visible.filter((item) => item.group === label) }))
     .filter((group) => group.items.length)
 })

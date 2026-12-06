@@ -46,7 +46,7 @@ export const workspaceNavigation = [
     capability: '/users',
   },
   {
-    path: '/my-permissions', label: '我的权限', group: '组织管理', icon: 'user',
+    path: '/my-permissions', label: '我的权限', group: '个人中心', icon: 'user',
     sessionOnly: true,
   },
   {
