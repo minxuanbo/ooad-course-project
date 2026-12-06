@@ -3,28 +3,47 @@ import { fixture } from './personnel-permissions.fixture.mjs'
 
 const BASE_GRANTS = ['GET /api/users', 'GET /api/departments/tree']
 
-/** 本人可查看自己的有效权限，按应用分组并显示来源角色与应用启停。 */
-test('TC-R33 本人有效权限按应用分组并显示来源角色状态', async ({ page }) => {
-  const state = await fixture(page, BASE_GRANTS)
-  await page.getByRole('button', { name: '我的权限', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '我的有效权限', exact: true })
-  await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('权限管理系统')
-  await expect(dialog).toContainText('登录RBAC')
-  await expect(dialog).toContainText('测试角色')
-  await expect(dialog).toContainText('课程系统')
+/** 只授登录即显示独立菜单，进入后读取按应用分组的本人权限。 */
+test('TC-R33 我的权限从侧栏进入独立页面，显示角色和来源', async ({ page }) => {
+  const state = await fixture(page, [])
+  const navigation = page.getByRole('navigation', { name: '管理工作区' })
+  const menu = navigation.getByRole('link', { name: '我的权限', exact: true })
+  await expect(menu).toBeVisible()
+  await expect(navigation.getByRole('link', { name: '人员管理', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('banner').getByText('我的权限', { exact: true })).toHaveCount(0)
+  expect(state.calls.some(({ path }) => path === '/api/me/permissions')).toBe(false)
+
+  await menu.click()
+  await expect(page).toHaveURL(/\/my-permissions$/)
+  await expect(menu).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: '我的权限', level: 1 })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const details = page.getByRole('region', { name: '权限详情', exact: true })
+  await expect(details).toContainText('权限管理系统')
+  await expect(details).toContainText('登录RBAC')
+  await expect(details).toContainText('测试角色')
+  await expect(details).toContainText('课程系统')
   // 停用应用与停用来源角色分别标注停用。
-  await expect(dialog.getByText('停用', { exact: true })).toBeVisible()
-  await expect(dialog.getByText('课程角色 · 停用', { exact: true })).toBeVisible()
-  await expect(dialog.getByText('登录资格', { exact: false })).toBeVisible()
+  await expect(details.getByText('停用', { exact: true })).toBeVisible()
+  await expect(details.getByText('课程角色 · 停用', { exact: true })).toBeVisible()
+  await expect(details.getByText('登录资格', { exact: false })).toBeVisible()
   expect(state.denied).toEqual([])
   expect(state.errors).toEqual([])
+
+  await page.reload()
+  await expect(details).toContainText('测试角色')
 })
 
 /** 具读取权时可查看指定人员的有效权限及来源。 */
 test('TC-R33 可查看不同部门人员的有效权限和来源角色', async ({ page }) => {
   const state = await fixture(page, [...BASE_GRANTS, 'GET /api/users/{id}/permissions'])
-  await page.getByRole('navigation').getByRole('link', { name: '人员管理', exact: true }).click()
+  const navigation = page.getByRole('navigation', { name: '管理工作区' })
+  const personnel = navigation.getByRole('link', { name: '人员管理', exact: true })
+  const group = navigation.locator('.nav-group').filter({
+    has: page.getByRole('link', { name: '人员管理', exact: true }),
+  })
+  await expect(group.getByRole('link', { name: '我的权限', exact: true })).toBeVisible()
+  await personnel.click()
   const row = page.getByRole('row').filter({ hasText: 'fixture-member' })
   await row.getByRole('button', { name: '有效权限', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '测试下级 · 有效权限', exact: true })
@@ -90,20 +109,56 @@ test('TC-R33 服务器读取失败单独提示且允许重试', async ({ page })
   await expect(dialog.getByRole('button', { name: '重试', exact: true })).toBeVisible()
 })
 
-/** 会话失效后不在登录页遗留前一身份的详情。 */
-test('TC-R33 会话失效清除已加载的本人权限弹窗', async ({ page }) => {
+/** 下一次导航确认会话失效时回到登录，清除已加载的本人权限。 */
+test('TC-R33 会话失效后卸载我的权限页面', async ({ page }) => {
   await fixture(page, BASE_GRANTS)
-  let releaseResponse
-  const delayed = new Promise(resolve => { releaseResponse = resolve })
-  await page.route(url => url.pathname === '/api/users', async route => {
-    await delayed
+  await page.getByRole('link', { name: '我的权限', exact: true }).click()
+  const details = page.getByRole('region', { name: '权限详情', exact: true })
+  await expect(details).toContainText('测试角色')
+
+  await page.route(url => url.pathname === '/api/me', async route => {
     await route.fulfill({ status: 401, json: { code: 'AUTHENTICATION_REQUIRED' } })
   })
   await page.getByRole('link', { name: '人员管理', exact: true }).click()
-  await page.getByRole('button', { name: '我的权限', exact: true }).click()
-  const drawer = page.getByRole('dialog', { name: '我的有效权限', exact: true })
-  await expect(drawer).toContainText('测试角色')
-  releaseResponse()
   await expect(page).toHaveURL(/\/login$/)
-  await expect(drawer).toHaveCount(0)
+  await expect(details).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '我的权限', exact: true })).toHaveCount(0)
+})
+
+/** 导航后收到登录资格撤销响应时，重新确认身份并卸载页面。 */
+test('TC-R33 读取本人权限时发现登录资格撤回，返回登录页', async ({ page }) => {
+  await fixture(page, [])
+  let revoked = false
+  let rechecks = 0
+  const denyLogin = route => route.fulfill({
+    status: 403,
+    json: { code: 'MANAGEMENT_ACCESS_DENIED', message: '当前账号未获 RBAC 登录权限。' },
+  })
+  await page.route(url => url.pathname === '/api/me', async route => {
+    if (!revoked) return route.fallback()
+    rechecks++
+    await denyLogin(route)
+  })
+  await page.route('**/api/me/permissions', async route => {
+    revoked = true
+    await denyLogin(route)
+  })
+
+  await page.getByRole('link', { name: '我的权限', exact: true }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  expect(rechecks).toBe(1)
+  await expect(page.getByRole('region', { name: '权限详情', exact: true })).toHaveCount(0)
+})
+
+/** 直接打开本人权限路径仍先检查会话。 */
+test('TC-R33 未登录时直达我的权限回到登录页', async ({ page }) => {
+  let requested = false
+  await page.route('**/api/me/permissions', async route => {
+    requested = true
+    await route.abort()
+  })
+  await page.goto('/my-permissions')
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByRole('region', { name: '权限详情', exact: true })).toHaveCount(0)
+  expect(requested).toBe(false)
 })

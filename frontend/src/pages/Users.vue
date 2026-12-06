@@ -414,13 +414,18 @@ onUnmounted(() => generation.cancel())
     @saved="saved"
     @invalidated="load(page)"
   />
-  <EffectivePermissions
+  <Modal
     v-if="permissionsUser && mayViewEffectivePermissions"
     :key="permissionsUser.id"
     :title="permissionsUser.name + ' · 有效权限'"
-    :user-id="permissionsUser.id"
+    drawer
     @close="permissionsUser = null"
-  />
+  >
+    <EffectivePermissions :user-id="permissionsUser.id" />
+    <footer class="dialog-actions">
+      <button class="secondary" @click="permissionsUser = null">关闭</button>
+    </footer>
+  </Modal>
   <Modal v-if="creating" title="新增员工" :busy="createSaving" @close="closeCreate">
     <form @submit.prevent="createEmployee">
       <label>

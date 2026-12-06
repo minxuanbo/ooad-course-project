@@ -4,15 +4,15 @@ import { computed, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { session, api, setToken, notify, canRoute, refreshSession } from './api.ts'
 import AppIcon from './components/AppIcon.vue'
-import EffectivePermissions from './components/EffectivePermissions.vue'
 import { canOpenWorkspace, overviewWorkspace, suspendedWorkspaceKey, workspaceNavigation } from './lib/workspaces.ts'
 const route = useRoute(),
   router = useRouter()
-const showMyPermissions = ref(false)
 const emptyWorkspace = { path: '/', label: '工作台', group: '工作台', icon: 'overview' }
 /** 分组只包含最新服务端能力允许的入口，撤权后不留下空分组。 */
 const navGroups = computed(() => {
-  const visible: { path: string; label: string; group: string; icon: string }[] = workspaceNavigation.filter((item) => canOpenWorkspace(item, canRoute))
+  const user = session.authorizationUnavailable ? undefined : session.me?.user
+  const visible: { path: string; label: string; group: string; icon: string }[] =
+    workspaceNavigation.filter((item) => canOpenWorkspace(item, canRoute, user))
   if (!visible.some((item) => item.path === '/'))
     visible.unshift(emptyWorkspace)
   return ['工作台', '组织管理', '权限管理', '安全审计']
@@ -52,6 +52,7 @@ const descriptions: Record<string, string> = {
   '/': '查看组织概况，从当前管理范围开始。',
   '/departments': '新增下级、修改名称、删除空部门，按组织范围维护。',
   '/users': '查看人员职位与已授角色，按组织范围调整授权。',
+  '/my-permissions': '查看当前账号在各应用中的角色、有效权限和来源。',
   '/applications': '登记应用，配置完成后启用。',
   '/roles': '维护共享角色，明确每一项可执行能力。',
   '/resources': '连接菜单、按钮与实际受控接口。',
@@ -60,7 +61,6 @@ const descriptions: Record<string, string> = {
 watch(
   () => session.token,
   (token) => {
-    showMyPermissions.value = false
     if (!token) router.replace('/login')
   },
 )
@@ -118,7 +118,6 @@ async function logout() {
             {{ session.me.user.name }}
             <small>{{ session.me.user.username }}</small>
           </div>
-          <button v-if="!workspaceSuspended" class="text-button" @click="showMyPermissions = true">我的权限</button>
           <button class="text-button" @click="logout">退出</button>
         </div>
       </header>
@@ -155,12 +154,6 @@ async function logout() {
       </section>
     </div>
   </div>
-  <EffectivePermissions
-    v-if="showMyPermissions && session.me && !workspaceSuspended && route.path !== '/login'"
-    :key="session.token"
-    title="我的有效权限"
-    @close="showMyPermissions = false"
-  />
   <div id="notice" :class="{ visible: session.notice }" role="status" aria-live="polite">
     {{ session.notice }}
   </div>

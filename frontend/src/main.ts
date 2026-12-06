@@ -5,6 +5,7 @@ import App from './App.vue'
 import Login from './pages/Login.vue'
 import Home from './pages/Home.vue'
 import Users from './pages/Users.vue'
+import EffectivePermissions from './components/EffectivePermissions.vue'
 import Departments from './pages/Departments.vue'
 import Roles from './pages/Roles.vue'
 import Resources from './pages/Resources.vue'
@@ -18,6 +19,7 @@ const workspacePages = {
   '/applications': Applications,
   '/departments': Departments,
   '/users': Users,
+  '/my-permissions': EffectivePermissions,
   '/roles': Roles,
   '/resources': Resources,
   '/logs': AuditLogs,

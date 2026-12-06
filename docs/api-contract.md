@@ -181,7 +181,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 认证与本人 | `POST /api/auth/login` | 工号或手机号登录 | LoginDTO | LoginVO |
 | 认证与本人 | `POST /api/auth/logout` | 退出当前身份 | 路径/query/无body，见规范 | null |
 | 认证与本人 | `GET /api/me` | 本人身份 | 路径/query/无body，见规范 | MeVO |
-| 认证与本人 | `GET /api/me/permissions` | 本人跨应用有效权限及状态 | 路径/query/无body，见规范 | 有效权限明细 |
+| 我的权限 | `GET /api/me/permissions` | 本人跨应用有效权限及状态 | 路径/query/无body，见规范 | 有效权限明细 |
 | 范围总览 | `GET /api/overview` | 人员启停及直接下级分布 | 无body | OverviewVO |
 | 部门管理 | `GET /api/departments` | 完整范围层级及人数 | 无body | DepartmentVO数组 |
 | 部门管理 | `POST /api/departments` | 新增合法下级 | DepartmentCreateDTO | DepartmentVO |

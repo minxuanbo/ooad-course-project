@@ -77,7 +77,7 @@ export async function api(path: string, method: HttpMethod = 'GET', body?: unkno
       response.status === 403 &&
       requestToken &&
       session.token === requestToken &&
-      !['/auth/login', '/me', '/me/permissions'].includes(path)
+      !['/auth/login', '/me'].includes(path)
     ) {
       try {
         await refreshSession()

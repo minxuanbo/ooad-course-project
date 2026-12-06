@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import Modal from './Modal.vue'
 import { api } from '../api.ts'
 import { errorStatus } from '../lib/http-error.ts'
 import { errorText, RequestGeneration } from '../lib/presentation.ts'
 import type { ApiData, Schema } from '../types/contracts'
 
 type Permission = Schema<'PermissionVO'>
-const props = defineProps<{ title: string; userId?: number }>()
-const emit = defineEmits(['close'])
+const props = defineProps<{ userId?: number }>()
 const generation = new RequestGeneration()
 const loading = ref(true)
 const error = ref('')
@@ -35,7 +33,7 @@ const groups = computed(() => {
   }))
 })
 
-/** 丢弃弹窗关闭后到达的旧请求。 */
+/** 离开页面或关闭抽屉时丢弃旧请求。 */
 async function load() {
   const version = generation.next()
   loading.value = true
@@ -61,11 +59,13 @@ onMounted(load)
 onUnmounted(() => generation.cancel())
 </script>
 <template>
-  <Modal :title="title" drawer @close="emit('close')">
-    <p class="muted">按应用组织登录、菜单和按钮权限，取当前有效角色的去重并集，并显示每一项的来源角色及状态。</p>
+  <section aria-label="权限详情">
+    <p v-if="userId !== undefined" class="muted">
+      按应用展示有效权限及每项权限的来源角色。
+    </p>
     <p v-if="loading" role="status">正在读取有效权限…</p>
     <p v-else-if="error" class="error" role="alert">
-      {{ denied ? '当前没有查看该人员有效权限的权限。' : error }}
+      {{ denied && userId !== undefined ? '当前没有查看该人员有效权限的权限。' : error }}
       <button v-if="!denied" class="secondary" @click="load">重试</button>
     </p>
     <div v-else-if="details" class="permission-groups">
@@ -114,14 +114,12 @@ onUnmounted(() => generation.cancel())
         </ul>
       </section>
     </div>
-    <footer class="dialog-actions">
-      <button class="secondary" @click="emit('close')">关闭</button>
-    </footer>
-  </Modal>
+  </section>
 </template>
 <style scoped>
 h3 {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin: 0 0 12px;
@@ -145,6 +143,7 @@ h3 small {
 }
 .permission-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 10px;
 }
