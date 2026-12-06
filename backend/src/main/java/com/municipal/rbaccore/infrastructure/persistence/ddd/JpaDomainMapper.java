@@ -28,9 +28,9 @@ final class JpaDomainMapper {
         row.isEnabled());
   }
 
-  /** 投影全部直接API，不过滤无效或跨系统边。 */
+  /** 装载完整映射，由权限聚合区分有效归属与历史异常关联。 */
   static Permission permission(PermissionEntity row) {
-    return new Permission(
+    return Permission.restore(
         row.getId(),
         system(row.getSystem()),
         row.getParent() == null ? null : row.getParent().getId(),

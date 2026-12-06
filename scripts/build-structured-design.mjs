@@ -62,7 +62,7 @@ const slices={
  identity:{repo:['findByUsernameOrPhone','findById'],model:[],support:['canEnter','permissions'],fields:['id','username','passwordHash','enabled','department']},
  personnel:{repo:['findById','saveAndFlush'],model:['assignRole','removeRole','moveTo'],support:['snapshot','canManage','requireManage'],fields:['id','department','enabled','roles']},
  query:{repo:['count','findAll','withRoles'],model:[],support:['directoryIds','allowedIds'],fields:['id','username','name','department']},
- role:{repo:['existsByCode','findById','saveAndFlush'],model:['belongTo','grantPermission','revokePermission'],support:['require','writeAsActor'],fields:['id','type','ownerDepartment','departmentRules','application','managementLevel','enabled','permissions']},
+ role:{repo:['existsByCode','findById','saveAndFlush'],model:['belongTo','replacePermissions'],support:['require','writeAsActor'],fields:['id','type','ownerDepartment','departmentRules','application','managementLevel','enabled','permissions']},
  resource:{repo:['findBySystemIdOrderByIdAsc','findById','findAllById'],model:['changeType','moveTo','mapApi','unmapApi'],support:['require','writeAsActor'],fields:['id','system','parent','type','enabled']},
  department:{repo:['siblingNameExists','existsByParentIdAndDeletedFalse','saveAndFlush'],model:['moveTo','setDeleted'],support:['allowedIds','trustedRootId','isGlobal'],fields:['id','parent','name','type','deleted']},
  'department-role-policy':{repo:['findById','save'],model:['setDepartmentRule'],support:['writeAsActor'],fields:['id','type','ownerDepartment','departmentRules']},

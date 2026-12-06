@@ -29,7 +29,6 @@ import com.municipal.rbaccore.service.structured.security.StructuredGlobalManage
 import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -91,9 +90,8 @@ public class StructuredRoleService implements RoleUseCase {
     String pattern =
         "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     Long targetDepartment = query.getAvailableToDepartmentId();
-    Set<Long> ancestors = targetDepartment == null
-        ? Set.of()
-        : departments.ancestorIds(targetDepartment);
+    Set<Long> ancestors =
+        targetDepartment == null ? Set.of() : departments.ancestorIds(targetDepartment);
     if (targetDepartment != null && !ancestors.contains(targetDepartment)) {
       throw new BusinessException(404, "RESOURCE_NOT_FOUND", "部门不存在");
     }
@@ -173,9 +171,10 @@ public class StructuredRoleService implements RoleUseCase {
         actor -> {
           RoleEntity role = role(id);
           requireDefinition(actor, role.getType());
+          Set<String> registeredSystems = applications.codes();
           if (role.getPermissions().stream()
               .anyMatch(
-                  permission -> !applications.codes().contains(permission.getSystem().getCode()))) {
+                  permission -> !registeredSystems.contains(permission.getSystem().getCode()))) {
             throw BusinessException.bad("INVALID_ARGUMENT", "角色包含当前范围之外的授权，请先复核所属系统");
           }
           List<PermissionEntity> selected = permissions.findAllById(command.getIds());
@@ -186,16 +185,10 @@ public class StructuredRoleService implements RoleUseCase {
                           !permission.isEnabled()
                               || RbacCatalog.SYSTEM_CODE.equals(permission.getSystem().getCode())
                                   && !permission.getSystem().isEnabled()
-                              || !applications
-                                  .codes()
-                                  .contains(permission.getSystem().getCode()))) {
+                              || !registeredSystems.contains(permission.getSystem().getCode()))) {
             throw BusinessException.bad("INVALID_ARGUMENT", "只能保存已登记系统的启用权限");
           }
-          Set<Long> wanted = new HashSet<>(command.getIds());
-          for (PermissionEntity existing : List.copyOf(role.getPermissions())) {
-            if (!wanted.contains(existing.getId())) role.revokePermission(existing);
-          }
-          for (PermissionEntity permission : selected) role.grantPermission(permission);
+          role.replacePermissions(selected);
           roles.saveAndFlush(role);
           return selectedResult(role);
         });
@@ -239,8 +232,9 @@ public class StructuredRoleService implements RoleUseCase {
             .sorted(Comparator.comparing(PermissionEntity::getId))
             .map(
                 permission -> {
-                  Optional<String> login = loginCodes.computeIfAbsent(
-                      permission.getSystem().getCode(), operations::loginCodeFor);
+                  Optional<String> login =
+                      loginCodes.computeIfAbsent(
+                          permission.getSystem().getCode(), operations::loginCodeFor);
                   return new RolePermissionsResult.Item(
                       permission.getId(),
                       permission.getSystem().getId(),

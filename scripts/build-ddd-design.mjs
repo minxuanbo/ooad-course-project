@@ -476,7 +476,7 @@ for (const item of design.entries) {
     [item.policy, supportSource, item.policyMethods],
   ]) {
     for (const operation of methods) {
-      const method = operation.match(/^\+ (\w+)\(/)?.[1]
+      const method = operation.match(/^[+~] (\w+)\(/)?.[1]
       if (!method || !source.includes(method + '(')) throw Error(`图件方法已失效：${type}/${operation}`)
     }
   }

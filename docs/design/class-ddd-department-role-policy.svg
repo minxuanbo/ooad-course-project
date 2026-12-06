@@ -18,7 +18,7 @@
   <path d="M1330,453H1780 M1330,585H1780" stroke="#223046"/>
   <text x="1555" y="437" font-size="23" text-anchor="middle" fill="#223046">Role</text>
   <text x="1343" y="481" font-size="18" text-anchor="start" fill="#223046">- id: Long</text><text x="1343" y="509" font-size="18" text-anchor="start" fill="#223046">- type: Role.Type</text><text x="1343" y="537" font-size="18" text-anchor="start" fill="#223046">- ownerDepartment: Department</text><text x="1343" y="565" font-size="18" text-anchor="start" fill="#223046">- departmentRules: Map&lt;Long, Boolean&gt;</text>
-  <text x="1343" y="611" font-size="13.82007822685789" text-anchor="start" fill="#223046">+ applicable(departmentId, legacyAncestors): boolean</text><text x="1343" y="639" font-size="18" text-anchor="start" fill="#223046">+ legacyApplies(ancestors): boolean</text><rect x="580" y="850" width="640" height="195" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="1343" y="611" font-size="13.82007822685789" text-anchor="start" fill="#223046">+ applicable(departmentId, legacyAncestors): boolean</text><text x="1343" y="639" font-size="18" text-anchor="start" fill="#223046">+ legacyApplies(ancestors): boolean</text><text x="1343" y="667" font-size="12.455934195064627" text-anchor="start" fill="#223046">+ changeDepartmentAvailability(…): DepartmentAvailability</text><rect x="580" y="850" width="640" height="195" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M580,898H1220 M580,946H1220" stroke="#223046"/>
   <text x="900" y="882" font-size="23" text-anchor="middle" fill="#223046">DddWrite</text>
   <text x="593" y="926" font-size="18" text-anchor="start" fill="#223046">—</text>

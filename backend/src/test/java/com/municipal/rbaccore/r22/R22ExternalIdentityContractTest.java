@@ -32,13 +32,23 @@ class R22ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   void R22_UsesCurrentDepartmentRoleForConditionalOperation() {
     String admin = adminLogin();
     long role =
-        request("/api/roles", HttpMethod.POST, admin,
-            Map.of("code", "shared-term-reviewer", "name", "学期审核", "type", "DEPARTMENT_CUSTOM"),
-            201).path("data").path("id").asLong();
+        request(
+                "/api/roles",
+                HttpMethod.POST,
+                admin,
+                Map.of("code", "shared-term-reviewer", "name", "学期审核", "type", "DEPARTMENT_CUSTOM"),
+                201)
+            .path("data")
+            .path("id")
+            .asLong();
     String selected = "/api/roles/" + role + "/permissions";
     request(selected, HttpMethod.PUT, admin, Map.of("ids", List.of(101L)), 200);
-    request("/api/departments/1", HttpMethod.PATCH, admin,
-        Map.of("roleId", role, "roleAllowed", true), 204);
+    request(
+        "/api/departments/1",
+        HttpMethod.PATCH,
+        admin,
+        Map.of("roleId", role, "roleAllowed", true),
+        204);
     request(USER_ROLES, HttpMethod.PUT, admin, Map.of("ids", List.of(2L, role)), 200);
     jdbc.update("DELETE FROM role_permissions WHERE role_id=2 AND permission_id=103");
     jdbc.update(
@@ -47,11 +57,56 @@ class R22ExternalIdentityContractTest extends ExternalIdentityContractFixture {
         "[\"shared-term-reviewer\"]");
 
     String token = courseLogin();
-    assertFalse(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
-    assertTrue(request(ME, HttpMethod.GET, token, null, 200).path("roles").valueStream()
-        .anyMatch(value -> "shared-term-reviewer".equals(value.asText())));
+    assertFalse(
+        request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+    assertTrue(
+        request(ME, HttpMethod.GET, token, null, 200)
+            .path("roles")
+            .valueStream()
+            .anyMatch(value -> "shared-term-reviewer".equals(value.asText())));
     request(selected, HttpMethod.PUT, admin, Map.of("ids", List.of(101L, 103L)), 200);
-    assertTrue(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+    assertTrue(
+        request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+  }
+
+  /** 历史跨应用关系可被管理员发现，但该短码在修复前不能授予外部应用。 */
+  @Test
+  @DisplayName("TC-R22 旧库同时含本应用和跨应用映射时不导出短码")
+  void R22_DoesNotExportPartiallyInvalidLegacyMapping() {
+    String admin = adminLogin();
+    String token = courseLogin();
+    assertTrue(
+        request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+    jdbc.update(
+        "INSERT INTO api_resources(id,system_id,http_method,path_template,enabled)"
+            + " VALUES(109,3,'POST','/other-terms',1)");
+    jdbc.update("INSERT INTO permission_apis(permission_id,api_id) VALUES(103,109)");
+
+    assertFalse(
+        request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+    assertFalse(request(ME, HttpMethod.GET, token, null, 200).path("permissionApis").has("TC"));
+    assertEquals(
+        "[100,109]",
+        request(PERMISSION_APIS, HttpMethod.GET, admin, null, 200)
+            .path("data")
+            .path("ids")
+            .toString());
+
+    request("/api/permissions/103", HttpMethod.PATCH, admin, Map.of("enabled", true), 200);
+    assertEquals(
+        List.of(100L, 109L),
+        jdbc.queryForList(
+            "SELECT api_id FROM permission_apis WHERE permission_id=103 ORDER BY api_id",
+            Long.class));
+
+    request(PERMISSION_APIS, HttpMethod.PUT, admin, Map.of("ids", List.of(100L)), 200);
+    assertEquals(
+        List.of(100L),
+        jdbc.queryForList(
+            "SELECT api_id FROM permission_apis WHERE permission_id=103 ORDER BY api_id",
+            Long.class));
+    assertTrue(
+        request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
   }
 
   /** 新登记应用无须更改代码；角色码和权限码均来自数据，令牌受众不能跨应用。 */
@@ -90,13 +145,16 @@ class R22ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   @Test
   @DisplayName("TC-R22 外部权限按应用隔离，重叠授权去重后仍随最后一条来源撤回")
   void R22_ProjectsCurrentApplicationAndDeduplicatesRoleSources() {
-    jdbc.update("INSERT INTO roles(id,code,name,enabled,management_level,role_type)"
-        + " VALUES(4,'other-app-role','其他应用角色',1,NULL,'GLOBAL_CUSTOM')");
+    jdbc.update(
+        "INSERT INTO roles(id,code,name,enabled,management_level,role_type)"
+            + " VALUES(4,'other-app-role','其他应用角色',1,NULL,'GLOBAL_CUSTOM')");
     jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(2,3),(2,4)");
-    jdbc.update("INSERT INTO permissions(id,system_id,code,name,type,enabled)"
-        + " VALUES(109,3,'TC','其他应用同码','API',1)");
-    jdbc.update("INSERT INTO api_resources(id,system_id,http_method,path_template,enabled)"
-        + " VALUES(109,3,'GET','/other-terms',1)");
+    jdbc.update(
+        "INSERT INTO permissions(id,system_id,code,name,type,enabled)"
+            + " VALUES(109,3,'TC','其他应用同码','API',1)");
+    jdbc.update(
+        "INSERT INTO api_resources(id,system_id,http_method,path_template,enabled)"
+            + " VALUES(109,3,'GET','/other-terms',1)");
     jdbc.update("INSERT INTO permission_apis(permission_id,api_id) VALUES(109,109)");
     jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES(3,103),(4,109)");
 
@@ -118,11 +176,13 @@ class R22ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     jdbc.update("UPDATE roles SET name='改名后显示名' WHERE id=3");
     assertEquals(initial, request(ME, HttpMethod.GET, token, null, 200));
     jdbc.update("DELETE FROM role_permissions WHERE role_id=2 AND permission_id=103");
-    assertTrue(request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+    assertTrue(
+        request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
     jdbc.update("UPDATE roles SET enabled=0 WHERE id=3");
     JsonNode revoked = request(ME, HttpMethod.GET, token, null, 200);
     assertEquals("[\"r29-course\"]", revoked.path("roles").toString());
     assertFalse(revoked.path("permissionApis").has("TC"));
-    assertFalse(request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+    assertFalse(
+        request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
   }
 }

@@ -56,9 +56,7 @@ public final class AuthorizationPolicy {
 
   /** 已登记外部应用允许配置启用权限，运行期资格仍由实际启用状态判定。 */
   public static boolean planned(Permission permission, Set<String> systems) {
-    return permission.enabled()
-        && systems.contains(permission.system().code())
-        && (permission.system().enabled() || !permission.system().isRbac());
+    return permission.selectableIn(systems);
   }
 
   /** 只返回能实际到达同系统启用API的直接权限。 */

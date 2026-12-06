@@ -43,7 +43,7 @@ public class JpaPermissionRepositoryAdapter implements PermissionRepository {
         .collect(Collectors.toUnmodifiableSet());
   }
 
-  /** 同步直接树关系与API变化，保留未变化的关联记录。 */
+  /** 同步权限自身的目录元数据，不涉及直接 API 关联。 */
   @Override
   public Permission save(Permission value) {
     return JpaWriteErrors.persist(
@@ -59,6 +59,18 @@ public class JpaPermissionRepositoryAdapter implements PermissionRepository {
             row.moveTo(value.parentId() == null ? null : rows.getReferenceById(value.parentId()));
           }
           row.setEnabled(value.enabled());
+          return JpaDomainMapper.permission(rows.saveAndFlush(row));
+        });
+  }
+
+  /** 同步显式替换的 API 关系，包括清理被替换的旧关联。 */
+  @Override
+  public Permission saveMapping(Permission value) {
+    return JpaWriteErrors.persist(
+        "资源",
+        true,
+        () -> {
+          PermissionEntity row = rows.findById(value.id()).orElseThrow();
           Set<Long> ids = value.apis().stream().map(ApiResource::id).collect(Collectors.toSet());
           Set<Long> existing =
               row.getApis().stream().map(item -> item.getId()).collect(Collectors.toSet());

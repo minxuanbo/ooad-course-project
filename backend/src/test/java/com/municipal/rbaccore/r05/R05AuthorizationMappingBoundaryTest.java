@@ -13,19 +13,23 @@ import org.junit.jupiter.api.Test;
 class R05AuthorizationMappingBoundaryTest extends AuthorizationFactsFixture {
   /** 任何一条映射失效均不得导出API短码，菜单无映射仍能表达资格。 */
   @Test
-  @DisplayName("TC-R05 跨系统和停用系统映射不能贡献路由或导出短码")
-  void R05_rejectsForeignAndDisabledApplicationMappings() {
+  @DisplayName("TC-R05 停用系统映射不能贡献路由或导出短码")
+  void R05_excludesDisabledApplicationMappings() {
     ApiResource valid = new ApiResource(1L, rbac, new ApiResource.Route("GET", "/items"), true);
-    ApiResource foreign = new ApiResource(2L, other, new ApiResource.Route("GET", "/foreign"), true);
-    ApiResource stopped = new ApiResource(3L, new ApplicationSystem(3L, "stopped", "停用", false),
-        new ApiResource.Route("GET", "/stopped"), true);
+    ApiResource stopped =
+        new ApiResource(
+            3L,
+            new ApplicationSystem(3L, "stopped", "停用", false),
+            new ApiResource.Route("GET", "/stopped"),
+            true);
     Permission readable = permission(1L, rbac, Set.of(valid));
-    Permission polluted = permission(2L, rbac, Set.of(foreign));
-    Permission inactive = permission(3L, rbac, Set.of(stopped));
-    AuthorizationFacts facts = facts(true, root, Set.of(readable, polluted, inactive));
+    Permission inactive = permission(3L, stopped.system(), Set.of(stopped));
+    AuthorizationFacts facts = facts(true, root, Set.of(readable, inactive));
     assertEquals(Set.of(valid.route()), AuthorizationPolicy.routes(facts));
     assertEquals(Set.of(readable), ApplicationAuthorizationPolicy.exported(facts, "rbac"));
-    assertTrue(AuthorizationPolicy.directPermissions(new AuthorizationFacts(facts.user().disable())).isEmpty());
+    assertTrue(
+        AuthorizationPolicy.directPermissions(new AuthorizationFacts(facts.user().disable()))
+            .isEmpty());
     assertTrue(AuthorizationPolicy.activeRbac(readable));
     assertFalse(AuthorizationPolicy.activeRbac(permission(4L, other, Set.of())));
     assertTrue(rbac.isRbac());

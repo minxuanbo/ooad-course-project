@@ -42,12 +42,15 @@ public class DddWrite {
       return result;
     } catch (DomainRuleViolation violation) {
       throw switch (violation.rule()) {
-        case ROLE_NOT_ASSIGNABLE -> BusinessException.scopeDenied();
+        case ROLE_NOT_ASSIGNABLE, DEPARTMENT_SCOPE_DENIED -> BusinessException.scopeDenied();
         case INVALID_CHILD ->
             BusinessException.bad("DEPARTMENT_TYPE_INVALID", violation.getMessage());
         case ONBOARDING_INVALID ->
             BusinessException.bad(violation.rule().name(), violation.getMessage());
-        case DEPARTMENT_ROOT_REQUIRED, DEPARTMENT_NOT_EMPTY, DEPARTMENT_NAME_CONFLICT ->
+        case DEPARTMENT_ROOT_REQUIRED,
+            DEPARTMENT_NOT_EMPTY,
+            DEPARTMENT_NAME_CONFLICT,
+            ROLE_AVAILABILITY_IN_USE ->
             new BusinessException(409, violation.rule().name(), violation.getMessage());
         default -> BusinessException.bad("INVALID_ARGUMENT", violation.getMessage());
       };

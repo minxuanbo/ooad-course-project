@@ -10,7 +10,6 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepos
 import com.municipal.rbaccore.service.ddd.domain.model.*;
 import com.municipal.rbaccore.service.ddd.domain.repository.RoleRepository;
 import com.municipal.rbaccore.service.port.role.RoleType;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -50,7 +49,11 @@ public class JpaRoleRepositoryAdapter implements RoleRepository {
         (root, query, builder) ->
             builder.and(
                 RoleDepartmentPredicates.catalog(
-                    root, query, builder, criteria.policyDepartmentId(), criteria.policyAncestors(),
+                    root,
+                    query,
+                    builder,
+                    criteria.policyDepartmentId(),
+                    criteria.policyAncestors(),
                     criteria.policyAllowed()),
                 criteria.type() == null
                     ? builder.conjunction()
@@ -82,14 +85,17 @@ public class JpaRoleRepositoryAdapter implements RoleRepository {
   /** 在事务内更新集合的单一键，不重写角色的其他字段。 */
   @Override
   public void saveDepartmentRule(Role.DepartmentRule rule) {
-    JpaWriteErrors.persist("部门角色配置", false, () -> {
-      RoleEntity role = rows.findById(rule.roleId()).orElseThrow();
-      role.setDepartmentRule(rule.departmentId(), rule.allowed());
-      return rows.save(role);
-    });
+    JpaWriteErrors.persist(
+        "部门角色配置",
+        false,
+        () -> {
+          RoleEntity role = rows.findById(rule.roleId()).orElseThrow();
+          role.setDepartmentRule(rule.departmentId(), rule.allowed());
+          return rows.save(role);
+        });
   }
 
-  /** 对已有连接相同的项不重复插入，约束错误在此边界翻译。 */
+  /** 将聚合的完整直接授权同步到托管集合，约束错误在此边界翻译。 */
   @Override
   public Role save(Role value) {
     return JpaWriteErrors.persist(
@@ -112,10 +118,7 @@ public class JpaRoleRepositoryAdapter implements RoleRepository {
           else row.setManagementLevel(value.managementLevel());
           Set<Long> ids =
               value.permissions().stream().map(Permission::id).collect(Collectors.toSet());
-          List.copyOf(row.getPermissions()).stream()
-              .filter(item -> !ids.contains(item.getId()))
-              .forEach(row::revokePermission);
-          permissions.findAllById(ids).forEach(row::grantPermission);
+          row.replacePermissions(permissions.findAllById(ids));
           return JpaDomainMapper.role(rows.saveAndFlush(row));
         });
   }

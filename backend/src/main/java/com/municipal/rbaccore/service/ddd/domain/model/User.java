@@ -1,6 +1,7 @@
 package com.municipal.rbaccore.service.ddd.domain.model;
 
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** 人员账号与有效的管理级别，同级保护也能读取当前持有的停用角色。 */
 public record User(
@@ -35,8 +36,13 @@ public record User(
         .orElse(Role.DEFAULT_LEVEL);
   }
 
+  /** 部门维护需要达到固定的基层管理级别。 */
+  public boolean managesDepartments() {
+    return level() >= Role.FIRST_MANAGER_LEVEL;
+  }
+
   /** 将整组角色作为一次聚合更新。 */
-  public User replaceRoles(Set<Role> selected) {
+  User replaceRoles(Set<Role> selected) {
     return new User(
         id, username, passwordHash, name, phone, position, department, enabled, selected);
   }
@@ -46,8 +52,16 @@ public record User(
     return new User(id, username, passwordHash, name, phone, position, department, false, roles);
   }
 
-  /** 人员调动仅更新部门，职位和授权不按来源规则重算。 */
-  public User transfer(Department target) {
-    return new User(id, username, passwordHash, name, phone, position, target, enabled, roles);
+  /** 调动一次变更归属并保留两处都适用的角色，职位及账号状态保持原值。 */
+  public User transfer(Department target, Set<Long> sourceAncestors, Set<Long> targetAncestors) {
+    if (target.deleted()) {
+      throw new DomainRuleViolation(DomainRuleViolation.Rule.DEPARTMENT_SCOPE_DENIED, "目标部门已删除");
+    }
+    Set<Role> retained =
+        roles.stream()
+            .filter(role -> role.applicable(department.id(), sourceAncestors))
+            .filter(role -> role.applicable(target.id(), targetAncestors))
+            .collect(Collectors.toUnmodifiableSet());
+    return new User(id, username, passwordHash, name, phone, position, target, enabled, retained);
   }
 }

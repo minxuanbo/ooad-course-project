@@ -4,7 +4,9 @@ import com.municipal.rbaccore.service.port.role.RoleResult;
 import com.municipal.rbaccore.service.port.role.RoleType;
 import com.municipal.rbaccore.service.port.role.UpdateRoleCommand;
 import jakarta.persistence.*;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.LinkedHashSet;
@@ -149,6 +151,13 @@ public class RoleEntity {
   /** 移除直接授权，不删除权限定义和其他角色的引用。 */
   public void revokePermission(PermissionEntity permission) {
     permissions.remove(permission);
+  }
+
+  /** 在当前事务内整体替换直接权限，保留 Hibernate 管理的集合实例。 */
+  public void replacePermissions(Collection<PermissionEntity> selected) {
+    List<PermissionEntity> desired = List.copyOf(selected);
+    permissions.clear();
+    permissions.addAll(desired);
   }
 
   /** 集合只读，修改必须经过Service及持久化数据约束入口和调用方事务。 */

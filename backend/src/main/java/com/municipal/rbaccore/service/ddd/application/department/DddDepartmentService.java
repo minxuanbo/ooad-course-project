@@ -34,11 +34,13 @@ public class DddDepartmentService implements DepartmentUseCase {
   @Override
   public void checkTarget(String header, Long id, boolean write) {
     User actor = person(access.require(header));
-    if (write) requireManager(actor);
+    if (write && !actor.managesDepartments()) throw BusinessException.scopeDenied();
     if (id != null) {
       OrganizationFacts facts = scope.facts();
       Department node = target(actor, facts, id);
-      if (write) requireEdit(actor, facts, node);
+      if (write && !new DepartmentMaintenance(actor, facts).canEdit(node)) {
+        throw BusinessException.scopeDenied();
+      }
     }
   }
 
@@ -60,16 +62,12 @@ public class DddDepartmentService implements DepartmentUseCase {
           User actor = person(identity);
           OrganizationFacts facts = scope.facts();
           Department parent = target(actor, facts, command.getParentId());
-          requireManager(actor);
+          DepartmentMaintenance maintenance = new DepartmentMaintenance(actor, facts);
           Department.Type child = Department.Type.valueOf(command.getType().name());
-          if (!OrganizationPolicy.allowsChild(parent, child, facts.trustedRootId())) {
-            throw BusinessException.bad("DEPARTMENT_TYPE_INVALID", "该层级不允许新增此类下级");
-          }
-          OrganizationPolicy.requireUnique(facts, parent.id(), command.getName(), null);
           Department saved =
               departments.save(
-                  Department.child(
-                      "org-" + UUID.randomUUID(), command.getName(), parent.id(), child));
+                  maintenance.createChild(
+                      parent, "org-" + UUID.randomUUID(), command.getName(), child));
           return savedView(actor, saved.id());
         });
   }
@@ -83,9 +81,9 @@ public class DddDepartmentService implements DepartmentUseCase {
           User actor = person(identity);
           OrganizationFacts facts = scope.facts();
           Department node = target(actor, facts, id);
-          requireEdit(actor, facts, node);
-          OrganizationPolicy.requireUnique(facts, node.parentId(), command.getName(), id);
-          return savedView(actor, departments.save(node.rename(command.getName())).id());
+          DepartmentMaintenance maintenance = new DepartmentMaintenance(actor, facts);
+          return savedView(
+              actor, departments.save(maintenance.rename(node, command.getName())).id());
         });
   }
 
@@ -98,11 +96,9 @@ public class DddDepartmentService implements DepartmentUseCase {
           User actor = person(identity);
           OrganizationFacts facts = scope.facts();
           Department node = target(actor, facts, id);
-          OrganizationPolicy.requireNonRoot(node, facts);
-          requireEdit(actor, facts, node);
+          DepartmentMaintenance maintenance = new DepartmentMaintenance(actor, facts);
           OrganizationFacts.Usage usage = departments.usage(new Department.Key(id));
-          OrganizationPolicy.requireEmpty(usage);
-          departments.save(node.tombstone());
+          departments.save(maintenance.remove(node, usage));
           return null;
         });
   }
@@ -110,21 +106,6 @@ public class DddDepartmentService implements DepartmentUseCase {
   /** 读取当前有效人员以及固定角色级别。 */
   private User person(CurrentIdentity actor) {
     return users.find(new User.Key(actor.id())).orElseThrow(BusinessException::unauthorized);
-  }
-
-  /** 基础管理级别和当前范围分别检查。 */
-  private void requireManager(User actor) {
-    if (actor.level() < Role.FIRST_MANAGER_LEVEL) throw BusinessException.scopeDenied();
-  }
-
-  /** 局部管理员不能改本人直属部门。 */
-  private void requireEdit(User actor, OrganizationFacts facts, Department node) {
-    requireManager(actor);
-    if (node.id().equals(actor.department().id())
-        && !(actor.level() == Role.ADMIN_LEVEL
-            && OrganizationPolicy.global(facts, actor.department().id()))) {
-      throw BusinessException.scopeDenied();
-    }
   }
 
   /** 未获范围者不能通过ID试探范围外节点。 */

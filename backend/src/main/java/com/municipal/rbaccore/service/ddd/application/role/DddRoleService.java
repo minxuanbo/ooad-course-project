@@ -5,7 +5,6 @@ import com.municipal.rbaccore.service.ddd.application.support.DddResults;
 import com.municipal.rbaccore.service.ddd.application.support.DddWrite;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.OrganizationPolicy;
-import com.municipal.rbaccore.service.ddd.domain.model.policy.PermissionSelectionPolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.OrganizationRepository;
 import com.municipal.rbaccore.service.ddd.domain.repository.PermissionRepository;
 import com.municipal.rbaccore.service.ddd.domain.repository.RoleRepository;
@@ -66,9 +65,10 @@ public class DddRoleService implements RoleUseCase {
   public RolePageResult list(String header, RoleQuery query) {
     requests.require(header);
     Long targetDepartment = query.getAvailableToDepartmentId();
-    Set<Long> ancestors = targetDepartment == null
-        ? Set.of()
-        : OrganizationPolicy.ancestors(organizations.load(), targetDepartment);
+    Set<Long> ancestors =
+        targetDepartment == null
+            ? Set.of()
+            : OrganizationPolicy.ancestors(organizations.load(), targetDepartment);
     if (targetDepartment != null && !ancestors.contains(targetDepartment)) {
       throw new BusinessException(404, "RESOURCE_NOT_FOUND", "部门不存在");
     }
@@ -136,12 +136,10 @@ public class DddRoleService implements RoleUseCase {
         actor -> {
           Role role = role(id);
           requireDefinition(actor, role.type());
-          Set<Permission> selected =
-              permissions.select(new Permission.Selection(Set.copyOf(command.getIds())));
+          Permission.Selection requested = new Permission.Selection(command.getIds());
+          Set<Permission> selected = permissions.select(requested);
           return selection(
-              roles.save(
-                  PermissionSelectionPolicy.replace(
-                      role, selected, command.getIds().size(), applications.codes())));
+              roles.save(role.replacePermissions(selected, requested, applications.codes())));
         });
   }
 
@@ -160,8 +158,9 @@ public class DddRoleService implements RoleUseCase {
             .sorted(Comparator.comparing(Permission::id))
             .map(
                 permission -> {
-                  Optional<String> login = loginCodes.computeIfAbsent(
-                      permission.system().code(), operations::loginCodeFor);
+                  Optional<String> login =
+                      loginCodes.computeIfAbsent(
+                          permission.system().code(), operations::loginCodeFor);
                   return new RolePermissionsResult.Item(
                       permission.id(),
                       permission.system().id(),

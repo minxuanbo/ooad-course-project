@@ -5,7 +5,10 @@ public final class DomainRuleViolation extends RuntimeException {
   /** 需要映射成既有接口错误语义的规则。 */
   public enum Rule {
     ROLE_NOT_ASSIGNABLE,
+    ROLE_AVAILABILITY_IN_USE,
+    DEPARTMENT_SCOPE_DENIED,
     INVALID_PERMISSION,
+    INVALID_ROLE_SELECTION,
     INVALID_MAPPING,
     INVALID_TREE,
     INVALID_CHILD,

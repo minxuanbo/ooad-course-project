@@ -2,7 +2,6 @@ package com.municipal.rbaccore.service.ddd.application.resource;
 
 import com.municipal.rbaccore.service.ddd.application.support.DddWrite;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
-import com.municipal.rbaccore.service.ddd.domain.model.policy.PermissionTreePolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.*;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
@@ -82,12 +81,14 @@ public class DddResourceService implements ResourceUseCase {
           Boolean enabled = requestedAvailability(command.getEnabled(), status);
           if (Boolean.TRUE.equals(enabled)) {
             User user =
-                users.find(new User.Key(actor.id()))
+                users
+                    .find(new User.Key(actor.id()))
                     .filter(User::enabled)
                     .orElseThrow(BusinessException::unauthorized);
             if (user.level() != Role.ADMIN_LEVEL) throw BusinessException.scopeDenied();
             ApplicationOnboarding saved =
-                onboarding.find(new ApplicationOnboarding.Key(system.id()))
+                onboarding
+                    .find(new ApplicationOnboarding.Key(system.id()))
                     .orElseThrow(BusinessException::scopeDenied);
             system = saved.configure(saved.configuration(), true).application();
           } else if (Boolean.FALSE.equals(enabled)) {
@@ -98,7 +99,8 @@ public class DddResourceService implements ResourceUseCase {
   }
 
   /** 兼容旧接入状态字段，同时提供的两个字段必须表达一致的启停目标。 */
-  private static Boolean requestedAvailability(Boolean enabled, ApplicationSystem.Connection status) {
+  private static Boolean requestedAvailability(
+      Boolean enabled, ApplicationSystem.Connection status) {
     if (status == null) return enabled;
     boolean connected = status == ApplicationSystem.Connection.CONNECTED;
     if (enabled != null && enabled != connected)
@@ -130,9 +132,7 @@ public class DddResourceService implements ResourceUseCase {
   public List<SystemResult> systems(String header) {
     access.require(header);
     selectSystem(null);
-    return systems.catalog().stream()
-        .map(this::systemResult)
-        .toList();
+    return systems.catalog().stream().map(this::systemResult).toList();
   }
 
   /** 同一事务快照读取树及登录配置，按稳定ID组装并保留停用节点。 */
@@ -168,14 +168,17 @@ public class DddResourceService implements ResourceUseCase {
 
   /** 基础读取只有被启用的对应菜单完整映射时，才从新增选权候选中收起。 */
   private boolean includedInMenu(Permission permission, Permission parent) {
-    if (parent == null || parent.type() != Permission.Type.MENU || !parent.enabled()
+    if (parent == null
+        || parent.type() != Permission.Type.MENU
+        || !parent.enabled()
         || permission.type() != Permission.Type.BUTTON
         || !RbacCatalog.isMenuBaseRead(permission.code(), parent.code())
-        || permission.apis().isEmpty()) {
+        || !permission.hasConfiguredApis()) {
       return false;
     }
-    Set<Long> menuApiIds = parent.apis().stream().map(ApiResource::id).collect(Collectors.toSet());
-    return permission.apis().stream()
+    Set<Long> menuApiIds = parent.configuredApis().map(ApiResource::id).collect(Collectors.toSet());
+    return permission
+        .configuredApis()
         .allMatch(api -> "GET".equals(api.route().method()) && menuApiIds.contains(api.id()));
   }
 
@@ -228,13 +231,10 @@ public class DddResourceService implements ResourceUseCase {
         header,
         () -> {
           Permission current = permission(id);
-          Set<ApiResource.Key> keys =
-              command.getIds().stream()
-                  .map(ApiResource.Key::new)
-                  .collect(Collectors.toUnmodifiableSet());
-          Permission changed =
-              PermissionTreePolicy.map(current, apis.select(keys), command.getIds().size());
-          return mapping(permissions.save(changed));
+          List<ApiResource.Key> requested =
+              command.getIds().stream().map(ApiResource.Key::new).toList();
+          Permission changed = current.replaceApis(apis.select(Set.copyOf(requested)), requested);
+          return mapping(permissions.saveMapping(changed));
         });
   }
 
@@ -256,9 +256,9 @@ public class DddResourceService implements ResourceUseCase {
                 permissions.tree(current.system()).stream()
                     .collect(Collectors.toMap(Permission::id, Function.identity()));
             changed =
-                PermissionTreePolicy.revise(current, tree, parent, type, command.getEnabled());
+                current.reviseNode(new PermissionTree(tree), parent, type, command.getEnabled());
           } else {
-            changed = current.revise(parent, null, null, command.getEnabled());
+            changed = current.changeAvailability(command.getEnabled());
           }
           return result(permissions.save(changed));
         });
@@ -321,7 +321,7 @@ public class DddResourceService implements ResourceUseCase {
   /** 编号及条目按同一排序表达完整映射。 */
   private PermissionApisResult mapping(Permission permission) {
     List<ApiResource> ordered =
-        permission.apis().stream().sorted(Comparator.comparing(ApiResource::id)).toList();
+        permission.configuredApis().sorted(Comparator.comparing(ApiResource::id)).toList();
     return new PermissionApisResult(
         ordered.stream().map(ApiResource::id).toList(),
         ordered.stream().map(this::result).toList());

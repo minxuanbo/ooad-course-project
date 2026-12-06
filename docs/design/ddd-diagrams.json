@@ -56,16 +56,15 @@
         "- position: String"
       ],
       "methods": [
-        "+ replaceRoles(selected): User",
+        "~ replaceRoles(selected): User",
         "+ disable(): User",
-        "+ transfer(target: Department): User"
+        "+ transfer(target, sourceAncestors, targetAncestors): User"
       ],
-      "policy": "RoleAssignmentPolicy",
+      "policy": "UserRoleAssignment",
       "policyMethods": [
-        "+ canManage(actor, global, target): boolean {static}",
-        "+ departmental(role, level, owners, ancestors): boolean {static}",
-        "+ canAssign(role, level, admin, ids, systems, owners, ancestors): boolean {static}",
-        "+ canRemove(role, level, admin, ids, systems, owners, ancestors): boolean {static}"
+        "+ requireEditable(): void",
+        "+ lockedRoleIds(): List<Long>",
+        "+ replaceWith(selected, requestedIds): User"
       ],
       "serviceMethods": [
         "+ replaceRoles(header, id, command): UserWithRolesResult",
@@ -135,11 +134,12 @@
         "+ departmental(code, name): Role {static}",
         "+ applicable(departmentId, legacyAncestors): boolean",
         "+ revise(name, enabled): Role",
-        "+ replacePermissions(selected): Role"
+        "+ replacePermissions(selected, requested, registeredSystems): Role",
+        "+ changeDepartmentAvailability(…): DepartmentAvailability"
       ],
-      "policy": "PermissionSelectionPolicy",
+      "policy": "Permission",
       "policyMethods": [
-        "+ replace(role, selected, requested, systems): Role {static}"
+        "+ selectableIn(registeredSystems): boolean"
       ],
       "serviceMethods": [
         "+ selected(header, id): RolePermissionsResult",
@@ -160,7 +160,8 @@
       "repoMethods": [
         "+ tree(system: ApplicationSystem): List<Permission>",
         "+ find(key: Permission.Key): Optional<Permission>",
-        "+ save(value: Permission): Permission"
+        "+ save(value: Permission): Permission",
+        "+ saveMapping(value: Permission): Permission"
       ],
       "model": "Permission",
       "fields": [
@@ -169,16 +170,19 @@
         "- code, name: String",
         "- type: Permission.Type",
         "- enabled: boolean",
-        "- apis: Set<ApiResource>"
+        "- apis: Set<ApiResource>",
+        "- legacyForeignApis: Set<ApiResource>"
       ],
       "methods": [
-        "+ revise(parent, name, type, active): Permission",
-        "+ replaceApis(selected): Permission"
+        "+ reviseNode(tree, parent, type, enabled): Permission",
+        "+ changeAvailability(enabled): Permission",
+        "+ replaceApis(selected, requested): Permission",
+        "+ configuredApis(): Stream<ApiResource>",
+        "+ exportable(): boolean"
       ],
-      "policy": "PermissionTreePolicy",
+      "policy": "PermissionTree",
       "policyMethods": [
-        "+ revise(current, tree, parentId, type, enabled): Permission {static}",
-        "+ map(current, resources, requested): Permission {static}"
+        "~ checkPlacement(current, parent, type): void"
       ],
       "serviceMethods": [
         "+ tree(header, systemId): List<ResourcePermissionResult>",
@@ -208,17 +212,18 @@
         "- deleted: boolean"
       ],
       "methods": [
-        "+ child(code, name, parent, type): Department {static}",
-        "+ rename(name): Department",
-        "+ tombstone(): Department"
+        "~ child(code, name, parent, type): Department {static}",
+        "~ rename(name): Department",
+        "~ tombstone(): Department"
       ],
-      "policy": "OrganizationPolicy",
+      "policy": "DepartmentMaintenance",
       "policyMethods": [
-        "+ allowsChild(parent, type, trustedRoot): boolean {static}",
-        "+ scope(facts, root): OrganizationFacts.Scope {static}",
-        "+ requireNonRoot(node, facts): void {static}",
-        "+ requireEmpty(usage): void {static}",
-        "+ requireUnique(facts, parent, name, existing): void {static}"
+        "+ canCreateBelow(parent): boolean",
+        "+ canEdit(node): boolean",
+        "+ canDelete(node, usage): boolean",
+        "+ createChild(parent, code, name, type): Department",
+        "+ rename(node, name): Department",
+        "+ remove(node, usage): Department"
       ],
       "serviceMethods": [
         "+ create(header, command): DepartmentResult",
@@ -248,7 +253,8 @@
       ],
       "methods": [
         "+ applicable(departmentId, legacyAncestors): boolean",
-        "+ legacyApplies(ancestors): boolean"
+        "+ legacyApplies(ancestors): boolean",
+        "+ changeDepartmentAvailability(…): DepartmentAvailability"
       ],
       "policy": "DddWrite",
       "policyMethods": [
@@ -727,13 +733,10 @@
       "ddd": {
         "lifelines": [
           "service: DddUserManagementService",
-          "users: UserRepository",
+          "authorization: AuthorizationRepository",
+          "assignment: UserRoleAssignment",
           "roles: RoleRepository",
-          "RoleAssignmentPolicy",
-          "target: User"
-        ],
-        "meta": [
-          4
+          "users: UserRepository"
         ],
         "calls": [
           [
@@ -744,44 +747,46 @@
           [
             1,
             2,
-            "target = find(User.Key(id))"
+            "operatorFacts = facts(User.Key(actorId))"
           ],
           [
             1,
-            4,
-            "canManage(actor, global, target)"
+            2,
+            "targetFacts = facts(User.Key(id))"
           ],
           [
             1,
             3,
+            "UserRoleAssignment(operatorFacts, targetFacts, organization, codes)",
+            "create"
+          ],
+          [
+            1,
+            3,
+            "requireEditable()"
+          ],
+          [
+            1,
+            4,
             "selected = select(Role.Selection(ids))"
           ],
           [
             1,
-            4,
-            "canAssign(added, level, custom, ids, systems, owners, ancestors)"
-          ],
-          [
-            1,
-            4,
-            "canRemove(removed, level, custom, ids, systems, owners, ancestors)"
+            3,
+            "changed = replaceWith(selected, requestedIds)"
           ],
           [
             1,
             5,
-            "changed = replaceRoles(selected)"
+            "saved = save(changed)"
           ]
         ],
-        "loops": [
+        "notes": [
           {
-            "first": 4,
-            "last": 4,
-            "text": "[新增项 selected − existing]"
-          },
-          {
-            "first": 5,
-            "last": 5,
-            "text": "[删除项 existing − selected]"
+            "who": 1,
+            "lines": [
+              "UserRoleAssignment 校验实际授撤，原样保留锁定关联。"
+            ]
           }
         ]
       },
@@ -813,36 +818,16 @@
           [
             1,
             3,
-            "revokePermission(existing)"
-          ],
-          [
-            1,
-            3,
-            "grantPermission(permission)"
+            "replacePermissions(selected)"
           ]
-        ],
-        "loops": [
-          {
-            "first": 2,
-            "last": 2,
-            "text": "[原权限不在wanted内]"
-          },
-          {
-            "first": 3,
-            "last": 3,
-            "text": "[selected]"
-          }
         ]
       },
       "ddd": {
         "lifelines": [
           "service: DddRoleService",
           "permissions: PermissionRepository",
-          "PermissionSelectionPolicy",
+          "role: Role",
           "roles: RoleRepository"
-        ],
-        "meta": [
-          3
         ],
         "calls": [
           [
@@ -858,15 +843,19 @@
           [
             1,
             2,
-            "selected = select(Permission.Selection(ids))"
+            "selected = select(requested)"
           ],
           [
             1,
             3,
-            "changed = replace(role, selected, requestedCount, systems)"
+            "changed = replacePermissions(selected, requested, registeredSystems)"
+          ],
+          [
+            1,
+            4,
+            "saved = save(changed)"
           ]
-        ],
-        "loops": []
+        ]
       },
       "dddSource": "DddRoleService",
       "dddAnchor": "replacePermissions"
@@ -936,11 +925,7 @@
         "lifelines": [
           "service: DddResourceService",
           "permissions: PermissionRepository",
-          "PermissionTreePolicy",
           "current: Permission"
-        ],
-        "meta": [
-          3
         ],
         "calls": [
           [
@@ -956,12 +941,12 @@
           [
             1,
             3,
-            "changed = revise(current, tree, parent, type, enabled)"
+            "changed = reviseNode(tree, parent, type, enabled)"
           ],
           [
             1,
-            4,
-            "changed = revise(parent, null, null, enabled)"
+            3,
+            "changed = changeAvailability(enabled)"
           ]
         ],
         "alts": [
@@ -972,6 +957,14 @@
             "elseFirst": 3,
             "elseLast": 3,
             "elseText": "仅修改enabled，无需读取整棵树"
+          }
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "Permission 使用 PermissionTree 核对类型、父节点归属和循环。"
+            ]
           }
         ]
       },
@@ -1014,12 +1007,7 @@
       "ddd": {
         "lifelines": [
           "service: DddDepartmentService",
-          "OrganizationPolicy",
-          "Department"
-        ],
-        "meta": [
-          2,
-          3
+          "maintenance: DepartmentMaintenance"
         ],
         "calls": [
           [
@@ -1030,20 +1018,9 @@
           [
             1,
             2,
-            "allowsChild(parent, type, trustedRoot)"
-          ],
-          [
-            1,
-            2,
-            "requireUnique(facts, parentId, name, null)"
-          ],
-          [
-            1,
-            3,
-            "child = child(code, name, parentId, type)"
+            "child = createChild(parent, code, name, type)"
           ]
-        ],
-        "loops": []
+        ]
       },
       "dddSource": "DddDepartmentService",
       "dddAnchor": "create"
@@ -1469,9 +1446,7 @@
           "service: DddUserManagementService",
           "scope: DddScope",
           "target: User",
-          "role: Role",
-          "OrganizationPolicy",
-          "transferred: User"
+          "OrganizationPolicy"
         ],
         "calls": [
           [
@@ -1482,55 +1457,28 @@
           [
             1,
             2,
-            "filter(organization, actor.departmentId(), departmentId)"
+            "department = filter(organization, actorDepartmentId, departmentId)"
           ],
           [
             1,
-            5,
+            4,
             "ancestors = ancestors(organization, department.id)"
           ],
           [
             1,
-            4,
-            "applicable(target.department().id(), targetFacts.ancestorIds())"
-          ],
-          [
-            1,
-            4,
-            "applicable(department.id(), ancestors)"
-          ],
-          [
-            1,
             3,
-            "transferred = transfer(department)"
-          ],
-          [
-            3,
-            6,
-            "User(id, …, target, enabled, roles)",
-            "create"
-          ],
-          [
-            1,
-            6,
-            "changed = replaceRoles(retained)"
+            "changed = transfer(department, sourceAncestors, ancestors)"
           ]
         ],
         "meta": [
-          5
+          4
         ],
-        "loops": [
+        "notes": [
           {
-            "first": 3,
-            "last": 4,
-            "text": "[过滤人员现有角色]"
-          }
-        ],
-        "opts": [
-          {
-            "first": 4,
-            "last": 4,
-            "text": "[角色适用原节点]"
+            "who": 1,
+            "lines": [
+              "User.transfer 同时生成新任职部门并保留在两端均适用的角色。"
+            ]
           }
         ]
       }
@@ -1763,7 +1711,9 @@
       "ddd": {
         "lifelines": [
           "service: DddResourceService",
-          "PermissionTreePolicy"
+          "apis: ApiResourceRepository",
+          "current: Permission",
+          "permissions: PermissionRepository"
         ],
         "calls": [
           [
@@ -1774,11 +1724,18 @@
           [
             1,
             2,
-            "changed = map(current, selected, requestedCount)"
+            "selected = select(Set.copyOf(requested))"
+          ],
+          [
+            1,
+            3,
+            "changed = replaceApis(selected, requested)"
+          ],
+          [
+            1,
+            4,
+            "saved = saveMapping(changed)"
           ]
-        ],
-        "meta": [
-          2
         ]
       }
     },
@@ -1817,8 +1774,7 @@
       "ddd": {
         "lifelines": [
           "service: DddDepartmentService",
-          "OrganizationPolicy",
-          "node: Department"
+          "maintenance: DepartmentMaintenance"
         ],
         "calls": [
           [
@@ -1829,16 +1785,8 @@
           [
             1,
             2,
-            "requireUnique(facts, parentId, name, id)"
-          ],
-          [
-            1,
-            3,
-            "changed = rename(name)"
+            "changed = rename(node, name)"
           ]
-        ],
-        "meta": [
-          2
         ]
       }
     },
@@ -1896,9 +1844,8 @@
       "ddd": {
         "lifelines": [
           "service: DddDepartmentService",
-          "OrganizationPolicy",
-          "departments: OrganizationRepository",
-          "node: Department"
+          "maintenance: DepartmentMaintenance",
+          "departments: OrganizationRepository"
         ],
         "calls": [
           [
@@ -1908,27 +1855,14 @@
           ],
           [
             1,
-            2,
-            "requireNonRoot(node, facts)"
-          ],
-          [
-            1,
             3,
             "usage = usage(Department.Key(id))"
           ],
           [
             1,
             2,
-            "requireEmpty(usage)"
-          ],
-          [
-            1,
-            4,
-            "changed = tombstone()"
+            "changed = remove(node, usage)"
           ]
-        ],
-        "meta": [
-          2
         ]
       }
     },
@@ -1978,6 +1912,14 @@
             2,
             "projection = build(actor, facts, facts.trustedRootId())"
           ]
+        ],
+        "notes": [
+          {
+            "who": 1,
+            "lines": [
+              "DddDepartmentView 使用 DepartmentMaintenance 计算新增、编辑和删除标记。"
+            ]
+          }
         ]
       }
     },
@@ -2604,7 +2546,7 @@
           {
             "who": 1,
             "lines": [
-              "聚合在configure内校验，返回与activate对应的新配置值。",
+              "configure 校验草稿，返回持有不可变配置快照的新聚合。",
               "仓储适配器差量保存配置及启用状态。"
             ]
           }
