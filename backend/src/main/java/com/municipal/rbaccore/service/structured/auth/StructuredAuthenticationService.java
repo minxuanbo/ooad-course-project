@@ -1,7 +1,6 @@
 package com.municipal.rbaccore.service.structured.auth;
 
 import cn.edu.xmu.clonefactory.util.CloneFactory;
-import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
@@ -88,10 +87,10 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
     return identity(users.findById(current.id()).orElseThrow(BusinessException::unauthorized));
   }
 
-  /** 返回本系统有效权限，不能用外业务系统权限进入管理端。 */
+  /** 跨已登记应用返回直接有效权限及来源角色，不补入未实际授予的祖先。 */
   public List<EffectivePermissionResult> myPermissions(String header) {
     CurrentIdentity current = require(header);
-    return permissions.permissions(current.id()).stream().map(this::permissionResult).toList();
+    return permissions.directPermissionsWithSources(current.id());
   }
 
   /** 保留既有退出端点行为，不创建新的认证流程。 */
@@ -115,15 +114,6 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
         scope.isGlobal(
             new CurrentIdentity(user.getId(), user.getUsername(), user.getDepartment().getId())));
     result.setDepartmentId(user.getDepartment().getId());
-    return result;
-  }
-
-  /** 不把实体关系传到HTTP序列化阶段。 */
-  private EffectivePermissionResult permissionResult(PermissionEntity permission) {
-    EffectivePermissionResult result =
-        CloneFactory.copy(new EffectivePermissionResult(), permission);
-    result.setSystemId(permission.getSystem().getId());
-    result.setParentId(permission.getParent() == null ? null : permission.getParent().getId());
     return result;
   }
 }

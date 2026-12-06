@@ -198,7 +198,7 @@ java '-Dloader.main=com.municipal.rbaccore.bootstrap.BootstrapAuthorizationComma
 java '-Dloader.main=com.municipal.rbaccore.bootstrap.BootstrapAuthorizationCommand' -cp backend/target/rbac0-0.1.0.jar org.springframework.boot.loader.launch.PropertiesLauncher
 ```
 
-首次核对值：110有效组织、10000员工加独立admin、根直属11人；五角色人数1/64/106/72/9758，固定级别5/4/3/2/1；核心阶段仅1个rbac系统及34个独立操作API资源；课程独立配置后共2项，不导入其他业务目录。普通员工默认无RBAC管理权限，拒绝登录属于正确结果。
+首次核对值：110有效组织、10000员工加独立admin、根直属11人；五角色人数1/64/106/72/9758，固定级别5/4/3/2/1；核心阶段仅1个rbac系统及36个独立操作API资源；课程独立配置后共2项，不导入其他业务目录。普通员工默认无RBAC管理权限，拒绝登录属于正确结果。
 
 <a id="reproduction-4-分别启动前后端"></a>
 

@@ -8,4 +8,8 @@ public interface UserQueryUseCase {
 
   /** 数据库先范围和筛选，再计数分页。 */
   UserPageResult list(String header, UserQuery query);
+
+  /** 按全组织读取规则查询指定人员的有效权限及来源角色。 */
+  java.util.List<com.municipal.rbaccore.service.port.auth.EffectivePermissionResult>
+      effectivePermissions(String header, Long id);
 }

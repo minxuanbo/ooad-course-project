@@ -10,6 +10,7 @@ import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
+import com.municipal.rbaccore.service.port.security.PasswordHashing;
 import com.municipal.rbaccore.service.port.user.*;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -32,6 +33,53 @@ public class DddUserManagementService implements UserManagementUseCase {
   private final DddScope scope;
   private final DddRequestAccess requests;
   private final DddWrite writes;
+  private final PasswordHashing encoder;
+
+  /** 新增员工在根锁后校验实际写资格、目标部门范围与登录标识唯一性，口令只保存哈希。 */
+  @Override
+  public UserWithRolesResult create(String header, CreateUserCommand command) {
+    return writes.scoped(
+        header,
+        actor -> {
+          OrganizationFacts organization = scope.facts();
+          Long departmentId = command.getDepartmentId();
+          scope.filter(organization, actor.departmentId(), departmentId);
+          Department department =
+              organizations
+                  .find(new Department.Key(departmentId))
+                  .filter(node -> !node.deleted())
+                  .orElseThrow(BusinessException::scopeDenied);
+          checkUnique(command);
+          User user =
+              new User(
+                  null,
+                  command.getUsername().trim(),
+                  encoder.encode(command.getPassword()),
+                  command.getName().trim(),
+                  command.getPhone(),
+                  command.getPosition(),
+                  department,
+                  true,
+                  Set.of());
+          return DddResults.updated(users.create(user));
+        });
+  }
+
+  /** 工号与手机号跨用户不碰撞，任一字段被占用即拒绝，不能取第一条或部分写入。 */
+  private void checkUnique(CreateUserCommand command) {
+    String username = command.getUsername().trim();
+    if (!users.match(new User.LoginIdentity(username)).isEmpty()) {
+      throw new BusinessException(409, "DATA_CONFLICT", "工号已被占用");
+    }
+    String phone = command.getPhone();
+    if (phone != null && !phone.isBlank()) {
+      String normalized = phone.trim();
+      if (!normalized.equals(username)
+          && !users.match(new User.LoginIdentity(normalized)).isEmpty()) {
+        throw new BusinessException(409, "DATA_CONFLICT", "手机号已被占用");
+      }
+    }
+  }
 
   /** 返回全部已保存角色，包含停用与不可再授项目。 */
   @Override

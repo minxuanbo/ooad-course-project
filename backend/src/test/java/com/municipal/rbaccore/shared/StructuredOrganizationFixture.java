@@ -112,7 +112,8 @@ public abstract class StructuredOrganizationFixture {
               users,
               authority,
               roles,
-              departments);
+              departments,
+              mock(PasswordHashing.class));
     }
   }
 }

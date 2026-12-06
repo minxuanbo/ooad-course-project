@@ -18,6 +18,9 @@ public interface UserRepository {
   /** 保存变更后的人员状态和直接角色集合。 */
   User save(User user);
 
+  /** 持久化新人员，标识唯一性由调用方业务事务先行校验。 */
+  User create(User user);
+
   /** 按范围及筛选分页读取账号和当前角色摘要。 */
   DomainPage<User> search(SearchCriteria.Users criteria);
 

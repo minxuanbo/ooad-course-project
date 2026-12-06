@@ -250,6 +250,64 @@ paths:
       x-management-scope: organization-read
       x-initial-permission-code: rbac.users.read
       x-maintenance-member: true
+    post:
+      operationId: createUser
+      tags:
+      - 部门与人员
+      summary: 新增员工
+      description: 录入工号、姓名、所属部门和初始口令，手机号与岗位沿用人员字段。锁后校验实际写入API、目标部门在本人管理子树内、部门未删除及工号/手机号跨用户唯一。口令只保存BCrypt哈希，响应与日志不含口令或手机号。课程档案独立维护，本入口不触碰课程身份。
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserWithRolesVOResponse'
+        '400':
+          description: 输入格式/字段长度或标识约束错误；无部分写入
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 账号/口令或可信身份失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 实际API权限/部门范围/管理准入拒绝
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 目标部门不存在或已删除
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 工号或手机号冲突；全回滚
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 安全内部错误，requestId可追踪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateDTO'
+      x-management-scope: subtree
+      x-initial-permission-code: rbac.users.create
+      x-maintenance-member: false
   /api/users/{id}/roles:
     get:
       operationId: getUserRoles
@@ -359,6 +417,55 @@ paths:
       x-management-scope: subtree
       x-initial-permission-code: rbac.users.roles.write
       x-maintenance-member: true
+  /api/users/{id}/permissions:
+    get:
+      operationId: getUserPermissions
+      tags:
+      - 人员授权
+      summary: 查看人员有效权限
+      description: 具详情读取权时按全组织查询规则返回指定人员的有效权限。按应用组织登录、菜单和按钮权限，同一应用取有效角色权限的去重并集，同名权限跨应用分别展示，每项返回来源角色及状态。缺读取权403，无有效权限为空数组，停用应用不参与，未知人员404。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionListResponse'
+        '400':
+          description: 输入格式错误；无部分写入
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 账号/口令或可信身份失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 当前管理准入或实际读取授权不足
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 指定人员不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 安全内部错误，requestId可追踪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      x-management-scope: organization-read
+      x-initial-permission-code: rbac.users.permissions.read
+      x-maintenance-member: false
   /api/users/{id}/assignable-roles:
     get:
       operationId: listAssignableRoles
@@ -2616,7 +2723,7 @@ components:
         username:
           type: string
           maxLength: 100
-          description: 工号，保留前导零；不另返回employeeNo或手机号
+          description: 工号，保留前导零；不另返回独立员工编号或手机号
         name:
           type: string
           maxLength: 100
@@ -2783,6 +2890,14 @@ components:
           type: integer
           minimum: 1
           maximum: 9007199254740991
+        systemCode:
+          type: string
+          maxLength: 100
+        systemName:
+          type: string
+          maxLength: 191
+        systemEnabled:
+          type: boolean
         parentId:
           type:
           - integer
@@ -2801,13 +2916,42 @@ components:
         name:
           type: string
           maxLength: 191
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/PermissionSourceVO'
       required:
       - id
       - systemId
+      - systemCode
+      - systemName
+      - systemEnabled
       - parentId
       - type
       - code
       - name
+      - sources
+    PermissionSourceVO:
+      type: object
+      additionalProperties: false
+      properties:
+        roleId:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        roleCode:
+          type: string
+          maxLength: 100
+        roleName:
+          type: string
+          maxLength: 100
+        roleEnabled:
+          type: boolean
+      required:
+      - roleId
+      - roleCode
+      - roleName
+      - roleEnabled
     ResourcePermissionVO:
       type: object
       additionalProperties: false
@@ -3018,7 +3162,7 @@ components:
         username:
           type: string
           maxLength: 100
-          description: 工号，保留前导零；不另返回employeeNo或手机号
+          description: 工号，保留前导零；不另返回独立员工编号或手机号
         name:
           type: string
           maxLength: 100
@@ -3463,6 +3607,43 @@ components:
           maximum: 9007199254740991
       required:
       - departmentId
+    UserCreateDTO:
+      type: object
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          maxLength: 100
+          minLength: 1
+          pattern: \S
+          description: 工号，去首尾空白后参与登录与唯一性检查
+        name:
+          type: string
+          maxLength: 100
+          minLength: 1
+          description: 姓名，去首尾空白
+        departmentId:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        password:
+          type: string
+          maxLength: 200
+          minLength: 1
+          writeOnly: true
+          description: 初始口令不trim，不回显、不记录，服务端只保存哈希
+        phone:
+          type: string
+          maxLength: 32
+          description: 手机号可选，空白不参与唯一性检查
+        position:
+          type: string
+          maxLength: 191
+      required:
+      - username
+      - name
+      - departmentId
+      - password
     Error:
       type: object
       additionalProperties: false

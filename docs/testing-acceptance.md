@@ -17,6 +17,14 @@ Task 1 按 R01–R38 建立需求、等价类用例和源码索引，并按现�
 
 ## 1. 当前状态与证据
 
+2026-12-06 在 `codex/task-8-personnel-effective-permissions` 分支实现 Task 8（#76）：新增员工、人员列表管理员前置排序、本人及人员有效权限。JDK 21 与本机私有 MySQL 9.6.0 实例（127.0.0.1:3307，六个隔离专库）下，Structured 和 DDD 各通过 448 项完整 Maven 测试，失败、错误和跳过均为 0。仓库标准环境为 MySQL 8.4，本次以 9.6 本机实例运行，部署前仍需在 8.4 复核。
+
+前端 `npm run typecheck`（含 OpenAPI 生成声明一致性）、65 项单元测试与 Vite 生产构建通过；构建渲染经 `PW_RENDER_CHANNEL=msedge` 使用本机 Edge 运行 75 项全部通过，其中新增 R33 五项、R39 两项（缺 Chrome 时默认仍为 `chrome` 渠道）。OpenAPI 1.13.0 的 YAML 与 JSON 语义一致，共 47 个操作、38 条路径和 96 个模型；`R36OpenApiSourceContractTest` 通过。新增两项权限初始仅授予系统管理员，K 仍为原 17 项。
+
+本轮同时修正了实现与既有测试的契约差异：`/me/permissions` 改为跨应用的直接有效权限并集（不再要求映射 API），`R05ApplicationManagementContractTest` 相应改为API停用只影响实际路由、权限停用才移出并集；人员夹具在整表清理前解除权限/部门自引用；目录计数断言由 34/33 更新为 36/35；OpenAPI 人员字段说明改用“独立员工编号”以避免与 R36 禁用标识冲突。新增 HTTP 与渲染用例在实现后建立并执行，未单独保留先失败后通过的 RED 记录。
+
+未验证范围：未部署或联调正式环境，未生成 JaCoCo 报告，未对两项新操作重新生成差异顺序图（覆盖表标注“差异图待补”），未以真实浏览器端到端连接后端验证新增页面，未覆盖并发唯一冲突与读取失败500注入。 [新增员工与排序](requirements/coverage.md#r39--新增员工) · [有效权限](requirements/coverage.md#r33--查本人及人员有效权限)
+
 2026-12-03 验证 Task 4 补项 [PR #85](https://github.com/minxuanbo/ooad-course-project/pull/85) 的修订 `af2f2db`。该版本已纳入 Task 6 主线。Structured 和 DDD 在 JDK 21 与独立的本机 MySQL 8.4.8 下各通过 436 项完整 Maven 测试，失败、错误和跳过均为 0。两套构建和浏览器使用的 JAR 有 426 个一致的生产 class。按 SHA-256 核对测试输入，测试期间后续差异限于 OpenAPI 的调动文字和 UML 生成配置。
 
 修订前的定向 HTTP 用例复现四项问题。DDD 漏报显式获准的共享角色，导致按角色核对的操作结果不符。调动可恢复原节点失效的关系。角色新建可直接指定历史归属，部门改名可夹带显式空的角色字段。双策略回归覆盖四项修复及节点复用、空节点清理、现有分配和跨应用权限并集。 [角色授权用例](requirements/roles-cases.md) · [逐项覆盖](requirements/coverage.md)

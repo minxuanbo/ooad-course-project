@@ -4,9 +4,11 @@ import { computed, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { session, api, setToken, notify, canRoute, refreshSession } from './api.ts'
 import AppIcon from './components/AppIcon.vue'
+import EffectivePermissions from './components/EffectivePermissions.vue'
 import { canOpenWorkspace, overviewWorkspace, suspendedWorkspaceKey, workspaceNavigation } from './lib/workspaces.ts'
 const route = useRoute(),
   router = useRouter()
+const showMyPermissions = ref(false)
 const emptyWorkspace = { path: '/', label: '工作台', group: '工作台', icon: 'overview' }
 /** 分组只包含最新服务端能力允许的入口，撤权后不留下空分组。 */
 const navGroups = computed(() => {
@@ -115,6 +117,7 @@ async function logout() {
             {{ session.me.user.name }}
             <small>{{ session.me.user.username }}</small>
           </div>
+          <button class="text-button" @click="showMyPermissions = true">我的权限</button>
           <button class="text-button" @click="logout">退出</button>
         </div>
       </header>
@@ -151,6 +154,11 @@ async function logout() {
       </section>
     </div>
   </div>
+  <EffectivePermissions
+    v-if="showMyPermissions"
+    title="我的有效权限"
+    @close="showMyPermissions = false"
+  />
   <div id="notice" :class="{ visible: session.notice }" role="status" aria-live="polite">
     {{ session.notice }}
   </div>

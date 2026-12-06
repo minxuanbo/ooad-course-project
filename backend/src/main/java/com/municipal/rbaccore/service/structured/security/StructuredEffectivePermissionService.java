@@ -1,16 +1,22 @@
 package com.municipal.rbaccore.service.structured.security;
 
+import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationSystemEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
+import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
+import com.municipal.rbaccore.service.port.auth.EffectivePermissionSource;
 import com.municipal.rbaccore.service.port.role.RoleType;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -79,6 +85,50 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
   public List<PermissionEntity> permissions(Long userId) {
     return permissions.effectivePermissions(
         userId, applicableRoleIds(userId), RbacCatalog.SYSTEM_CODE);
+  }
+
+  /** 跨全部已登记应用返回直接有效权限及来源角色，同一权限多来源时分别列出。 */
+  public List<EffectivePermissionResult> directPermissionsWithSources(Long userId) {
+    Set<Long> roleIds = applicableRoleIds(userId);
+    if (roleIds.isEmpty()) return List.of();
+    List<Object[]> rows =
+        permissions.directPermissionsWithRoles(userId, roleIds, applications.codes());
+    Map<Long, EffectivePermissionResult> indexed = new LinkedHashMap<>();
+    for (Object[] row : rows) {
+      PermissionEntity permission = (PermissionEntity) row[0];
+      RoleEntity role = (RoleEntity) row[1];
+      EffectivePermissionResult result =
+          indexed.computeIfAbsent(permission.getId(), ignored -> permissionResult(permission));
+      result.getSources().add(roleSource(role));
+    }
+    return new ArrayList<>(indexed.values());
+  }
+
+  /** 关系编号和状态显式补充，不依赖实体关系代理在HTTP序列化阶段展开。 */
+  private EffectivePermissionResult permissionResult(PermissionEntity permission) {
+    EffectivePermissionResult result = new EffectivePermissionResult();
+    result.setId(permission.getId());
+    ApplicationSystemEntity system = permission.getSystem();
+    result.setSystemId(system.getId());
+    result.setSystemCode(system.getCode());
+    result.setSystemName(system.getName());
+    result.setSystemEnabled(system.isEnabled());
+    result.setParentId(permission.getParent() == null ? null : permission.getParent().getId());
+    result.setType(permission.getType());
+    result.setCode(permission.getCode());
+    result.setName(permission.getName());
+    result.setSources(new ArrayList<>());
+    return result;
+  }
+
+  /** 来源角色只保留展示与追溯需要的稳定身份和状态。 */
+  private EffectivePermissionSource roleSource(RoleEntity role) {
+    EffectivePermissionSource source = new EffectivePermissionSource();
+    source.setRoleId(role.getId());
+    source.setRoleCode(role.getCode());
+    source.setRoleName(role.getName());
+    source.setRoleEnabled(role.isEnabled());
+    return source;
   }
 
   /** 已登记目录的计划授权子集独立于API可达性，包含无API菜单、按钮和身份标记。 */

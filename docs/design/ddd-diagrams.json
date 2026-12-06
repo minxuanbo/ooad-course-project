@@ -2653,7 +2653,7 @@
         "path": "/api/me/permissions",
         "useCase": "AuthenticationUseCase.myPermissions",
         "fragments": "authorization",
-        "reason": "使用同一有效授权差异，按稳定ID排序与输出为共同后置。"
+        "reason": "按应用组织直接有效权限并聚合来源角色；两策略复用同一授权差异，按稳定ID排序与输出为共同后置。"
       },
       {
         "operationId": "listDepartments",
@@ -2669,7 +2669,15 @@
         "path": "/api/users",
         "useCase": "UserQueryUseCase.list",
         "fragments": "organization-scope / user-query",
-        "reason": "按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable。"
+        "reason": "按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable；初始化来源管理员在数据库分页前置顶。"
+      },
+      {
+        "operationId": "createUser",
+        "method": "POST",
+        "path": "/api/users",
+        "useCase": "UserManagementUseCase.create",
+        "fragments": "common（差异图待补）",
+        "reason": "锁后校验实际写权限、部门范围与标识唯一性，口令仅哈希；两策略分别构造实体与领域用户。"
       },
       {
         "operationId": "getUserRoles",
@@ -2678,6 +2686,14 @@
         "useCase": "UserManagementUseCase.roles",
         "fragments": "personnel / assignable-roles",
         "reason": "获准读取全组织人员当前角色；lockedRoleIds保留各自的目标保护和授予资格判断。"
+      },
+      {
+        "operationId": "getUserPermissions",
+        "method": "GET",
+        "path": "/api/users/{id}/permissions",
+        "useCase": "UserQueryUseCase.effectivePermissions",
+        "fragments": "authorization（差异图待补）",
+        "reason": "按应用组织直接有效权限并聚合来源角色；两策略复用同一授权差异，输出为共同后置。"
       },
       {
         "operationId": "replaceUserRoles",

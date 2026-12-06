@@ -66,7 +66,9 @@ class R15OrganizationRoleGrantHttpTest extends OrganizationManagementHttpFixture
                       userRows,
                       authority,
                       roleRows,
-                      departmentRows);
+                      departmentRows,
+                      org.mockito.Mockito.mock(
+                          com.municipal.rbaccore.service.port.security.PasswordHashing.class));
               AssignableRoleQuery query = new AssignableRoleQuery();
               query.setSize(20);
               assertEquals(

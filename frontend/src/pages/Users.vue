@@ -8,6 +8,7 @@ import { canEditUserRoles, errorText, organizationRows, RequestGeneration } from
 import Modal from '../components/Modal.vue'
 import Pagination from '../components/Pagination.vue'
 import UserRoleEditor from '../components/UserRoleEditor.vue'
+import EffectivePermissions from '../components/EffectivePermissions.vue'
 import PageActions from '../components/PageActions.vue'
 const rows = ref<User[]>([]),
   departments = ref<(Department & { depth: number })[]>([]),
@@ -27,6 +28,13 @@ const disabling = ref<User | null>(null)
 const actionDenied = ref(false)
 const generation = new RequestGeneration()
 let departmentScope: string | null = null
+type CreateForm = { username: string; name: string; departmentId: string; password: string; phone: string; position: string }
+const emptyCreateForm = (): CreateForm => ({ username: '', name: '', departmentId: '', password: '', phone: '', position: '' })
+const creating = ref(false),
+  createForm = ref<CreateForm>(emptyCreateForm()),
+  createSaving = ref(false),
+  createError = ref(''),
+  permissionsUser = ref<User | null>(null)
 /** 组织筛选使用全量树，调动目标只列出当前管理子树。 */
 const moveDepartments = computed(() => {
   const actor = session.me?.user
@@ -202,6 +210,37 @@ function openDisable(user: User) {
   actionError.value = ''
   actionDenied.value = false
 }
+/** 新增员工入口默认落在本人所在子树，提交后清空口令并重新载入列表。 */
+function openCreate() {
+  createForm.value = emptyCreateForm()
+  if (!createForm.value.departmentId && moveDepartments.value.length)
+    createForm.value.departmentId = String(moveDepartments.value[0].id)
+  createError.value = ''
+  creating.value = true
+}
+async function createEmployee() {
+  if (createSaving.value) return
+  createSaving.value = true
+  createError.value = ''
+  const { username, name, departmentId, password, phone, position } = createForm.value
+  try {
+    await api('/users', 'POST', {
+      username: username.trim(),
+      name: name.trim(),
+      departmentId: Number(departmentId),
+      password,
+      phone: phone.trim() || undefined,
+      position: position.trim() || undefined,
+    })
+    notify('员工已新增，可继续为其分配角色。')
+    creating.value = false
+    await load(0)
+  } catch (e) {
+    createError.value = errorText(e)
+  } finally {
+    createSaving.value = false
+  }
+}
 onMounted(() => load())
 onUnmounted(() => generation.cancel())
 </script>
@@ -233,6 +272,16 @@ onUnmounted(() => generation.cancel())
       <button class="primary" :disabled="busy || saving">查询</button>
       <button type="button" class="secondary" :disabled="busy || saving" @click="resetFilters">
         重置
+      </button>
+      <button
+        v-if="canRoute('POST', '/users')"
+        type="button"
+        class="secondary"
+        :disabled="busy || saving || !moveDepartments.length"
+        :title="!moveDepartments.length ? '需要部门树读取权限以选择归属' : ''"
+        @click="openCreate"
+      >
+        新增员工
       </button>
     </form>
   </section>
@@ -290,6 +339,14 @@ onUnmounted(() => generation.cancel())
             </button>
             <button
               class="text-button"
+              :disabled="saving || !canRoute('GET', '/users/{id}/permissions')"
+              :title="!canRoute('GET', '/users/{id}/permissions') ? '没有查看人员有效权限的权限' : ''"
+              @click="permissionsUser = user"
+            >
+              有效权限
+            </button>
+            <button
+              class="text-button"
               :disabled="
                 saving || !user.writable ||
                 !canRoute('PUT', '/users/{id}/department') ||
@@ -327,6 +384,55 @@ onUnmounted(() => generation.cancel())
     @saved="saved"
     @invalidated="load(page)"
   />
+  <EffectivePermissions
+    v-if="permissionsUser"
+    :key="permissionsUser.id"
+    :title="permissionsUser.name + ' · 有效权限'"
+    :user-id="permissionsUser.id"
+    @close="permissionsUser = null"
+  />
+  <Modal v-if="creating" title="新增员工" :busy="createSaving" @close="creating = false">
+    <form @submit.prevent="createEmployee">
+      <label>
+        工号
+        <input v-model="createForm.username" required maxlength="100" placeholder="保留前导零" />
+      </label>
+      <label>
+        姓名
+        <input v-model="createForm.name" required maxlength="100" />
+      </label>
+      <label>
+        所属部门
+        <select v-model="createForm.departmentId" required>
+          <option v-for="item in moveDepartments" :key="item.id" :value="String(item.id)">
+            {{ '　'.repeat(item.depth) + item.name }}
+          </option>
+        </select>
+      </label>
+      <label>
+        初始口令
+        <input v-model="createForm.password" type="password" required autocomplete="new-password" />
+      </label>
+      <label>
+        手机号（可选）
+        <input v-model="createForm.phone" maxlength="32" />
+      </label>
+      <label>
+        岗位（可选）
+        <input v-model="createForm.position" maxlength="191" />
+      </label>
+      <p class="muted">口令只在服务端保存哈希，响应与日志不返回口令或手机号。课程档案独立维护。</p>
+      <p v-if="createError" class="error" role="alert">{{ createError }}</p>
+      <footer class="dialog-actions">
+        <button type="button" class="secondary" :disabled="createSaving" @click="creating = false">
+          取消
+        </button>
+        <button class="primary" :disabled="createSaving || !createForm.departmentId">
+          确认新增
+        </button>
+      </footer>
+    </form>
+  </Modal>
   <Modal v-if="moving" title="调动部门归属" :busy="saving" @close="moving = null">
     <p>{{ moving.name }} · {{ moving.username }}</p>
     <p class="muted">仅修改权限系统内的部门归属，不修改职位。</p>

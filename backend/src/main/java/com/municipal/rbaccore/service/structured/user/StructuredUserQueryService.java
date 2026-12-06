@@ -1,8 +1,12 @@
 package com.municipal.rbaccore.service.structured.user;
 
 import cn.edu.xmu.clonefactory.util.CloneFactory;
+import com.municipal.rbaccore.infrastructure.persistence.entity.ImportSourceEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
+import com.municipal.rbaccore.infrastructure.persistence.repository.ImportSourceJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
+import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
+import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.user.DepartmentResult;
 import com.municipal.rbaccore.service.port.user.UserPageResult;
@@ -11,6 +15,7 @@ import com.municipal.rbaccore.service.port.user.UserQueryUseCase;
 import com.municipal.rbaccore.service.port.user.UserResult;
 import com.municipal.rbaccore.service.structured.auth.StructuredAuthenticationService;
 import com.municipal.rbaccore.service.structured.security.StructuredDepartmentScopeService;
+import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -20,7 +25,6 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -34,6 +38,8 @@ public class StructuredUserQueryService implements UserQueryUseCase {
   private final StructuredAuthenticationService auth;
   private final StructuredDepartmentScopeService scope;
   private final UserJpaRepository users;
+  private final ImportSourceJpaRepository sources;
+  private final StructuredEffectivePermissionService permissions;
   private final com.municipal.rbaccore.service.structured.department.StructuredDepartmentService
       organization;
   private final com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority
@@ -51,6 +57,7 @@ public class StructuredUserQueryService implements UserQueryUseCase {
     List<Long> selectedDepartments = UserQuery.DIRECT.equals(query.getDepartmentScope())
         ? List.of(query.getDepartmentId()) : departmentIds;
     String search = query.getQ() == null ? "" : query.getQ().toLowerCase(Locale.ROOT);
+    Long adminId = adminUserId();
     Specification<UserEntity> specification =
         (root, criteria, builder) -> {
           List<Predicate> predicates = new ArrayList<>();
@@ -68,6 +75,7 @@ public class StructuredUserQueryService implements UserQueryUseCase {
           if (query.getEnabled() != null) {
             predicates.add(builder.equal(root.get("enabled"), query.getEnabled()));
           }
+          applyPersonnelOrder(criteria, builder, root, adminId);
           return builder.and(predicates.toArray(Predicate[]::new));
         };
     // 先用同一受限谓词判断越末页，避免JPA将极大合法页码转换为int偏移时失败。
@@ -76,10 +84,9 @@ public class StructuredUserQueryService implements UserQueryUseCase {
     if (offset >= total) {
       return new UserPageResult(List.of(), total, query.getPage(), query.getSize());
     }
+    // 排序写在Specification内，计数查询按结果类型跳过，分页在数据库按管理员优先顺序执行。
     Page<UserEntity> page =
-        users.findAll(
-            specification,
-            PageRequest.of(query.getPage(), query.getSize(), Sort.by("id").ascending()));
+        users.findAll(specification, PageRequest.of(query.getPage(), query.getSize()));
     java.util.Map<Long, UserEntity> pageUsers =
         users.withRoles(page.getContent().stream().map(UserEntity::getId).toList()).stream()
             .collect(
@@ -121,5 +128,42 @@ public class StructuredUserQueryService implements UserQueryUseCase {
                 })
             .toList();
     return new UserPageResult(items, total, query.getPage(), query.getSize());
+  }
+
+  /** 按全组织读取规则查询指定人员有效权限；未知目标对获准调用者返回404。 */
+  public List<EffectivePermissionResult> effectivePermissions(String header, Long id) {
+    auth.require(header);
+    if (users.findById(id).isEmpty()) {
+      throw new BusinessException(404, "RESOURCE_NOT_FOUND", "人员不存在");
+    }
+    return permissions.directPermissionsWithSources(id);
+  }
+
+  /** 默认列表把独立初始化管理员放在数据库分页前首位，其余人员维持id稳定顺序。 */
+  private void applyPersonnelOrder(
+      jakarta.persistence.criteria.CriteriaQuery<?> criteria,
+      jakarta.persistence.criteria.CriteriaBuilder builder,
+      jakarta.persistence.criteria.Root<UserEntity> root,
+      Long adminId) {
+    // 计数查询的结果类型为Long，排序只用于内容查询，避免聚合查询携带无效ORDER BY。
+    if (criteria.getResultType() == Long.class || criteria.getResultType() == long.class) return;
+    if (adminId == null) {
+      criteria.orderBy(builder.asc(root.get("id")));
+      return;
+    }
+    criteria.orderBy(
+        builder.asc(
+            builder.selectCase()
+                .when(builder.equal(root.get("id"), adminId), 0)
+                .otherwise(1)),
+        builder.asc(root.get("id")));
+  }
+
+  /** 独立初始化账号唯一，按来源类别定位，不按自定义工号猜测身份。 */
+  private Long adminUserId() {
+    return sources.findAllByKind(ImportSourceEntity.Kind.BOOTSTRAP).stream()
+        .findFirst()
+        .map(source -> source.getUser().getId())
+        .orElse(null);
   }
 }

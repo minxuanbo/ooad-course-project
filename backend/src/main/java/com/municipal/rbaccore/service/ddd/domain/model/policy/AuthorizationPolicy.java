@@ -5,6 +5,9 @@ import com.municipal.rbaccore.service.ddd.domain.model.ApplicationSystem;
 import com.municipal.rbaccore.service.ddd.domain.model.AuthorizationFacts;
 import com.municipal.rbaccore.service.ddd.domain.model.Permission;
 import com.municipal.rbaccore.service.ddd.domain.model.Role;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -61,6 +64,23 @@ public final class AuthorizationPolicy {
     return directPermissions(facts).stream()
         .filter(permission -> activeApis(permission).findAny().isPresent())
         .collect(Collectors.toUnmodifiableSet());
+  }
+
+  /** 跨已登记应用返回直接有效权限及其来源角色，按权限ID稳定排序，同一权限多来源并集。 */
+  public static LinkedHashMap<Permission, Set<Role>> directPermissionsWithSources(
+      AuthorizationFacts facts, Set<String> systems) {
+    return facts.applicableRoles()
+        .flatMap(
+            role ->
+                role.permissions().stream()
+                    .filter(permission -> active(permission, systems))
+                    .map(permission -> Map.entry(permission, role)))
+        .sorted(Map.Entry.comparingByKey(Comparator.comparing(Permission::id)))
+        .collect(
+            Collectors.groupingBy(
+                Map.Entry::getKey,
+                LinkedHashMap::new,
+                Collectors.mapping(Map.Entry::getValue, Collectors.toUnmodifiableSet())));
   }
 
   /** 路由身份包含方法和服务端路径模板，业务角色名称不参与。 */
