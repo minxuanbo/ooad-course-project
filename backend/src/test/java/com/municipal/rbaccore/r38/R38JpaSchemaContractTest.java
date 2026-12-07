@@ -1,9 +1,9 @@
 package com.municipal.rbaccore.r38;
 
-import com.municipal.rbaccore.shared.ModelDatabaseFixture;
 import static com.municipal.rbaccore.service.port.resource.PermissionType.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.municipal.rbaccore.shared.ModelDatabaseFixture;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.ApplicationRunner;
@@ -11,10 +11,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** 在模型专库中核对当前结构及持久化约束。 */
 class R38JpaSchemaContractTest extends ModelDatabaseFixture {
-  /** 核对十五张精确表名、核心十三外键及关联联合主键，拒绝旧模型混入。 */
+  /** 核对十六张精确表名、核心十三外键及关联联合主键，拒绝旧模型混入。 */
   @Test
-  @org.junit.jupiter.api.DisplayName("TC-R38 核对十五张精确表名、核心十三外键及关联联合主键，拒绝旧模型混入。")
-  void mysqlHasNineCoreAndSixSupportTablesWithConstraints() throws Exception {
+  @org.junit.jupiter.api.DisplayName("TC-R38 核对十六张精确表名、核心十三外键及关联联合主键，拒绝旧模型混入。")
+  void mysqlHasNineCoreAndSevenSupportTablesWithConstraints() throws Exception {
     try (java.sql.Connection connection = dataSource.getConnection()) {
       assertEquals("MySQL", connection.getMetaData().getDatabaseProductName());
       assertTrue(connection.getMetaData().getDatabaseMajorVersion() >= 8);
@@ -32,6 +32,7 @@ class R38JpaSchemaContractTest extends ModelDatabaseFixture {
             "permission_apis",
             "permissions",
             "role_department_rules",
+            "role_inheritance",
             "role_permissions",
             "roles",
             "systems",
@@ -49,7 +50,9 @@ class R38JpaSchemaContractTest extends ModelDatabaseFixture {
                 "permission_apis",
                 List.of("permission_id", "api_id"),
                 "role_department_rules",
-                List.of("role_id", "department_id"))
+                List.of("role_id", "department_id"),
+                "role_inheritance",
+                List.of("role_id", "parent_role_id"))
             .entrySet()) {
       assertEquals(
           new HashSet<>(entry.getValue()),

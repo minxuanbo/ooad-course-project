@@ -2,7 +2,7 @@
 
 本文按使用者要完成的事情组织。需求按 R01–R40 连续编号。表内每条给出可观察结果，同时列出整份主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。[逐条覆盖核验](requirements/coverage.md)记录场景、实际入口、断言与缺口，[测试与验收](testing-acceptance.md)记录执行结果。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
 
-Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.13.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
+Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.14.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
 
 ## 1. 认证与会话
 
@@ -36,6 +36,7 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | R14 | 读取及维护角色 | 获得对应读取权时可查看全组织角色和已选权限。角色页可创建全局共享定义，可用关系由可信根有效五级管理员在部门节点配置。同一角色可供多个节点使用，部门列表分页读取本节点可用角色。两处可对同一角色改名、启停及配置权限，写操作仍要求实际 API 与定义维护资格。 | [角色授权用例](requirements/roles-cases.md) | [角色读取与维护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceHttpTest.java) · [角色查询边界](../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceBoundaryTest.java) · [部门角色界面](../frontend/render-tests/r14-department-roles.spec.mjs) · [真实浏览器部门角色配置](../frontend/e2e/r14-structured.spec.mjs) |
 | R15 | 按授予级别及权限子集筛选 | 可授候选与实际新增满足同一规则。锁后增删校验角色分类、级别、完整计划权限子集以及目标任职部门可用政策。空配置拒绝新授，显式配置不继承至下级。改变政策前须显式撤回受影响的既有分配。已登记停用外部应用的启用权限也纳入子集。不可更改项可原样保留。 | [角色授权用例](requirements/roles-cases.md) | [可授候选与范围 HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [角色归属与授权边界](../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentRoleAssignmentBoundaryTest.java) · [实际授撤与锁定关联](../backend/src/test/java/com/municipal/rbaccore/r15/R15UserRoleAssignmentAggregateTest.java) |
 | R16 | 根锁与最后维护者 | 写事务取得共同根锁后检查当前授权。写后至少一名启用、可信根直属、有效五级的用户同时拥有 RBAC 登录及完整 K17。 | [角色授权用例](requirements/roles-cases.md) | [人员写并发](../backend/src/test/java/com/municipal/rbaccore/r16/R16PersonnelMaintenanceProtectionTest.java) · [角色写并发](../backend/src/test/java/com/municipal/rbaccore/r16/R16RoleMaintenanceProtectionTest.java) · [资源写并发](../backend/src/test/java/com/municipal/rbaccore/r16/R16ResourceContractTest.java) |
+| R41 | 角色继承与有效授权 | 管理员可为角色保存多个直接父角色，阻止自继承及多层或并发成环。持有角色及适用父链的有效权限按应用去重，保留直接或继承来源。停用节点中断该路径，启用可恢复。旧令牌的下一请求即时读取变化，撤一个来源仍有效，撤完失效。人员授予核对完整计划权限子集且保持部门和级别保护。 | [角色授权用例](requirements/roles-cases.md) | [角色继承 HTTP](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部身份继承](../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java) · [真实浏览器配置](../frontend/e2e/r41-role-hierarchy.spec.mjs) |
 
 ## 4. 应用与资源维护
 

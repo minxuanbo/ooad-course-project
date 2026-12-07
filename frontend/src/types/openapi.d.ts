@@ -297,6 +297,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    [path: `/api/roles/${number}/parents`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看角色继承
+         * @description 返回直接父角色及去重后的可达祖先，保留停用角色定义。
+         */
+        get: operations["getRoleParents"];
+        /**
+         * 替换直接父角色
+         * @description 须为可信根直属有效五级。提交完整 ID 集合，空集清除配置。自继承或成环返回 ROLE_INHERITANCE_CYCLE，失败回滚。
+         */
+        put: operations["replaceRoleParents"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/systems": {
         parameters: {
             query?: never;
@@ -894,6 +918,9 @@ export interface components {
             roleCode: string;
             roleName: string;
             roleEnabled: boolean;
+            assignedRoleId: number;
+            assignedRoleName: string;
+            inherited: boolean;
         };
         ResourcePermissionVO: {
             id: number;
@@ -1107,9 +1134,31 @@ export interface components {
             phone?: string;
             position?: string;
         };
+        RoleParentsDTO: {
+            /** @description 全部直接父角色编号，允许空集合 */
+            ids: number[];
+        };
+        RoleHierarchyParentVO: {
+            id: number;
+            code: string;
+            name: string;
+            enabled: boolean;
+        };
+        RoleHierarchyVO: {
+            roleId: number;
+            parents: components["schemas"]["RoleHierarchyParentVO"][];
+            ancestors: components["schemas"]["RoleHierarchyParentVO"][];
+        };
+        RoleHierarchyVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["RoleHierarchyVO"];
+            requestId: string;
+        };
         Error: {
             /** @enum {string} */
-            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_CONFIRMATION_REQUIRED" | "ONBOARDING_INVALID";
+            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_CONFIRMATION_REQUIRED" | "ONBOARDING_INVALID";
             /** @description 安全的中文业务提示，不回显内部异常或秘密 */
             message: string;
             data: null;
@@ -2761,6 +2810,155 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RolePermissionsVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getRoleParents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleHierarchyVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前管理准入或实际读取授权不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replaceRoleParents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleParentsDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleHierarchyVOResponse"];
                 };
             };
             /** @description 输入格式/关联/树或日志游标错误；无部分写入 */

@@ -114,6 +114,8 @@ python scripts/initialize_course_integration.py --mysql <mysql.exe绝对路径> 
 
 本机可以分别选择两策略，但不得同时写同一验收库；课程来源与补丁使用上述准备脚本，初始化命令见第4节。RBAC开启APP_IDENTITY_ENABLED，独立首次脚本将operations.json显式导入api_operations，运行不配置旧operations文件路径；后续在应用配置中维护。课程Vue关闭mock，分别设置课程API和身份支撑地址。运行配置和检查见[本地复现](initialization.md#reproduction-6-课程系统本地联调)。
 
+RBAC1 允许从适用的父角色取得课程 LOGIN。课程接口仍用统一主体查找课程库中的教师和学生绑定。RBAC 对应用返回直接持有的角色编码，在条件 API 核验内部检查有效父链。[角色继承接口](api-contract.md#25-角色继承)
+
 复现 R25 时，用 `UI_FIXTURE_PASSWORD` 提供虚构账号口令。先在 `.local` 的新目录生成 R25 专用 SQL，再分别导入新建的本机 RBAC 和课程专库。连通课程、RBAC 和本机身份支撑后，运行 `--r25-only`。各策略组合使用新夹具，便于核对应用准入、档案分流及原绑定。 [夹具生成](../scripts/course_integration_fixture.py) · [HTTP 联调入口](../scripts/verify_course_integration.py)
 
 ```powershell

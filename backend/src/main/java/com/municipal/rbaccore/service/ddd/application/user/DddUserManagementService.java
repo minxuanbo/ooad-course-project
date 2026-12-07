@@ -142,8 +142,11 @@ public class DddUserManagementService implements UserManagementUseCase {
                   operator(actor.id()), operator(id), organization, applications.codes());
           assignment.requireEditable();
           List<Long> requested = command.getIds();
-          Set<Role> selected = roles.select(new Role.Selection(Set.copyOf(requested)));
-          return DddResults.updated(users.save(assignment.replaceWith(selected, requested)));
+          Role.Selection selection = new Role.Selection(Set.copyOf(requested));
+          Set<Role> selected = roles.select(selection);
+          return DddResults.updated(
+              users.save(
+                  assignment.replaceWith(selected, requested, roles.hierarchyFor(selection))));
         });
   }
 

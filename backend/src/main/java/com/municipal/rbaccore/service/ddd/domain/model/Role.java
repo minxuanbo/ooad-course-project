@@ -84,7 +84,7 @@ public record Role(
     public DepartmentRule confirm(boolean assigned) {
       if (changesApplicability && assigned) {
         throw new DomainRuleViolation(
-            DomainRuleViolation.Rule.ROLE_AVAILABILITY_IN_USE, "请先撤回该部门员工已持有的此角色");
+            DomainRuleViolation.Rule.ROLE_AVAILABILITY_IN_USE, "请先撤回该部门员工依赖该角色的直接分配或继承关系");
       }
       return rule;
     }

@@ -13,6 +13,7 @@ import com.municipal.rbaccore.service.port.department.DepartmentUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingUseCase;
 import com.municipal.rbaccore.service.port.resource.ResourceUseCase;
+import com.municipal.rbaccore.service.port.role.RoleHierarchyUseCase;
 import com.municipal.rbaccore.service.port.role.RoleUseCase;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.Managed;
@@ -142,6 +143,7 @@ class R27ManagedAuditTest {
         mock(UserManagementUseCase.class),
         mock(DepartmentUseCase.class),
         mock(RoleUseCase.class),
+        mock(RoleHierarchyUseCase.class),
         audit);
   }
 

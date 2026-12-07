@@ -35,8 +35,8 @@ public final class AuthorizationPolicy {
   /** 两类权限集合沿相同人员、角色及组织事实计算。 */
   private static Set<Permission> permissions(
       AuthorizationFacts facts, Predicate<Permission> eligible) {
-    return facts
-        .applicableRoles()
+    return facts.roleSources().values().stream()
+        .flatMap(Set::stream)
         .flatMap(role -> role.permissions().stream())
         .filter(eligible)
         .collect(Collectors.toUnmodifiableSet());
@@ -66,18 +66,26 @@ public final class AuthorizationPolicy {
         .collect(Collectors.toUnmodifiableSet());
   }
 
-  /** 跨已登记应用返回直接有效权限及其来源角色，按权限ID稳定排序，同一权限多来源并集。 */
-  public static LinkedHashMap<Permission, Set<Role>> directPermissionsWithSources(
+  /** 有效权限同时保留直接授予入口与授予权限的来源角色。 */
+  public record Grant(Role assigned, Role source) {}
+
+  /** 跨应用返回权限并集与全部独立来源，以权限 ID 稳定排序。 */
+  public static LinkedHashMap<Permission, Set<Grant>> permissionsWithSources(
       AuthorizationFacts facts, Set<String> systems) {
-    return facts
-        .applicableRoles()
+    return facts.roleSources().entrySet().stream()
         .flatMap(
-            role ->
-                role.permissions().stream()
-                    .filter(
-                        permission ->
-                            active(permission, systems) && permission.system().connected())
-                    .map(permission -> Map.entry(permission, role)))
+            entry ->
+                entry.getValue().stream()
+                    .flatMap(
+                        role ->
+                            role.permissions().stream()
+                                .filter(
+                                    permission ->
+                                        active(permission, systems)
+                                            && permission.system().connected())
+                                .map(
+                                    permission ->
+                                        Map.entry(permission, new Grant(entry.getKey(), role)))))
         .sorted(Map.Entry.comparingByKey(Comparator.comparing(Permission::id)))
         .collect(
             Collectors.groupingBy(

@@ -277,7 +277,7 @@ K校验必须看见本事务的待提交变更。适配器保存时同步完整�
 
 ## 10. API、安全与错误
 
-OpenAPI定义47个操作（39项管理操作，含部门及总览5项扩展；另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
+OpenAPI定义49个操作（41项管理操作，含部门及总览5项扩展；另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
 
 账号唯一性和口令校验后还需管理端准入。Bearer索引保留在进程内，重启失效；每次管理请求重读最新状态/授权/部门，不把token内旧权限当真。用户停用后已有身份不能管理。统一{code,message,data,requestId}，401/403/404/409各按规范，500不泄露栈、SQL或输入。
 
@@ -291,7 +291,7 @@ OpenAPI定义47个操作（39项管理操作，含部门及总览5项扩展；�
 
 ### 10.2 请求入口、业务复核与审计
 
-管理接口以 Spring 已匹配的 HandlerMethod、HTTP 方法和路由模板为准。33 个 `@Managed` 操作在 MVC 参数解析前检查当前管理身份、登录资格和对应实际 API。提前校验的目标从路由变量或特定目录查询参数读取，业务对象与请求体引用由用例继续核对。`ManagedAspect` 复用同一请求中相同方法和模板的预检结论，缺少匹配结论时执行现场鉴权，按实际处理结果写审计。预检只作用于当次 HTTP 入口，写事务在共同根锁后重新读库。下面的接口路径以 `/api` 为前缀。
+管理接口以 Spring 已匹配的 HandlerMethod、HTTP 方法和路由模板为准。37 个 `@Managed` 操作在 MVC 参数解析前检查当前管理身份、登录资格和对应实际 API。提前校验的目标从路由变量或特定目录查询参数读取，业务对象与请求体引用由用例继续核对。`ManagedAspect` 复用同一请求中相同方法和模板的预检结论，缺少匹配结论时执行现场鉴权，按实际处理结果写审计。预检只作用于当次 HTTP 入口，写事务在共同根锁后重新读库。下面的接口路径以 `/api` 为前缀。
 
 | 管理路由 | 目标、范围及事务内检查 |
 | --- | --- |
@@ -650,9 +650,21 @@ DDD：`DddManagementAccess`，领域仓储/模型及策略边界如下。
 
 [DDD SVG](design/class-ddd-onboarding.svg)
 
+#### 角色继承（role-hierarchy）
+
+Structured 直接从 JPA 管理的角色集合读取配置。DDD 将关系和角色事实还原为不可变 RoleHierarchy，应用服务负责取数、锁后复核与提交。运行授权先读取父边 ID，再批量装配已授角色能到达的角色。候选分页前用反向边一次传播超出计划权限子集的编号，保持数据库总数和页内结果一致。
+
+![Structured 角色继承类图](design/class-structured-role-hierarchy.png)
+
+[Structured SVG](design/class-structured-role-hierarchy.svg)
+
+![DDD 角色继承类图](design/class-ddd-role-hierarchy.png)
+
+[DDD SVG](design/class-ddd-role-hierarchy.svg)
+
 ### 17.3 差异顺序图
 
-47 个 HTTP 操作、2 类离线入口和横切支撑涉及 28 组差异，Structured 和 DDD 各一张，共 56 张。新增员工和有效权限详情分别追溯到各自的数据读取与写入差异。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
+49 个 HTTP 操作、2 类离线入口和横切支撑涉及 28 组差异，Structured 和 DDD 各一张，共 60 张。新增员工和有效权限详情分别追溯到各自的数据读取与写入差异。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
 
 共同HTTP绑定/校验、Controller、DTO/VO映射、JWT签发/解析、AOP、技术日志、根锁取得、锁后重鉴权、最终保护调用、保存后的提交/回滚不画。普通保存本身不再作为两套差异重复展示；ImportBatch/Publication是领域批次边界，属于真实接口差异。`maintenance`组只画完整维护者资格算法，不重复最终保护/锁的共同编排。
 
@@ -1038,6 +1050,30 @@ structured直接维护ApplicationSystemEntity，DDD调用ApplicationSystem.revis
 
 [DDD SVG](design/sequence-onboarding-publication-ddd.svg)
 
+#### 查询直接父角色与祖先（role-hierarchy-read）
+
+Structured 从托管实体读取直接父角色并遍历。DDD 从领域仓储取图后调用 RoleHierarchy 的直接关系和可达查询。
+
+![Structured 查询角色继承差异](design/sequence-role-hierarchy-read-structured.png)
+
+[Structured SVG](design/sequence-role-hierarchy-read-structured.svg)
+
+![DDD 查询角色继承差异](design/sequence-role-hierarchy-read-ddd.png)
+
+[DDD SVG](design/sequence-role-hierarchy-read-ddd.svg)
+
+#### 整体替换父角色并防环（role-hierarchy-write）
+
+Structured 在事务脚本中检查每个待加入的父角色能否回到目标，再更新托管集合。DDD 由 RoleHierarchy 决定是否产生合法的 ParentChange，随后调用领域仓储。共同的 HTTP 校验、根锁、继承写资格及最后维护者保护见第 9 章。
+
+![Structured 替换父角色差异](design/sequence-role-hierarchy-write-structured.png)
+
+[Structured SVG](design/sequence-role-hierarchy-write-structured.svg)
+
+![DDD 替换父角色差异](design/sequence-role-hierarchy-write-ddd.png)
+
+[DDD SVG](design/sequence-role-hierarchy-write-ddd.svg)
+
 ### 17.4 覆盖与省略矩阵
 
 每个操作均有明确结论。“共同流程”表示两套语义和协作相同；纯类型/结果装配差异由类图说明，不制造仅换类名的顺序图。
@@ -1063,6 +1099,8 @@ structured直接维护ApplicationSystemEntity，DDD调用ApplicationSystem.revis
 | `PATCH /api/roles/{id}` | `RoleUseCase.patch` | role-update | 字段原地拷贝对领域Role.revise。 |
 | `GET /api/roles/{id}/permissions` | `RoleUseCase.selected` | 共同集合读取，不画 | 实际API读取权核实后查询指定角色的已选完整集合。仓储差异见角色类图。 |
 | `PUT /api/roles/{id}/permissions` | `RoleUseCase.replacePermissions` | role-permissions | 直接权限完整集合替换，不按API子集误判。 |
+| `GET /api/roles/{id}/parents` | `RoleHierarchyUseCase.parents` | role-hierarchy-read | 独立实际读取权，返回直接父角色和去重的配置祖先，保留停用项。 |
+| `PUT /api/roles/{id}/parents` | `RoleHierarchyUseCase.replaceParents` | role-hierarchy-write | 可信根有效五级在锁后读图并拒绝环。失败保留原边与最后维护者。 |
 | `GET /api/systems` | `ResourceUseCase.systems` | 共同目录读取，不画 | 均按已登记应用及状态读取；ApplicationSystemJpaRepository对领域ApplicationSystemRepository，静态边界见systems类图。 |
 | `GET /api/permissions/tree` | `ResourceUseCase.tree` | 共同只读投影，不画 | 按系统读取并转换权限树；PermissionJpaRepository对领域PermissionRepository，静态边界见resource类图。 |
 | `GET /api/api-resources` | `ResourceUseCase.apis` | user-query（分页模式复用） | ApiResourceJpaRepository.count/findAll 对 ApiResourceRepository.search(Apis)；同一范围先筛后分页模式。 |

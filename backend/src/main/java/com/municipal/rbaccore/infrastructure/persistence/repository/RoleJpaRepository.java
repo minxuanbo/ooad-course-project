@@ -23,6 +23,25 @@ public interface RoleJpaRepository
       "select distinct r.ownerDepartment.id from RoleEntity r where r.ownerDepartment is not null")
   java.util.Set<Long> ownerDepartmentIds();
 
+  /** 仅读取父关系编号，授权按当前员工有可能到达的编号装载相应角色。 */
+  @org.springframework.data.jpa.repository.Query(
+      "select r.id as childId, p.id as parentId from RoleEntity r join r.parents p")
+  java.util.List<ParentLink> parentLinks();
+
+  /** 继承关系只投影两端的稳定角色编号。 */
+  interface ParentLink {
+    /** 获得权限的一端。 */
+    Long getChildId();
+
+    /** 提供权限的一端。 */
+    Long getParentId();
+  }
+
+  /** 批量读取有继承配置的角色和直接父关系，常规空图只执行一次轻量查询。 */
+  @org.springframework.data.jpa.repository.Query(
+      "select distinct r from RoleEntity r join fetch r.parents")
+  java.util.List<RoleEntity> inheritanceRoots();
+
   /** 使用和唯一索引相同的列比较语义，避免Java大小写规则与MySQL分歧。 */
   boolean existsByCode(String code);
 }

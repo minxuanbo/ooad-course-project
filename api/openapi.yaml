@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 市政公司统一权限管理系统 API
-  version: 1.13.0
+  version: 1.14.0
   description: structured/DDD共享39项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织，总览、可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
 servers:
 - url: /
@@ -939,6 +939,115 @@ paths:
       x-management-scope: root
       x-initial-permission-code: rbac.roles.permissions.write
       x-maintenance-member: true
+  /api/roles/{id}/parents:
+    get:
+      operationId: getRoleParents
+      tags:
+      - 角色与权限
+      summary: 查看角色继承
+      description: 返回直接父角色及去重后的可达祖先，保留停用角色定义。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleHierarchyVOResponse'
+        '400':
+          description: 输入格式/关联/树或日志游标错误；无部分写入
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 账号/口令或可信身份失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 当前管理准入或实际读取授权不足
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 已获可见范围内目标不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 安全内部错误，requestId可追踪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      x-management-scope: organization-read
+      x-initial-permission-code: rbac.roles.hierarchy.read
+      x-maintenance-member: false
+    put:
+      operationId: replaceRoleParents
+      tags:
+      - 角色与权限
+      summary: 替换直接父角色
+      description: 须为可信根直属有效五级。提交完整 ID 集合，空集清除配置。自继承或成环返回 ROLE_INHERITANCE_CYCLE，失败回滚。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleHierarchyVOResponse'
+        '400':
+          description: 输入格式/关联/树或日志游标错误；无部分写入
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 账号/口令或可信身份失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 实际API权限/部门范围/管理准入拒绝
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 已获可见范围内目标不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 数据冲突或写后失去最后完整维护者；全回滚
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 安全内部错误，requestId可追踪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      x-management-scope: trusted-root-level-5
+      x-initial-permission-code: rbac.roles.hierarchy.write
+      x-maintenance-member: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleParentsDTO'
   /api/systems:
     get:
       operationId: listSystems
@@ -2951,11 +3060,22 @@ components:
           maxLength: 100
         roleEnabled:
           type: boolean
+        assignedRoleId:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        assignedRoleName:
+          type: string
+        inherited:
+          type: boolean
       required:
       - roleId
       - roleCode
       - roleName
       - roleEnabled
+      - assignedRoleId
+      - assignedRoleName
+      - inherited
     ResourcePermissionVO:
       type: object
       additionalProperties: false
@@ -3648,6 +3768,78 @@ components:
       - name
       - departmentId
       - password
+    RoleParentsDTO:
+      type: object
+      additionalProperties: false
+      properties:
+        ids:
+          type: array
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+            maximum: 9007199254740991
+          description: 全部直接父角色编号，允许空集合
+      required:
+      - ids
+    RoleHierarchyParentVO:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        code:
+          type: string
+        name:
+          type: string
+        enabled:
+          type: boolean
+      required:
+      - id
+      - code
+      - name
+      - enabled
+    RoleHierarchyVO:
+      type: object
+      additionalProperties: false
+      properties:
+        roleId:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        parents:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleHierarchyParentVO'
+        ancestors:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleHierarchyParentVO'
+      required:
+      - roleId
+      - parents
+      - ancestors
+    RoleHierarchyVOResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          const: OK
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/RoleHierarchyVO'
+        requestId:
+          type: string
+          minLength: 1
+      required:
+      - code
+      - message
+      - data
+      - requestId
     Error:
       type: object
       additionalProperties: false
@@ -3670,6 +3862,7 @@ components:
           - DEPARTMENT_ROOT_REQUIRED
           - DEPARTMENT_NOT_EMPTY
           - ROLE_AVAILABILITY_IN_USE
+          - ROLE_INHERITANCE_CYCLE
           - DEPARTMENT_NAME_CONFLICT
           - APPLICATION_CODE_CONFLICT
           - DATA_CONFLICT

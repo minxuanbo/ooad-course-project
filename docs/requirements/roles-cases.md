@@ -38,3 +38,17 @@
 [R13 共享角色 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r13/R13SharedRoleHttpTest.java) · [R14 角色维护 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceHttpTest.java) · [R14 部门角色界面](../../frontend/render-tests/r14-department-roles.spec.mjs) · [R14 真实浏览器部门角色配置](../../frontend/e2e/r14-structured.spec.mjs) · [R15 可授候选与范围](../../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [R16 角色维护者保护](../../backend/src/test/java/com/municipal/rbaccore/r16/R16RoleMaintenanceProtectionTest.java)
 
 [多应用权限并集与撤权](../../backend/src/test/java/com/municipal/rbaccore/r13/R13DepartmentRolePermissionUnionHttpTest.java) · [部门可用角色 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentAvailableRolesHttpTest.java)
+
+## TC-R41 · 角色继承与有效授权
+
+| 类别 | 操作与预期 |
+| --- | --- |
+| 直接与多父 | 新角色父集合为空。为下游角色保存多个父角色并回读直接集合及可达祖先，再用空集合清除。重复 ID 返回 400，未知角色返回 404。 |
+| 多层与去重 | 建立两条可达同一来源的路径，并为持有角色直接配置同一个权限。本人和人员明细均只显示一项权限，可辨认直接和继承来源。一个持有角色通往同一来源的多条路径只显示一次。 |
+| 停用与旧令牌 | 只停用中间节点时，该路径停止。另一条路径仍可提供许可。删除最后有效路径后，原 Bearer 的下一请求拒绝。重新启用节点或加回有效路径可恢复权限。 |
+| 外部应用 | 只通过父角色取得课程 LOGIN 和课程受控 API。外部本人返回原统一主体，角色编码来自实际持有关系。移除 API 后原令牌的短码和按父角色触发的条件操作均拒绝，移除最后 LOGIN 来源后外部本人接口拒绝。 |
+| 部门与授予子集 | 同一个部门父角色对允许节点的员工生效，对其他员工不生效。局部领导不能维护继承关系。候选及写入检查直接角色及启用父链的完整计划权限集合，缺少继承权限时排除候选并拒绝写入。若员工依赖该父角色，改变节点可用性返回 409，原有效权限保留。 |
+| 并发与维护者 | 自继承、已有路径成环均返回 409。同时提交两个会成环的方向时只提交一条。撤去最后维护者依赖的继承关系返回 409，原关系与原令牌读取保持。 |
+| 页面 | 角色与权限页打开角色继承，按角色名或编码分页搜索。保存前确认影响。服务端拒绝环时显示原因并保留草稿，再打开已保存配置核对原关系。 |
+
+[角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部会话 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java) · [真实浏览器](../../frontend/e2e/r41-role-hierarchy.spec.mjs)

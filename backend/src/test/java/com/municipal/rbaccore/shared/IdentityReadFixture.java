@@ -16,6 +16,7 @@ import com.municipal.rbaccore.service.structured.identity.StructuredApplicationI
 import com.municipal.rbaccore.service.structured.security.StructuredDepartmentScopeService;
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -64,7 +65,12 @@ public abstract class IdentityReadFixture {
       StructuredDepartmentScopeService scope = mock(StructuredDepartmentScopeService.class);
       StructuredEffectivePermissionService effective =
           mock(StructuredEffectivePermissionService.class);
-      when(effective.applicableRoleIds(1L)).thenReturn(Set.of(1L));
+      RoleEntity entityRole = new RoleEntity("role", "外部角色");
+      ReflectionTestUtils.setField(entityRole, "id", 1L);
+      entityRole.grantPermission(entityPermission);
+      entityUser.assignRole(entityRole);
+      when(effective.activeRoleSources(entityUser))
+          .thenReturn(Map.of(entityRole, Set.of(entityRole)));
       structured =
           new StructuredApplicationIdentityService(
               auth,

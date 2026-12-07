@@ -96,6 +96,11 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 - **TC-R16 唯一维护者、多人拆分与多角色汇总。** 人员停用、移出根和撤回角色，角色停用和清空权限，权限、API 及映射变化分别走真实管理写入口。检查 409 `LAST_ADMIN_REQUIRED`、原状态回滚，以及同一有效根账号拥有完整 K 后的允许结果。 [R16PersonnelMaintenanceProtectionTest](../../backend/src/test/java/com/municipal/rbaccore/r16/R16PersonnelMaintenanceProtectionTest.java) · [R16RoleMaintenanceProtectionTest](../../backend/src/test/java/com/municipal/rbaccore/r16/R16RoleMaintenanceProtectionTest.java) · [R16ResourceContractTest](../../backend/src/test/java/com/municipal/rbaccore/r16/R16ResourceContractTest.java)
 - **TC-R16 锁等待与并发边界。** 两次冲突写争用同一根锁，至少一名完整维护者保留。等待期间撤销原令牌的写入权限或把目标调出范围，恢复执行后同一旧请求返回 403，原人员/角色/资源状态保持。领域测试分别排除停用和非根账号，不使用 HTTP，因为它只接收内存领域事实。 [R16_RechecksTargetScopeAfterLockWait](../../backend/src/test/java/com/municipal/rbaccore/r16/R16PersonnelMaintenanceProtectionTest.java) · [R16_RechecksAfterWaiting](../../backend/src/test/java/com/municipal/rbaccore/r16/R16RoleMaintenanceProtectionTest.java) · [R16_RechecksPermissionAfterWaitingForLock](../../backend/src/test/java/com/municipal/rbaccore/r16/R16ResourceContractTest.java) · [R16MaintainerQualificationPolicyTest](../../backend/src/test/java/com/municipal/rbaccore/r16/R16MaintainerQualificationPolicyTest.java)
 
+### R41 · 角色继承与有效授权
+
+- **TC-R41 正常。** 通过管理接口建立多层、多父关系。核对实际 API、本人和员工明细、去重来源和启停时的权限重算。外部身份验证课程 LOGIN、同应用 API、统一主体及原 token 的后续结果。 [角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部会话 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java)
+- **TC-R41 异常与边界。** 非法父集合、自继承、跨层环、反向边并发、部门范围、候选子集及最后维护者保护均使用真实 HTTP 与 MySQL。浏览器验证保存、循环错误提示、草稿保留及回读。 [角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [真实浏览器](../../frontend/e2e/r41-role-hierarchy.spec.mjs)
+
 ### R17 · 登记、改名和启停应用
 
 - **TC-R17 正常及边界。** `POST /api/systems` 从两应用登记第三个，返回 201、有效 ID、停用和 PENDING。`PATCH/DELETE /api/systems/{id}` 改名、停用后用数据库读同一行，名称 191、编码 100 能保存，分页筛选把旧混合状态列为停用。 [R17ApplicationManagementContractTest 的 CreateReviseRemoveAndRestore、ValidBoundariesAndCurrentState](../../backend/src/test/java/com/municipal/rbaccore/r17/R17ApplicationManagementContractTest.java)

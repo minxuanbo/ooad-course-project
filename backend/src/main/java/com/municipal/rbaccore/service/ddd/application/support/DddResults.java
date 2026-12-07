@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** 将不可变领域聚合显式映射为公开契约结果，不暴露口令或手机号。 */
 public final class DddResults {
@@ -85,7 +86,7 @@ public final class DddResults {
       AuthorizationFacts facts, Set<String> registered, ApiOperationCatalog operations) {
     Map<String, String> loginCodes = new HashMap<>();
     List<EffectivePermissionResult> permissions =
-        AuthorizationPolicy.directPermissionsWithSources(facts, registered).entrySet().stream()
+        AuthorizationPolicy.permissionsWithSources(facts, registered).entrySet().stream()
             .map(
                 entry -> {
                   Permission permission = entry.getKey();
@@ -100,6 +101,7 @@ public final class DddResults {
         facts.user().roles().stream().sorted(Comparator.comparing(Role::id)).toList();
     List<SystemResult> systems =
         roles.stream()
+            .flatMap(role -> Stream.concat(Stream.of(role), facts.hierarchy().ancestors(role)))
             .flatMap(role -> role.permissions().stream())
             .map(Permission::system)
             .filter(system -> registered.contains(system.code()))
@@ -113,7 +115,7 @@ public final class DddResults {
 
   /** 关系编号、类型转换与配置的登录资格来自领域事实。 */
   private static EffectivePermissionResult effectivePermission(
-      Permission permission, Set<Role> roles, String loginCode) {
+      Permission permission, Set<AuthorizationPolicy.Grant> grants, String loginCode) {
     EffectivePermissionResult result = new EffectivePermissionResult();
     result.setId(permission.id());
     result.setSystemId(permission.system().id());
@@ -126,7 +128,12 @@ public final class DddResults {
     result.setName(permission.name());
     result.setLogin(permission.code().equals(loginCode));
     result.setSources(
-        roles.stream().sorted(Comparator.comparing(Role::id)).map(DddResults::source).toList());
+        grants.stream()
+            .sorted(
+                Comparator.comparing((AuthorizationPolicy.Grant grant) -> grant.assigned().id())
+                    .thenComparing(grant -> grant.source().id()))
+            .map(grant -> source(grant.source(), grant.assigned()))
+            .toList());
     return result;
   }
 
@@ -143,11 +150,19 @@ public final class DddResults {
 
   /** 来源角色只保留展示与追溯需要的稳定身份和状态。 */
   private static EffectivePermissionSource source(Role role) {
+    return source(role, role);
+  }
+
+  /** 区分直接获得权限和由某个持有角色间接获得权限。 */
+  private static EffectivePermissionSource source(Role role, Role assigned) {
     EffectivePermissionSource source = new EffectivePermissionSource();
     source.setRoleId(role.id());
     source.setRoleCode(role.code());
     source.setRoleName(role.name());
     source.setRoleEnabled(role.enabled());
+    source.setAssignedRoleId(assigned.id());
+    source.setAssignedRoleName(assigned.name());
+    source.setInherited(!role.id().equals(assigned.id()));
     return source;
   }
 }

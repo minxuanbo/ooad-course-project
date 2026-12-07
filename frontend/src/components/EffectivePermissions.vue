@@ -102,11 +102,12 @@ onUnmounted(() => generation.cancel())
               <span class="muted">来源：</span>
               <span
                 v-for="source in item.sources"
-                :key="source.roleId"
+                :key="`${source.assignedRoleId}-${source.roleId}`"
                 class="badge"
                 :class="source.roleEnabled ? 'blue' : 'red'"
               >
-                {{ source.roleName }}{{ source.roleEnabled ? '' : ' · 停用' }}
+                <template v-if="source.inherited">{{ source.assignedRoleName }} 继承 {{ source.roleName }}</template>
+                <template v-else><span>{{ source.roleName }}</span> · 直接</template>
               </span>
               <span v-if="!item.sources.length" class="muted">—</span>
             </div>

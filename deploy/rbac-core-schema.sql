@@ -115,6 +115,16 @@ CREATE TABLE IF NOT EXISTS role_permissions (
   CONSTRAINT fk_role_permission_permission FOREIGN KEY (permission_id) REFERENCES permissions(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
+CREATE TABLE IF NOT EXISTS role_inheritance (
+  role_id BIGINT NOT NULL,
+  parent_role_id BIGINT NOT NULL,
+  PRIMARY KEY (role_id, parent_role_id),
+  KEY ix_role_inheritance_parent (parent_role_id),
+  CONSTRAINT fk_role_inheritance_child FOREIGN KEY (role_id) REFERENCES roles(id),
+  CONSTRAINT fk_role_inheritance_parent FOREIGN KEY (parent_role_id) REFERENCES roles(id),
+  CONSTRAINT ck_role_inheritance_not_self CHECK (role_id <> parent_role_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
 CREATE TABLE IF NOT EXISTS permission_apis (
   permission_id BIGINT NOT NULL,
   api_id BIGINT NOT NULL,

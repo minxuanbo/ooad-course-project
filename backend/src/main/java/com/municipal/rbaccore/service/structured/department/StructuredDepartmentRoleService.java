@@ -7,6 +7,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepos
 import com.municipal.rbaccore.service.port.department.DepartmentRoleUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.role.RoleType;
+import com.municipal.rbaccore.service.structured.role.StructuredRoleGraph;
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
 import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
@@ -29,26 +30,36 @@ public class StructuredDepartmentRoleService implements DepartmentRoleUseCase {
   /** 变更节点关系之前校验管理员、目标有效性及已有分配。 */
   @Override
   public void setAvailability(String header, Long departmentId, Long roleId, boolean allowed) {
-    access.writeAsActor(header, actor -> {
-      if (!authority.snapshot(actor).administrator()) throw BusinessException.scopeDenied();
-      departments.findById(departmentId)
-          .filter(node -> !node.isDeleted())
-          .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "部门不存在"));
-      RoleEntity role = roles.findById(roleId)
-          .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "角色不存在"));
-      if (role.getType() != RoleType.DEPARTMENT_CUSTOM) {
-        throw BusinessException.bad("INVALID_ARGUMENT", "该角色不支持配置部门可用范围");
-      }
-      Set<Long> ancestors = departments.ancestorIds(departmentId);
-      if (StructuredEffectivePermissionService.applicable(role, departmentId, ancestors) != allowed
-          && users.existsByDepartmentIdAndRolesId(departmentId, roleId)) {
-        throw new BusinessException(409, "ROLE_AVAILABILITY_IN_USE", "请先撤回该部门员工已持有的此角色");
-      }
-      Boolean explicit = allowed || StructuredEffectivePermissionService.legacyApplies(role, ancestors)
-          ? allowed : null;
-      role.setDepartmentRule(departmentId, explicit);
-      roles.save(role);
-      return null;
-    });
+    access.writeAsActor(
+        header,
+        actor -> {
+          if (!authority.snapshot(actor).administrator()) throw BusinessException.scopeDenied();
+          departments
+              .findById(departmentId)
+              .filter(node -> !node.isDeleted())
+              .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "部门不存在"));
+          RoleEntity role =
+              roles
+                  .findById(roleId)
+                  .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "角色不存在"));
+          if (role.getType() != RoleType.DEPARTMENT_CUSTOM) {
+            throw BusinessException.bad("INVALID_ARGUMENT", "该角色不支持配置部门可用范围");
+          }
+          Set<Long> ancestors = departments.ancestorIds(departmentId);
+          if (StructuredEffectivePermissionService.applicable(role, departmentId, ancestors)
+                  != allowed
+              && users.existsByDepartmentIdAndRolesIdIn(
+                  departmentId, StructuredRoleGraph.dependantIds(roles, roleId))) {
+            throw new BusinessException(
+                409, "ROLE_AVAILABILITY_IN_USE", "请先撤回该部门员工依赖该角色的直接分配或继承关系");
+          }
+          Boolean explicit =
+              allowed || StructuredEffectivePermissionService.legacyApplies(role, ancestors)
+                  ? allowed
+                  : null;
+          role.setDepartmentRule(departmentId, explicit);
+          roles.save(role);
+          return null;
+        });
   }
 }

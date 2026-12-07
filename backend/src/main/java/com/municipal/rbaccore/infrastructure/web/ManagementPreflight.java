@@ -6,6 +6,7 @@ import com.municipal.rbaccore.api.onboarding.OnboardingController;
 import com.municipal.rbaccore.api.resource.ApplicationController;
 import com.municipal.rbaccore.api.resource.ResourceController;
 import com.municipal.rbaccore.api.role.RoleController;
+import com.municipal.rbaccore.api.role.RoleHierarchyController;
 import com.municipal.rbaccore.api.shared.ApiLimits;
 import com.municipal.rbaccore.api.user.UserController;
 import com.municipal.rbaccore.service.port.audit.AuditEvent;
@@ -15,6 +16,7 @@ import com.municipal.rbaccore.service.port.department.DepartmentUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingUseCase;
 import com.municipal.rbaccore.service.port.resource.ResourceUseCase;
+import com.municipal.rbaccore.service.port.role.RoleHierarchyUseCase;
 import com.municipal.rbaccore.service.port.role.RoleUseCase;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.Managed;
@@ -48,6 +50,7 @@ public class ManagementPreflight implements HandlerInterceptor {
   private final UserManagementUseCase users;
   private final DepartmentUseCase departments;
   private final RoleUseCase roles;
+  private final RoleHierarchyUseCase hierarchy;
   private final AuditWriter audit;
 
   /** 只处理服务端标记的管理方法，保留已识别请求恰好一条拒绝日志。 */
@@ -108,6 +111,8 @@ public class ManagementPreflight implements HandlerInterceptor {
       departments.checkTarget(header, id, write);
     } else if (UserController.class.isAssignableFrom(controller)) {
       users.checkTarget(header, id, write || template.equals("/api/users/{id}/assignable-roles"));
+    } else if (RoleHierarchyController.class.isAssignableFrom(controller)) {
+      hierarchy.checkTarget(header, write);
     } else if (RoleController.class.isAssignableFrom(controller)) {
       roles.checkTarget(header, id, write);
     } else if (ResourceController.class.isAssignableFrom(controller)

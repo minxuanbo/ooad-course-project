@@ -1,10 +1,17 @@
 package com.municipal.rbaccore.service.ddd.domain.model;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
 /** 提供完整的角色、权限、API链路事实，包含未启用及外系统项。 */
-public record AuthorizationFacts(User user, Set<Long> ancestorIds) {
+public record AuthorizationFacts(User user, Set<Long> ancestorIds, RoleHierarchy hierarchy) {
+  /** 无继承关系的离线与领域测试仍沿用直接角色事实。 */
+  public AuthorizationFacts(User user, Set<Long> ancestorIds) {
+    this(user, ancestorIds, RoleHierarchy.empty());
+  }
+
   /** 原构造入口用于不含部门角色的领域事实。 */
   public AuthorizationFacts(User user) {
     this(user, Set.of(user.department().id()));
@@ -21,6 +28,17 @@ public record AuthorizationFacts(User user, Set<Long> ancestorIds) {
     return user.roles().stream()
         .filter(Role::enabled)
         .filter(role -> role.applicable(user.department().id(), ancestorIds));
+  }
+
+  /** 每个已授角色保留它贡献权限的完整有效来源，一条菱形路径只记录一次。 */
+  public Map<Role, Set<Role>> roleSources() {
+    Map<Role, Set<Role>> sources = new LinkedHashMap<>();
+    applicableRoles()
+        .forEach(
+            role ->
+                sources.put(
+                    role, hierarchy.activeSources(role, user.department().id(), ancestorIds)));
+    return sources;
   }
 
   /** 固定授权候选查询条件，在数据库中先过滤再分页。 */

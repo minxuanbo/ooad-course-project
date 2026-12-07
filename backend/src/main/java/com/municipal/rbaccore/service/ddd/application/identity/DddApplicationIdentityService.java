@@ -122,7 +122,8 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
     boolean gated =
         operation.requiresPermission()
             && (operation.permissionRoles().isEmpty()
-                || identity.roles().stream().anyMatch(operation.permissionRoles()::contains));
+                || identity.operationRoleCodes().stream()
+                    .anyMatch(operation.permissionRoles()::contains));
     boolean allowed = !gated || identity.allowsRoute(operation.method(), operation.path());
     requests.permissionCheck(allowed);
     return allowed;
@@ -155,13 +156,15 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
       throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "该账号没有此应用的有效授权");
     Set<Long> ids =
         direct.stream().map(Permission::id).collect(java.util.stream.Collectors.toSet());
+    java.util.Map<Role, Set<Role>> roleSources = facts.roleSources();
     List<String> roles =
-        facts.applicableRoles()
+        roleSources.entrySet().stream()
             .filter(
-                role ->
-                    role.permissions().stream()
+                entry ->
+                    entry.getValue().stream()
+                        .flatMap(source -> source.permissions().stream())
                         .anyMatch(permission -> ids.contains(permission.id())))
-            .map(Role::code)
+            .map(entry -> entry.getKey().code())
             .distinct()
             .sorted()
             .toList();
@@ -179,12 +182,20 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
                                 java.util.Comparator.comparing(RbacCatalog.Route::method)
                                     .thenComparing(RbacCatalog.Route::path))
                             .toList()));
+    Set<String> operationRoles = new java.util.HashSet<>(roles);
+    roleSources.forEach(
+        (assigned, sources) ->
+            sources.stream()
+                .filter(source -> !source.id().equals(assigned.id()))
+                .map(Role::code)
+                .forEach(operationRoles::add));
     return new ApplicationIdentityResult(
         id.toString(),
         roles,
         direct.stream().map(Permission::code).sorted().toList(),
         system,
-        apiFacts);
+        apiFacts,
+        operationRoles);
   }
 
   /** 领域事实始终来自当前账号，不缓存授权快照。 */

@@ -8,6 +8,7 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionSource;
@@ -19,6 +20,7 @@ import com.municipal.rbaccore.service.port.role.RoleType;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
+import com.municipal.rbaccore.service.structured.role.StructuredRoleGraph;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -57,6 +59,49 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
         .orElse(Set.of());
   }
 
+  /** 保留每个已持有角色到实际贡献者的可用继承分支。 */
+  public Map<RoleEntity, Set<RoleEntity>> activeRoleSources(UserEntity user) {
+    if (!user.isEnabled()) {
+      return Map.of();
+    }
+    return activeRoleSources(user, StructuredRoleGraph.load(roles, user.getRoles()));
+  }
+
+  /** 使用同一批加载的角色处理当前部门策略及状态。 */
+  private Map<RoleEntity, Set<RoleEntity>> activeRoleSources(
+      UserEntity user, StructuredRoleGraph.Snapshot graph) {
+    Map<RoleEntity, Set<RoleEntity>> sources = new LinkedHashMap<>();
+    if (!user.isEnabled()) {
+      return sources;
+    }
+    Long departmentId = user.getDepartment().getId();
+    Set<Long> ancestors = departments.ancestorIds(departmentId);
+    user.getRoles().stream()
+        .filter(root -> root.isEnabled() && applicable(root, departmentId, ancestors))
+        .sorted(Comparator.comparing(RoleEntity::getId))
+        .forEach(
+            root ->
+                sources.put(
+                    root,
+                    graph.reachable(
+                        root,
+                        role -> role.isEnabled() && applicable(role, departmentId, ancestors))));
+    return sources;
+  }
+
+  /** 路由查询使用活动的递归角色闭包，一次返回全部编号。 */
+  private Set<Long> effectiveRoleIds(Long userId) {
+    return users
+        .findById(userId)
+        .map(
+            user ->
+                activeRoleSources(user).values().stream()
+                    .flatMap(Set::stream)
+                    .map(RoleEntity::getId)
+                    .collect(Collectors.toUnmodifiableSet()))
+        .orElse(Set.of());
+  }
+
   /** 当前任职节点的规则覆盖旧归属，空配置不会开放新角色。 */
   public static boolean applicable(RoleEntity role, Long departmentId, Set<Long> ancestors) {
     if (role.getType() != RoleType.DEPARTMENT_CUSTOM) return true;
@@ -74,10 +119,11 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
   private final PermissionJpaRepository permissions;
   private final ManagedApplications applications;
   private final ApiOperationCatalog operations;
+  private final RoleJpaRepository roles;
 
   /** 当前账号的有效API按完整同系统启用链计算。 */
   public Set<RbacCatalog.Route> routes(Long userId) {
-    return apis.effectiveApis(userId, applicableRoleIds(userId), RbacCatalog.SYSTEM_CODE).stream()
+    return apis.effectiveApis(userId, effectiveRoleIds(userId), RbacCatalog.SYSTEM_CODE).stream()
         .map(api -> new RbacCatalog.Route(api.getHttpMethod(), api.getPathTemplate()))
         .collect(Collectors.toUnmodifiableSet());
   }
@@ -95,36 +141,44 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
   /** 导航不补入未实际授予的祖先权限。 */
   public List<PermissionEntity> permissions(Long userId) {
     return permissions.effectivePermissions(
-        userId, applicableRoleIds(userId), RbacCatalog.SYSTEM_CODE);
+        userId, effectiveRoleIds(userId), RbacCatalog.SYSTEM_CODE);
   }
 
   /** 同一事务内返回权限并集、已授角色状态和关联应用状态。 */
   public EffectivePermissionsResult permissionOverview(UserEntity user) {
-    Set<Long> applicable = applicableRoleIds(user.getId());
-    Map<Long, EffectivePermissionResult> effective = new LinkedHashMap<>();
+    Map<Long, EffectivePermissionResult> effective = new TreeMap<>();
     Map<Long, SystemResult> systems = new TreeMap<>();
     Map<String, String> loginCodes = new HashMap<>();
-    for (Object[] row :
-        permissions.permissionsWithAssignedRoles(user.getId(), applications.codes())) {
-      PermissionEntity permission = (PermissionEntity) row[0];
-      RoleEntity role = (RoleEntity) row[1];
-      ApplicationSystemEntity system = permission.getSystem();
-      systems.computeIfAbsent(system.getId(), ignored -> permissionSystem(system));
-      if (user.isEnabled()
-          && role.isEnabled()
-          && applicable.contains(role.getId())
-          && permission.isEnabled()
-          && system.isEnabled()
-          && system.getConnectionStatus() == ConnectionStatus.CONNECTED) {
-        String loginCode =
-            loginCodes.computeIfAbsent(
-                system.getCode(), code -> operations.loginCodeFor(code).orElse(""));
-        EffectivePermissionResult item =
-            effective.computeIfAbsent(
-                permission.getId(), ignored -> permissionResult(permission, loginCode));
-        item.getSources().add(roleSource(role));
-      }
-    }
+    Set<String> registered = applications.codes();
+    StructuredRoleGraph.Snapshot graph = StructuredRoleGraph.load(roles, user.getRoles());
+    user.getRoles().stream()
+        .flatMap(role -> graph.reachable(role, ignored -> true).stream())
+        .flatMap(role -> role.getPermissions().stream())
+        .map(PermissionEntity::getSystem)
+        .filter(system -> registered.contains(system.getCode()))
+        .forEach(
+            system -> systems.computeIfAbsent(system.getId(), ignored -> permissionSystem(system)));
+    activeRoleSources(user, graph)
+        .forEach(
+            (assigned, sources) ->
+                sources.stream()
+                    .sorted(Comparator.comparing(RoleEntity::getId))
+                    .forEach(
+                        source ->
+                            source.getPermissions().stream()
+                                .filter(permission -> activeForOverview(permission, registered))
+                                .forEach(
+                                    permission -> {
+                                      String loginCode =
+                                          loginCodes.computeIfAbsent(
+                                              permission.getSystem().getCode(),
+                                              code -> operations.loginCodeFor(code).orElse(""));
+                                      EffectivePermissionResult item =
+                                          effective.computeIfAbsent(
+                                              permission.getId(),
+                                              ignored -> permissionResult(permission, loginCode));
+                                      item.getSources().add(roleSource(source, assigned));
+                                    })));
     return new EffectivePermissionsResult(
         new ArrayList<>(effective.values()),
         user.getRoles().stream()
@@ -132,6 +186,15 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
             .map(this::roleSource)
             .toList(),
         new ArrayList<>(systems.values()));
+  }
+
+  /** 权限和应用必须同时启用，关联应用必须已接入。 */
+  private boolean activeForOverview(PermissionEntity permission, Set<String> registered) {
+    ApplicationSystemEntity system = permission.getSystem();
+    return permission.isEnabled()
+        && system.isEnabled()
+        && registered.contains(system.getCode())
+        && system.getConnectionStatus() == ConnectionStatus.CONNECTED;
   }
 
   /** 关系、状态与登录标记补充在生成映射之后。 */
@@ -159,16 +222,24 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
 
   /** 来源角色只保留展示与追溯需要的稳定身份和状态。 */
   private EffectivePermissionSource roleSource(RoleEntity role) {
+    return roleSource(role, role);
+  }
+
+  /** 从一次实际继承来源映射相应的直接持有角色。 */
+  private EffectivePermissionSource roleSource(RoleEntity role, RoleEntity assigned) {
     EffectivePermissionSource source = new EffectivePermissionSource();
     source.setRoleId(role.getId());
     source.setRoleCode(role.getCode());
     source.setRoleName(role.getName());
     source.setRoleEnabled(role.isEnabled());
+    source.setAssignedRoleId(assigned.getId());
+    source.setAssignedRoleName(assigned.getName());
+    source.setInherited(!role.getId().equals(assigned.getId()));
     return source;
   }
 
   /** 已登记目录的计划授权子集独立于API可达性，包含无API菜单、按钮和身份标记。 */
   public List<PermissionEntity> assignablePermissions(Long userId) {
-    return permissions.plannedPermissions(userId, applicableRoleIds(userId), applications.codes());
+    return permissions.plannedPermissions(userId, effectiveRoleIds(userId), applications.codes());
   }
 }

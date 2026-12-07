@@ -119,6 +119,42 @@
     }
   },
   {
+    "id": "role-hierarchy",
+    "name": "class-structured-role-hierarchy",
+    "service": "StructuredRoleHierarchyService",
+    "repository": "RoleJpaRepository",
+    "support": "StructuredGlobalManagementAccess",
+    "model": "RoleEntity",
+    "port": "RoleHierarchyUseCase",
+    "selected": {
+      "repo": [
+        "findById",
+        "findAllById",
+        "saveAndFlush"
+      ],
+      "model": [
+        "getParents",
+        "replaceParents"
+      ],
+      "support": [
+        "require",
+        "writeAsActor"
+      ],
+      "fields": [
+        "id",
+        "enabled",
+        "parents"
+      ],
+      "administrator": {
+        "role": "authority",
+        "type": "StructuredPersonnelAuthority",
+        "methods": [
+          "level"
+        ]
+      }
+    }
+  },
+  {
     "id": "resource",
     "name": "class-structured-resource",
     "service": "StructuredResourceService",

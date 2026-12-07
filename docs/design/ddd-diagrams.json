@@ -64,7 +64,7 @@
       "policyMethods": [
         "+ requireEditable(): void",
         "+ lockedRoleIds(): List<Long>",
-        "+ replaceWith(selected, requestedIds): User"
+        "+ replaceWith(selected, ids, additions): User"
       ],
       "serviceMethods": [
         "+ replaceRoles(header, id, command): UserWithRolesResult",
@@ -149,6 +149,41 @@
       ],
       "adapter": "JpaRoleRepositoryAdapter",
       "repoRole": "roles"
+    },
+    {
+      "id": "role-hierarchy",
+      "title": "角色继承",
+      "service": "DddRoleHierarchyService",
+      "port": "RoleHierarchyUseCase",
+      "repository": "RoleRepository",
+      "repoMethods": [
+        "+ find(key: Role.Key): Optional<Role>",
+        "+ hierarchy(): RoleHierarchy",
+        "+ saveParents(change): void"
+      ],
+      "model": "RoleHierarchy",
+      "fields": [
+        "- roles: Map<Long, Role>",
+        "- links: Map<Long, Set<Long>>"
+      ],
+      "methods": [
+        "+ parents(id): Stream<Role>",
+        "+ ancestors(role): Stream<Role>",
+        "+ activeSources(role, departmentId, ancestorIds): Set<Role>",
+        "+ replaceParents(child, requested, selected): ParentChange"
+      ],
+      "policy": "DddWrite",
+      "policyMethods": [
+        "+ globalAsActor(header, change): T"
+      ],
+      "serviceMethods": [
+        "+ parents(header, id): RoleHierarchyResult",
+        "+ replaceParents(header, id, ids): RoleHierarchyResult"
+      ],
+      "adapter": "JpaRoleRepositoryAdapter",
+      "repoRole": "roles",
+      "supportRole": "writes",
+      "supportInterface": false
     },
     {
       "id": "resource",
@@ -241,7 +276,8 @@
       "repository": "RoleRepository",
       "repoMethods": [
         "+ find(key: Role.Key): Optional<Role>",
-        "+ assignedInDepartment(rule): boolean",
+        "+ assignedInDepartment(departmentId, roleIds): boolean",
+        "+ hierarchy(): RoleHierarchy",
         "+ saveDepartmentRule(rule): void"
       ],
       "model": "Role",
@@ -492,9 +528,12 @@
       "model": "AuthorizationFacts",
       "fields": [
         "- user: User",
-        "- ancestorIds: Set<Long>"
+        "- ancestorIds: Set<Long>",
+        "- hierarchy: RoleHierarchy"
       ],
-      "methods": [],
+      "methods": [
+        "+ roleSources(): Map<Role, Set<Role>>"
+      ],
       "policy": "AuthorizationPolicy",
       "policyMethods": [
         "+ routes(facts): Set<ApiResource.Route> {static}",
@@ -772,8 +811,13 @@
           ],
           [
             1,
+            4,
+            "graph = hierarchyFor(selection)"
+          ],
+          [
+            1,
             3,
-            "changed = replaceWith(selected, requestedIds)"
+            "changed = replaceWith(selected, requestedIds, graph)"
           ],
           [
             1,
@@ -2652,7 +2696,7 @@
       "structured": {
         "lifelines": [
           "permissions: StructuredEffectivePermissionService",
-          "rows: PermissionJpaRepository"
+          "source: RoleEntity"
         ],
         "calls": [
           [
@@ -2663,26 +2707,37 @@
           [
             1,
             1,
-            "applicable = applicableRoleIds(user.id)"
+            "sources = activeRoleSources(user)"
           ],
           [
             1,
             2,
-            "pairs = permissionsWithAssignedRoles(userId, systems)"
+            "configured = getPermissions()"
           ],
           [
             1,
             1,
             "permissionResult(permission, loginCode)"
+          ],
+          [
+            1,
+            1,
+            "roleSource(source, assigned)"
           ]
         ],
         "notes": [
           {
             "who": 1,
             "lines": [
-              "JPA查询角色与权限对；事务脚本聚合有效来源。",
-              "本人和指定员工的权限查询共用此差异片段。"
+              "有效权限沿已授角色及可用父角色合并，保留直接和继承来源。"
             ]
+          }
+        ],
+        "loops": [
+          {
+            "first": 2,
+            "last": 4,
+            "text": "[每个已授角色及其实际来源]"
           }
         ]
       },
@@ -2704,22 +2759,183 @@
           [
             1,
             2,
-            "grouped = directPermissionsWithSources(facts, registered)"
+            "grouped = permissionsWithSources(facts, registered)"
           ],
           [
             1,
             1,
-            "effectivePermission(permission, roles, loginCode)"
+            "effectivePermission(permission, grants, loginCode)"
           ]
         ],
         "notes": [
           {
             "who": 1,
             "lines": [
-              "领域策略从授权事实算出有效来源，应用层组装视图。",
-              "省略双方共同的会话、读取权限检查与响应包装。"
+              "有效权限沿已授角色及可用父角色合并，保留直接和继承来源。"
             ]
           }
+        ]
+      }
+    },
+    {
+      "id": "role-hierarchy-read",
+      "title": "查询直接父角色与祖先",
+      "source": "service/structured/role/StructuredRoleHierarchyService.java",
+      "anchor": "parents(",
+      "dddSource": "DddRoleHierarchyService",
+      "dddAnchor": "parents",
+      "structured": {
+        "lifelines": [
+          "service: StructuredRoleHierarchyService",
+          "roles: RoleJpaRepository",
+          "child: RoleEntity",
+          "StructuredRoleGraph"
+        ],
+        "meta": [
+          4
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "parents 的差异片段"
+          ],
+          [
+            1,
+            2,
+            "child = findById(id)"
+          ],
+          [
+            1,
+            3,
+            "direct = getParents()"
+          ],
+          [
+            1,
+            4,
+            "configured = reachable(child, all)"
+          ]
+        ]
+      },
+      "ddd": {
+        "lifelines": [
+          "service: DddRoleHierarchyService",
+          "roles: RoleRepository",
+          "graph: RoleHierarchy"
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "parents 的差异片段"
+          ],
+          [
+            1,
+            2,
+            "child = find(Role.Key(id))"
+          ],
+          [
+            1,
+            2,
+            "graph = hierarchy()"
+          ],
+          [
+            1,
+            3,
+            "direct = parents(child.id)"
+          ],
+          [
+            1,
+            3,
+            "configured = ancestors(child)"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "role-hierarchy-write",
+      "title": "整体替换父角色并防环",
+      "source": "service/structured/role/StructuredRoleHierarchyService.java",
+      "anchor": "replaceParents(",
+      "dddSource": "DddRoleHierarchyService",
+      "dddAnchor": "replaceParents",
+      "structured": {
+        "lifelines": [
+          "service: StructuredRoleHierarchyService",
+          "roles: RoleJpaRepository",
+          "StructuredRoleGraph",
+          "child: RoleEntity"
+        ],
+        "meta": [
+          3
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "replaceParents 的差异片段"
+          ],
+          [
+            1,
+            2,
+            "selected = findAllById(ids)"
+          ],
+          [
+            1,
+            3,
+            "reachable(parent, all)"
+          ],
+          [
+            1,
+            4,
+            "replaceParents(selected)"
+          ],
+          [
+            1,
+            2,
+            "saved = saveAndFlush(child)"
+          ]
+        ],
+        "loops": [
+          {
+            "first": 2,
+            "last": 2,
+            "text": "[逐个检查父角色不能到达当前角色]"
+          }
+        ]
+      },
+      "ddd": {
+        "lifelines": [
+          "service: DddRoleHierarchyService",
+          "roles: RoleRepository",
+          "graph: RoleHierarchy"
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "replaceParents 的差异片段"
+          ],
+          [
+            1,
+            2,
+            "graph = hierarchy()"
+          ],
+          [
+            1,
+            2,
+            "selected = select(Role.Selection(ids))"
+          ],
+          [
+            1,
+            3,
+            "change = replaceParents(child, ids, selected)"
+          ],
+          [
+            1,
+            2,
+            "saveParents(change)"
+          ]
         ]
       }
     }
@@ -2882,6 +3098,22 @@
         "useCase": "RoleUseCase.replacePermissions",
         "fragments": "role-permissions",
         "reason": "直接权限完整集合替换，不按API子集误判。"
+      },
+      {
+        "operationId": "getRoleParents",
+        "method": "GET",
+        "path": "/api/roles/{id}/parents",
+        "useCase": "RoleHierarchyUseCase.parents",
+        "fragments": "role-hierarchy-read",
+        "reason": "独立实际读取权，返回直接父角色和去重的配置祖先，保留停用项。"
+      },
+      {
+        "operationId": "replaceRoleParents",
+        "method": "PUT",
+        "path": "/api/roles/{id}/parents",
+        "useCase": "RoleHierarchyUseCase.replaceParents",
+        "fragments": "role-hierarchy-write",
+        "reason": "可信根有效五级在锁后读图并拒绝环。失败保留原边与最后维护者。"
       },
       {
         "operationId": "listSystems",
@@ -3120,7 +3352,7 @@
       "ImportUseCase.importDirectory",
       "AuthorizationBootstrapUseCase.preview/initialize"
     ],
-    "scenarioCount": 26,
-    "classDiagramPairs": 17
+    "scenarioCount": 30,
+    "classDiagramPairs": 18
   }
 }

@@ -78,8 +78,33 @@ public class JpaRoleRepositoryAdapter implements RoleRepository {
 
   /** 关系变更要保护节点内每一条持有记录。 */
   @Override
-  public boolean assignedInDepartment(Role.DepartmentRule rule) {
-    return users.existsByDepartmentIdAndRolesId(rule.departmentId(), rule.roleId());
+  public boolean assignedInDepartment(Long departmentId, Set<Long> roleIds) {
+    return users.existsByDepartmentIdAndRolesIdIn(departmentId, roleIds);
+  }
+
+  /** 一次读取直接连接后按领域角色身份建立图。 */
+  @Override
+  public RoleHierarchy hierarchy() {
+    return JpaDomainMapper.hierarchy(rows.inheritanceRoots());
+  }
+
+  /** 实际授予只读取当前选择所能到达的父权限。 */
+  @Override
+  public RoleHierarchy hierarchyFor(Role.Selection selection) {
+    return JpaDomainMapper.hierarchyFor(rows, selection.ids());
+  }
+
+  /** 根锁内同步已校验的关联，数据库错误沿现有保存边界转换。 */
+  @Override
+  public void saveParents(RoleHierarchy.ParentChange change) {
+    JpaWriteErrors.persist(
+        "角色继承",
+        false,
+        () -> {
+          RoleEntity role = rows.findById(change.roleId()).orElseThrow();
+          role.replaceParents(rows.findAllById(change.parentIds()));
+          return rows.saveAndFlush(role);
+        });
   }
 
   /** 在事务内更新集合的单一键，不重写角色的其他字段。 */

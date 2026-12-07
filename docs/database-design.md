@@ -22,7 +22,7 @@
 
 ## 2. 关系映射
 
-六实体表为users、roles、permissions、departments、systems、api_resources；三组M:N分别落user_roles、role_permissions、permission_apis，共九张核心表。实体表使用BIGINT代理主键，关联表使用双外键联合主键。角色代码全局唯一；节点角色资格落在 role_department_rules。APPLICATION_PRESET 关联一个来源应用；历史部门归属仅兼容旧数据。
+六实体表为users、roles、permissions、departments、systems、api_resources；三组M:N分别落user_roles、role_permissions、permission_apis，共九张核心表。实体表使用BIGINT代理主键，关联表使用双外键联合主键。角色代码全局唯一；节点角色资格落在 role_department_rules，显式父角色边落在 role_inheritance。APPLICATION_PRESET 关联一个来源应用；历史部门归属仅兼容旧数据。
 
 工号username、可空phone、password_hash及岗位position作为users的现有属性保存，不增加employee_no、login_identifiers、独立公司、会话、管理员资格或直接用户权限表。
 
@@ -343,13 +343,17 @@ source_json、password_hash、手机号与原始日志只供必要运行/部署�
 
 ## 部门角色可用关系
 
-role_department_rules 使用联合主键 (role_id, department_id)，两列分别外键关联 roles 和 departments。allowed 为非空布尔值。正常设为可用时保存 true。移除无历史资格的配置时删除这一行；若该节点由历史所属子树得到资格，则保存 false 覆盖历史默认。显式记录总是只影响当前节点。停用员工持有关系同样参与变更保护。
+role_department_rules 使用联合主键 (role_id, department_id)，两列分别外键关联 roles 和 departments。allowed 为非空布尔值。正常设为可用时保存 true。移除无历史资格的配置时删除这一行；若该节点由历史所属子树得到资格，则保存 false 覆盖历史默认。显式记录总是只影响当前节点。停用员工持有关系同样参与变更保护。若适用性改变，还会检查该部门员工是否持有沿配置图依赖此角色的下游角色。
 
 空部门墓碑和规则清理一并提交，其他部门的规则及全局角色定义保留。仍被旧角色引用为历史归属的节点延续旧库保护。现有任职、直接分配和角色 ID 继续使用原表，已有跨应用选权和应用预置来源不需重填。
 
+## 角色继承关系
+
+`role_inheritance` 保存角色指向父角色的边。两列都是 BIGINT，非空。主键 `(role_id, parent_role_id)` 保证同一条边唯一。两列分别外键引用 `roles(id)`，`parent_role_id` 另有查找索引。CHECK 拒绝自继承。多层环在应用服务持共同根锁时检查，因而两个并发写入不能各自提交一半循环。角色停用保持边，实际计算停止经过该角色的分支。首次建库的继承表为空。
+
 ## 接入元数据支撑表
 
-以下两表使应用接入可在界面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。当前合计14表、81字段；核心图保留六实体，物理模型包含全部支撑关系。
+以下两表使应用接入可在界面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。两份首次建库 SQL 共定义 16 张表和 86 个字段；核心图保留六实体，物理模型包含全部支撑关系。
 
 ### application_profiles
 

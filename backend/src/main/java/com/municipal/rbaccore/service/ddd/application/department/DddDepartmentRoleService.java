@@ -49,7 +49,9 @@ public class DddDepartmentRoleService implements DepartmentRoleUseCase {
           Role.DepartmentAvailability change =
               role.changeDepartmentAvailability(departmentId, ancestors, allowed);
           boolean assigned =
-              change.changesApplicability() && roles.assignedInDepartment(change.rule());
+              change.changesApplicability()
+                  && roles.assignedInDepartment(
+                      departmentId, roles.hierarchy().dependantsOf(roleId));
           roles.saveDepartmentRule(change.confirm(assigned));
           return null;
         });

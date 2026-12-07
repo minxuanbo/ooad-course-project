@@ -70,7 +70,10 @@ class R15DepartmentRoleAssignmentBoundaryTest extends RoleBoundaryFixture {
                 f.departments,
                 f.permissionRows,
                 () -> Set.of("rbac"),
-                mock(com.municipal.rbaccore.service.port.identity.ApiOperationCatalog.class));
+                mock(com.municipal.rbaccore.service.port.identity.ApiOperationCatalog.class),
+                mock(
+                    com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository
+                        .class));
         assertTrue(effective.applicableRoleIds(2L).isEmpty());
         TransferUserCommand move = new TransferUserCommand();
         move.setDepartmentId(1L);

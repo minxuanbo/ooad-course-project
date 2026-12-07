@@ -15,10 +15,10 @@
   <text x="245" y="437" font-size="20.33898305084746" text-anchor="middle" fill="#223046">«interface» AuthorizationRepository</text>
   <text x="33" y="481" font-size="18" text-anchor="start" fill="#223046">—</text>
   <text x="33" y="527" font-size="13.82007822685789" text-anchor="start" fill="#223046">+ facts(key: User.Key): Optional&lt;AuthorizationFacts&gt;</text><rect x="1330" y="405" width="450" height="345" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
-  <path d="M1330,453H1780 M1330,529H1780" stroke="#223046"/>
+  <path d="M1330,453H1780 M1330,557H1780" stroke="#223046"/>
   <text x="1555" y="437" font-size="23" text-anchor="middle" fill="#223046">AuthorizationFacts</text>
-  <text x="1343" y="481" font-size="18" text-anchor="start" fill="#223046">- user: User</text><text x="1343" y="509" font-size="18" text-anchor="start" fill="#223046">- ancestorIds: Set&lt;Long&gt;</text>
-  <text x="1343" y="555" font-size="18" text-anchor="start" fill="#223046">—</text><rect x="580" y="850" width="640" height="224" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="1343" y="481" font-size="18" text-anchor="start" fill="#223046">- user: User</text><text x="1343" y="509" font-size="18" text-anchor="start" fill="#223046">- ancestorIds: Set&lt;Long&gt;</text><text x="1343" y="537" font-size="18" text-anchor="start" fill="#223046">- hierarchy: RoleHierarchy</text>
+  <text x="1343" y="583" font-size="18" text-anchor="start" fill="#223046">+ roleSources(): Map&lt;Role, Set&lt;Role&gt;&gt;</text><rect x="580" y="850" width="640" height="224" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M580,898H1220 M580,946H1220" stroke="#223046"/>
   <text x="900" y="882" font-size="23" text-anchor="middle" fill="#223046">AuthorizationPolicy</text>
   <text x="593" y="926" font-size="18" text-anchor="start" fill="#223046">—</text>

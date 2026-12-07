@@ -85,6 +85,8 @@ public final class RbacCatalog {
     definitions.put(
         "rbac.systems.onboarding.complete",
         List.of(route("POST", "/api/systems/{id}/onboarding/complete")));
+    definitions.put("rbac.roles.hierarchy.read", List.of(route("GET", "/api/roles/{id}/parents")));
+    definitions.put("rbac.roles.hierarchy.write", List.of(route("PUT", "/api/roles/{id}/parents")));
     return java.util.Collections.unmodifiableMap(definitions);
   }
 
@@ -126,6 +128,8 @@ public final class RbacCatalog {
         Map.entry("rbac.roles.create", "新建角色"),
         Map.entry("rbac.roles.write", "修改角色"),
         Map.entry("rbac.roles.permissions.write", "配置角色权限"),
+        Map.entry("rbac.roles.hierarchy.read", "查看角色继承"),
+        Map.entry("rbac.roles.hierarchy.write", "配置角色继承"),
         Map.entry("rbac.logs.read", "查询鉴权日志"));
   }
 
@@ -206,6 +210,8 @@ public final class RbacCatalog {
                         "rbac.logs.read",
                         "rbac.users.create",
                         "rbac.users.permissions.read",
+                        "rbac.roles.hierarchy.read",
+                        "rbac.roles.hierarchy.write",
                         "rbac.users.disable",
                         "rbac.users.department.write",
                         "rbac.overview.read",

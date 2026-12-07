@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1820" height="1198" viewBox="0 0 1820 1198"><defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="1820" height="1226" viewBox="0 0 1820 1226"><defs>
   <marker id="open" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto"><path d="M1,1 L11,6 L1,11" fill="none" stroke="#223046" stroke-width="1.5"/></marker>
   <marker id="triangle" markerWidth="14" markerHeight="14" refX="13" refY="7" orient="auto"><path d="M1,1 L13,7 L1,13 Z" fill="white" stroke="#245a93" stroke-width="1.4"/></marker>
   <marker id="filled" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto"><path d="M1,1 L11,6 L1,11 Z" fill="#223046"/></marker></defs>
@@ -14,7 +14,7 @@
   <path d="M20,453H470 M20,501H470" stroke="#223046"/>
   <text x="245" y="437" font-size="23" text-anchor="middle" fill="#223046">«interface» RoleRepository</text>
   <text x="33" y="481" font-size="18" text-anchor="start" fill="#223046">—</text>
-  <text x="33" y="527" font-size="18" text-anchor="start" fill="#223046">+ find(key: Role.Key): Optional&lt;Role&gt;</text><text x="33" y="555" font-size="18" text-anchor="start" fill="#223046">+ assignedInDepartment(rule): boolean</text><text x="33" y="583" font-size="18" text-anchor="start" fill="#223046">+ saveDepartmentRule(rule): void</text><rect x="1330" y="405" width="450" height="345" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="33" y="527" font-size="18" text-anchor="start" fill="#223046">+ find(key: Role.Key): Optional&lt;Role&gt;</text><text x="33" y="555" font-size="13.308223477715005" text-anchor="start" fill="#223046">+ assignedInDepartment(departmentId, roleIds): boolean</text><text x="33" y="583" font-size="18" text-anchor="start" fill="#223046">+ hierarchy(): RoleHierarchy</text><text x="33" y="611" font-size="18" text-anchor="start" fill="#223046">+ saveDepartmentRule(rule): void</text><rect x="1330" y="405" width="450" height="345" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M1330,453H1780 M1330,585H1780" stroke="#223046"/>
   <text x="1555" y="437" font-size="23" text-anchor="middle" fill="#223046">Role</text>
   <text x="1343" y="481" font-size="18" text-anchor="start" fill="#223046">- id: Long</text><text x="1343" y="509" font-size="18" text-anchor="start" fill="#223046">- type: Role.Type</text><text x="1343" y="537" font-size="18" text-anchor="start" fill="#223046">- ownerDepartment: Department</text><text x="1343" y="565" font-size="18" text-anchor="start" fill="#223046">- departmentRules: Map&lt;Long, Boolean&gt;</text>
@@ -22,8 +22,8 @@
   <path d="M580,898H1220 M580,946H1220" stroke="#223046"/>
   <text x="900" y="882" font-size="23" text-anchor="middle" fill="#223046">DddWrite</text>
   <text x="593" y="926" font-size="18" text-anchor="start" fill="#223046">—</text>
-  <text x="593" y="972" font-size="18" text-anchor="start" fill="#223046">+ scoped(header, change): T</text><rect x="20" y="850" width="450" height="308" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="593" y="972" font-size="18" text-anchor="start" fill="#223046">+ scoped(header, change): T</text><rect x="20" y="850" width="450" height="336" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M20,898H470 M20,1058H470" stroke="#223046"/>
   <text x="245" y="882" font-size="23" text-anchor="middle" fill="#223046">JpaRoleRepositoryAdapter</text>
   <text x="33" y="926" font-size="18" text-anchor="start" fill="#223046">- rows: RoleJpaRepository</text><text x="33" y="954" font-size="18" text-anchor="start" fill="#223046">- permissions: PermissionJpaRepository</text><text x="33" y="982" font-size="18" text-anchor="start" fill="#223046">- departments: DepartmentJpaRepository</text><text x="33" y="1010" font-size="17.52790409260025" text-anchor="start" fill="#223046">- systems: ApplicationSystemJpaRepository</text><text x="33" y="1038" font-size="18" text-anchor="start" fill="#223046">- users: UserJpaRepository</text>
-  <text x="33" y="1084" font-size="18" text-anchor="start" fill="#223046">+ find(key: Role.Key): Optional&lt;Role&gt;</text><text x="33" y="1112" font-size="18" text-anchor="start" fill="#223046">+ assignedInDepartment(rule): boolean</text><text x="33" y="1140" font-size="18" text-anchor="start" fill="#223046">+ saveDepartmentRule(rule): void</text></g></svg>
+  <text x="33" y="1084" font-size="18" text-anchor="start" fill="#223046">+ find(key: Role.Key): Optional&lt;Role&gt;</text><text x="33" y="1112" font-size="13.308223477715005" text-anchor="start" fill="#223046">+ assignedInDepartment(departmentId, roleIds): boolean</text><text x="33" y="1140" font-size="18" text-anchor="start" fill="#223046">+ hierarchy(): RoleHierarchy</text><text x="33" y="1168" font-size="18" text-anchor="start" fill="#223046">+ saveDepartmentRule(rule): void</text></g></svg>

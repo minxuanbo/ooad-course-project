@@ -11,6 +11,7 @@ import CollectionEditor from './CollectionEditor.vue'
 import MemberList from './MemberList.vue'
 import AppIcon from './AppIcon.vue'
 import PageActions from './PageActions.vue'
+import RoleHierarchyPanel from './RoleHierarchyPanel.vue'
 
 const props = defineProps<{ department?: Department }>()
 defineEmits(['close'])
@@ -43,6 +44,7 @@ const rows = ref<Role[]>([]),
   error = ref(''),
   editing = ref<(Role & { create?: false }) | { create: true } | null>(null),
   assigning = ref<Role | null>(null),
+  hierarchy = ref<Role | null>(null),
   saving = ref(false)
 const form = ref({ code: '', name: '', enabled: true, type: globalRoleType as Role['type'] }),
   actionError = ref('')
@@ -209,6 +211,12 @@ watch(
     if (!suspended && !readable) assigning.value = null
   },
 )
+watch(
+  [() => session.authorizationUnavailable, () => canRoute('GET', '/roles/{id}/parents')],
+  ([suspended, readable]) => {
+    if (!suspended && !readable) hierarchy.value = null
+  },
+)
 onMounted(() => load())
 onUnmounted(() => {
   generation.cancel()
@@ -325,6 +333,11 @@ onUnmounted(() => {
                 >
                   {{ canDefine(role, 'PUT', '/roles/{id}/permissions') ? '配置权限' : '查看权限' }}
                 </button>
+                <button
+                  v-if="canRoute('GET', '/roles/{id}/parents')"
+                  class="secondary"
+                  @click="hierarchy = role"
+                >角色继承</button>
                 <button v-if="canDefine(role, 'PATCH', '/roles/{id}')"
                   class="text-button"
                   :disabled="saving"
@@ -414,6 +427,12 @@ onUnmounted(() => {
       </footer>
     </form>
   </Modal>
+  <RoleHierarchyPanel
+    v-if="hierarchy"
+    :key="hierarchy.id"
+    :role="hierarchy"
+    @close="hierarchy = null"
+  />
   <CollectionEditor
     v-if="assigning"
     :key="assigning.id"
