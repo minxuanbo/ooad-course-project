@@ -66,9 +66,11 @@ def rbac_sql(*, r25=False):
             "INSERT INTO roles(id,code,name,enabled,management_level,role_type) "
             "VALUES(53,'course-login-only','课程通用登录资格',1,NULL,'GLOBAL_CUSTOM'),"
             "(54,'course-teacher-label','课程教师资格',1,NULL,'GLOBAL_CUSTOM'),"
-            "(55,'course-student-label','课程学生资格',1,NULL,'GLOBAL_CUSTOM');",
-            f"INSERT INTO role_permissions VALUES(53,{ids['LOGIN']}),"
+            "(55,'course-student-label','课程学生资格',1,NULL,'GLOBAL_CUSTOM'),"
+            "(56,'r25-login-source','课程登录权限来源',1,NULL,'GLOBAL_CUSTOM');",
+            f"INSERT INTO role_permissions VALUES(56,{ids['LOGIN']}),"
             f"(54,{ids['LOGIN']}),(55,{ids['LOGIN']});",
+            'INSERT INTO role_inheritance(role_id,parent_role_id) VALUES(53,56);',
             'INSERT INTO user_roles VALUES(7,51),(11,51),(12,50),(12,52),(13,50),(14,50),'
             '(15,52),(16,52),(17,50),(18,53),(19,53),(20,52),(21,50),(22,50),(23,51),(23,53),'
             '(24,50),(24,52),(25,50),(25,52),'

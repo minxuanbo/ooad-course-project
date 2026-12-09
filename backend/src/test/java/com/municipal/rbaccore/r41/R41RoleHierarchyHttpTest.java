@@ -127,7 +127,8 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
     long right = create(admin, "bridge-b", "分支乙");
     long child = account("inheritor", childId, List.of());
     jdbc.update("UPDATE roles SET management_level=1 WHERE id=?", child);
-    grant(admin, leaf, "rbac.login", "rbac.users.read", "rbac.workspace");
+    grant(admin, leaf, "rbac.login", "rbac.users.read", "rbac.workspace",
+        "rbac.users.permissions.read");
     setParents(admin, left, leaf);
     setParents(admin, right, leaf);
     setParents(admin, child, left, right);
@@ -140,6 +141,12 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
             .path("managementLevel")
             .asInt());
     success(request("GET", "/api/users", employee, null), 200);
+    JsonNode menu = permission(employee, "rbac.workspace");
+    assertEquals("MENU", menu.path("type").asText());
+    assertTrue(menu.path("sources").get(0).path("inherited").asBoolean());
+    JsonNode button = permission(employee, "rbac.users.permissions.read");
+    assertEquals("BUTTON", button.path("type").asText());
+    assertTrue(button.path("sources").get(0).path("inherited").asBoolean());
     JsonNode userRead = permission(employee, "rbac.users.read");
     assertEquals(1, userRead.path("sources").size());
     assertEquals(leaf, userRead.path("sources").get(0).path("roleId").asLong());
@@ -154,8 +161,9 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
 
     long employeeId =
         jdbc.queryForObject("SELECT id FROM users WHERE username='inheritor'", Long.class);
-    JsonNode inspected =
-        success(request("GET", "/api/users/" + employeeId + "/permissions", admin, null), 200);
+    String permissionsPath = "/api/users/" + employeeId + "/permissions";
+    success(request("GET", permissionsPath, employee, null), 200);
+    JsonNode inspected = success(request("GET", permissionsPath, admin, null), 200);
     assertTrue(
         inspected
             .path("permissions")
@@ -176,6 +184,9 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
     setParents(admin, child);
     assertError(request("GET", "/api/users", employee, null), 403, "PERMISSION_DENIED");
     assertTrue(permission(employee, "rbac.users.read").isMissingNode());
+    assertTrue(permission(employee, "rbac.workspace").isMissingNode());
+    assertTrue(permission(employee, "rbac.users.permissions.read").isMissingNode());
+    assertError(request("GET", permissionsPath, employee, null), 403, "PERMISSION_DENIED");
     assertEquals(
         0, success(request("GET", parents(child), admin, null), 200).path("parents").size());
   }

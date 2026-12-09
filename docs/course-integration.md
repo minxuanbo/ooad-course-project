@@ -116,7 +116,7 @@ python scripts/initialize_course_integration.py --mysql <mysql.exe绝对路径> 
 
 RBAC1 允许从适用的父角色取得课程 LOGIN。课程接口仍用统一主体查找课程库中的教师和学生绑定。RBAC 对应用返回直接持有的角色编码，在条件 API 核验内部检查有效父链。[角色继承接口](api-contract.md#25-角色继承)
 
-复现 R25 时，用 `UI_FIXTURE_PASSWORD` 提供虚构账号口令。先在 `.local` 的新目录生成 R25 专用 SQL，再分别导入新建的本机 RBAC 和课程专库。连通课程、RBAC 和本机身份支撑后，运行 `--r25-only`。各策略组合使用新夹具，便于核对应用准入、档案分流及原绑定。 [夹具生成](../scripts/course_integration_fixture.py) · [HTTP 联调入口](../scripts/verify_course_integration.py)
+复现 R25 时，用 `UI_FIXTURE_PASSWORD` 提供虚构账号口令。先在 `.local` 的新目录生成 R25 专用 SQL，再分别导入新建的本机 RBAC 和课程专库。连通课程、RBAC 和本机身份支撑后，运行 `--r25-only`。各策略组合使用新夹具，便于核对应用准入、档案分流及原绑定。R25 专用夹具的 course-login-only 通过父角色获得课程 LOGIN，同一个角色供教师与学生档案分别验证入口。 [夹具生成](../scripts/course_integration_fixture.py) · [HTTP 联调入口](../scripts/verify_course_integration.py)
 
 ```powershell
 python scripts/course_integration_fixture.py --r25 --output-dir .local/r25-ddd

@@ -182,11 +182,15 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
                                 java.util.Comparator.comparing(RbacCatalog.Route::method)
                                     .thenComparing(RbacCatalog.Route::path))
                             .toList()));
+    // 条件 API 只采用当前应用的授权来源，不引入其他应用的父角色。
     Set<String> operationRoles = new java.util.HashSet<>(roles);
     roleSources.forEach(
         (assigned, sources) ->
             sources.stream()
-                .filter(source -> !source.id().equals(assigned.id()))
+                .filter(
+                    source ->
+                        source.permissions().stream()
+                            .anyMatch(permission -> ids.contains(permission.id())))
                 .map(Role::code)
                 .forEach(operationRoles::add));
     return new ApplicationIdentityResult(

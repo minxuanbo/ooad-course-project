@@ -276,7 +276,7 @@
       "repository": "RoleRepository",
       "repoMethods": [
         "+ find(key: Role.Key): Optional<Role>",
-        "+ assignedInDepartment(departmentId, roleIds): boolean",
+        "+ assignedInDepartment(Department.Key, Role.Selection): boolean",
         "+ hierarchy(): RoleHierarchy",
         "+ saveDepartmentRule(rule): void"
       ],

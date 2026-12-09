@@ -66,6 +66,36 @@ class R41InheritedExternalIdentityHttpTest extends ExternalIdentityContractFixtu
         request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
     assertFalse(
         request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+    long rbacOnly =
+        request(
+                "/api/roles",
+                HttpMethod.POST,
+                admin,
+                Map.of("code", "r41-rbac-only", "name", "仅权限管理系统角色"),
+                201)
+            .path("data")
+            .path("id")
+            .asLong();
+    long rbacPermission =
+        jdbc.queryForObject(
+            "SELECT id FROM permissions WHERE system_id=1 AND code='rbac.users.read'", Long.class);
+    request(
+        "/api/roles/" + rbacOnly + "/permissions",
+        HttpMethod.PUT,
+        admin,
+        Map.of("ids", List.of(rbacPermission)),
+        200);
+    request(parents, HttpMethod.PUT, admin, Map.of("ids", List.of(2L, rbacOnly)), 200);
+    jdbc.update(
+        "UPDATE api_operations SET permission_roles=?"
+            + " WHERE system_id=2 AND operation_id='createTerm'",
+        "[\"r41-rbac-only\"]");
+    assertTrue(
+        request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean(),
+        "仅有其他应用权限的父角色不能触发课程 API 的条件门禁");
+    assertFalse(
+        request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+
     request(parents, HttpMethod.PUT, admin, Map.of("ids", List.of()), 200);
     request(ME, HttpMethod.GET, token, null, 403);
   }

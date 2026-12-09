@@ -78,8 +78,8 @@ public class JpaRoleRepositoryAdapter implements RoleRepository {
 
   /** 关系变更要保护节点内每一条持有记录。 */
   @Override
-  public boolean assignedInDepartment(Long departmentId, Set<Long> roleIds) {
-    return users.existsByDepartmentIdAndRolesIdIn(departmentId, roleIds);
+  public boolean assignedInDepartment(Department.Key department, Role.Selection selection) {
+    return users.existsByDepartmentIdAndRolesIdIn(department.value(), selection.ids());
   }
 
   /** 一次读取直接连接后按领域角色身份建立图。 */

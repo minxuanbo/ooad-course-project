@@ -98,8 +98,8 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 ### R41 · 角色继承与有效授权
 
-- **TC-R41 正常。** 通过管理接口建立多层、多父关系。核对实际 API、本人和员工明细、去重来源和启停时的权限重算。外部身份验证课程 LOGIN、同应用 API、统一主体及原 token 的后续结果。 [角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部会话 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java)
-- **TC-R41 异常与边界。** 非法父集合、自继承、跨层环、反向边并发、部门范围、候选子集及最后维护者保护均使用真实 HTTP 与 MySQL。浏览器验证保存、循环错误提示、草稿保留及回读。 [角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [真实浏览器](../../frontend/e2e/r41-role-hierarchy.spec.mjs)
+- **TC-R41 正常。** 通过管理接口建立多层、多父关系。核对继承菜单、按钮、实际 API、本人和员工明细、去重来源及启停时的权限重算。外部身份验证课程 LOGIN、同应用 API、条件角色按应用匹配、统一主体及原 token 的后续结果。 [角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部会话 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java)
+- **TC-R41 异常与边界。** 非法父集合、自继承、跨层环、反向边并发、部门范围、候选子集及最后维护者保护均使用真实 HTTP 与 MySQL。浏览器验证保存、循环错误提示、草稿保留及回读，并核对原会话刷新后菜单和独立按钮分别撤销。 [角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [真实浏览器](../../frontend/e2e/r41-role-hierarchy.spec.mjs)
 
 ### R17 · 登记、改名和启停应用
 

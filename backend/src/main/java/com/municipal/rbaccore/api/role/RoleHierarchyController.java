@@ -30,7 +30,8 @@ public class RoleHierarchyController {
   /** 读取直接父角色及全体可达角色定义。 */
   @GetMapping
   public RoleHierarchyVO parents(
-      @RequestHeader(value = "Authorization", required = false) String header,
+      @RequestHeader(value = "Authorization", required = false)
+      String header,
       @PathVariable
       @Positive
       @Max(ApiLimits.MAX_ID)
@@ -41,7 +42,8 @@ public class RoleHierarchyController {
   /** 整体替换直接父集合，校验失败保留当前配置。 */
   @PutMapping
   public RoleHierarchyVO replaceParents(
-      @RequestHeader(value = "Authorization", required = false) String header,
+      @RequestHeader(value = "Authorization", required = false)
+      String header,
       @PathVariable
       @Positive
       @Max(ApiLimits.MAX_ID)

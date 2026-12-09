@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.service.ddd.domain.repository;
 
+import com.municipal.rbaccore.service.ddd.domain.model.Department;
 import com.municipal.rbaccore.service.ddd.domain.model.DomainPage;
 import com.municipal.rbaccore.service.ddd.domain.model.Role;
 import com.municipal.rbaccore.service.ddd.domain.model.RoleHierarchy;
@@ -19,7 +20,7 @@ public interface RoleRepository {
   DomainPage<Role> search(SearchCriteria.Roles criteria);
 
   /** 检查目标部门是否仍有持有人，包括停用员工。 */
-  boolean assignedInDepartment(Long departmentId, Set<Long> roleIds);
+  boolean assignedInDepartment(Department.Key department, Role.Selection selection);
 
   /** 读取当前全部显式父关系及相应角色事实。 */
   RoleHierarchy hierarchy();

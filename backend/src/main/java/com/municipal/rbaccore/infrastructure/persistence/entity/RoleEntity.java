@@ -108,8 +108,10 @@ public class RoleEntity {
   @ManyToMany
   @JoinTable(
       name = "role_inheritance",
-      joinColumns = @JoinColumn(name = "role_id"),
-      inverseJoinColumns = @JoinColumn(name = "parent_role_id"))
+      joinColumns =
+          @JoinColumn(name = "role_id"),
+      inverseJoinColumns =
+          @JoinColumn(name = "parent_role_id"))
   @Getter(AccessLevel.NONE)
   private Set<RoleEntity> parents = new LinkedHashSet<>();
 
