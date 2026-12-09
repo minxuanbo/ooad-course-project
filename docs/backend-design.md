@@ -99,7 +99,7 @@ Command/Query/Result与HTTP DTO/VO分离，Controller及预检/AOP注入service.
 | 人员角色/停用/调动          | UserManagementUseCase                           | StructuredUserManagementService / DddUserManagementService                                   |
 | 角色定义、选权              | RoleUseCase                                     | StructuredRoleService / DddRoleService                                             |
 | 资源与API映射               | ResourceUseCase                                 | StructuredResourceService / DddResourceService                                         |
-| 部门维护 / 范围总览         | DepartmentUseCase / OverviewUseCase             | StructuredDepartmentService / DddDepartmentService / StructuredOverviewService / DddOverviewService           |
+| 部门维护 / 公司总览         | DepartmentUseCase / OverviewUseCase             | StructuredDepartmentService / DddDepartmentService / StructuredOverviewService / DddOverviewService           |
 | 最小日志查询                | AuditLogUseCase                                 | StructuredAuditLogService / DddAuditLogService                                         |
 | 全局范围与操作预检          | ManagementAccessUseCase                         | StructuredGlobalManagementAccess / DddManagementAccess                                  |
 | 新项目账号导入 / 首次五角色 | ImportUseCase / AuthorizationBootstrapUseCase   | StructuredImportService / DddImportService / StructuredInitialAuthorizationService / DddInitialAuthorizationService   |
@@ -158,7 +158,7 @@ StructuredPersonnelAuthority集中角色级别与目标保护；StructuredDepart
 
 人员目录默认从可信组织根查询，指定部门时选择该节点的直属或子树口径，再组合roleId、搜索和状态。Structured在查询Service组装JPA谓词。DDD应用把筛选节点与roleId放入SearchCriteria.Users，由UserRepository适配器构造同条件计数与分页。角色过滤匹配保存的关联，停用角色仍可查成员。两策略以任职部门子树和人员级别单独计算writable；写入各验具体权限。
 
-部门目录从可信根投影完整树及人数，人员筛选与部门管理各校验实际API。Structured通过project复用树的装配；总览改由scopedList传入操作者的管理子树。DDD以DddDepartmentView的根参数区分完整目录和管理子树，后者用于总览及写入结果投影。角色详情可以读取范围外目标的实际已保存角色；候选及写入沿用管理范围、完整权限子集、人员级别和根锁等限制。
+部门目录从可信根投影完整树及人数，人员筛选与部门管理各校验实际API。Structured总览复用全组织目录的装配。DDD以DddDepartmentView的根参数区分完整目录和管理子树，总览从可信公司根读取，局部写入结果仍从管理子树投影。角色详情可以读取范围外目标的实际已保存角色；候选及写入沿用管理范围、完整权限子集、人员级别和根锁等限制。
 
 领域仓储输入输出使用领域对象，容器使用 JDK 集合、Optional 或 DomainPage。仓储协议独立于 HTTP 及 JPA。
 
@@ -267,7 +267,7 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 应用配置保存用 `StructuredGlobalManagementAccess.writeAsActor` 或 `DddWrite.globalAsActor` 在根锁后核验当前会话、实际操作及可信根，再把已核验的操作人传给用例。用例核实有效五级和目标应用，读取一份保存前配置校验指纹，按实际角色选权差集决定是否检查额外的 PUT 权限。原实现又在同一锁内调用 `checkTarget` 检查同一个实际 API 与根，还构造本人身份视图并重复选择目标。DDD 提前预检和导入预览只查目标应用，保存成功后的聚合回读仍用于构造真实响应。根锁、写事务隔离与写后完整 K 检查均保留。
 
-应用启用、部门角色定义和部门可用关系均使用锁后操作人，直接读取有效五级。应用启用校验已保存配置，已挂载的自定义角色与历史部门角色共用定义维护门槛，节点配置复核目标部门与持有关系。Structured 总览以同一管理子树生成操作标记并统计启用人员。DDD 总览在同一部门视图中复用组织事实。查询仍使用既有事务隔离。
+应用启用、部门角色定义和部门可用关系均使用锁后操作人，直接读取有效五级。应用启用校验已保存配置，已挂载的自定义角色与历史部门角色共用定义维护门槛，节点配置复核目标部门与持有关系。Structured 总览读取全组织目录并在同一快照聚合全公司启用人数。DDD 从可信公司根构造组织视图并复用领域统计。部分快捷操作标记仍按操作者的写入范围计算。查询仍使用既有事务隔离。
 
 K校验必须看见本事务的待提交变更。适配器保存时同步完整关联；只有确实需要在写边界捕获约束或让后续K查询看见写入，才使用saveAndFlush，不额外裸flush。不能在未同步的JPA旧实体图上或独立事务中检查K。检索候选维护者可按页批量取事实，一人完整成立即可；不缓存“曾经有管理员”。最后保留者必须启用、直属可信根、有效基础级别5，且其一个人的有效API覆盖原17项K。
 
@@ -296,7 +296,7 @@ OpenAPI定义49个操作（41项管理操作，含部门及总览5项扩展；�
 | 管理路由 | 目标、范围及事务内检查 |
 | --- | --- |
 | `GET /users`、`GET /departments/tree` | 用实际读取 API 获准后查全组织。部门筛选和统计标记在查询快照中装配。 |
-| `GET /overview` | 用例按操作者部门子树聚合，保留总览范围。 |
+| `GET /overview` | 用例从可信公司根聚合全组织，管理写入标记沿用操作者的范围。 |
 | `GET /authorization-logs` | 用例核实可信根资格，按独立的日志可见性和游标规则读取。 |
 | `GET /users/{id}/roles`、`GET /users/{id}/assignable-roles`、`PUT /users/{id}/roles`、`PATCH /users/{id}/status`、`PUT /users/{id}/department` | 角色详情按全组织读取。候选和写入预检目标管理范围与人员保护。写入在根锁后核对当前源部门、目标及实际增删，最后检查维护者。 |
 | `GET/POST /departments`、`PATCH/DELETE /departments/{id}` | 读取全树。写入预检部门维护资格及已知目标，根锁后重查父子关系、范围、重复和删除条件。 |
@@ -502,17 +502,17 @@ Structured 通过 JPA 查改目标角色关系。DDD 通过 Role 计算节点规
 
 [DDD SVG](design/class-ddd-department-role-policy.svg)
 
-#### 范围总览（overview）
+#### 公司总览（overview）
 
 structured：`StructuredOverviewService`，直接依赖`UserJpaRepository`及`StructuredDepartmentService`。
 
-![structured 范围总览](design/class-structured-overview.png)
+![structured 公司总览](design/class-structured-overview.png)
 
 [structured SVG](design/class-structured-overview.svg)
 
 DDD：`DddOverviewService`，领域仓储/模型及策略边界如下。
 
-![DDD 范围总览](design/class-ddd-overview.png)
+![DDD 公司总览](design/class-ddd-overview.png)
 
 [DDD SVG](design/class-ddd-overview.svg)
 

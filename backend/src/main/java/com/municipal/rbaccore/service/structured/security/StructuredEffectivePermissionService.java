@@ -151,7 +151,7 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
   }
 
   /** 同一事务内返回权限并集、已授角色状态和关联应用状态。 */
-  public EffectivePermissionsResult permissionOverview(UserEntity user) {
+  public EffectivePermissionsResult permissionOverview(UserEntity user, boolean global) {
     Map<Long, EffectivePermissionResult> effective = new TreeMap<>();
     Map<Long, SystemResult> systems = new TreeMap<>();
     Map<String, String> loginCodes = new HashMap<>();
@@ -182,7 +182,7 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
                                       EffectivePermissionResult item =
                                           effective.computeIfAbsent(
                                               permission.getId(),
-                                              ignored -> permissionResult(permission, loginCode));
+                                              ignored -> permissionResult(permission, loginCode, global));
                                       item.getSources().add(roleSource(source, assigned));
                                     })));
     return new EffectivePermissionsResult(
@@ -205,7 +205,7 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
 
   /** 关系、状态与登录标记补充在生成映射之后。 */
   private EffectivePermissionResult permissionResult(
-      PermissionEntity permission, String loginCode) {
+      PermissionEntity permission, String loginCode, boolean global) {
     EffectivePermissionResult result =
         CloneFactory.copy(new EffectivePermissionResult(), permission);
     ApplicationSystemEntity system = permission.getSystem();
@@ -215,6 +215,16 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
     result.setSystemEnabled(system.isEnabled());
     result.setParentId(permission.getParent() == null ? null : permission.getParent().getId());
     result.setLogin(permission.getCode().equals(loginCode));
+    if (RbacCatalog.SYSTEM_CODE.equals(system.getCode())) {
+      result.setNavigationMenu(
+          RbacCatalog.navigationMenuForRead(permission.getCode(),
+              route -> permission.getApis().stream().anyMatch(
+                  api -> api.isEnabled()
+                      && system.getId().equals(api.getSystem().getId())
+                      && route.method().equals(api.getHttpMethod())
+                      && route.path().equals(api.getPathTemplate())),
+              global));
+    }
     result.setSources(new ArrayList<>());
     return result;
   }

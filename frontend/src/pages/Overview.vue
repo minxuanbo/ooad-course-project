@@ -22,11 +22,11 @@ const metrics = computed(() =>
   result.value
     ? [
         {
-          label: '范围内人员',
+          label: '公司人员',
           value: result.value.totalUsers,
           icon: 'users',
           unit: '人',
-          note: '包含本部门及下级',
+          note: '统计公司全部组织节点',
         },
         {
           label: '启用账号',
@@ -123,7 +123,7 @@ onUnmounted(() => {
         <h2>{{ session.me?.user.name }}，欢迎回来</h2>
         <p>从组织到授权，让每一项管理都有清晰的边界。</p>
         <span class="overview-scope"
-          ><AppIcon name="building" />{{ result.departmentName }}及下级</span
+          ><AppIcon name="building" />全公司</span
         >
       </div>
       <div class="overview-orbit" aria-hidden="true">
@@ -147,7 +147,7 @@ onUnmounted(() => {
     <div class="overview-columns">
       <section class="card overview-distribution">
         <div class="overview-section-heading">
-          <h2>{{ session.me?.user.globalScope ? '公司组织概况' : '管理范围概况' }}</h2>
+          <h2>公司组织概况</h2>
           <span class="badge blue">{{ result.departmentName }}</span>
         </div>
         <div class="overview-distribution-body">
@@ -172,10 +172,10 @@ onUnmounted(() => {
           <div v-if="!result.distribution.length" class="overview-leaf">
             <AppIcon name="project" />
             <h3>当前已是末级组织</h3>
-            <p>当前范围共 {{ result.totalUsers }} 名直属人员。</p>
+            <p>公司本级共 {{ result.totalUsers }} 名直属人员。</p>
           </div>
           <div class="overview-distribution-foot">
-            本部门直属
+            公司本级直属
             <strong>{{
               result.totalUsers -
               result.distribution.reduce((sum, item) => sum + item.totalUsers, 0)

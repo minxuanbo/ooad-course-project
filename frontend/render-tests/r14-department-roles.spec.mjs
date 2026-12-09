@@ -46,6 +46,7 @@ test('TC-R14 部门从共享定义添加和移除同一个角色', async ({ page
   const row = drawer.getByRole('row').filter({ hasText: reusable.name })
   await row.getByRole('button', { name: '设为可用', exact: true }).click()
   await expect(row).toHaveCount(0)
+  await expect(drawer.getByText('暂无待添加的自定义角色。', { exact: false })).toBeVisible()
   await drawer.getByRole('button', { name: '返回可用角色', exact: true }).click()
   await expect(row).toBeVisible()
   await row.getByRole('button', { name: '移除可用关系', exact: true }).click()

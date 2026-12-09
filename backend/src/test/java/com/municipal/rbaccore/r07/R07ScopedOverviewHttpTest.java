@@ -11,7 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.*;
 import org.springframework.test.context.ActiveProfiles;
 
-/** 核对管理子树及总览统计范围。 */
+/** 核对公司总览和部门目录的读取口径。 */
 @SpringBootTest(
     classes = RuntimeConfiguration.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -31,10 +31,10 @@ class R07ScopedOverviewHttpTest extends OrganizationManagementHttpFixture {
     assertEquals(0, tree.get(2).path("totalUsers").asInt());
   }
 
-  /** 局部总览包含直属与下级的启停统计，排除父级和兄弟分支。 */
+  /** 有总览读取权的局部账号也能看到公司根及其他部门的统计。 */
   @Test
-  @DisplayName("TC-R07 范围总览排除父级和兄弟分支")
-  void R07_OverviewKeepsDepartmentScope() {
+  @DisplayName("TC-R07 总览读取全公司并分别累计启停人员")
+  void R07_OverviewReadsCompany() {
     jdbc.update(
         "INSERT INTO departments(id,code,name,parent_id,type)"
             + " VALUES(4,'sibling','同级部门',1,'DEPARTMENT')");
@@ -45,15 +45,18 @@ class R07ScopedOverviewHttpTest extends OrganizationManagementHttpFixture {
     ResponseEntity<JsonNode> response = call(HttpMethod.GET, OVERVIEW, token(2), null);
     assertEquals(200, response.getStatusCode().value());
     JsonNode summary = response.getBody().path("data");
-    assertEquals(2, summary.path("departmentId").asInt());
-    assertEquals(2, summary.path("totalDepartments").asInt());
-    assertEquals(3, summary.path("totalUsers").asInt());
-    assertEquals(2, summary.path("enabledUsers").asInt());
+    assertEquals(1, summary.path("departmentId").asInt());
+    assertEquals(4, summary.path("totalDepartments").asInt());
+    assertEquals(5, summary.path("totalUsers").asInt());
+    assertEquals(4, summary.path("enabledUsers").asInt());
     assertEquals(1, summary.path("disabledUsers").asInt());
     JsonNode distribution = summary.path("distribution");
-    assertEquals(1, distribution.size());
-    assertEquals(3, distribution.get(0).path("id").asInt());
-    assertEquals(1, distribution.get(0).path("directUsers").asInt());
-    assertEquals(1, distribution.get(0).path("totalUsers").asInt());
+    assertEquals(2, distribution.size());
+    assertEquals(2, distribution.get(0).path("id").asInt());
+    assertEquals(2, distribution.get(0).path("directUsers").asInt());
+    assertEquals(3, distribution.get(0).path("totalUsers").asInt());
+    assertEquals(4, distribution.get(1).path("id").asInt());
+    assertEquals(1, distribution.get(1).path("totalUsers").asInt());
+    assertFalse(distribution.get(1).path("canEdit").asBoolean());
   }
 }

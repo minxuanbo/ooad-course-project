@@ -37,9 +37,9 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 - **TC-R06 正常**。真实 `GET /api/users` 和 `GET /api/departments/tree` 从局部账号读取全组织，核对原父链、直属/含子树和角色、启停、关键词条件，计数与实际 ID 对齐，停用角色仍可依保存关系筛人。 [R06_DepartmentAndRoleMembers、R06_ReadsFullTreeAndPersonDirectory](../../backend/src/test/java/com/municipal/rbaccore/r06/R06PersonnelDirectoryHttpTest.java) · [R06_DirectoryShowsStoredPersonSummary](../../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java)
 - **TC-R06 异常与边界**。参数非法为 400，未知或墓碑部门 404，未知角色和无匹配关键字为空页，合法上限页码无条目且总数保留。真实 JPA 查询验证递归含自身、起点不存在为空、墓碑阻断父子遍历。目录为读取操作，无业务写入回滚。 [R06_MemberQueryValidation、R06_RejectsInvalidPersonnelFilters](../../backend/src/test/java/com/municipal/rbaccore/r06/R06PersonnelDirectoryHttpTest.java) · [R06_UserSearchRejectsDepartmentTombstone、R06_RecursiveDepartmentQueriesStopAtTombstones](../../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java)
 
-### R07 · 总览按管理范围
+### R07 · 全公司总览
 
-- **TC-R07 正常与边界**。`GET /api/overview` 以局部账号统计自己的部门和直接子层，排除父级和兄弟。读取结果核对启用 2、停用 1、总数 3，以及子部门直属和累计人数。独立 `GET /api/departments` 核对空项目为 0，且根的直属与累计人数各自正确。 [R07_OverviewKeepsDepartmentScope、R07_DirectoryCountsEachPersonOnce](../../backend/src/test/java/com/municipal/rbaccore/r07/R07ScopedOverviewHttpTest.java)
+- **TC-R07 正常与边界**。`GET /api/overview` 使用局部账号核对公司根、全部有效组织和其他分支。读取结果核对启用 4、停用 1、总数 5，以及各直接子树人数和其他分支的写操作标记。独立 `GET /api/departments` 核对空项目为 0，且根的直属与累计人数各自正确。 [R07_OverviewReadsCompany、R07_DirectoryCountsEachPersonOnce](../../backend/src/test/java/com/municipal/rbaccore/r07/R07ScopedOverviewHttpTest.java)
 - **TC-R07 异常**。缺可信根、缺本人部门节点通过仓储和投影白盒拒绝。尚缺专门用不具备总览 API 的已登录账号向 `/api/overview` 发真实 HTTP 并核对拒绝记录。 [缺本人部门](../../backend/src/test/java/com/municipal/rbaccore/r07/R07DepartmentProjectionScopeTest.java) · [缺可信根](../../backend/src/test/java/com/municipal/rbaccore/r07/R07TrustedRootBoundaryTest.java)
 
 ### R08 · 从部门节点调整角色

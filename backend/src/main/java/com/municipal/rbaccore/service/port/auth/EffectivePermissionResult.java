@@ -21,5 +21,6 @@ public class EffectivePermissionResult {
   private String code;
   private String name;
   private Boolean login;
+  private String navigationMenu;
   private List<EffectivePermissionSource> sources;
 }

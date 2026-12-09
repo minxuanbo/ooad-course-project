@@ -162,13 +162,15 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
     }
     Map<String, Object> withoutLogin = snapshotPlan(admin);
     withoutLogin.put("roleGrants", List.of(Map.of("roleId", 3, "permissionCodes", List.of())));
-    JsonNode rejected =
-        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", withoutLogin, "activate", true), 400);
-    assertEquals("ONBOARDING_INVALID", rejected.path("code").asText());
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", withoutLogin, "activate", false), 200);
-    assertEquals("ONBOARDING_INVALID",
-        call(HttpMethod.PATCH, APPLICATION, admin, Map.of("enabled", true), 400)
-            .path("code").asText());
+    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", withoutLogin, "activate", true), 200);
+    call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 403);
+    call(HttpMethod.PATCH, APPLICATION, admin, Map.of("enabled", false), 200);
+    JsonNode activeWithoutGrant =
+        call(HttpMethod.PATCH, APPLICATION, admin, Map.of("enabled", true), 200).path("data");
+    assertTrue(activeWithoutGrant.path("enabled").asBoolean());
+    assertEquals("CONNECTED", activeWithoutGrant.path("connectionStatus").asText());
+    call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 403);
+    call(HttpMethod.PATCH, APPLICATION, admin, Map.of("enabled", false), 200);
     call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", plan(admin), "activate", false), 200);
 
     Map<String, Object> withoutRoleChanges = snapshotPlan(admin);
@@ -446,17 +448,13 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
         "ONBOARDING_RBAC_RESERVED",
         call(HttpMethod.GET, "/api/systems/1/onboarding", admin, null, 409).path("code").asText());
     Map<String, Object> desired = plan(admin);
-    desired.put("roleGrants", List.of());
-    assertEquals(
-        "ONBOARDING_INVALID",
-        call(
-                HttpMethod.POST,
-                WIZARD + "/complete",
-                admin,
-                Map.of("plan", desired, "businessConfirmed", true, "revocationConfirmed", true),
-                400)
-            .path("code")
-            .asText());
+    desired.put("loginPermissionCode", "missing");
+    JsonNode invalid = call(
+        HttpMethod.POST, WIZARD + "/complete", admin,
+        Map.of("plan", desired, "businessConfirmed", true, "revocationConfirmed", true), 400);
+    assertEquals("ONBOARDING_INVALID", invalid.path("code").asText());
+    assertTrue(invalid.path("message").asText().contains("菜单与权限"));
+    assertTrue(invalid.path("message").asText().contains("登录资格"));
     desired = plan(admin);
     jdbc.update("UPDATE systems SET connection_status='CONNECTED' WHERE id=2");
     assertEquals(

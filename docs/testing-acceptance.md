@@ -173,6 +173,8 @@ Task 7 的 TypeScript 迁移在 Node.js 24.18.0 和本机 Chrome 验证。OpenAP
 
 Task 10 的自定义角色及部门挂载在本机隔离 MySQL 完整回归，Structured 和 DDD 各 467 项通过。新增挂载用例在修订前的 716c07a 上可复现默认角色缺少部门配置候选。前端类型检查、生产构建、66 项单元、80 项渲染及 8 项布局检查通过。最终后端的角色流程经本机 Chrome 两策略各 2 项通过。验证范围为本机隔离环境。 [PR #93](https://github.com/minxuanbo/ooad-course-project/pull/93)
 
+PR #93 的公司总览、权限展示和应用启用修订在本机隔离 MySQL 回归。Structured 和 DDD 各 467 项通过。修订前可复现局部账号只看到本部门统计、无角色获授时启用失败和人员菜单未汇总。现行用例覆盖公司根统计、实际映射移除后更新菜单显示、无角色预先获授时启用成功及个人登录仍按权限拒绝。类型检查、生产构建、66 项前端单元、82 项渲染、8 项布局和两套真实 Chrome 各 6 项专项通过。旧验收库的副本验证公司根有 37 个待添加自定义角色。 [PR #93](https://github.com/minxuanbo/ooad-course-project/pull/93)
+
 每份记录注明提交/来源、环境、执行命令、结果及未验证范围；涉及业务代码时记录RED/GREEN。原始日志、截图、凭据、CSV、JAR和数据库保存在忽略目录，只提交脱敏结论。[保留证据索引](history/README.md)说明用途；Git保存已清理旧版本，不保留另一套过期现行规范。
 
 <a id="role-verification-guide"></a>

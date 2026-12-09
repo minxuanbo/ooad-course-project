@@ -70,7 +70,7 @@ const slices={
  department:{repo:['siblingNameExists','existsByParentIdAndDeletedFalse','saveAndFlush'],model:['moveTo','setDeleted'],support:['allowedIds','trustedRootId','isGlobal'],fields:['id','parent','name','type','deleted']},
  'department-role-policy':{repo:['findById','save'],model:['setDepartmentRule'],support:['writeAsActor'],fields:['id','type','ownerDepartment','departmentRules'],
    administrator:{role:'authority',type:'StructuredPersonnelAuthority',methods:['snapshot']}},
- overview:{repo:['countByDepartmentIdInAndEnabledTrue'],model:[],support:['scopedList'],fields:['id','parentId','directUsers','totalUsers']},
+ overview:{repo:['countByDepartmentIdInAndEnabledTrue'],model:[],support:['list'],fields:['id','parentId','directUsers','totalUsers']},
  audit:{repo:['list'],model:[],support:['isGlobal'],fields:['items','total']},
  importing:{repo:['findAll','saveAllAndFlush'],model:['updateProfile'],support:['read'],fields:['username','passwordHash','department']},
  bootstrap:{repo:['saveAndFlush'],model:['grantPermission'],support:['plan'],fields:['code','managementLevel','permissions']},

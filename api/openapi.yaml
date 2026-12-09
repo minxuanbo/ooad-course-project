@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: 市政公司统一权限管理系统 API
   version: 1.14.0
-  description: structured/DDD共享39项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织，总览、可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
+  description: structured/DDD共享39项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
 servers:
 - url: /
   description: 同源部署；路径已包含/api，避免重复拼接
@@ -1739,8 +1739,8 @@ paths:
       operationId: getOverview
       tags:
       - 部门与人员
-      summary: 范围总览
-      description: 服务端同一快照统计本人部门及全部下级的人员启停、有效组织节点和直接下级分布。不包含全局日志；最近活动由具日志API及共同根的用户另行查询。
+      summary: 公司总览
+      description: 有总览读取权即可从可信公司根统计全组织的人员启停、有效组织节点及各直接分支。最近活动仍由具日志接口及共同根资格的用户另行查询。
       responses:
         '200':
           description: 成功
@@ -2533,7 +2533,7 @@ paths:
       tags:
       - 应用管理
       summary: 保存应用配置并兼容一次提交启用
-      description: 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。共同根锁后重验权限、完整指纹和配置，原子保存差量。activate=false保持应用当前状态。兼容activate=true或旧双确认请求，按提交后的配置校验启用条件，通过后保存配置并原子写入enabled=true、CONNECTED。启用要求至少一个启用角色持有有效独立登录项，且每个启用受控操作都有合法有效权限映射。权限的全部映射须指向启用的同应用API。实际修改本应用角色子集另需对应选权API。已有API和权限ID及其他应用授权和人员角色关联保持原值。诊断独立执行。
+      description: 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。共同根锁后重验权限、完整指纹和配置，原子保存差量。activate=false保持应用当前状态。兼容activate=true或旧双确认请求，按提交后的配置校验启用条件，通过后保存配置并原子写入enabled=true、CONNECTED。启用要求独立登录项有效，且每个启用的受控操作都有合法有效权限映射。可以在启用后授予角色，实际登录仍检查员工当前的有效登录资格。权限的全部映射须指向启用的同应用API。实际修改本应用角色子集另需对应选权API。已有API和权限ID及其他应用授权和人员角色关联保持原值。诊断独立执行。
       x-management-scope: trusted-root-level-5
       x-initial-permission-code: rbac.systems.onboarding.complete
       x-maintenance-member: false
@@ -3028,6 +3028,9 @@ components:
         login:
           type: boolean
           description: 当前应用登记的登录资格
+        navigationMenu:
+          type: string
+          description: 旧 RBAC 基础读取实际匹配的菜单编码，仅在映射启用且目标账号符合页面范围时返回。
         sources:
           type: array
           items:
@@ -4494,7 +4497,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DepartmentVO'
-          description: 范围根的直接子节点，每项总人数已含其子树；不重复列出孙节点参与加总
+          description: 公司根的直接子节点，每项总人数已含其子树；不重复列出孙节点参与加总
       required:
       - departmentId
       - departmentName

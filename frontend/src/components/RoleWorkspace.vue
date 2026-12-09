@@ -103,6 +103,8 @@ function canConfigureDepartment() {
 
 function togglePolicyList() {
   policyAllowed.value = !policyAllowed.value
+  q.value = ''
+  enabled.value = ''
   policyError.value = ''
   return load(0)
 }
@@ -243,6 +245,7 @@ onUnmounted(() => {
       </PageActions>
     </div>
     <section class="card panel" :class="{ 'department-role-catalog': department }">
+      <h3 v-if="department">{{ policyAllowed ? '本部门已可用' : '待设为可用的自定义角色' }}</h3>
       <form class="toolbar" @submit.prevent="load(0)">
         <label>
           搜索角色
@@ -360,8 +363,10 @@ onUnmounted(() => {
             <tr v-if="!rows.length">
               <td colspan="5" class="empty">
                 {{ busy ? '正在读取角色…' : error ? '角色读取失败' : department && !policyAllowed && !q && !enabled
-                    ? '没有可添加的角色。可在角色与权限中新建自定义角色。'
-                    : '暂无匹配角色' }}
+                    ? '暂无待添加的自定义角色。已配置的角色可在「返回可用角色」中查看。'
+                    : department && policyAllowed && !q && !enabled
+                      ? '本部门尚未配置可用角色。可通过「选择已有角色」添加。'
+                      : '暂无匹配角色' }}
               </td>
             </tr>
           </tbody>
@@ -372,7 +377,7 @@ onUnmounted(() => {
         <AppIcon
           name="info"
         />{{ department
-          ? policyAllowed ? '本节点可授的角色。新配置仅作用于本节点。' : '先在角色与权限中新建自定义角色，再在这里设为可用。员工角色需在人员列表中分配。'
+          ? policyAllowed ? '本节点可授的角色。新配置仅作用于本节点。' : '这里列出尚未在本部门配置的自定义角色。设为可用后，可在人员列表中分配给员工。'
           : '自定义角色可挂载到多个部门，角色定义和权限在各节点共用。' }}
       </div>
     </section>

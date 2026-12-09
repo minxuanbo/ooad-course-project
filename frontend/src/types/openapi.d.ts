@@ -525,8 +525,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 范围总览
-         * @description 服务端同一快照统计本人部门及全部下级的人员启停、有效组织节点和直接下级分布。不包含全局日志；最近活动由具日志API及共同根的用户另行查询。
+         * 公司总览
+         * @description 有总览读取权即可从可信公司根统计全组织的人员启停、有效组织节点及各直接分支。最近活动仍由具日志接口及共同根资格的用户另行查询。
          */
         get: operations["getOverview"];
         put?: never;
@@ -812,7 +812,7 @@ export interface paths {
         put?: never;
         /**
          * 保存应用配置并兼容一次提交启用
-         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。共同根锁后重验权限、完整指纹和配置，原子保存差量。activate=false保持应用当前状态。兼容activate=true或旧双确认请求，按提交后的配置校验启用条件，通过后保存配置并原子写入enabled=true、CONNECTED。启用要求至少一个启用角色持有有效独立登录项，且每个启用受控操作都有合法有效权限映射。权限的全部映射须指向启用的同应用API。实际修改本应用角色子集另需对应选权API。已有API和权限ID及其他应用授权和人员角色关联保持原值。诊断独立执行。
+         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。共同根锁后重验权限、完整指纹和配置，原子保存差量。activate=false保持应用当前状态。兼容activate=true或旧双确认请求，按提交后的配置校验启用条件，通过后保存配置并原子写入enabled=true、CONNECTED。启用要求独立登录项有效，且每个启用的受控操作都有合法有效权限映射。可以在启用后授予角色，实际登录仍检查员工当前的有效登录资格。权限的全部映射须指向启用的同应用API。实际修改本应用角色子集另需对应选权API。已有API和权限ID及其他应用授权和人员角色关联保持原值。诊断独立执行。
          */
         post: operations["completeOnboarding"];
         delete?: never;
@@ -911,6 +911,8 @@ export interface components {
             name: string;
             /** @description 当前应用登记的登录资格 */
             login: boolean;
+            /** @description 旧 RBAC 基础读取实际匹配的菜单编码，仅在映射启用且目标账号符合页面范围时返回。 */
+            navigationMenu?: string;
             sources: components["schemas"]["PermissionSourceVO"][];
         };
         PermissionSourceVO: {
@@ -1388,7 +1390,7 @@ export interface components {
             enabledUsers: number;
             disabledUsers: number;
             totalDepartments: number;
-            /** @description 范围根的直接子节点，每项总人数已含其子树；不重复列出孙节点参与加总 */
+            /** @description 公司根的直接子节点，每项总人数已含其子树；不重复列出孙节点参与加总 */
             distribution: components["schemas"]["DepartmentVO"][];
         };
         OverviewVOResponse: {

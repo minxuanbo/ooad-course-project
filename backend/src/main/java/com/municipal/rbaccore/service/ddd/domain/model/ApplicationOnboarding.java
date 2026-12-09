@@ -135,48 +135,32 @@ public record ApplicationOnboarding(
     }
     Permission login = permissionIndex.get(desired.loginPermissionCode());
     if (login == null || !login.enabled() || login.type() == Type.API || !login.apiKeys().isEmpty())
-      errors.add("请选择启用且不映射业务API的菜单或按钮作为独立登录资格");
+      errors.add("请在「菜单与权限」中选择一个已启用、未绑定业务接口的菜单或按钮作为登录资格");
     Set<String> operationIds = new HashSet<>();
     Set<String> roleCodes =
         roles.stream().map(RoleOption::code).collect(java.util.stream.Collectors.toSet());
     for (Operation operation : desired.operations()) {
       if (!operationIds.add(operation.operationId()))
-        errors.add("operationId重复：" + operation.operationId());
+        errors.add("操作编码重复。请在「API 接口」中为每项操作填写不同编码。重复编码为 " + operation.operationId());
       if (new HashSet<>(operation.permissionRoles()).size() != operation.permissionRoles().size()
           || !roleCodes.containsAll(operation.permissionRoles()))
         errors.add("操作条件角色不存在或重复：" + operation.operationId());
       if (operation.requiresPermission()) {
         String key = operation.method() + " " + operation.path();
-        if (!apiIndex.containsKey(key)) errors.add("受控操作缺少本应用API：" + operation.operationId());
+        if (!apiIndex.containsKey(key)) errors.add("请在「API 接口」中登记受控操作对应的接口。操作编码为 " + operation.operationId());
         else if (activating && apiIndex.get(key).enabled() && !effectivelyMappedApis.contains(key))
-          errors.add("受控操作缺少有效权限映射：" + operation.operationId());
+          errors.add("请在「菜单与权限」中为受控操作关联已启用的权限和接口。操作编码为 " + operation.operationId());
       }
     }
     Set<Long> roleIds =
         roles.stream().map(RoleOption::id).collect(java.util.stream.Collectors.toSet());
     Set<Long> selected = new HashSet<>();
-    Map<Long, List<String>> permissionsByRole = new HashMap<>();
-    for (Grant grant : current.roleGrants()) {
-      permissionsByRole.put(grant.roleId(), grant.permissionCodes());
-    }
     for (Grant grant : desired.roleGrants()) {
       if (!selected.add(grant.roleId()) || !roleIds.contains(grant.roleId()))
         errors.add("角色不存在或重复：" + grant.roleId());
       if (new HashSet<>(grant.permissionCodes()).size() != grant.permissionCodes().size()
           || !permissionIndex.keySet().containsAll(grant.permissionCodes()))
         errors.add("角色权限不属于本应用草稿或重复：" + grant.roleId());
-      permissionsByRole.put(grant.roleId(), grant.permissionCodes());
-    }
-    if (activating
-        && login != null
-        && roles.stream()
-            .noneMatch(
-                role ->
-                    role.enabled()
-                        && permissionsByRole
-                            .getOrDefault(role.id(), List.of())
-                            .contains(desired.loginPermissionCode()))) {
-      errors.add("至少一个启用角色需要被明确授予登录资格");
     }
     return errors.stream().distinct().toList();
   }

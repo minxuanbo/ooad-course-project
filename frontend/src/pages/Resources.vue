@@ -324,7 +324,7 @@ onUnmounted(() => {
           >
             <AppIcon :name="isLoginPermission(node) ? 'shield' : node.type === 'MENU' ? 'folder' : 'button'" />
             <span>{{ node.name }}</span>
-            <small>{{ permissionKind(node) }}{{ node.enabled ? '' : ' · 停用' }}</small>
+            <small>{{ permissionKind({ ...node, systemCode: selectedSystem?.code }) }}{{ node.enabled ? '' : ' · 停用' }}</small>
           </button>
         </template>
       </PermissionTree>
@@ -333,7 +333,7 @@ onUnmounted(() => {
       <template v-if="selected"
         ><div class="resource-section-heading">
           <h2>{{ selected.name }}</h2>
-          <span class="badge blue">{{ permissionKind(selected, true) }}</span>
+          <span class="badge blue">{{ permissionKind({ ...selected, systemCode: selectedSystem?.code }) }}</span>
         </div>
         <div class="permission-detail-body">
           <dl class="permission-fields">

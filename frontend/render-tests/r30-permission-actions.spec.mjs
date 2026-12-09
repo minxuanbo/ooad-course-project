@@ -4,6 +4,8 @@ import { permission, fixture, hidden } from './permission-actions.fixture.mjs'
 /** 总览分布仍可查看统计，无人员查询权限时显示普通统计行。 */
 test('TC-R30 总览缺少人员查询权限时保留统计并隐藏按钮', async ({ page }) => {
   const state = await fixture(page, ['GET /api/overview'])
+  await expect(page.getByText('全公司', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '公司组织概况' })).toBeVisible()
   const button = page.getByRole('button', { name: /测试下级部门/ })
   await hidden(button)
   await expect(page.locator('.overview-distribution-row').getByText('测试下级部门')).toBeVisible()

@@ -115,8 +115,8 @@ test('TC-R20 新增角色期间的其他配置变化保留草稿并阻止旧配�
   expect(state.unexpected).toEqual([])
 })
 
-/** 应用停用时可保存配置，启停操作与诊断独立。 */
-test('TC-R20 新应用停用时配置，启用后再次停用保留授权', async ({ page }) => {
+/** 有效配置可以先启用应用，再决定给哪些角色授予登录资格。 */
+test('TC-R20 新应用可以在未授予角色前启用', async ({ page }) => {
   const state = await openConfiguration(page, 'new')
   const save = page.getByRole('button', { name: '保存配置', exact: true })
   const enable = page.getByRole('button', { name: '启用应用', exact: true })
@@ -136,19 +136,17 @@ test('TC-R20 新应用停用时配置，启用后再次停用保留授权', asyn
   expect(state.plan.roleGrants).toEqual([{ roleId: 3, permissionCodes: [] }])
   expect(state.system).toMatchObject({ enabled: false, connectionStatus: 'PENDING' })
   await enable.click()
-  await expect(page.getByRole('alert')).toContainText('至少一个启用角色需要被明确授予登录资格')
-  await expect(disabled).toBeVisible()
+  await expect(notice).toHaveText('应用已启用。')
+  await expect(enabled).toBeVisible()
+  expect(state.system).toMatchObject({ enabled: true, connectionStatus: 'CONNECTED' })
+  expect(state.plan.roleGrants).toEqual([{ roleId: 3, permissionCodes: [] }])
 
   await page.getByRole('button', { name: '角色授权', exact: true }).click()
   const grant = page.getByRole('checkbox', { name: '登录应用（LOGIN）', exact: true })
   await expect(grant).not.toBeChecked()
   await grant.check()
-  await expect(enable).toBeDisabled()
   await save.click()
-  await expect(enable).toBeEnabled()
-  await expect(disabled).toBeVisible()
-  await enable.click()
-  await expect(notice).toHaveText('应用已启用。')
+  await expect(notice).toHaveText('应用配置已保存。')
   await expect(enabled).toBeVisible()
   await expect(disable).toBeEnabled()
   expect(state.system).toMatchObject({ enabled: true, connectionStatus: 'CONNECTED' })
@@ -161,13 +159,24 @@ test('TC-R20 新应用停用时配置，启用后再次停用保留授权', asyn
   expect(state.writes.map(({ activate }) => activate)).toEqual([false, false])
   expect(state.statuses).toEqual([
     { method: 'PATCH', body: { enabled: true } },
-    { method: 'PATCH', body: { enabled: true } },
     { method: 'DELETE', body: null },
   ])
   expect(state.plan.roleGrants).toEqual([{ roleId: 3, permissionCodes: ['LOGIN'] }])
   expect(state.checks).toEqual([])
   expect(state.errors).toEqual([])
   expect(state.unexpected).toEqual([])
+})
+
+/** 启用失败时展示可操作的中文原因。 */
+test('TC-R20 启用失败用中文指出要检查的配置', async ({ page }) => {
+  const state = await openConfiguration(page, 'invalid-enable')
+  await page.getByRole('button', { name: '启用应用', exact: true }).click()
+  const error = page.getByRole('alert')
+  await expect(error).toContainText('应用未启用。')
+  await expect(error).toContainText('请在「菜单与权限」中选择登录资格')
+  await expect(error).toContainText('请为受控操作关联已启用的权限和接口')
+  await expect(error).not.toContainText('ONBOARDING_INVALID')
+  expect(state.system.enabled).toBe(false)
 })
 
 /** 停用时保留页面内的未保存编辑。 */

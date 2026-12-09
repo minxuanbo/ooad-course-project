@@ -3,6 +3,7 @@ package com.municipal.rbaccore.service.ddd.application.department;
 import cn.edu.xmu.clonefactory.util.CloneFactory;
 import com.municipal.rbaccore.service.ddd.application.support.DddDepartmentView;
 import com.municipal.rbaccore.service.ddd.application.support.DddScope;
+import com.municipal.rbaccore.service.ddd.domain.model.OrganizationFacts;
 import com.municipal.rbaccore.service.ddd.domain.model.User;
 import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
@@ -15,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 按当前可见部门子树获取人口与组织分布，不混入独立的日志权限。 */
+/** 从公司根聚合全组织人数和分布，日志由独立权限控制。 */
 @Service
 @RequiredArgsConstructor
 public class DddOverviewService implements OverviewUseCase {
@@ -32,7 +33,8 @@ public class DddOverviewService implements OverviewUseCase {
         users
             .find(new User.Key(authentication.require(header).id()))
             .orElseThrow(BusinessException::unauthorized);
-    DddDepartmentView.View view = departments.build(actor, scope.facts());
+    OrganizationFacts facts = scope.facts();
+    DddDepartmentView.View view = departments.build(actor, facts, facts.trustedRootId());
     DepartmentResult root = view.tree().getFirst();
     OverviewResult result = CloneFactory.copy(new OverviewResult(), root);
     result.setDepartmentId(root.getId());

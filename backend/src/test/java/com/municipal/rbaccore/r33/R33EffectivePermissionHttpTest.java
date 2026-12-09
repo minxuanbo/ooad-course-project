@@ -44,6 +44,7 @@ class R33EffectivePermissionHttpTest extends PersonnelManagementHttpFixture {
     assertEquals(1, count(items, "rbac.users.read"));
     assertEquals("rbac", usersRead.get("systemCode").asText());
     assertTrue(usersRead.get("systemEnabled").asBoolean());
+    assertEquals("rbac.workspace", usersRead.path("navigationMenu").asText());
     List<String> sources = sourceCodes(usersRead);
     assertTrue(sources.contains("t11-personnel"));
     assertTrue(sources.contains("t11-overlap"));
@@ -51,6 +52,9 @@ class R33EffectivePermissionHttpTest extends PersonnelManagementHttpFixture {
     assertEquals(1, count(items, "rbac.login"));
     assertTrue(login.path("login").asBoolean());
     assertTrue(sourceCodes(login).containsAll(List.of("t11-personnel", "t11-overlap")));
+    jdbc.update("DELETE FROM permission_apis WHERE permission_id=?", permissionIds.get("rbac.users.read"));
+    JsonNode withoutMapping = success(request("GET", SELF_PERMISSIONS, token(DEPT), null), 200);
+    assertFalse(find(withoutMapping, "rbac.users.read").has("navigationMenu"));
   }
 
   /** 撤单个来源仍有效，撤完全部来源即失效，旧JWT在下一请求重算。 */

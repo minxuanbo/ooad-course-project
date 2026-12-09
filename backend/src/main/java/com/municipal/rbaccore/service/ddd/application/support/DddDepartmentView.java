@@ -20,7 +20,7 @@ public class DddDepartmentView {
   private final UserRepository users;
   private final ManagementAuthorization authorization;
 
-  /** 总览按操作者归属聚合，该节点作为结果根。 */
+  /** 部门写入回读按操作者归属聚合，该节点作为结果根。 */
   public View build(User actor, OrganizationFacts facts) {
     return build(actor, facts, actor.department().id());
   }

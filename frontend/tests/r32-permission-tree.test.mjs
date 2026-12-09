@@ -20,8 +20,7 @@ test('TC-R32 仅已登记的登录权限置顶，目录父级与业务类型各�
   assert.deepEqual(rows.map(({ ancestors }) => ancestors), [[], [4], [4], [4, 2]])
   assert.deepEqual(nodes.map(node => node.parentId), [null, null, 2, null])
   assert.equal(permissionKind(nodes[0]), '按钮')
-  assert.equal(permissionKind(nodes[2]), '按钮')
-  assert.equal(permissionKind(nodes[2], true), 'API权限')
+  assert.equal(permissionKind(nodes[2]), '接口')
   assert.equal(isLoginPermission({ code: 'rbac.login', login: false }), false)
   assert.equal(isLoginPermission({ code: 'rbac.login' }), true)
   assert.equal(isLoginPermission({ code: 'LOGIN' }), false)
@@ -41,7 +40,8 @@ test('TC-R32 管理端登录独立置顶，菜单与旧登录根下的菜单都�
   assert.deepEqual(rows.map(({ ancestors }) => ancestors), [[], [], [], [3]])
   assert.equal(rows[0].hasChildren, false)
   assert.equal(nodes[2].parentId, 1)
-  assert.equal(permissionKind({ type: 'BUTTON', includedInMenu: true }), '基础读取')
+  assert.equal(permissionKind({ type: 'BUTTON', includedInMenu: true }), '接口')
+  assert.equal(permissionKind({ type: 'BUTTON', code: 'rbac.users.read', systemCode: 'course' }), '按钮')
 })
 
 test('TC-R32 搜索展开匹配祖先，清除搜索恢复折叠，草稿错误节点仍可修改', () => {

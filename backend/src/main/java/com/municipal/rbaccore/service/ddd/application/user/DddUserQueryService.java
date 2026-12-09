@@ -84,7 +84,8 @@ public class DddUserQueryService implements UserQueryUseCase {
         authorization
             .facts(new User.Key(id))
             .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "人员不存在"));
-    return DddResults.permissionOverview(target, applications.codes(), operations);
+    boolean global = OrganizationPolicy.global(scope.facts(), target.user().department().id());
+    return DddResults.permissionOverview(target, applications.codes(), operations, global);
   }
 
   /** 最新有效身份只在本次查询中复用。 */

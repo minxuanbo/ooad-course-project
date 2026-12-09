@@ -15,6 +15,7 @@ import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.resource.SystemResult;
 import com.municipal.rbaccore.service.port.role.RoleResult;
 import com.municipal.rbaccore.service.port.role.RoleType;
+import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import com.municipal.rbaccore.service.port.user.UserResult;
 import com.municipal.rbaccore.service.port.user.UserWithRolesResult;
 import java.util.Comparator;
@@ -83,7 +84,7 @@ public final class DddResults {
 
   /** 映射领域产生的有效权限，并独立展示已授角色与关联应用。 */
   public static EffectivePermissionsResult permissionOverview(
-      AuthorizationFacts facts, Set<String> registered, ApiOperationCatalog operations) {
+      AuthorizationFacts facts, Set<String> registered, ApiOperationCatalog operations, boolean global) {
     Map<String, String> loginCodes = new HashMap<>();
     List<EffectivePermissionResult> permissions =
         AuthorizationPolicy.permissionsWithSources(facts, registered).entrySet().stream()
@@ -94,7 +95,7 @@ public final class DddResults {
                       loginCodes.computeIfAbsent(
                           permission.system().code(),
                           code -> operations.loginCodeFor(code).orElse(""));
-                  return effectivePermission(permission, entry.getValue(), loginCode);
+                  return effectivePermission(permission, entry.getValue(), loginCode, global);
                 })
             .toList();
     List<Role> roles =
@@ -115,7 +116,7 @@ public final class DddResults {
 
   /** 关系编号、类型转换与配置的登录资格来自领域事实。 */
   private static EffectivePermissionResult effectivePermission(
-      Permission permission, Set<AuthorizationPolicy.Grant> grants, String loginCode) {
+      Permission permission, Set<AuthorizationPolicy.Grant> grants, String loginCode, boolean global) {
     EffectivePermissionResult result = new EffectivePermissionResult();
     result.setId(permission.id());
     result.setSystemId(permission.system().id());
@@ -127,6 +128,15 @@ public final class DddResults {
     result.setCode(permission.code());
     result.setName(permission.name());
     result.setLogin(permission.code().equals(loginCode));
+    if (permission.system().isRbac()) {
+      result.setNavigationMenu(
+          RbacCatalog.navigationMenuForRead(permission.code(),
+              route -> permission.apis().stream().anyMatch(
+                  api -> api.enabled()
+                      && route.method().equals(api.route().method())
+                      && route.path().equals(api.route().path())),
+              global));
+    }
     result.setSources(
         grants.stream()
             .sorted(

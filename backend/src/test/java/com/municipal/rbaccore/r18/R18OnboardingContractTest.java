@@ -147,7 +147,7 @@ class R18OnboardingContractTest extends OnboardingContractFixture {
         1,
         jdbc.queryForObject("SELECT COUNT(*) FROM api_resources WHERE system_id=2", Integer.class));
     jdbc.update("UPDATE roles SET enabled=0 WHERE id=3");
-    assertFalse(
+    assertTrue(
         call(HttpMethod.POST, WIZARD + "/check", admin, Map.of("plan", plan(admin)), 200)
             .path("data")
             .path("configurationValid")

@@ -307,22 +307,22 @@
     },
     {
       "id": "overview",
-      "title": "范围总览",
+      "title": "公司总览",
       "service": "DddOverviewService",
       "port": "OverviewUseCase",
       "repository": "UserRepository",
       "repoMethods": [
-        "+ statistics(scope: Scope): Statistics"
+        "+ find(key: User.Key): Optional<User>"
       ],
-      "model": "OrganizationFacts.Statistics",
+      "model": "OrganizationFacts",
       "fields": [
-        "- total, enabled: long",
-        "- directCounts: List<Count>"
+        "- trustedRootId: Long",
+        "- departments: List<Department>"
       ],
       "methods": [],
       "policy": "DddDepartmentView",
       "policyMethods": [
-        "+ build(actor, facts): View"
+        "+ build(actor, facts, rootId): View"
       ],
       "serviceMethods": [
         "+ overview(header): OverviewResult"
@@ -1990,7 +1990,7 @@
           [
             1,
             2,
-            "tree = scopedList(actor)"
+            "tree = list(header)"
           ],
           [
             1,
@@ -2021,7 +2021,7 @@
           [
             1,
             2,
-            "view = build(actor, facts)"
+            "view = build(actor, facts, trustedRootId)"
           ]
         ],
         "notes": [

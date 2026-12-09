@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /** 已评审的RBAC自身目录，与Excel中系统管理后台等业务系统分开。 */
@@ -28,6 +29,10 @@ public final class RbacCatalog {
           "rbac.departments.write",
           "rbac.departments.create",
           "rbac.departments.delete");
+
+  private static final Map<String, List<Route>> PERMISSION_ROUTES = definitions();
+  private static final Set<String> GLOBAL_MENUS =
+      Set.of("rbac.systems.menu", "rbac.resources.menu", "rbac.logs.menu");
 
   private RbacCatalog() {}
 
@@ -177,6 +182,14 @@ public final class RbacCatalog {
           parentCode(code).equals(menuCode);
       default -> false;
     };
+  }
+
+  /** 旧读取项只在当前映射和组织范围均匹配时归入页面菜单。 */
+  public static String navigationMenuForRead(
+      String code, Predicate<Route> mapsActiveRoute, boolean global) {
+    String menu = parentCode(code);
+    if (!isMenuBaseRead(code, menu) || (!global && GLOBAL_MENUS.contains(menu))) return null;
+    return PERMISSION_ROUTES.get(code).stream().allMatch(mapsActiveRoute) ? menu : null;
   }
 
   /** 目录父级只组织展示，不参与权限继承或组织管理范围判定。 */

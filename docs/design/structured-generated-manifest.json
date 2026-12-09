@@ -267,7 +267,7 @@
       ],
       "model": [],
       "support": [
-        "scopedList"
+        "list"
       ],
       "fields": [
         "id",

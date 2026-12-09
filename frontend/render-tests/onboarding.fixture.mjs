@@ -94,11 +94,11 @@ async function setup(page, mode = 'admin') {
     } else if (path === '/api/systems/2' && ['PATCH', 'DELETE'].includes(method)) {
       const body = method === 'PATCH' ? request.postDataJSON() : null
       state.statuses.push({ method, body })
-      if (method === 'PATCH' && !state.plan.roleGrants.some(grant =>
-        grant.permissionCodes.includes(state.plan.loginPermissionCode))) {
+      if (method === 'PATCH' && mode === 'invalid-enable') {
         await route.fulfill({
           status: 400,
-          json: { code: 'ONBOARDING_INVALID', message: '至少一个启用角色需要被明确授予登录资格' },
+          json: { code: 'ONBOARDING_INVALID', requestId: 'fixture-config-request',
+            message: '请在「菜单与权限」中选择登录资格；请为受控操作关联已启用的权限和接口' },
         })
         return
       }

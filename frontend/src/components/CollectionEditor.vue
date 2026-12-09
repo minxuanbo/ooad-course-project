@@ -71,9 +71,14 @@ const displayedSelected = computed(() => {
   }
   return candidateRows.value.map(({ node }) => node.id).filter(id => selected.value.has(id))
 })
+/** 只有 RBAC 目录按兼容短码识别旧读取项。 */
+function collectionPermissionKind(item: PermissionNode | SavedPermission) {
+  const systemCode = systems.value.find(system => system.id === item.systemId)?.code
+  return permissionKind({ ...item, systemCode })
+}
 const displayedKinds = computed(() => {
   const items = summarizeCurrentSystem.value ? permissionCandidates.value : savedPermissions.value.values()
-  return new Map(Array.from(items, item => [item.id, permissionKind(item)]))
+  return new Map(Array.from(items, item => [item.id, collectionPermissionKind(item)]))
 })
 /** 完整已保存集合读取成功前，不展示可覆盖保存的空白编辑器。 */
 async function loadInitial() {
@@ -289,7 +294,7 @@ onUnmounted(() => {
                 />
                 <span>
                   {{ node.name }}
-                  <small>{{ permissionKind(node) }}{{ node.enabled ? '' : ' · 停用' }}</small>
+                  <small>{{ collectionPermissionKind(node) }}{{ node.enabled ? '' : ' · 停用' }}</small>
                 </span>
               </label>
             </template>
