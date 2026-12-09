@@ -4,7 +4,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** 人员列表包含只读职位和角色摘要，不包含手机号、口令哈希或完整原始资料。 */
+/** 人员管理目录的分页条目，提供职位、电话号码和角色摘要。 */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -13,6 +13,7 @@ public class UserResult {
   private String username;
   private String name;
   private String position;
+  private String phone;
   private Boolean writable;
   private java.util.List<com.municipal.rbaccore.service.port.role.RoleResult> roles;
   private Long departmentId;

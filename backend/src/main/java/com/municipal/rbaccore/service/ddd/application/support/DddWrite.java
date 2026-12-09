@@ -53,7 +53,8 @@ public class DddWrite {
             DEPARTMENT_ROOT_REQUIRED,
             DEPARTMENT_NOT_EMPTY,
             DEPARTMENT_NAME_CONFLICT,
-            ROLE_AVAILABILITY_IN_USE ->
+            ROLE_AVAILABILITY_IN_USE,
+            USER_ROLES_CHANGED ->
             new BusinessException(409, violation.rule().name(), violation.getMessage());
         default -> BusinessException.bad("INVALID_ARGUMENT", violation.getMessage());
       };

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { queryPath } from '../lib/http-query.ts'
-import { errorStatus } from '../lib/http-error.ts'
+import { errorField, errorStatus } from '../lib/http-error.ts'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import Modal from './Modal.vue'
 import Pagination from './Pagination.vue'
@@ -18,6 +18,8 @@ const props = defineProps<{
   kind: 'permissions' | 'roles' | 'apis'
   readonly?: boolean
   browseReadonly?: boolean
+  cancelLabel?: string
+  checkRoleSnapshot?: boolean
   systemId?: number
 }>()
 const emit = defineEmits(['close', 'saved', 'invalidated'])
@@ -42,6 +44,8 @@ const systems = ref<(Partial<System> & { name: string })[]>([]),
   candidateBusy = ref(false),
   page = ref(0),
   total = ref(0)
+const savedRoleIds = ref<number[]>([])
+const rolesChanged = ref(false)
 const confirmEmpty = ref(false)
 const confirmSave = ref(false),
   accessDenied = ref(false)
@@ -86,11 +90,15 @@ async function loadInitial() {
   loading.value = true
   error.value = ''
   ready.value = false
+  rolesChanged.value = false
+  confirmSave.value = false
+  confirmEmpty.value = false
   try {
     const value = await api(collectionPath.value)
     if (!initialGeneration.current(version)) return
     if ('roles' in value) {
-      selected.value = new Set(value.roles.map(item => item.id))
+      savedRoleIds.value = value.roles.map(item => item.id)
+      selected.value = new Set(savedRoleIds.value)
       locked.value = new Set(value.lockedRoleIds)
       savedPermissions.value = new Map()
       for (const role of value.roles) labels.value.set(role.id, role.name)
@@ -186,7 +194,7 @@ function toggle(id: number, checked: boolean) {
 }
 /** 整组提交所有页与系统的已选ID，空选需确认，不从当前候选推导提交集合。 */
 async function save() {
-  if (!ready.value || saving.value || props.readonly || accessDenied.value) return
+  if (!ready.value || saving.value || props.readonly || accessDenied.value || rolesChanged.value) return
   if (!confirmSave.value) {
     confirmSave.value = true
     confirmEmpty.value = !selected.value.size
@@ -195,11 +203,20 @@ async function save() {
   saving.value = true
   error.value = ''
   try {
-    await api(collectionPath.value, 'PUT', { ids: [...selected.value] })
+    const ids = [...selected.value]
+    if (props.kind === 'roles' && props.checkRoleSnapshot) {
+      await api(`/users/${props.targetId}/roles`, 'PUT', { ids, expectedIds: savedRoleIds.value })
+    } else {
+      await api(collectionPath.value, 'PUT', { ids })
+    }
     notify('已保存，后续请求按最新授权生效。')
     emit('saved')
   } catch (e) {
     error.value = errorText(e)
+    if (errorField(e, 'code') === 'USER_ROLES_CHANGED') {
+      rolesChanged.value = true
+      confirmSave.value = false
+    }
     if (errorStatus(e) === 403) {
       accessDenied.value = true
       emit('invalidated')
@@ -219,6 +236,7 @@ onUnmounted(() => {
     <p class="muted">账号、角色与资源状态独立。停用关联仍保留，且不贡献有效权限。</p>
     <p v-if="loading && !ready" role="status">正在读取完整已保存集合…</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <button v-if="rolesChanged" class="secondary" @click="loadInitial">重新读取角色</button>
     <button v-if="!ready && !loading" class="secondary" @click="loadInitial">完整重试</button>
     <template v-if="ready">
       <div class="selected-summary">
@@ -341,9 +359,9 @@ onUnmounted(() => {
       </p>
       <footer class="dialog-actions">
         <button class="secondary" :disabled="saving" @click="emit('close')">
-          {{ readonly ? '关闭' : '取消' }}
+          {{ readonly ? '关闭' : (cancelLabel || '取消') }}
         </button>
-        <button v-if="!readonly && !accessDenied"
+        <button v-if="!readonly && !accessDenied && !rolesChanged"
           class="primary"
           :disabled="!ready || loading || saving"
           :title="readonly ? '当前仅可查看，没有保存权限' : ''"

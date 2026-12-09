@@ -9,6 +9,7 @@ public final class DomainRuleViolation extends RuntimeException {
     DEPARTMENT_SCOPE_DENIED,
     INVALID_PERMISSION,
     INVALID_ROLE_SELECTION,
+    USER_ROLES_CHANGED,
     UNKNOWN_ROLE_PARENT,
     ROLE_INHERITANCE_CYCLE,
     INVALID_MAPPING,

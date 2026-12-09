@@ -58,11 +58,48 @@ class R39PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
     assertEquals("新增员工", stored.get("name"));
     assertEquals(childId, ((Number) stored.get("department_id")).longValue());
     assertEquals("13800000000", stored.get("phone"));
+    JsonNode listed = success(request("GET", USERS + "?q=r39-new-user", admin, null), 200)
+        .path("items").get(0);
+    assertEquals("13800000000", listed.path("phone").asText());
     assertEquals("道路质检员", stored.get("position"));
     String hash = (String) stored.get("password_hash");
     assertNotEquals(NEW_PASSWORD, hash);
     // BCrypt 产出以 $2a$/$2b$/$2y$ 开头的独立盐哈希。
     assertTrue(hash.startsWith("$2"));
+  }
+
+  /** 初始角色草稿过时后，拒绝替换并保留另一操作者已授予的角色。 */
+  @Test
+  @DisplayName("TC-R39 初始角色草稿过时不撤销已经授予的角色")
+  void R39_RejectsStaleInitialRoleSelection() throws Exception {
+    String admin = token(ROOT);
+    JsonNode created =
+        success(request("POST", USERS, admin, createPayload("r39-stale-role", childId)), 201);
+    long id = created.path("id").asLong();
+    String path = userRoles(id);
+    assertTrue(success(request("GET", path, admin, null), 200).path("roles").isEmpty());
+    long assigned = role("r39-role-assigned", List.of(permissionIds.get("rbac.login")), true);
+    long suggested = role("r39-role-suggested", List.of(), true);
+    success(request("PUT", path, admin, Map.of("ids", List.of(assigned))), 200);
+
+    assertError(
+        request("PUT", path, admin, Map.of("ids", List.of(suggested), "expectedIds", List.of())),
+        409,
+        "USER_ROLES_CHANGED");
+    assertEquals(List.of(assigned), savedRoleIds(id));
+    assertError(
+        request(
+            "PUT",
+            path,
+            admin,
+            Map.of("ids", List.of(suggested), "expectedIds", List.of(assigned, assigned))),
+        400,
+        "INVALID_ARGUMENT");
+    assertEquals(List.of(assigned), savedRoleIds(id));
+    success(
+        request("PUT", path, admin, Map.of("ids", List.of(suggested), "expectedIds", List.of(assigned))),
+        200);
+    assertEquals(List.of(suggested), savedRoleIds(id));
   }
 
   /** 缺少新增权限的操作者被门禁拒绝，不产生任何记录。 */

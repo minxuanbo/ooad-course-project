@@ -2,7 +2,7 @@
 import { queryPath } from '../lib/http-query.ts'
 import type { Department, GetQuery, User } from '../types/contracts'
 import { errorStatus } from '../lib/http-error.ts'
-import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { computed, nextTick, ref, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, notify, session, refreshSession } from '../api.ts'
 import { canEditUserRoles, errorText, organizationRows, RequestGeneration } from '../lib/presentation.ts'
 import Modal from '../components/Modal.vue'
@@ -19,13 +19,14 @@ const rows = ref<User[]>([]),
   error = ref('')
 type UserFilters = { q: string; departmentId: string; enabled: '' | NonNullable<GetQuery<'/users'>['enabled']> }
 const filters = ref<UserFilters>({ q: '', departmentId: '', enabled: '' }),
-  editing = ref<User | null>(null),
+  editing = ref<Pick<User, 'id' | 'name' | 'writable'> | null>(null),
   moving = ref<User | null>(null),
   moveTo = ref(''),
   saving = ref(false),
   actionError = ref('')
 const disabling = ref<User | null>(null)
 const actionDenied = ref(false)
+const assigningInitialRoles = ref(false)
 const generation = new RequestGeneration()
 let departmentScope: string | null = null
 type CreateForm = {
@@ -66,6 +67,9 @@ const moveDepartments = computed(() => {
 
 const mayCreate = computed(() =>
   canRoute('POST', '/users') && canRoute('GET', '/departments/tree'),
+)
+const mayAssignInitialRoles = computed(() =>
+  (session.me?.user.managementLevel ?? 1) > 1 && canEditUserRoles({ writable: true }, canRoute),
 )
 const passwordLengthValid = computed(() =>
   new TextEncoder().encode(createForm.value.password).length <= 72,
@@ -202,8 +206,16 @@ async function move() {
     saving.value = false
   }
 }
-function editRoles(user: User) {
+/** 角色编辑既可从列表打开，也可接续刚保存的员工。 */
+function editRoles(user: Pick<User, 'id' | 'name' | 'writable'>, initial = false) {
+  assigningInitialRoles.value = initial
   editing.value = user
+}
+
+/** 关闭角色选择，跳过初始分配时不写入角色。 */
+function closeRoles() {
+  editing.value = null
+  assigningInitialRoles.value = false
 }
 function openMove(user: User) {
   moving.value = user
@@ -213,7 +225,7 @@ function openMove(user: User) {
 }
 async function saved() {
   const editingSelf = editing.value && editing.value.id === session.me?.user.id
-  editing.value = null
+  closeRoles()
   try {
     if (editingSelf) await refreshSession()
     await load(page.value)
@@ -249,13 +261,15 @@ function closeCreate() {
   creating.value = false
   createForm.value = emptyCreateForm()
 }
-async function createEmployee() {
+/** 先提交员工，再按提交入口打开已有的角色授权流程。 */
+async function createEmployee(event: SubmitEvent) {
   if (createSaving.value || createDenied.value || !mayCreate.value || !passwordLengthValid.value) return
+  const assignAfterCreate = event.submitter?.getAttribute('value') === 'assign-roles'
   createSaving.value = true
   createError.value = ''
   const { username, name, departmentId, password, phone, position } = createForm.value
   try {
-    await api('/users', 'POST', {
+    const created = await api('/users', 'POST', {
       username: username.trim(),
       name: name.trim(),
       departmentId: Number(departmentId),
@@ -263,8 +277,14 @@ async function createEmployee() {
       phone: phone.trim() || undefined,
       position: position.trim() || undefined,
     })
-    notify('员工已新增，可继续为其分配角色。')
     closeCreate()
+    if (assignAfterCreate) {
+      await nextTick()
+      if (mayAssignInitialRoles.value) {
+        editRoles({ id: created.id, name: created.name, writable: true }, true)
+      }
+    }
+    notify('员工已新增。')
     await load(0)
   } catch (e) {
     createError.value = errorText(e)
@@ -330,6 +350,7 @@ onUnmounted(() => generation.cancel())
         <tr>
           <th>姓名 / 工号</th>
           <th>所属部门</th>
+          <th>电话号码</th>
           <th>职位</th>
           <th>当前角色</th>
           <th>账号状态</th>
@@ -343,6 +364,7 @@ onUnmounted(() => generation.cancel())
             <small>{{ user.username }}</small>
           </td>
           <td>{{ user.departmentName }}</td>
+          <td>{{ user.phone || '未提供' }}</td>
           <td>{{ user.position || '未提供' }}</td>
           <td>
             <span
@@ -398,7 +420,7 @@ onUnmounted(() => generation.cancel())
           </td>
         </tr>
         <tr v-if="!rows.length">
-          <td colspan="6" class="empty">
+          <td colspan="7" class="empty">
             {{ busy ? '正在读取人员…' : error ? '人员读取失败' : '没有符合条件的人员' }}
           </td>
         </tr>
@@ -410,7 +432,8 @@ onUnmounted(() => generation.cancel())
     v-if="editing"
     :key="editing.id"
     :user="editing"
-    @close="editing = null"
+    :initial-assignment="assigningInitialRoles"
+    @close="closeRoles"
     @saved="saved"
     @invalidated="load(page)"
   />
@@ -450,22 +473,28 @@ onUnmounted(() => generation.cancel())
       </label>
       <label>
         手机号（可选）
-        <input v-model="createForm.phone" maxlength="32" />
+        <input v-model="createForm.phone" type="tel" maxlength="32" autocomplete="tel" />
       </label>
       <label>
         岗位（可选）
         <input v-model="createForm.position" maxlength="191" />
       </label>
-      <p class="muted">口令只在服务端保存哈希，响应与日志不返回口令或手机号。课程档案独立维护。</p>
+      <p class="muted">初始口令由服务端哈希保存。课程档案独立维护。</p>
+      <p v-if="mayAssignInitialRoles" class="muted">可直接新增空角色员工，或保存后继续分配初始角色。</p>
       <p v-if="!passwordLengthValid" class="error" role="alert">初始口令最多 72 个 UTF-8 字节。</p>
       <p v-if="createError" class="error" role="alert">{{ createError }}</p>
       <footer class="dialog-actions">
         <button type="button" class="secondary" :disabled="createSaving" @click="closeCreate">
           取消
         </button>
-        <button v-if="mayCreate && !createDenied" class="primary"
+        <button v-if="mayCreate && !createDenied" type="submit" class="primary"
           :disabled="createSaving || !createForm.departmentId || !passwordLengthValid">
           确认新增
+        </button>
+        <button v-if="mayCreate && mayAssignInitialRoles && !createDenied"
+          type="submit" value="assign-roles" class="secondary"
+          :disabled="createSaving || !createForm.departmentId || !passwordLengthValid">
+          新增并分配角色
         </button>
       </footer>
     </form>

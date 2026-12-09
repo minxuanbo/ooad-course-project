@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "市政公司统一权限管理系统 API",
-    "version": "1.14.0",
+    "version": "1.14.1",
     "description": "structured/DDD共享39项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。"
   },
   "servers": [
@@ -330,7 +330,7 @@
           "部门与人员"
         ],
         "summary": "人员组合查询与分页",
-        "description": "获准后查询全组织。q匹配姓名或工号。departmentScope默认SUBTREE（含下级），DIRECT仅查指定departmentId的直属员工且必须同时提供departmentId。未知或已删除部门404。roleId按已保存角色关联筛选，包含停用角色的成员，未知角色返回空页。数据库以AND组合条件计数并按id升序分页。越末页items=[]，total保持。",
+        "description": "获准后查询全组织，列表行返回完整电话号码，未登记时为空。q匹配姓名或工号。departmentScope默认SUBTREE（含下级），DIRECT仅查指定departmentId的直属员工且必须同时提供departmentId。未知或已删除部门404。roleId按已保存角色关联筛选，包含停用角色的成员，未知角色返回空页。数据库以AND组合条件计数并按id升序分页。越末页items=[]，total保持。",
         "responses": {
           "200": {
             "description": "成功",
@@ -599,7 +599,7 @@
           "人员授权"
         ],
         "summary": "整体替换人员角色",
-        "description": "锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。可信根有效五级可集中授撤无固定管理级别的角色，包括课程接入角色。部门管理者须按目标任职节点的可用配置、组织管理范围及完整计划权限子集授撤自定义角色。人员停用或调动按原级别和部门范围判断。",
+        "description": "锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。可信根有效五级可集中授撤无固定管理级别的角色，包括课程接入角色。部门管理者须按目标任职节点的可用配置、组织管理范围及完整计划权限子集授撤自定义角色。人员停用或调动按原级别和部门范围判断。提供 expectedIds 时在锁后核对已保存的完整角色集合，不一致返回 409 USER_ROLES_CHANGED 且保留现有角色。",
         "responses": {
           "200": {
             "description": "成功",
@@ -682,7 +682,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IdsDTO"
+                "$ref": "#/components/schemas/UserRolesDTO"
               }
             }
           }
@@ -4679,6 +4679,14 @@
           "enabled": {
             "type": "boolean"
           },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32,
+            "description": "电话号码，未登记时为空。随人员列表读取权限返回。"
+          },
           "position": {
             "type": [
               "string",
@@ -4707,6 +4715,7 @@
           "departmentName",
           "enabled",
           "position",
+          "phone",
           "roles",
           "writable"
         ]
@@ -5633,6 +5642,35 @@
           "ids"
         ]
       },
+      "UserRolesDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "uniqueItems": true,
+            "description": "完整目标角色集合，空数组清空关联"
+          },
+          "expectedIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "uniqueItems": true,
+            "description": "可选的完整已读角色集合，空数组表示当时无角色，缺省时按常规整体替换"
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
       "RoleCreateDTO": {
         "type": "object",
         "additionalProperties": false,
@@ -5946,6 +5984,7 @@
               "DEPARTMENT_NOT_EMPTY",
               "ROLE_AVAILABILITY_IN_USE",
               "ROLE_INHERITANCE_CYCLE",
+              "USER_ROLES_CHANGED",
               "DEPARTMENT_NAME_CONFLICT",
               "APPLICATION_CODE_CONFLICT",
               "DATA_CONFLICT",

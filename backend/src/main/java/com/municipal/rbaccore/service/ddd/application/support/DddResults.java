@@ -55,13 +55,14 @@ public final class DddResults {
         .toList();
   }
 
-  /** 人员查询包含原职位和当前状态。 */
+  /** 人员目录保留原职位、电话号码和当前状态。 */
   public static UserResult person(User user, boolean writable) {
     UserResult result = new UserResult();
     result.setId(user.id());
     result.setUsername(user.username());
     result.setName(user.name());
     result.setPosition(user.position());
+    result.setPhone(user.phone());
     result.setDepartmentId(user.department().id());
     result.setDepartmentName(user.department().name());
     result.setEnabled(user.enabled());
