@@ -1,6 +1,6 @@
 import type { PermissionNode } from '../types/contracts'
 
-type PermissionLabel = Pick<PermissionNode, 'type'> & Partial<Pick<PermissionNode, 'code' | 'login'>>
+type PermissionLabel = Pick<PermissionNode, 'type'> & Partial<Pick<PermissionNode, 'code' | 'login' | 'includedInMenu'>>
 export type PermissionKey = PermissionNode['id'] | PermissionNode['code']
 export type PermissionTreeItem = Pick<PermissionNode, 'type' | 'code' | 'name' | 'enabled'>
   & { id: PermissionKey; parentId: PermissionKey | null }
@@ -33,18 +33,22 @@ export function isLoginPermission(node: { login?: boolean; code?: string }) {
 export function permissionKind(node: PermissionLabel, technical = false) {
   if (isLoginPermission(node)) return '登录资格'
   if (node.type === 'MENU') return '菜单'
+  if (!technical && node.includedInMenu) return '基础读取'
   return technical && node.type === 'API' ? 'API权限' : '按钮'
 }
 
-/** 根下分组只用于显示。保留原父级字段、编号和选择状态。 */
+/** 登录资格优先显示。旧 RBAC 登录根下的节点移到显示顶层，保留原父级和选择状态。 */
 export function permissionRows<Node extends PermissionTreeItem>(nodes: Node[]): PermissionRow<Node>[] {
   const login = nodes.find(isLoginPermission)
+  const managementLogin = login?.code === 'rbac.login'
+  const fallbackParent = managementLogin ? null : login?.id ?? null
   const ids = new Set(nodes.map(node => node.id))
   const children = new Map<PermissionKey | null, Node[]>()
   for (const node of nodes) {
-    const parent = node === login
+    const independent = node === login || (managementLogin && node.parentId === login?.id)
+    const parent = independent
       ? null
-      : node.parentId !== null && ids.has(node.parentId) ? node.parentId : login?.id ?? null
+      : node.parentId !== null && ids.has(node.parentId) ? node.parentId : fallbackParent
     const siblings = children.get(parent)
     if (siblings) siblings.push(node)
     else children.set(parent, [node])
@@ -62,9 +66,10 @@ export function permissionRows<Node extends PermissionTreeItem>(nodes: Node[]): 
       append(child, [...ancestors, node.id])
     }
   }
+  if (login) append(login, [])
   for (const root of children.get(null) || []) append(root, [])
   // 未保存的环仍可定位和改正，展示分支不写回草稿。
-  for (const node of nodes) append(node, login ? [login.id] : [])
+  for (const node of nodes) append(node, fallbackParent === null ? [] : [fallbackParent])
   return result.map(row => ({ ...row, hasChildren: branches.has(row.node.id) }))
 }
 

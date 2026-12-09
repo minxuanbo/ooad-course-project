@@ -27,6 +27,23 @@ test('TC-R32 仅已登记的登录权限置顶，目录父级与业务类型各�
   assert.equal(isLoginPermission({ code: 'LOGIN' }), false)
 })
 
+test('TC-R32 管理端登录独立置顶，菜单与旧登录根下的菜单都显示为同级', () => {
+  const nodes = flattenPermissions([
+    { id: 2, code: 'rbac.overview.menu', type: 'MENU' },
+    { id: 1, code: 'rbac.login', type: 'MENU', login: true, children: [
+      { id: 3, code: 'rbac.departments.menu', type: 'MENU', children: [
+        { id: 4, code: 'rbac.departments.create', type: 'BUTTON' },
+      ] },
+    ] },
+  ])
+  const rows = permissionRows(nodes)
+  assert.deepEqual(rows.map(({ node }) => node.id), [1, 2, 3, 4])
+  assert.deepEqual(rows.map(({ ancestors }) => ancestors), [[], [], [], [3]])
+  assert.equal(rows[0].hasChildren, false)
+  assert.equal(nodes[2].parentId, 1)
+  assert.equal(permissionKind({ type: 'BUTTON', includedInMenu: true }), '基础读取')
+})
+
 test('TC-R32 搜索展开匹配祖先，清除搜索恢复折叠，草稿错误节点仍可修改', () => {
   const nodes = [
     { id: 1, name: '登录', code: 'ENTER', login: true, parentId: null },

@@ -1174,7 +1174,7 @@ StructuredUserManagementService 读取目标任职、关系规则及当前权限
 
 ApplicationController适配分页、新增、PATCH和DELETE，ResourceController原GET /api/systems保持选择器数组。两策略分别实现searchSystems/createSystem/patchSystem/removeSystem。DDD仓储接收SearchCriteria.Systems并返回DomainPage<ApplicationSystem>，structured使用Spring Data Specification。两者分页均使用同一REPEATABLE_READ快照。新登记外部应用初始停用，编码稳定。PATCH启用在共同根锁内复核可信根直属有效五级及实际PATCH资格，并按当前已保存配置校验。两策略各自复用本策略的应用配置校验。停用保留资源和授权关系，接口继续执行完整维护者保护。
 
-管理准入按有效授权链是否覆盖 `POST /api/auth/login` 判断。首次授权用 `rbac.login` 作为目录根，七个业务菜单显式映射页面基础读取，按钮分别映射其实际操作。只授登录的用户进入空工作台。撤回登录资格后，旧 JWT 的管理本人查询也拒绝，退出保持幂等。维护者还须具备 K17、有效五级和可信根资格。树查询在同一快照标记登录与父菜单覆盖的基础读取，角色选权只保存显式选择的 ID。课程对象权限继续由课程系统负责。
+管理准入按有效授权链是否覆盖 `POST /api/auth/login` 判断。首次授权将 `rbac.login` 和七个业务菜单作为同级节点。业务菜单显式映射页面基础读取，按钮分别映射独立操作。只授登录的用户进入空工作台。撤回登录资格后，旧 JWT 的管理本人查询也拒绝，退出保持幂等。维护者还须具备 K17、有效五级和可信根资格。树查询在同一快照标记登录与父菜单覆盖的基础读取，角色选权只保存显式选择的 ID。课程对象权限继续由课程系统负责。
 
 外部身份目录使用Spring Data JPA专用投影和同条件计数；JpaIdentityDirectoryGateway不再直接持有EntityManager或拼接动态JPQL。投影属于技术读模型，不把DTO或JPA类型泄漏到领域仓储。装配选择器只扫描所选策略；StructuredImportService没有组件注解，须保留显式导入，不能误认为被重复注册。
 

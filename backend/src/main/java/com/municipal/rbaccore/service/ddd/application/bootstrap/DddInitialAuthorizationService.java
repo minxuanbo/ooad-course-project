@@ -65,7 +65,7 @@ public class DddInitialAuthorizationService implements AuthorizationBootstrapUse
                                       "rbac.roles.menu",
                                       "rbac.overview.menu")
                                   .contains(entry.getKey()),
-                              RbacCatalog.LOGIN_CODE,
+                              null,
                               true)),
               RbacCatalog.definitions().entrySet().stream()
                   .map(

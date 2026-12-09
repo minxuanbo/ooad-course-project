@@ -36,27 +36,31 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
   private static final String DEPARTMENTS = "/api/departments";
   private static final String PERMISSION_TREE = "/api/permissions/tree";
 
-  /** 首次目录的唯一根是登录资格，七个菜单保留独立权限编码。 */
+  /** 首次目录的登录资格与七个页面菜单保持同级。 */
   @Test
-  @DisplayName("TC-R32-A 新建 RBAC 权限树将七个菜单组织在登录资格下")
-  void R32_SeededRbacTreeHasLoginRoot() throws Exception {
+  @DisplayName("TC-R32-A 新建 RBAC 权限树的登录资格独立于七个菜单")
+  void R32_SeededRbacTreeHasSiblingLoginAndMenus() throws Exception {
     String admin = token("admin", ADMIN_PASSWORD);
     JsonNode roots = success(request("GET", PERMISSION_TREE, admin, null));
-    assertEquals(1, roots.size());
-    JsonNode login = roots.get(0);
+    assertEquals(8, roots.size());
+    JsonNode login = roots.valueStream()
+        .filter(node -> LOGIN_CODE.equals(node.path("code").asText()))
+        .findFirst()
+        .orElseThrow();
     assertEquals(LOGIN_CODE, login.get("code").asText());
     assertEquals("MENU", login.get("type").asText());
     assertTrue(login.path("login").booleanValue());
-    long loginId = login.get("id").longValue();
+    assertTrue(login.path("parentId").isNull());
+    assertEquals(0, login.path("children").size());
     Set<String> menus = new HashSet<>();
     Set<String> menuReads = new HashSet<>();
-    login
-        .get("children")
+    roots.valueStream()
+        .filter(menu -> !menu.path("login").asBoolean())
         .forEach(
             menu -> {
               assertTrue(menus.add(menu.get("code").asText()));
               assertEquals("MENU", menu.get("type").asText());
-              assertEquals(loginId, menu.get("parentId").longValue());
+              assertTrue(menu.path("parentId").isNull());
               assertTrue(menu.path("login").isBoolean());
               assertFalse(menu.get("login").booleanValue());
               menu.get("children")
@@ -253,19 +257,23 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
             TREE);
     List<Long> menuIds =
         jdbc.queryForList(
-            "SELECT id FROM permissions WHERE parent_id=? ORDER BY id", Long.class, loginId);
+            "SELECT id FROM permissions WHERE type='MENU' AND id<>? ORDER BY id", Long.class, loginId);
+    List<Long> originalLoginChildren =
+        jdbc.queryForList(
+            "SELECT id FROM permissions WHERE parent_id=?", Long.class, loginId);
     String loginType =
         jdbc.queryForObject("SELECT type FROM permissions WHERE id=?", String.class, loginId);
     String mapping = " FROM permission_apis WHERE permission_id=? AND api_id=?";
     int mapped =
         jdbc.queryForObject("SELECT count(*)" + mapping, Integer.class, personnelMenuId, treeApiId);
     try {
-      jdbc.update("UPDATE permissions SET parent_id=NULL WHERE parent_id=?", loginId);
+      menuIds.forEach(
+          menuId -> jdbc.update("UPDATE permissions SET parent_id=? WHERE id=?", loginId, menuId));
       jdbc.update("UPDATE permissions SET type='BUTTON' WHERE id=?", loginId);
       jdbc.update("DELETE" + mapping, personnelMenuId, treeApiId);
       assertTrue(bootstrap.initialize(TestProjectPaths.sources()).alreadyInitialized());
       assertEquals(
-          0,
+          menuIds.size(),
           jdbc.queryForObject(
               "SELECT count(*) FROM permissions WHERE parent_id=?", Integer.class, loginId));
       assertEquals(
@@ -274,7 +282,7 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
               "SELECT count(*)" + mapping, Integer.class, personnelMenuId, treeApiId));
       JsonNode roots =
           success(request("GET", PERMISSION_TREE, token("admin", ADMIN_PASSWORD), null));
-      assertEquals(8, roots.size());
+      assertEquals(1, roots.size());
       JsonNode login =
           roots
               .valueStream()
@@ -284,7 +292,7 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
       assertEquals("BUTTON", login.get("type").asText());
       assertTrue(login.path("login").booleanValue());
       JsonNode legacyTreeRead =
-          roots.valueStream()
+          login.path("children").valueStream()
               .filter(node -> PERSONNEL_MENU.equals(node.path("code").asText()))
               .flatMap(node -> node.path("children").valueStream())
               .filter(child -> "rbac.departments.tree.read".equals(child.path("code").asText()))
@@ -295,7 +303,11 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
     } finally {
       jdbc.update("UPDATE permissions SET type=? WHERE id=?", loginType, loginId);
       menuIds.forEach(
-          menuId -> jdbc.update("UPDATE permissions SET parent_id=? WHERE id=?", loginId, menuId));
+          menuId ->
+              jdbc.update(
+                  "UPDATE permissions SET parent_id=? WHERE id=?",
+                  originalLoginChildren.contains(menuId) ? loginId : null,
+                  menuId));
       if (mapped == 1) {
         jdbc.update(
             "INSERT IGNORE INTO permission_apis(permission_id,api_id) VALUES(?,?)",

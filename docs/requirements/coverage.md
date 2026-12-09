@@ -184,7 +184,7 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 ### R32 · 菜单与登录资格选权
 
-- **TC-R32-A/B/C。** 双策略 HTTP 验证新目录登录根、外部登录编码、未配置登录标记、旧回执复用、人员和部门菜单基础路由、细粒度只读兼容、缺按钮和越界拒绝。回读越界目标的角色集合确认无写入。 [目录、登录和菜单 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32PermissionNavigationHttpTest.java)
+- **TC-R32-A/B/C。** 双策略 HTTP 验证新目录登录与业务菜单同级、外部登录编码、未配置登录标记、旧回执复用、人员和部门菜单基础路由、细粒度只读兼容、缺按钮和越界拒绝。回读越界目标的角色集合确认无写入。 [目录、登录和菜单 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32PermissionNavigationHttpTest.java)
 - **TC-R32-D/E/G。** HTTP 验证只读角色摘要的名称、类型及跨应用登录标记。浏览器渲染使用固定响应验证登录优先、祖先保留、折叠、显式选择、只读兼容、授权刷新和失权数据清除。树与导航的白盒测试核对跨应用显示、统一入口和实际读取判定。 [角色已选名称 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32RolePermissionLabelsHttpTest.java) · [权限树渲染](../../frontend/render-tests/r32-permission-tree.spec.mjs) · [导航渲染](../../frontend/render-tests/r32-navigation.spec.mjs) · [树单元](../../frontend/tests/r32-permission-tree.test.mjs) · [导航单元](../../frontend/tests/r32-navigation.test.mjs)
 - **TC-R32-F。** 脚本测试核对课程首次生成的父级关系、非法父级、环及旧回执摘要。隔离 MySQL 回读 `LOGIN`、学期和教师菜单及其子项，并核对教师、学生的登录授予与原 API 映射。 [课程首次目录](../../scripts/tests/test_r32_course_permission_tree.py)
 

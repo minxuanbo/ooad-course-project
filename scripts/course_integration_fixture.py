@@ -67,14 +67,19 @@ def rbac_sql(*, r25=False):
             "VALUES(53,'course-login-only','课程通用登录资格',1,NULL,'GLOBAL_CUSTOM'),"
             "(54,'course-teacher-label','课程教师资格',1,NULL,'GLOBAL_CUSTOM'),"
             "(55,'course-student-label','课程学生资格',1,NULL,'GLOBAL_CUSTOM'),"
-            "(56,'r25-login-source','课程登录权限来源',1,NULL,'GLOBAL_CUSTOM');",
-            f"INSERT INTO role_permissions VALUES(56,{ids['LOGIN']}),"
+            "(56,'r25-login-source','课程登录权限来源',1,NULL,'GLOBAL_CUSTOM'),"
+            "(57,'r25-direct-login-only','仅课程登录',1,NULL,'GLOBAL_CUSTOM');",
+            f"INSERT INTO role_permissions VALUES(56,{ids['LOGIN']}),(57,{ids['LOGIN']}),"
             f"(54,{ids['LOGIN']}),(55,{ids['LOGIN']});",
             'INSERT INTO role_inheritance(role_id,parent_role_id) VALUES(53,56);',
             'INSERT INTO user_roles VALUES(7,51),(11,51),(12,50),(12,52),(13,50),(14,50),'
             '(15,52),(16,52),(17,50),(18,53),(19,53),(20,52),(21,50),(22,50),(23,51),(23,53),'
             '(24,50),(24,52),(25,50),(25,52),'
             '(26,50),(27,52),(28,52),(29,50),(30,54),(30,55),(31,53),(32,52);',
+            "INSERT INTO users(id,username,password_hash,name,department_id,enabled)"
+            " SELECT 33,'ui-user-33',password_hash,'仅课程登录验收员工',department_id,1"
+            " FROM users WHERE id=18;",
+            'INSERT INTO user_roles VALUES(33,57);',
             'UPDATE users SET enabled=0 WHERE id IN (26,27);',
             "UPDATE users SET phone='13900000018' WHERE id=18;",
             "UPDATE users SET phone='ui-user-24' WHERE id=25;",

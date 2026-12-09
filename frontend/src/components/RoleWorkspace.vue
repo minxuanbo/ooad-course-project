@@ -270,8 +270,8 @@ onUnmounted(() => {
             <option v-for="(name, type) in typeNames" :key="type" :value="type">{{ name }}</option>
           </select>
         </label>
-        <button class="primary" :disabled="busy">查询</button
-        ><button type="button" class="text-button" :disabled="busy" @click="resetFilters">
+        <button class="primary" :disabled="busy">查询</button>
+        <button type="button" class="text-button" :disabled="busy" @click="resetFilters">
           重置
         </button>
       </form>
@@ -335,9 +335,12 @@ onUnmounted(() => {
                 </button>
                 <button
                   v-if="canRoute('GET', '/roles/{id}/parents')"
-                  class="secondary"
+                  class="text-button"
+                  :disabled="saving"
                   @click="hierarchy = role"
-                >角色继承</button>
+                >
+                  角色继承
+                </button>
                 <button v-if="canDefine(role, 'PATCH', '/roles/{id}')"
                   class="text-button"
                   :disabled="saving"
@@ -359,7 +362,9 @@ onUnmounted(() => {
             </tr>
             <tr v-if="!rows.length">
               <td colspan="5" class="empty">
-                {{ busy ? '正在读取角色…' : error ? '角色读取失败' : '暂无匹配角色' }}
+                {{ busy ? '正在读取角色…' : error ? '角色读取失败' : department && !policyAllowed && !q && !enabled
+                    ? '没有可添加的角色。可在角色与权限中新建部门可用角色。'
+                    : '暂无匹配角色' }}
               </td>
             </tr>
           </tbody>
@@ -370,7 +375,7 @@ onUnmounted(() => {
         <AppIcon
           name="info"
         />{{ department
-          ? policyAllowed ? '本节点可授的角色。新配置仅作用于本节点。' : '从共享定义中选择可在本节点授予的角色。'
+          ? policyAllowed ? '本节点可授的角色。新配置仅作用于本节点。' : '先在角色与权限中新建部门可用角色，再在这里设为可用。员工角色需在人员列表中分配。'
           : '部门可用角色可配置给多个节点。角色定义和权限在各节点共用。' }}
       </div>
     </section>
@@ -566,6 +571,9 @@ td .text-button {
   justify-content: flex-end;
   gap: 8px;
   margin-bottom: 12px;
+}
+.department-role-catalog .toolbar > label {
+  margin: 0;
 }
 .department-role-catalog table {
   min-width: 610px;

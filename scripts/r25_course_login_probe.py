@@ -38,6 +38,11 @@ class CourseLoginProbe:
         with self.course_session('TC-R25-B 无课程档案', 12) as (_, user):
             assert {'teacher', 'student'}.issubset(user['roles'])
             assert user.get('number') is None and user.get('name') is None
+        label = 'TC-R25-B 仅有课程 LOGIN 且无 RBAC 师生角色和课程档案'
+        with self.course_session(label, 33) as (token, user):
+            assert user['roles'] == ['r25-direct-login-only'] and user['permissions'] == ['LOGIN'], label
+            for path in ('/teacher/courses', '/me/courses'):
+                self.request(f'{label} 拒绝 {path}', self.course, path, 403, token=token)
         with self.course_session('TC-R25-B 同时关联教师和学生', 31, teacher=31, student=33) as (_, user):
             assert user['roles'] == ['course-login-only']
 
