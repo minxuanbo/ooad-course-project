@@ -84,7 +84,7 @@ onUnmounted(() => generation.cancel())
 <template>
   <Modal
     :title="(department?.name || role?.name || '') + ' · 员工名单'"
-    drawer
+    wide
     @close="$emit('close')"
   >
     <p v-if="department" class="muted">角色调整按当前管理范围校验。</p>

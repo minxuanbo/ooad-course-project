@@ -275,7 +275,7 @@ onUnmounted(() => {
       ><span class="muted">刷新后才纳入新事件</span>
     </div>
   </section>
-  <Modal v-if="detail" title="日志详情" drawer @close="detail = null">
+  <Modal v-if="detail" title="日志详情" @close="detail = null">
     <div class="audit-detail-result" :class="{ denied: !detail.allowed }">
       <AppIcon name="shield" />
       <div>

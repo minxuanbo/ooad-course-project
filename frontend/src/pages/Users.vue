@@ -418,7 +418,7 @@ onUnmounted(() => generation.cancel())
     v-if="permissionsUser && mayViewEffectivePermissions"
     :key="permissionsUser.id"
     :title="permissionsUser.name + ' · 有效权限'"
-    drawer
+    wide
     @close="permissionsUser = null"
   >
     <EffectivePermissions :user-id="permissionsUser.id" />

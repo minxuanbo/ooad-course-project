@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { preview } from './prototype-alignment.fixture.mjs'
+import { expectCenteredDialog, preview } from './prototype-alignment.fixture.mjs'
 
-test('TC-R19 权限详情显示单操作真实映射并使用抽屉配置', async ({ page }) => {
+test('TC-R19 权限详情显示单操作真实映射并使用居中弹窗配置', async ({ page }) => {
   await preview(page)
   await page.goto('/resources')
   const tree = page.getByRole('list', { name: '权限目录节点' })
@@ -12,7 +12,7 @@ test('TC-R19 权限详情显示单操作真实映射并使用抽屉配置', asyn
   await tree.getByRole('button', { name: '查看人员角色 按钮', exact: true }).click()
   await expect(page.locator('.mapped-api')).toContainText('/api/users/{id}/roles')
   await page.getByRole('button', { name: '配置映射', exact: true }).click()
-  await expect(page.getByRole('dialog')).toHaveClass(/drawer/)
+  await expectCenteredDialog(page, page.getByRole('dialog'))
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'API资源', exact: true }).click()
   await expect(page.locator('tbody tr')).toHaveCount(20)

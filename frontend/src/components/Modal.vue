@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { inject, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { suspendedWorkspaceKey } from '../lib/workspaces.ts'
-defineProps({ title: String, busy: Boolean, drawer: Boolean })
+defineProps({ title: String, busy: Boolean, wide: Boolean })
 const emit = defineEmits(['close'])
 const dialog = ref<HTMLDialogElement | null>(null)
 const titleId = useId()
@@ -50,45 +50,21 @@ onUnmounted(() => {
   <dialog
     ref="dialog"
     class="management-dialog"
-    :class="{ drawer }"
+    :class="{ wide }"
     :aria-labelledby="titleId"
     tabindex="-1"
     @keydown="containTab"
     @cancel.prevent="!busy && emit('close')"
   >
-    <header class="dialog-heading">
-      <h2 :id="titleId">{{ title }}</h2>
-      <button aria-label="关闭" :disabled="busy" class="text-button" @click="emit('close')">
-        ×
-      </button>
-    </header>
-    <div class="modal-body"><slot /></div>
+    <div class="modal-frame">
+      <header class="dialog-heading">
+        <h2 :id="titleId">{{ title }}</h2>
+        <button aria-label="关闭" :disabled="busy" class="text-button" @click="emit('close')">
+          ×
+        </button>
+      </header>
+      <div class="modal-body"><slot /></div>
+      <div v-if="$slots.actions" class="modal-actions"><slot name="actions" /></div>
+    </div>
   </dialog>
 </template>
-<style scoped>
-.management-dialog.drawer {
-  position: fixed;
-  inset: 0 0 0 auto;
-  margin: 0;
-  width: min(760px, 100vw);
-  max-width: 100vw;
-  height: 100dvh;
-  max-height: 100dvh;
-  border-radius: 0;
-  padding: 0;
-  overflow: hidden;
-}
-.drawer .dialog-heading {
-  margin: 0;
-  padding: 22px 24px;
-}
-.drawer .dialog-heading h2,
-.drawer .dialog-heading button {
-  margin-bottom: 0;
-}
-.drawer .modal-body {
-  max-height: calc(100dvh - 86px);
-  overflow-y: auto;
-  padding: 24px;
-}
-</style>

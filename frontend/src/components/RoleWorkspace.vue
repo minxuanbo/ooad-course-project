@@ -225,7 +225,7 @@ onUnmounted(() => {
 <template>
   <component
     :is="department ? Modal : 'div'"
-    v-bind="department ? { title: department.name + ' · 可用角色', drawer: true } : {}"
+    v-bind="department ? { title: department.name + ' · 可用角色', wide: true } : {}"
     @close="$emit('close')"
   >
     <div :class="{ 'department-role-actions': department }">

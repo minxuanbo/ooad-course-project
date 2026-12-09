@@ -27,7 +27,7 @@ const rows = ref<Role[]>([])
 const q = ref('')
 const total = ref(0)
 const page = ref(0)
-const size = 20
+const size = 6
 const searching = ref(false)
 const searchError = ref('')
 const reading = new RequestGeneration()
@@ -122,7 +122,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Modal :title="`${role.name} · 角色继承`" drawer :busy="saving" @close="emit('close')">
+  <Modal :title="`${role.name} · 角色继承`" :busy="saving" @close="emit('close')">
     <p v-if="loading" role="status">正在读取角色继承…</p>
     <p v-else-if="loadError" class="error" role="alert">
       {{ loadError }}
@@ -171,12 +171,18 @@ onUnmounted(() => {
           </li>
         </ul>
         <Pagination :page="page" :total="total" :size="size" :busy="searching || saving" @change="search" />
-        <p v-if="confirmSave" role="status">保存会立即影响持有相关角色的员工。</p>
-        <button v-if="changed" class="primary" :disabled="saving" @click="save">
+      </section>
+    </template>
+
+    <template v-if="(loaded && writable) || saveError" #actions>
+      <p v-if="confirmSave" role="status">保存会立即影响持有相关角色的员工。</p>
+      <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
+      <footer class="dialog-actions">
+        <button class="secondary" :disabled="saving" @click="emit('close')">取消</button>
+        <button v-if="writable" class="primary" :disabled="!changed || saving" @click="save">
           {{ confirmSave ? '确认保存继承' : '保存继承' }}
         </button>
-      </section>
-      <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
+      </footer>
     </template>
   </Modal>
 </template>
@@ -192,11 +198,25 @@ section + section {
   gap: 10px;
   flex-wrap: wrap;
 }
+.hierarchy-search input {
+  flex: 1 1 200px;
+  min-width: 0;
+  width: auto;
+}
 .hierarchy-roles {
   padding: 0;
   list-style: none;
 }
 .hierarchy-roles li {
   padding: 6px 0;
+}
+.hierarchy-roles label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.hierarchy-roles input {
+  flex: none;
 }
 </style>

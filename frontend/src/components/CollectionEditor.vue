@@ -210,7 +210,7 @@ onUnmounted(() => {
 })
 </script>
 <template>
-  <Modal :title="title" :busy="saving" :drawer="kind !== 'roles'" @close="emit('close')">
+  <Modal :title="title" :busy="saving" :wide="kind !== 'roles'" @close="emit('close')">
     <p class="muted">账号、角色与资源状态独立。停用关联仍保留，且不贡献有效权限。</p>
     <p v-if="loading && !ready" role="status">正在读取完整已保存集合…</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -319,41 +319,43 @@ onUnmounted(() => {
         <p v-if="!readonly" class="muted">跨页已选项会完整保留；角色授予还受级别、人员范围和有效权限子集限制。</p>
       </div>
     </template>
-    <p v-if="accessDenied" class="error" role="alert">
-      权限或人员范围已变化，已禁用本次保存。请关闭弹窗并刷新列表后重新进入；草稿未提交。
-    </p>
-    <p v-if="confirmSave && !accessDenied" class="pending-query" role="alert">
-      {{ title }}：{{
-        kind === 'permissions'
-          ? '此为共享角色配置，将影响该角色全部持有者。'
-          : kind === 'apis'
-            ? '此为共享权限资源，将影响所有引用它的角色和用户。'
-            : '将整体替换该人员当前全部角色关联。'
-      }}{{
-        confirmEmpty ? '将撤销全部关联。' : `将保存完整的 ${selected.size} 项关联。`
-      }}请再次确认，提交后立即生效。
-    </p>
-    <footer class="dialog-actions">
-      <button class="secondary" :disabled="saving" @click="emit('close')">
-        {{ readonly ? '关闭' : '取消' }}
-      </button>
-      <button v-if="!readonly && !accessDenied"
-        class="primary"
-        :disabled="!ready || loading || saving"
-        :title="readonly ? '当前仅可查看，没有保存权限' : ''"
-        @click="save"
-      >
-        {{
-          saving
-            ? '保存中…'
-            : confirmEmpty
-              ? '确认撤销全部关联'
-              : confirmSave
-                ? '确认保存完整集合'
-                : '保存完整集合'
-        }}
-      </button>
-    </footer>
+    <template #actions>
+      <p v-if="accessDenied" class="error" role="alert">
+        权限或人员范围已变化，已禁用本次保存。请关闭弹窗并刷新列表后重新进入；草稿未提交。
+      </p>
+      <p v-if="confirmSave && !accessDenied" class="pending-query" role="alert">
+        {{ title }}：{{
+          kind === 'permissions'
+            ? '此为共享角色配置，将影响该角色全部持有者。'
+            : kind === 'apis'
+              ? '此为共享权限资源，将影响所有引用它的角色和用户。'
+              : '将整体替换该人员当前全部角色关联。'
+        }}{{
+          confirmEmpty ? '将撤销全部关联。' : `将保存完整的 ${selected.size} 项关联。`
+        }}请再次确认，提交后立即生效。
+      </p>
+      <footer class="dialog-actions">
+        <button class="secondary" :disabled="saving" @click="emit('close')">
+          {{ readonly ? '关闭' : '取消' }}
+        </button>
+        <button v-if="!readonly && !accessDenied"
+          class="primary"
+          :disabled="!ready || loading || saving"
+          :title="readonly ? '当前仅可查看，没有保存权限' : ''"
+          @click="save"
+        >
+          {{
+            saving
+              ? '保存中…'
+              : confirmEmpty
+                ? '确认撤销全部关联'
+                : confirmSave
+                  ? '确认保存完整集合'
+                  : '保存完整集合'
+          }}
+        </button>
+      </footer>
+    </template>
   </Modal>
 </template>
 
