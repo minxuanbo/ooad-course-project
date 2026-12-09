@@ -139,7 +139,7 @@ export interface paths {
         get: operations["getUserRoles"];
         /**
          * 整体替换人员角色
-         * @description 锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。全局自定义及应用预置角色仅可信根有效五级增删。部门自定义角色由所属或上级范围内领导按完整计划权限子集授撤。人员停用或调动按原级别和部门范围判断。
+         * @description 锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。应用预置角色仅可信根有效五级授撤。该管理员也可集中授撤默认自定义角色。部门管理者须按目标任职节点的可用配置、组织管理范围及完整计划权限子集授撤自定义角色。人员停用或调动按原级别和部门范围判断。
          */
         put: operations["replaceUserRoles"];
         post?: never;
@@ -178,7 +178,7 @@ export interface paths {
         };
         /**
          * 受限候选角色分页
-         * @description q匹配角色名称或编码。候选须启用，全部计划权限ID须属于本人集合，包含已登记停用外部应用的启用权限。先过滤再计数分页。非管理员不能修改本人、同级或上级。可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。全局及应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
+         * @description q匹配角色名称或编码。候选须启用，全部计划权限ID须属于本人集合，包含已登记停用外部应用的启用权限。先过滤再计数分页。非管理员不能修改本人、同级或上级。可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。应用预置角色须可信根有效五级。默认自定义角色由该管理员集中授撤，部门管理者按节点可用配置和人员管理范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
          */
         get: operations["listAssignableRoles"];
         put?: never;
@@ -204,7 +204,7 @@ export interface paths {
         head?: never;
         /**
          * 停用人员
-         * @description 仅接受enabled:false；保留角色和部门。停用后旧身份401，再登录401 LOGIN_FAILED；共根锁及完整K保护。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员；全局/应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
+         * @description 仅接受enabled:false；保留角色和部门。停用后旧身份401，再登录401 LOGIN_FAILED；共根锁及完整K保护。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员，仍按人员保护规则处理。
          */
         patch: operations["disableUser"];
         trace?: never;
@@ -219,7 +219,7 @@ export interface paths {
         get?: never;
         /**
          * 跨部门调动
-         * @description 原/目标部门都须在本人子树，保持同一用户，同事务只保留原节点和目标节点均适用的部门角色，调回不自动恢复，后续范围随归属变化；非管理员本人/同级/上级保护及双范围校验，根锁后重验。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员；全局/应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
+         * @description 原/目标部门都须在本人子树，保持同一用户，同事务撤下目的节点不再适用的历史部门角色，调回不自动恢复，后续范围随归属变化；非管理员本人/同级/上级保护及双范围校验，根锁后重验。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员，仍按人员保护规则处理。
          */
         put: operations["moveUser"];
         post?: never;
@@ -969,6 +969,8 @@ export interface components {
             /** @description 固定基础角色级别5/4/3/2/1，自定义为null；不可由HTTP编辑 */
             managementLevel: number | null;
             type: components["schemas"]["RoleType"];
+            /** @description 仅角色目录提供。表示自定义角色是否存在显式部门可用配置，用于对齐角色定义维护资格。 */
+            departmentAvailabilityConfigured?: boolean;
             ownerDepartmentId: number | null;
             applicationId: number | null;
             ownerDepartmentName: string | null;
@@ -1072,7 +1074,7 @@ export interface components {
             /** @description 明确完整集合；[]清空，重复/null/未知/越权项拒绝，整体成功或回滚 */
             ids: number[];
         };
-        /** @description 创建管理员专用 GLOBAL_CUSTOM 或可供部门配置的 DEPARTMENT_CUSTOM。后者由可信根有效五级管理员定义。部门可用关系经部门配置入口设置，历史归属字段仅用于已存在角色的读取和筛选。 */
+        /** @description 省略类型时创建默认自定义角色 GLOBAL_CUSTOM，兼容显式指定 DEPARTMENT_CUSTOM。两种存储类型均可由可信根有效五级管理员在部门节点配置可用关系。历史归属字段用于既有角色的读取和筛选。 */
         RoleCreateDTO: {
             /** @description 先去首尾空白，再校验非空及1—100字符；编码创建后不可改 */
             code: string;

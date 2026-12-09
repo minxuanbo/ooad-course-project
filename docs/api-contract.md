@@ -62,7 +62,7 @@ RBAC 首次授权为各菜单保存下列基础读取映射。
 
 资源维护、角色定义写入及日志要求共同根和具体API；部门角色定义/选权另限有效五级管理员。拥有相应读取API的主体可查询全组织角色列表或指定角色的已选权限。角色类型、启停、搜索及部门可用政策条件在数据库分页前应用。单操作不要求整组权限或完整K。即使误授日志API，非共同根仍拒绝。
 
-部门节点通过 GET /api/roles 的 availableToDepartmentId 查看当前节点可用角色，也可用 policyAllowed=false 查看待配置角色。角色页通过 POST /api/roles 创建共享定义，创建时可不带 ownerDepartmentId。PATCH /api/departments/{id} 接受 name，或互斥地接受 roleId 与 roleAllowed。角色配置要求可信根直属有效五级和部门 PATCH 权限。变更会改变适用性，且当前节点员工直接持有该角色或任何依赖它的下游角色时，返回 409 ROLE_AVAILABILITY_IN_USE。停用人员和已配置的停用角色同样计入。改名、启停、跨应用选权和人员授撤沿用原角色 ID 与各自接口。
+部门节点通过 GET /api/roles 的 availableToDepartmentId 查看当前节点可用角色，也可用 policyAllowed=false 查看待配置角色。角色页通过 POST /api/roles 创建共享定义，创建请求禁止携带 ownerDepartmentId。PATCH /api/departments/{id} 接受 name，或互斥地接受 roleId 与 roleAllowed。角色配置要求可信根直属有效五级和部门 PATCH 权限。移除节点可用关系时，若当前节点员工直接持有该角色或任何依赖它的下游角色，返回 409 ROLE_AVAILABILITY_IN_USE。历史部门角色新增关系会改变原运行适用性时，同样保留持有者保护。停用人员和已配置的停用角色同样计入。改名、启停、跨应用选权和人员授撤沿用原角色 ID 与各自接口。
 
 ### 2.3 精确目录与管理员保护 K
 
@@ -90,8 +90,8 @@ RBAC目录包含38个独立操作权限/API资源及7个菜单。角色继承读
 | --- | --- |
 | 人员查询 | 部门/角色/q/状态AND组合，q查姓名/工号；部门筛选按所选节点的直属或子树人员计算；同谓词total，越末页空items但保留total。writable取当前管理范围及人员保护结果，具体写入另验对应操作权限 |
 | 人员角色 | 详情读取按实际API返回完整已保存角色，含停用或不可再授项。候选要求目标在管理范围且可维护，只列启用角色，比较授予级别和所有已登记应用的完整有效Permission ID子集（含无API菜单）。保存在根锁后按新增/删除差集重验，不可改项可原样保留 |
-| 人员保护 | 非系统管理员不能改本人、同级、上级；自定义角色不冻结持有人；全局/应用关联仍仅管理员增删，部门关联按目标部门政策、领导范围及权限子集授撤；系统管理员仍受实际API、范围与完整K限制。停用保留部门/角色，旧请求401，再登录LOGIN_FAILED；调动双范围，保持同一用户并同事务撤下不适用部门角色，其他角色保留 |
-| 角色定义 | 新建 GLOBAL_CUSTOM 或 DEPARTMENT_CUSTOM 启用空权限角色，省略 type 使用 GLOBAL_CUSTOM。新建请求携带 ownerDepartmentId 返回 400。既有历史归属仍可读取及筛选。内置及应用预置由独立初始化创建。编码稳定，改名和停用保留权限关联 |
+| 人员保护 | 非系统管理员不能改本人、同级、上级；自定义角色不冻结持有人；应用预置由可信根有效五级管理员授撤。自定义角色可集中授撤或按节点可用配置委派，委派受目标部门、操作者范围和权限子集约束；系统管理员仍受实际API、范围与完整K限制。停用保留部门/角色，旧请求401，再登录LOGIN_FAILED；调动双范围，保持同一用户并同事务撤下不再适用的历史部门角色，其他角色保留 |
+| 角色定义 | 新建启用的空权限自定义角色，省略 type 使用 GLOBAL_CUSTOM，兼容已有调用显式指定 DEPARTMENT_CUSTOM。两种存量类型均可配置节点可用关系。新建请求携带 ownerDepartmentId 返回 400。既有历史归属仍可读取及筛选。角色目录返回的 departmentAvailabilityConfigured 标记存在显式节点配置，页面据此对齐定义维护资格。内置及应用预置由独立初始化创建。编码稳定，改名和停用保留权限关联 |
 | 角色继承 | 读取直接及可达父角色。可信根直属有效五级可原子替换父集合，根锁内检查环与最后维护者。 |
 | 角色选权 | 直接ids独立选择，不自动补祖先/后代；可组合所有已登记应用的启用权限，空集撤销，未知/重复/停用权限拒绝；Permission—API映射跨系统仍拒绝 |
 | 资源树 | 父子同系统、无环，仅MENU可有子；仅parentId/type/enabled，系统/code/name只读 |
@@ -141,7 +141,7 @@ clientIp沿过滤器→最小安全事件→持久化→Result/VO完整传递；
 | 409 DATA_CONFLICT / LAST_ADMIN_REQUIRED | 唯一性/并发冲突或写后无完整维护者，全回滚 |
 | 500 INTERNAL_ERROR | 安全内部错误，带requestId，不泄露SQL/栈/请求体/秘密 |
 
-管理业务 API 先检查身份、当前登录资格、实际方法与路径，再核对路由目标范围，随后解析输入。缺身份返回 401，缺实际 API 或已知目标越界返回 403，获准后的格式不合规返回 400。依赖请求体的引用和业务约束在用例中校验，写入在根锁后重验资格并保护完整 K。直接外系统目标或目录返回 403，已获本系统目标但提交跨系统关联返回 400，未知关联 ID 返回 400，已获范围直接目标未知返回 404。全局自定义及应用预置角色的候选及提交要求可信根有效五级。局部领导须在管理范围内按目标员工的任职部门政策和人员保护规则授撤。历史子树兼容项仍要求可管理旧所属节点。全部分类检查完整计划权限子集，已登记停用外部应用的启用权限也纳入检查。 [入口与事务位置](backend-design.md#102-请求入口业务复核与审计)
+管理业务 API 先检查身份、当前登录资格、实际方法与路径，再核对路由目标范围，随后解析输入。缺身份返回 401，缺实际 API 或已知目标越界返回 403，获准后的格式不合规返回 400。依赖请求体的引用和业务约束在用例中校验，写入在根锁后重验资格并保护完整 K。直接外系统目标或目录返回 403，已获本系统目标但提交跨系统关联返回 400，未知关联 ID 返回 400，已获范围直接目标未知返回 404。应用预置角色的候选及提交要求可信根有效五级。该管理员也可集中授撤默认自定义角色。局部领导须在管理范围内按目标员工的任职部门可用配置和人员保护规则授撤自定义角色。历史子树兼容项仍要求可管理旧所属节点。全部分类检查完整计划权限子集，已登记停用外部应用的启用权限也纳入检查。 [入口与事务位置](backend-design.md#102-请求入口业务复核与审计)
 
 ## 5. 评审及变更
 
@@ -161,9 +161,9 @@ GET /api/overview在同一快照聚合范围人数、启停人数、有效组织
 
 八项可选端点为POST /auth/login、POST /auth/logout、GET /auth/me、GET /auth/permissions/{permission}、GET /auth/departments、GET /auth/departments/{departmentId}/users、GET /auth/api-permissions/{operationId}及GET /auth/users/{userId}。以APP_IDENTITY_ENABLED开启，成功响应不包装data，错误保持稳定code/message/requestId。账号本地工号/手机号规则沿用，systems只接收一个已登记外部应用；RBAC管理端仍使用原入口及准入。system响应字段为服务端受众，应用停用、账号停用或授权撤回均在下一请求生效。
 
-角色代码全局唯一，权限可跨应用。DEPARTMENT_CUSTOM 优先使用当前部门显式政策，没有显式记录时只兼容既有有效历史归属子树。新角色空配置时只可维护定义。目录包含停用应用供维护。外部应用启停时同步写入enabled和connectionStatus，外部登录、短码及API路由逐请求同时检查enabled与CONNECTED。API类型权限须非空映射且所有路由同系统启用才导出短码。菜单、按钮可以不映射API，独立控制展示和登录资格。不同应用同名短码分别计算，受众隔离。RBAC完整维护者K仍覆盖原17项管理路由。
+角色代码全局唯一，权限可跨应用。历史 DEPARTMENT_CUSTOM 优先使用任职部门显式配置，缺少显式记录时兼容既有有效历史归属子树。默认 GLOBAL_CUSTOM 的节点配置控制部门管理者的授撤资格，已授权限仍按角色和应用实际状态判断。目录包含停用应用供维护。外部应用启停时同步写入enabled和connectionStatus，外部登录、短码及API路由逐请求同时检查enabled与CONNECTED。API类型权限须非空映射且所有路由同系统启用才导出短码。菜单、按钮可以不映射API，独立控制展示和登录资格。不同应用同名短码分别计算，受众隔离。RBAC完整维护者K仍覆盖原17项管理路由。
 
-GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护及撤销资格锁定的已授项。整体替换在根锁后按实际差集校验，原样保留无需重新授予。全局自定义和应用预置只由可信根有效五级管理员增删。调动保留在原节点和目标节点均适用的部门角色，其余部门关联同事务撤下。调回或调往允许节点后，需要另行授予已经撤下的角色。
+GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护及撤销资格锁定的已授项。整体替换在根锁后按实际差集校验，原样保留无需重新授予。应用预置只由可信根有效五级管理员授撤。默认自定义角色可由该管理员集中授撤，也可由获得节点委派的部门管理者按范围授撤。调动保留在原节点和目标节点均适用的历史部门角色，其余历史部门角色关联同事务撤下。调回或调往允许节点后，需要另行授予已经撤下的角色。
 
 老师课程业务端点及外部业务审计协议不属于RBAC业务OpenAPI；完整本地接入与外部依赖另见[接入说明](course-integration.md)。
 
@@ -203,8 +203,8 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 人员授权 | `PUT /api/users/{id}/roles` | 整体替换人员角色 | IdsDTO | UserWithRolesVO |
 | 人员授权 | `PATCH /api/users/{id}/status` | 停用人员 | UserDisableDTO | UserWithRolesVO |
 | 人员授权 | `PUT /api/users/{id}/department` | 跨部门调动 | UserDepartmentDTO | UserWithRolesVO |
-| 角色与权限、部门节点 | `GET /api/roles` | 全组织目录或按当前节点精确筛选部门自定义角色 | 路径/query/无body，见规范 | RolePageVO |
-| 角色与权限、应用配置 | `POST /api/roles` | 创建共享角色定义；应用内创建保留原管理员专用标记 | RoleCreateDTO | RoleVO |
+| 角色与权限、部门节点 | `GET /api/roles` | 全组织目录或按当前节点筛选已设为可用及待配置的自定义角色 | 路径/query/无body，见规范 | RolePageVO |
+| 角色与权限、应用配置 | `POST /api/roles` | 创建共享自定义角色定义，应用内及角色页使用同一接口 | RoleCreateDTO | RoleVO |
 | 角色与权限、部门节点 | `PATCH /api/roles/{id}` | 改名或启停角色 | RolePatchDTO | RoleVO |
 | 角色与权限、部门节点 | `GET /api/roles/{id}/permissions` | 完整直接权限集合 | 路径/query/无body，见规范 | RolePermissionsVO |
 | 角色与权限、部门节点 | `PUT /api/roles/{id}/permissions` | 整体替换角色权限 | IdsDTO | RolePermissionsVO |
@@ -262,7 +262,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 应用配置 | 操作 | 请求 | 成功data |
 | --- | --- | --- | --- |
 | 当前配置 | GET /api/systems/{id}/onboarding | 路径id | OnboardingSnapshotVO |
-| 新增全局自定义角色 | POST /api/roles | RoleCreateDTO | RoleVO |
+| 新增自定义角色 | POST /api/roles | RoleCreateDTO | RoleVO |
 | 只读导入 | POST /api/systems/{id}/onboarding/import | OnboardingImportDTO | OnboardingImportVO |
 | 可选诊断 | POST /api/systems/{id}/onboarding/check | OnboardingCheckDTO | OnboardingReportVO |
 | 保存配置或兼容保存并启用 | POST /api/systems/{id}/onboarding/complete | OnboardingCompleteDTO | OnboardingSnapshotVO |

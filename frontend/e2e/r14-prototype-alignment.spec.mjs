@@ -38,6 +38,6 @@ test('TC-R14 大目录保留停用应用，管理员可新建独立共享角色�
   await page.getByLabel('角色名称',{exact:true}).fill('工程资料查看')
   await page.getByRole('button',{name:'保存',exact:true}).click()
   await expect.poll(()=>writes.length).toBe(1)
-  expect(writes[0].type).toBe('DEPARTMENT_CUSTOM')
+  expect(writes[0]).not.toHaveProperty('type')
   expect(writes[0]).not.toHaveProperty('ownerDepartmentId')
 })

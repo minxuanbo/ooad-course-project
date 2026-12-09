@@ -355,7 +355,7 @@ public class StructuredUserManagementService implements UserManagementUseCase {
                   builder.le(root.get("managementLevel"), operator.level()))
               : builder.or(
                   builder.le(root.get("managementLevel"), operator.level()),
-                  builder.and(departmentRole, departmentAllowed)),
+                  builder.and(RoleDepartmentPredicates.custom(root), departmentAllowed)),
           builder.or(builder.not(departmentRole), departmentAllowed),
           builder.not(builder.exists(forbidden)),
           unsafeHierarchy.isEmpty()
@@ -372,7 +372,7 @@ public class StructuredUserManagementService implements UserManagementUseCase {
     return RoleResultMapping.result(role);
   }
 
-  /** 删除关联校验级别与完整子集；全局及应用角色限管理员，部门角色另按领导及所属范围裁决。 */
+  /** 删除关联校验级别与完整子集；自定义角色的委派按目标部门挂载和管理范围裁决。 */
   private boolean canRemove(
       RoleEntity role,
       StructuredPersonnelAuthority.AuthoritySnapshot actor,
@@ -383,7 +383,7 @@ public class StructuredUserManagementService implements UserManagementUseCase {
       Long departmentId) {
     Integer level = role.getManagementLevel();
     boolean departmental = false;
-    if (role.getType() == RoleType.DEPARTMENT_CUSTOM) {
+    if (role.getType().custom()) {
       Boolean configured = role.getDepartmentRules().get(departmentId);
       departmental = configured != null
           ? configured && manageableOwners.contains(departmentId)

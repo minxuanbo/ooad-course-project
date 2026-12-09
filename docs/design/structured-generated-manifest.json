@@ -243,7 +243,14 @@
         "type",
         "ownerDepartment",
         "departmentRules"
-      ]
+      ],
+      "administrator": {
+        "role": "authority",
+        "type": "StructuredPersonnelAuthority",
+        "methods": [
+          "snapshot"
+        ]
+      }
     }
   },
   {

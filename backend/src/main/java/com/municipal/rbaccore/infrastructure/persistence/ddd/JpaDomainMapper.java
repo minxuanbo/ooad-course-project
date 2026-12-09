@@ -103,6 +103,11 @@ final class JpaDomainMapper {
 
   /** 人员分页只取角色状态和基础级别，不递归读取权限图。 */
   static Role roleSummary(RoleEntity row) {
+    return roleSummary(row, Map.of());
+  }
+
+  /** 角色目录带上节点关系，保持对权限集合的轻量读取。 */
+  static Role roleSummary(RoleEntity row, Map<Long, Boolean> departmentRules) {
     return new Role(
         row.getId(),
         row.getCode(),
@@ -112,7 +117,8 @@ final class JpaDomainMapper {
         Set.of(),
         Role.Type.valueOf(row.getType().name()),
         row.getOwnerDepartment() == null ? null : department(row.getOwnerDepartment()),
-        row.getApplication() == null ? null : system(row.getApplication()));
+        row.getApplication() == null ? null : system(row.getApplication()),
+        departmentRules);
   }
 
   /** 角色写入和授权策略使用角色的完整直接关联。 */

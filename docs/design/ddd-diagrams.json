@@ -288,6 +288,7 @@
         "- departmentRules: Map<Long, Boolean>"
       ],
       "methods": [
+        "+ isCustom(): boolean",
         "+ applicable(departmentId, legacyAncestors): boolean",
         "+ legacyApplies(ancestors): boolean",
         "+ changeDepartmentAvailability(…): DepartmentAvailability"

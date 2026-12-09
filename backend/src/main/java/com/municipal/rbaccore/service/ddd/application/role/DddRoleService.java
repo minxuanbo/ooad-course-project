@@ -52,11 +52,20 @@ public class DddRoleService implements RoleUseCase {
     }
   }
 
-  /** 根门禁已在锁后校验，部门角色定义另查当前有效五级。 */
-  private void requireDefinition(CurrentIdentity actor, Role.Type type) {
-    if (type != Role.Type.DEPARTMENT_CUSTOM) return;
+  /** 根门禁已在锁后校验，涉及部门委派的角色定义另查当前有效五级。 */
+  private void requireAdministratorLevel(CurrentIdentity actor) {
     if (users.find(new User.Key(actor.id())).orElseThrow(BusinessException::unauthorized).level()
-        != Role.ADMIN_LEVEL) throw BusinessException.scopeDenied();
+        != Role.ADMIN_LEVEL) {
+      throw BusinessException.scopeDenied();
+    }
+  }
+
+  /** 已挂载共享定义和历史部门定义遵守同一维护级别。 */
+  private void requireDefinition(CurrentIdentity actor, Role role) {
+    if (role.type() == Role.Type.DEPARTMENT_CUSTOM
+        || (role.isCustom() && !role.departmentRules().isEmpty())) {
+      requireAdministratorLevel(actor);
+    }
   }
 
   /** 在同一数据库快照查询角色条目及总数。 */
@@ -85,10 +94,17 @@ public class DddRoleService implements RoleUseCase {
                 ancestors,
                 query.isPolicyAllowed()));
     return new RolePageResult(
-        page.items().stream().map(DddResults::role).toList(),
+        page.items().stream().map(this::listedRole).toList(),
         page.total(),
         page.page(),
         page.size());
+  }
+
+  /** 目录附带节点配置事实，供页面按当前角色维护资格展示操作。 */
+  private RoleResult listedRole(Role role) {
+    RoleResult result = DddResults.role(role);
+    result.setDepartmentAvailabilityConfigured(role.isCustom() && !role.departmentRules().isEmpty());
+    return result;
   }
 
   /** 读回已选的显式权限，停用项目也可用于识别与撤销。 */
@@ -107,7 +123,7 @@ public class DddRoleService implements RoleUseCase {
         actor -> {
           Role created;
           if (command.getType() == RoleType.DEPARTMENT_CUSTOM) {
-            requireDefinition(actor, Role.Type.DEPARTMENT_CUSTOM);
+            requireAdministratorLevel(actor);
             created = Role.departmental(command.getCode(), command.getName());
           } else created = Role.custom(command.getCode(), command.getName(), null);
           return DddResults.role(roles.save(created));
@@ -121,7 +137,7 @@ public class DddRoleService implements RoleUseCase {
         header,
         actor -> {
           Role current = role(id);
-          requireDefinition(actor, current.type());
+          requireDefinition(actor, current);
           return DddResults.role(
               roles.save(current.revise(command.getName(), command.getEnabled())));
         });
@@ -135,7 +151,7 @@ public class DddRoleService implements RoleUseCase {
         header,
         actor -> {
           Role role = role(id);
-          requireDefinition(actor, role.type());
+          requireDefinition(actor, role);
           Permission.Selection requested = new Permission.Selection(command.getIds());
           Set<Permission> selected = permissions.select(requested);
           return selection(

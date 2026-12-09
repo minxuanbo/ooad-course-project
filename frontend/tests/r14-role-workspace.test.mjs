@@ -10,7 +10,7 @@ test('TC-R14 部门读取自身可用角色并只写单条关系', async () => {
   }, { id: 2, name: '工程部' })
   await run('load()')
   let query = new URLSearchParams(requests.at(-1).path.split('?')[1])
-  assert.equal(query.get('type'), 'DEPARTMENT_CUSTOM')
+  assert.equal(query.has('type'), false)
   assert.equal(query.get('availableToDepartmentId'), '2')
   assert.equal(query.get('policyAllowed'), 'true')
   await run('togglePolicyList()')
@@ -37,23 +37,15 @@ test('TC-R14 全组织角色目录可筛选全部类型并默认新建共享角�
   assert.equal(query.get('type'), 'APPLICATION_PRESET')
   assert.equal(query.has('availableToDepartmentId'), false)
   assert.deepEqual(JSON.parse(JSON.stringify(requests.find((item) => item.method === 'POST').body)), {
-    code: 'global-read', name: '全局查看', type: 'DEPARTMENT_CUSTOM',
+    code: 'global-read', name: '全局查看',
   })
   assert.equal(requests.some(({ path }) => path.startsWith('/departments')), false)
 })
 
-test('TC-R14 角色页仍可创建管理员专用角色', async () => {
-  const writes = []
-  const run = workspace(async (_path, method, body) => {
-    if (method === 'POST') writes.push(body)
-    return { items: [], total: 0 }
-  })
+test('TC-R14 新建角色表单不区分自定义角色类型', () => {
+  const run = workspace(async () => ({ items: [], total: 0 }))
   run('edit()')
-  run("form.value.code = 'admin-only'; form.value.name = '管理员专用'; form.value.type = 'GLOBAL_CUSTOM'")
-  await run('save()')
-  assert.deepEqual(JSON.parse(JSON.stringify(writes)), [
-    { code: 'admin-only', name: '管理员专用', type: 'GLOBAL_CUSTOM' },
-  ])
+  assert.equal(run("Object.hasOwn(form.value, 'type')"), false)
 })
 
 test('TC-R14 部门角色定义资格与读取能力分开，局部领导没有写入口', () => {
@@ -70,6 +62,8 @@ test('TC-R14 全组织目录维护已有部门角色同样要求可信根和有�
   assert.equal(run(configuration), true)
   run('session.me.user.managementLevel = 4')
   assert.equal(run(configuration), false)
+  assert.equal(run("canDefine({type: 'GLOBAL_CUSTOM', departmentAvailabilityConfigured: true}, 'PATCH', '/roles/{id}')"), false)
+  assert.equal(run("canDefine({type: 'GLOBAL_CUSTOM', departmentAvailabilityConfigured: false}, 'PATCH', '/roles/{id}')"), true)
   run('session.me.user.managementLevel = 5; session.me.user.globalScope = false')
   assert.equal(run(configuration), false)
 })

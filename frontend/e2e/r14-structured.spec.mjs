@@ -22,8 +22,7 @@ test('TC-R14 角色键盘流程、焦点约束及共享修改取消/持久化', 
   await page.keyboard.press('Tab')
   await expect(dialog.getByLabel('角色名称')).toBeFocused()
   await page.keyboard.insertText('验收角色' + run)
-  await page.keyboard.press('Tab')
-  await expect(dialog.getByRole('combobox', { name: '角色类型', exact: true })).toBeFocused()
+  await expect(dialog.getByRole('combobox', { name: '角色类型', exact: true })).toHaveCount(0)
   await page.keyboard.press('Tab')
   await expect(dialog.getByRole('button', { name: '取消', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
@@ -73,7 +72,7 @@ test('TC-R14 一个共享角色可配置给两个部门并独立移除', async (
   await form.getByRole('button', { name: '保存', exact: true }).click()
   await expect(form).toBeHidden()
   const role = (await api(page, '/roles?' + new URLSearchParams({ q: code }))).items[0]
-  expect(role).toMatchObject({ code, type: 'DEPARTMENT_CUSTOM', ownerDepartmentId: null })
+  expect(role).toMatchObject({ code, type: 'GLOBAL_CUSTOM', ownerDepartmentId: null })
 
   await nav(page, '部门管理')
   for (const department of ['工程部', '财务部']) {
@@ -124,6 +123,7 @@ async function openPolicy(page, department) {
 /** 从抽屉查询共享角色，具体行断言等待对应分页结果。 */
 async function searchPolicy(drawer, code) {
   const input = drawer.getByLabel('搜索角色', { exact: true })
+  await expect(drawer.getByRole('button', { name: '查询', exact: true })).toBeEnabled()
   await input.fill(code)
   await input.press('Enter')
   await expect(drawer.getByRole('row').filter({ hasText: code })).toBeVisible()

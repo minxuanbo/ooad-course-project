@@ -73,7 +73,10 @@ public class JpaRoleRepositoryAdapter implements RoleRepository {
         specification,
         criteria.page(),
         criteria.size(),
-        page -> page.stream().map(JpaDomainMapper::roleSummary).toList());
+        page ->
+            page.stream()
+                .map(row -> JpaDomainMapper.roleSummary(row, row.getDepartmentRules()))
+                .toList());
   }
 
   /** 关系变更要保护节点内每一条持有记录。 */

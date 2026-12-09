@@ -44,6 +44,35 @@ class R15DepartmentAvailableRolesHttpTest extends OrganizationManagementHttpFixt
     assertEquals(403, grant(admin, 4, List.of(3L, role)).getStatusCode().value());
   }
 
+  /** 新版角色创建不选类型，部门挂载后负责人才能在目标部门内授予。 */
+  @Test
+  @DisplayName("TC-R15 自定义角色由部门挂载开放委派")
+  void R15_delegatesDefaultCustomRoleByDepartment() {
+    String admin = token(1);
+    String manager = token(2);
+    ResponseEntity<JsonNode> created = call(HttpMethod.POST, ROLES, admin,
+        Map.of("code", "shared-default", "name", "自定义共享角色"));
+    assertEquals(201, created.getStatusCode().value());
+    long role = created.getBody().path("data").path("id").asLong();
+    assertTrue(catalog(admin, 2, false).contains(role));
+    assertTrue(candidateIds(admin, 4).contains(role));
+    assertFalse(candidateIds(manager, 4).contains(role));
+    assertEquals(403, grant(manager, 4, List.of(3L, role)).getStatusCode().value());
+    assertEquals(204, changeAvailability(admin, 2, role, true).getStatusCode().value());
+    JsonNode mounted = call(HttpMethod.GET, ROLES + "?q=shared-default", admin, null)
+        .getBody().path("data").path("items").get(0);
+    assertTrue(mounted.path("departmentAvailabilityConfigured").asBoolean());
+    assertTrue(catalog(admin, 2, true).contains(role));
+    assertFalse(catalog(admin, 3, true).contains(role));
+    assertTrue(candidateIds(manager, 4).contains(role));
+    assertEquals(200, grant(manager, 4, List.of(3L, role)).getStatusCode().value());
+    assertEquals(409, changeAvailability(admin, 2, role, false).getStatusCode().value());
+    assertEquals(200, grant(manager, 4, List.of(3L)).getStatusCode().value());
+    assertEquals(204, changeAvailability(admin, 2, role, false).getStatusCode().value());
+    assertFalse(candidateIds(manager, 4).contains(role));
+    assertTrue(candidateIds(admin, 4).contains(role));
+  }
+
   /** 同一角色可配置给两个节点，子部门不自动继承新的节点配置。 */
   @Test
   @DisplayName("TC-R15 多部门可配置同一角色，未配置的子部门不可新授")

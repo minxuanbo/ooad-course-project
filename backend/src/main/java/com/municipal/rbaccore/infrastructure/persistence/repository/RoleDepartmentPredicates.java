@@ -44,8 +44,13 @@ public final class RoleDepartmentPredicates {
     if (departmentId == null) return builder.conjunction();
     Predicate applicable = allowed(role, query, builder, departmentId, legacyOwners);
     return builder.and(
-        builder.equal(role.get("type"), RoleType.DEPARTMENT_CUSTOM),
+        custom(role),
         policyAllowed ? applicable : builder.not(applicable));
+  }
+
+  /** 自定义目录同时保留当前定义和历史部门类型。 */
+  public static Predicate custom(Root<RoleEntity> role) {
+    return role.get("type").in(RoleType.GLOBAL_CUSTOM, RoleType.DEPARTMENT_CUSTOM);
   }
 
   /** 为可空旧外键返回确定布尔值，供已配置和未配置两种分页筛选使用。 */

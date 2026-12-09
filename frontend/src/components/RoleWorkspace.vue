@@ -20,14 +20,14 @@ const departmentRoleType = 'DEPARTMENT_CUSTOM'
 const globalRoleType = 'GLOBAL_CUSTOM'
 const members = ref<Role | null>(null), roleType = ref<Role['type'] | ''>('')
 const policyAllowed = ref(true), policyError = ref('')
-const typeNames = { SYSTEM_BUILTIN: '系统内置', APPLICATION_PRESET: '应用预置', DEPARTMENT_CUSTOM: '部门可用角色', GLOBAL_CUSTOM: '管理员专用角色' }
+const typeNames = { SYSTEM_BUILTIN: '系统内置', APPLICATION_PRESET: '应用预置', DEPARTMENT_CUSTOM: '历史部门角色', GLOBAL_CUSTOM: '自定义角色' }
 const isAdministrator = () => session.me?.user.globalScope && session.me?.user.managementLevel === 5
 
 /** 共享角色定义的维护权限在两个入口相同。 */
 function canDefine(role: Role, method: HttpMethod, path: string) {
   if (!canRoute(method, path, true)) return false
-  if (props.department && role.type !== departmentRoleType) return false
-  return role.type !== departmentRoleType || isAdministrator()
+  const departmentManaged = role.type === departmentRoleType || role.departmentAvailabilityConfigured
+  return !departmentManaged || isAdministrator()
 }
 
 /** 角色定义从全组织角色页创建。 */
@@ -46,7 +46,7 @@ const rows = ref<Role[]>([]),
   assigning = ref<Role | null>(null),
   hierarchy = ref<Role | null>(null),
   saving = ref(false)
-const form = ref({ code: '', name: '', enabled: true, type: globalRoleType as Role['type'] }),
+const form = ref({ code: '', name: '', enabled: true }),
   actionError = ref('')
 const confirmChange = ref(false)
 const actionDenied = ref(false)
@@ -63,7 +63,7 @@ async function load(next = 0) {
   try {
     const result = await api(queryPath('/roles', {
       page: next, size: 20, q: q.value.trim(), enabled: enabled.value || undefined,
-      type: props.department ? departmentRoleType : roleType.value || undefined,
+      type: props.department ? undefined : roleType.value || undefined,
       availableToDepartmentId: props.department?.id,
       policyAllowed: props.department ? policyAllowed.value : undefined,
     }))
@@ -85,7 +85,6 @@ function edit(role: Role | null = null) {
     code: role?.code || '',
     name: role?.name || '',
     enabled: role?.enabled ?? true,
-    type: role?.type ?? (isAdministrator() ? departmentRoleType : globalRoleType),
   }
   actionError.value = ''
   actionDenied.value = false
@@ -126,16 +125,12 @@ async function configureDepartment(role: Role, allowed: boolean) {
   }
 }
 
-function canSaveCreation() {
-  return canCreateRole() && (form.value.type !== departmentRoleType || isAdministrator())
-}
-
 /** 自定义角色只能创建空权限定义，级别不接收用户输入。 */
 async function save() {
   const role = editing.value
   if (actionDenied.value || saving.value || !role) return
   const creating = role.create
-  if (creating ? !canSaveCreation() : !canDefine(role, 'PATCH', '/roles/{id}')) return
+  if (creating ? !canCreateRole() : !canDefine(role, 'PATCH', '/roles/{id}')) return
   if (!creating && !confirmChange.value) {
     confirmChange.value = true
     return
@@ -145,9 +140,7 @@ async function save() {
   try {
     const name = form.value.name.trim()
     if (role.create) {
-      const type = form.value.type
-      if (type !== globalRoleType && type !== departmentRoleType) return
-      await api('/roles', 'POST', { code: form.value.code.trim(), name, type })
+      await api('/roles', 'POST', { code: form.value.code.trim(), name })
     } else {
       await api(`/roles/${role.id}`, 'PATCH', { name, enabled: form.value.enabled })
     }
@@ -299,8 +292,12 @@ onUnmounted(() => {
               <td class="mono">{{ role.code }}</td>
               <td>
                 <span class="badge" :class="{ blue: role.managementLevel }">{{
-                  levels[role.managementLevel ?? 0] || typeNames[role.type] || '自定义'
-                }}</span><small v-if="role.ownerDepartmentName" class="role-owner">历史范围 · {{ role.ownerDepartmentName }}及下级</small><small v-else-if="role.applicationName" class="role-owner">{{ role.applicationName }}</small>
+                  role.type === departmentRoleType || role.type === globalRoleType
+                    ? '自定义角色'
+                    : typeNames[role.type]
+                }}</span><small v-if="role.managementLevel" class="role-owner">{{
+                  levels[role.managementLevel]
+                }}</small><small v-if="role.ownerDepartmentName" class="role-owner">历史范围 · {{ role.ownerDepartmentName }}及下级</small><small v-else-if="role.applicationName" class="role-owner">{{ role.applicationName }}</small>
               </td>
               <td>
                 <span class="role-status" :class="{ off: !role.enabled }">
@@ -363,7 +360,7 @@ onUnmounted(() => {
             <tr v-if="!rows.length">
               <td colspan="5" class="empty">
                 {{ busy ? '正在读取角色…' : error ? '角色读取失败' : department && !policyAllowed && !q && !enabled
-                    ? '没有可添加的角色。可在角色与权限中新建部门可用角色。'
+                    ? '没有可添加的角色。可在角色与权限中新建自定义角色。'
                     : '暂无匹配角色' }}
               </td>
             </tr>
@@ -375,8 +372,8 @@ onUnmounted(() => {
         <AppIcon
           name="info"
         />{{ department
-          ? policyAllowed ? '本节点可授的角色。新配置仅作用于本节点。' : '先在角色与权限中新建部门可用角色，再在这里设为可用。员工角色需在人员列表中分配。'
-          : '部门可用角色可配置给多个节点。角色定义和权限在各节点共用。' }}
+          ? policyAllowed ? '本节点可授的角色。新配置仅作用于本节点。' : '先在角色与权限中新建自定义角色，再在这里设为可用。员工角色需在人员列表中分配。'
+          : '自定义角色可挂载到多个部门，角色定义和权限在各节点共用。' }}
       </div>
     </section>
   </component>
@@ -395,14 +392,7 @@ onUnmounted(() => {
         角色名称
         <input v-model="form.name" required maxlength="100" />
       </label>
-      <label v-if="editing.create">
-        角色类型
-        <select v-model="form.type" :disabled="saving">
-          <option v-if="isAdministrator()" :value="departmentRoleType">部门可用角色</option>
-          <option :value="globalRoleType">管理员专用角色</option>
-        </select>
-      </label>
-      <p v-else-if="editing.ownerDepartmentName" class="muted">
+      <p v-if="!editing.create && editing.ownerDepartmentName" class="muted">
         历史归属 {{ editing.ownerDepartmentName }}
       </p>
       <label v-if="!editing.create" class="checkbox-label">
@@ -424,7 +414,7 @@ onUnmounted(() => {
         <button
           class="primary"
           v-if="!actionDenied &&
-            (editing.create ? canSaveCreation() : canDefine(editing, 'PATCH', '/roles/{id}'))"
+            (editing.create ? canCreateRole() : canDefine(editing, 'PATCH', '/roles/{id}'))"
           :disabled="saving || !form.name.trim()"
         >
           {{ confirmChange ? '确认保存共享配置' : '保存' }}

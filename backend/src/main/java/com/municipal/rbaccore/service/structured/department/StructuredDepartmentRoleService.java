@@ -42,12 +42,14 @@ public class StructuredDepartmentRoleService implements DepartmentRoleUseCase {
               roles
                   .findById(roleId)
                   .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "角色不存在"));
-          if (role.getType() != RoleType.DEPARTMENT_CUSTOM) {
+          if (!role.getType().custom()) {
             throw BusinessException.bad("INVALID_ARGUMENT", "该角色不支持配置部门可用范围");
           }
           Set<Long> ancestors = departments.ancestorIds(departmentId);
-          if (StructuredEffectivePermissionService.applicable(role, departmentId, ancestors)
-                  != allowed
+          boolean current =
+              StructuredEffectivePermissionService.departmentAvailable(role, departmentId, ancestors);
+          if (current != allowed
+              && (!allowed || role.getType() == RoleType.DEPARTMENT_CUSTOM)
               && users.existsByDepartmentIdAndRolesIdIn(
                   departmentId, StructuredRoleGraph.dependantIds(roles, roleId))) {
             throw new BusinessException(

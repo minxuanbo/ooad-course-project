@@ -114,7 +114,7 @@ async function fixture(page, grants, {
         return
       }
       else if (path === '/api/roles' && method === 'POST') {
-        data = { ...request.postDataJSON(), id: 100 + state.createdRoles.length, enabled: true }
+        data = { type: 'GLOBAL_CUSTOM', ...request.postDataJSON(), id: 100 + state.createdRoles.length, enabled: true }
         state.createdRoles.push(data)
       }
       else if (path === '/api/roles') {
@@ -128,7 +128,7 @@ async function fixture(page, grants, {
           const recorded = state.departmentRuleChanges.findLast(
             (change) => change.roleId === item.id && change.departmentId === policyDepartment,
           )
-          return item.type === 'DEPARTMENT_CUSTOM' &&
+          return ['GLOBAL_CUSTOM', 'DEPARTMENT_CUSTOM'].includes(item.type) &&
             (recorded?.roleAllowed ?? (item.ownerDepartmentId === policyDepartment)) === showAvailable
         })
         data = { items, total: items.length }

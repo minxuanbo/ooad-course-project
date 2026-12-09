@@ -104,7 +104,13 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
 
   /** 当前任职节点的规则覆盖旧归属，空配置不会开放新角色。 */
   public static boolean applicable(RoleEntity role, Long departmentId, Set<Long> ancestors) {
-    if (role.getType() != RoleType.DEPARTMENT_CUSTOM) return true;
+    return role.getType() != RoleType.DEPARTMENT_CUSTOM
+        || departmentAvailable(role, departmentId, ancestors);
+  }
+
+  /** 部门挂载用于委派。历史部门角色也用同一规则核对原适用范围。 */
+  public static boolean departmentAvailable(
+      RoleEntity role, Long departmentId, Set<Long> ancestors) {
     Boolean allowed = role.getDepartmentRules().get(departmentId);
     return allowed != null ? allowed : legacyApplies(role, ancestors);
   }

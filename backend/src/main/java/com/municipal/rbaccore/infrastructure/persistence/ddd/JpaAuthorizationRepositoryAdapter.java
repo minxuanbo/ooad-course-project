@@ -89,7 +89,8 @@ public class JpaAuthorizationRepositoryAdapter implements AuthorizationRepositor
               RoleDepartmentPredicates.allowed(
                   root, query, builder, criteria.targetDepartmentId(), legacyOwners);
           if (criteria.level() >= Role.FIRST_MANAGER_LEVEL) {
-            level = builder.or(level, builder.and(scopedRole, departmentAllowed));
+            level = builder.or(
+                level, builder.and(RoleDepartmentPredicates.custom(root), departmentAllowed));
           }
           Predicate applicable = builder.or(builder.not(scopedRole), departmentAllowed);
           return builder.and(

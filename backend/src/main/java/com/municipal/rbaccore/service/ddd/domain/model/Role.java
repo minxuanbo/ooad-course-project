@@ -159,18 +159,28 @@ public record Role(
   /** 根据现行可用性和历史来源决定显式覆盖或移除已无意义的规则。 */
   public DepartmentAvailability changeDepartmentAvailability(
       Long departmentId, Set<Long> ancestors, boolean allowed) {
-    if (type != Type.DEPARTMENT_CUSTOM) {
+    if (!isCustom()) {
       throw new DomainRuleViolation(DomainRuleViolation.Rule.INVALID_PERMISSION, "该角色不支持配置部门可用范围");
     }
     Boolean explicit = allowed || legacyApplies(ancestors) ? allowed : null;
     return new DepartmentAvailability(
         new DepartmentRule(departmentId, id, explicit),
-        applicable(departmentId, ancestors) != allowed);
+        departmentAvailable(departmentId, ancestors) != allowed
+            && (!allowed || type == Type.DEPARTMENT_CUSTOM));
   }
 
   /** 当前节点显式规则优先，历史子树只用于未经配置的既有角色。 */
   public boolean applicable(Long departmentId, Set<Long> legacyAncestors) {
-    if (type != Type.DEPARTMENT_CUSTOM) return true;
+    return type != Type.DEPARTMENT_CUSTOM || departmentAvailable(departmentId, legacyAncestors);
+  }
+
+  /** 两种历史存储类型均可作为共享自定义角色参与部门挂载。 */
+  public boolean isCustom() {
+    return type == Type.GLOBAL_CUSTOM || type == Type.DEPARTMENT_CUSTOM;
+  }
+
+  /** 节点是否已开放委派，旧角色可按历史归属兼容。 */
+  private boolean departmentAvailable(Long departmentId, Set<Long> legacyAncestors) {
     Boolean configured = departmentId == null ? null : departmentRules.get(departmentId);
     return configured != null ? configured : legacyApplies(legacyAncestors);
   }
