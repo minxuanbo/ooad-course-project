@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { preview } from './prototype-alignment.fixture.mjs'
+import { expectCenteredDialog, preview } from './prototype-alignment.fixture.mjs'
 
 test('TC-R14 角色启停有独立确认，日志详情展示真实字段及来源IP', async ({ page }) => {
   await preview(page)
@@ -11,7 +11,7 @@ test('TC-R14 角色启停有独立确认，日志详情展示真实字段及来�
   await page.goto('/logs')
   await page.getByRole('button', { name: '查看详情', exact: true }).first().click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toHaveClass(/drawer/)
+  await expectCenteredDialog(page, dialog)
   await expect(dialog).toContainText('请求来源 IP')
   await expect(dialog).toContainText('192.0.2.24')
   await expect(dialog).toContainText('时间（北京时间）')
@@ -38,6 +38,6 @@ test('TC-R14 大目录保留停用应用，管理员可新建独立共享角色�
   await page.getByLabel('角色名称',{exact:true}).fill('工程资料查看')
   await page.getByRole('button',{name:'保存',exact:true}).click()
   await expect.poll(()=>writes.length).toBe(1)
-  expect(writes[0].type).toBe('DEPARTMENT_CUSTOM')
+  expect(writes[0]).not.toHaveProperty('type')
   expect(writes[0]).not.toHaveProperty('ownerDepartmentId')
 })

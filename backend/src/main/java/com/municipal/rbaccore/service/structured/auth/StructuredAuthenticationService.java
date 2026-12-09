@@ -91,7 +91,8 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
   public EffectivePermissionsResult myPermissions(String header) {
     CurrentIdentity current = require(header);
     return permissions.permissionOverview(
-        users.findById(current.id()).orElseThrow(BusinessException::unauthorized));
+        users.findById(current.id()).orElseThrow(BusinessException::unauthorized),
+        scope.isGlobal(current));
   }
 
   /** 保留既有退出端点行为，不创建新的认证流程。 */

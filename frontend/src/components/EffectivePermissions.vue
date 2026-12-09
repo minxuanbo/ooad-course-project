@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api } from '../api.ts'
 import { errorStatus } from '../lib/http-error.ts'
 import { errorText, RequestGeneration } from '../lib/presentation.ts'
+import { permissionKind, rbacMenuForPermission } from '../lib/permission-tree.ts'
 import type { ApiData, Schema } from '../types/contracts'
 
 type Permission = Schema<'PermissionVO'>
@@ -12,10 +13,41 @@ const loading = ref(true)
 const error = ref('')
 const denied = ref(false)
 const details = ref<ApiData<'/me/permissions', 'GET'> | null>(null)
-const kindLabel: Record<Permission['type'], string> = {
-  MENU: '菜单',
-  BUTTON: '按钮',
-  API: '接口',
+/** 合并当前能提供同一菜单入口的授权，独立辅助接口保留自己的来源。 */
+function menuItems(items: Permission[], systemCode: string) {
+  if (systemCode !== 'rbac') return items
+  const result = new Map<string, Permission>()
+  const supportingReads: { item: Permission; menuCode: string }[] = []
+  const sourceKey = (source: Permission['sources'][number]) =>
+    `${source.assignedRoleId ?? source.roleId}-${source.roleId}`
+
+  for (const item of items) {
+    const menu = item.login ? undefined : rbacMenuForPermission(item.code)
+    const isMenu = item.code === menu?.code && item.type === 'MENU'
+    if (!menu || (!isMenu && item.navigationMenu !== menu.code)) {
+      result.set(item.code, item)
+      continue
+    }
+    if (!isMenu && menu.entryRead && item.code !== menu.entryRead) {
+      supportingReads.push({ item, menuCode: menu.code })
+      continue
+    }
+    const sources = [...(result.get(menu.code)?.sources ?? []), ...item.sources]
+    result.set(menu.code, {
+      ...item,
+      code: menu.code,
+      name: menu.name,
+      type: 'MENU',
+      sources: [...new Map(sources.map(source => [sourceKey(source), source])).values()],
+    })
+  }
+  for (const { item, menuCode } of supportingReads) {
+    const sources = new Set(result.get(menuCode)?.sources.map(sourceKey))
+    if (item.sources.some(source => !sources.has(sourceKey(source))) || !sources.size) {
+      result.set(item.code, item)
+    }
+  }
+  return [...result.values()]
 }
 
 /** 权限按应用分组，应用组包含当前停用项，已授角色状态独立显示。 */
@@ -29,7 +61,7 @@ const groups = computed(() => {
   }
   return details.value.applications.map((system) => ({
     ...system,
-    items: (bySystem.get(system.id) ?? []).sort((left, right) => Number(right.login) - Number(left.login)),
+    items: menuItems(bySystem.get(system.id) ?? [], system.code).sort((left, right) => Number(right.login) - Number(left.login)),
   }))
 })
 
@@ -93,20 +125,21 @@ onUnmounted(() => generation.cancel())
         </h3>
         <p v-if="!group.items.length" class="muted">该应用当前没有有效权限。</p>
         <ul class="permission-list">
-          <li v-for="item in group.items" :key="item.id">
+          <li v-for="item in group.items" :key="item.code">
             <div class="permission-line">
               <strong>{{ item.name }}</strong>
-              <small>{{ item.login ? '登录资格' : kindLabel[item.type] }} · {{ item.code }}</small>
+              <small>{{ permissionKind(item) }} · {{ item.code }}</small>
             </div>
             <div class="permission-sources">
               <span class="muted">来源：</span>
               <span
                 v-for="source in item.sources"
-                :key="source.roleId"
+                :key="`${source.assignedRoleId}-${source.roleId}`"
                 class="badge"
                 :class="source.roleEnabled ? 'blue' : 'red'"
               >
-                {{ source.roleName }}{{ source.roleEnabled ? '' : ' · 停用' }}
+                <template v-if="source.inherited">{{ source.assignedRoleName }} 继承 {{ source.roleName }}</template>
+                <template v-else><span>{{ source.roleName }}</span> · 直接</template>
               </span>
               <span v-if="!item.sources.length" class="muted">—</span>
             </div>

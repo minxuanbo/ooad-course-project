@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
@@ -162,4 +162,13 @@ async function preview(page, allowed = null, eventOverride = null) {
   return { model, requests }
 }
 
-export { directory, preview }
+/** 确认模态在当前视口居中且没有贴住边缘。 */
+async function expectCenteredDialog(page, dialog) {
+  await expect(dialog).toBeInViewport({ ratio: 1 })
+  const box = await dialog.boundingBox()
+  const viewport = page.viewportSize()
+  expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(1)
+  expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThanOrEqual(1)
+}
+
+export { directory, expectCenteredDialog, preview }

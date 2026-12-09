@@ -13,6 +13,7 @@ public class RoleResult {
   private Integer managementLevel;
   private Boolean enabled;
   private RoleType type;
+  private Boolean departmentAvailabilityConfigured;
   private Long ownerDepartmentId;
   private String ownerDepartmentName;
   private Long applicationId;

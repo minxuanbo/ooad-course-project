@@ -23,7 +23,6 @@ import com.municipal.rbaccore.service.port.importing.BootstrapCredentials;
 import com.municipal.rbaccore.service.port.importing.ImportUseCase;
 import com.municipal.rbaccore.service.port.security.MaintenanceProtection;
 import com.municipal.rbaccore.service.port.security.Managed;
-import com.municipal.rbaccore.shared.TestProjectPaths;
 import java.net.URI;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
@@ -287,12 +286,12 @@ public abstract class ManagementHttpFixture {
     assertEquals(10001, bootstrap.initialize(TestProjectPaths.sources()).createdAssignments());
     assertEquals(5, roles.count());
     assertEquals(10001, jdbc.queryForObject("SELECT count(*) FROM user_roles", Integer.class));
-    assertEquals(36, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
+    assertEquals(38, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
     assertEquals(
         8,
         jdbc.queryForObject("SELECT count(*) FROM permissions WHERE type='MENU'", Integer.class));
     assertEquals(
-        35,
+        37,
         jdbc.queryForObject("SELECT count(*) FROM permissions WHERE type='BUTTON'", Integer.class));
     assertEquals(
         0,
@@ -310,7 +309,7 @@ public abstract class ManagementHttpFixture {
             Integer.class));
     assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM bootstrap_receipts", Integer.class));
     assertEquals(
-        15,
+        16,
         jdbc.queryForObject(
             "SELECT count(*) FROM information_schema.tables WHERE table_schema=DATABASE()",
             Integer.class));

@@ -2,6 +2,7 @@ package com.municipal.rbaccore.service.ddd.application.department;
 
 import com.municipal.rbaccore.service.ddd.application.support.DddScope;
 import com.municipal.rbaccore.service.ddd.application.support.DddWrite;
+import com.municipal.rbaccore.service.ddd.domain.model.Department;
 import com.municipal.rbaccore.service.ddd.domain.model.OrganizationFacts;
 import com.municipal.rbaccore.service.ddd.domain.model.Role;
 import com.municipal.rbaccore.service.ddd.domain.model.User;
@@ -49,7 +50,10 @@ public class DddDepartmentRoleService implements DepartmentRoleUseCase {
           Role.DepartmentAvailability change =
               role.changeDepartmentAvailability(departmentId, ancestors, allowed);
           boolean assigned =
-              change.changesApplicability() && roles.assignedInDepartment(change.rule());
+              change.changesApplicability()
+                  && roles.assignedInDepartment(
+                      new Department.Key(departmentId),
+                      new Role.Selection(roles.hierarchy().dependantsOf(roleId)));
           roles.saveDepartmentRule(change.confirm(assigned));
           return null;
         });

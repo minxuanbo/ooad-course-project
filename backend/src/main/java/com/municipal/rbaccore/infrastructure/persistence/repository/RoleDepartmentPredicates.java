@@ -1,7 +1,6 @@
 package com.municipal.rbaccore.infrastructure.persistence.repository;
 
 import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
-import com.municipal.rbaccore.service.port.role.RoleType;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.MapJoin;
@@ -44,8 +43,13 @@ public final class RoleDepartmentPredicates {
     if (departmentId == null) return builder.conjunction();
     Predicate applicable = allowed(role, query, builder, departmentId, legacyOwners);
     return builder.and(
-        builder.equal(role.get("type"), RoleType.DEPARTMENT_CUSTOM),
+        custom(role, builder),
         policyAllowed ? applicable : builder.not(applicable));
+  }
+
+  /** 固定管理级别只属于系统内置，无级别角色均可由部门委派。 */
+  public static Predicate custom(Root<RoleEntity> role, CriteriaBuilder builder) {
+    return builder.isNull(role.get("managementLevel"));
   }
 
   /** 为可空旧外键返回确定布尔值，供已配置和未配置两种分页筛选使用。 */

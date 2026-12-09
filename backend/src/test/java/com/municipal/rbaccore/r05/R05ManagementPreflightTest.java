@@ -13,6 +13,7 @@ import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.department.DepartmentUseCase;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingUseCase;
 import com.municipal.rbaccore.service.port.resource.ResourceUseCase;
+import com.municipal.rbaccore.service.port.role.RoleHierarchyUseCase;
 import com.municipal.rbaccore.service.port.role.RoleUseCase;
 import com.municipal.rbaccore.service.port.security.ManagementAccessUseCase;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
@@ -47,6 +48,7 @@ class R05ManagementPreflightTest {
             mock(UserManagementUseCase.class),
             mock(DepartmentUseCase.class),
             mock(RoleUseCase.class),
+            mock(RoleHierarchyUseCase.class),
             mock(AuditWriter.class));
     MockHttpServletRequest request =
         new MockHttpServletRequest("PATCH", "/api/api-resources/not-an-id");
@@ -86,6 +88,7 @@ class R05ManagementPreflightTest {
             users,
             departments,
             mock(RoleUseCase.class),
+            mock(RoleHierarchyUseCase.class),
             audit);
     MockHttpServletRequest request = new MockHttpServletRequest("GET", ICON);
     MockHttpServletResponse response = new MockHttpServletResponse();
@@ -115,6 +118,7 @@ class R05ManagementPreflightTest {
             mock(UserManagementUseCase.class),
             mock(DepartmentUseCase.class),
             roles,
+            mock(RoleHierarchyUseCase.class),
             mock(AuditWriter.class));
     MockHttpServletRequest request = new MockHttpServletRequest("GET", ROLES);
     request.addHeader("Authorization", "Bearer test");
@@ -145,6 +149,7 @@ class R05ManagementPreflightTest {
             mock(UserManagementUseCase.class),
             mock(DepartmentUseCase.class),
             mock(RoleUseCase.class),
+            mock(RoleHierarchyUseCase.class),
             mock(AuditWriter.class));
     MockHttpServletRequest request =
         new MockHttpServletRequest("GET", "/api/permissions/tree");

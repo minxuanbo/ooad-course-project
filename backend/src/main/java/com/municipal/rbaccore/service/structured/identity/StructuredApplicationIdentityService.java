@@ -129,7 +129,8 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
     boolean gated =
         operation.requiresPermission()
             && (operation.permissionRoles().isEmpty()
-                || identity.roles().stream().anyMatch(operation.permissionRoles()::contains));
+                || identity.operationRoleCodes().stream()
+                    .anyMatch(operation.permissionRoles()::contains));
     boolean allowed = !gated || identity.allowsRoute(operation.method(), operation.path());
     requests.permissionCheck(allowed);
     return allowed;
@@ -153,7 +154,12 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
   /** 只有贡献当前应用有效直接权限的启用角色才导出其配置编码。 */
   private ApplicationIdentityResult view(Long id, String system) {
     UserEntity user = users.findById(id).orElseThrow(BusinessException::unauthorized);
-    Set<Long> applicableRoles = effective.applicableRoleIds(id);
+    java.util.Map<RoleEntity, Set<RoleEntity>> roleSources = effective.activeRoleSources(user);
+    Set<Long> applicableRoles =
+        roleSources.values().stream()
+            .flatMap(Set::stream)
+            .map(RoleEntity::getId)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
     List<PermissionEntity> direct =
         permissions.directPermissions(id, applicableRoles, Set.of(system));
     List<String> codes =
@@ -172,14 +178,13 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
             .map(PermissionEntity::getId)
             .collect(java.util.stream.Collectors.toSet());
     List<String> roles =
-        user.getRoles().stream()
-            .filter(RoleEntity::isEnabled)
-            .filter(role -> applicableRoles.contains(role.getId()))
+        roleSources.entrySet().stream()
             .filter(
-                role ->
-                    role.getPermissions().stream()
+                entry ->
+                    entry.getValue().stream()
+                        .flatMap(role -> role.getPermissions().stream())
                         .anyMatch(permission -> ids.contains(permission.getId())))
-            .map(RoleEntity::getCode)
+            .map(entry -> entry.getKey().getCode())
             .distinct()
             .sorted()
             .toList();
@@ -199,7 +204,19 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
                                 java.util.Comparator.comparing(RbacCatalog.Route::method)
                                     .thenComparing(RbacCatalog.Route::path))
                             .toList()));
-    return new ApplicationIdentityResult(id.toString(), roles, codes, system, apiFacts);
+    // 条件 API 只采用当前应用的授权来源，不引入其他应用的父角色。
+    Set<String> operationRoles = new java.util.HashSet<>(roles);
+    roleSources.forEach(
+        (assigned, sources) ->
+            sources.stream()
+                .filter(
+                    source ->
+                        source.getPermissions().stream()
+                            .anyMatch(permission -> ids.contains(permission.getId())))
+                .map(RoleEntity::getCode)
+                .forEach(operationRoles::add));
+    return new ApplicationIdentityResult(
+        id.toString(), roles, codes, system, apiFacts, operationRoles);
   }
 
   /** 无API的菜单与资格权限直接生效；有映射的短码要求全部映射同系统且启用。 */

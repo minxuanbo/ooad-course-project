@@ -139,7 +139,7 @@ export interface paths {
         get: operations["getUserRoles"];
         /**
          * 整体替换人员角色
-         * @description 锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。全局自定义及应用预置角色仅可信根有效五级增删。部门自定义角色由所属或上级范围内领导按完整计划权限子集授撤。人员停用或调动按原级别和部门范围判断。
+         * @description 锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。可信根有效五级可集中授撤无固定管理级别的角色，包括课程接入角色。部门管理者须按目标任职节点的可用配置、组织管理范围及完整计划权限子集授撤自定义角色。人员停用或调动按原级别和部门范围判断。
          */
         put: operations["replaceUserRoles"];
         post?: never;
@@ -178,7 +178,7 @@ export interface paths {
         };
         /**
          * 受限候选角色分页
-         * @description q匹配角色名称或编码。候选须启用，全部计划权限ID须属于本人集合，包含已登记停用外部应用的启用权限。先过滤再计数分页。非管理员不能修改本人、同级或上级。可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。全局及应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
+         * @description q匹配角色名称或编码。候选须启用，全部计划权限ID须属于本人集合，包含已登记停用外部应用的启用权限。先过滤再计数分页。非管理员不能修改本人、同级或上级。可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。无固定管理级别的角色可由可信根有效五级集中授撤。通过节点可用配置委派后，部门管理者可在人员管理范围内授撤，包括课程接入角色。角色变更按锁后差集校验，原有不可改项可保留。
          */
         get: operations["listAssignableRoles"];
         put?: never;
@@ -204,7 +204,7 @@ export interface paths {
         head?: never;
         /**
          * 停用人员
-         * @description 仅接受enabled:false；保留角色和部门。停用后旧身份401，再登录401 LOGIN_FAILED；共根锁及完整K保护。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员；全局/应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
+         * @description 仅接受enabled:false；保留角色和部门。停用后旧身份401，再登录401 LOGIN_FAILED；共根锁及完整K保护。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员，仍按人员保护规则处理。
          */
         patch: operations["disableUser"];
         trace?: never;
@@ -219,7 +219,7 @@ export interface paths {
         get?: never;
         /**
          * 跨部门调动
-         * @description 原/目标部门都须在本人子树，保持同一用户，同事务只保留原节点和目标节点均适用的部门角色，调回不自动恢复，后续范围随归属变化；非管理员本人/同级/上级保护及双范围校验，根锁后重验。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员；全局/应用关联须管理员资格，部门关联按所属部门和领导范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
+         * @description 原/目标部门都须在本人子树，保持同一用户，同事务撤下目的节点不再适用的历史部门角色，调回不自动恢复，后续范围随归属变化；非管理员本人/同级/上级保护及双范围校验，根锁后重验。 非管理员不能修改本人、同级或上级；可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。自定义角色不冻结人员，仍按人员保护规则处理。
          */
         put: operations["moveUser"];
         post?: never;
@@ -290,6 +290,30 @@ export interface paths {
          * @description 仅已登记系统的启用权限（包含PENDING规划权限），[]清空；整组校验，不静默保留/去重；修改后完整K至少保留一人。
          */
         put: operations["replaceRolePermissions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/roles/${number}/parents`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看角色继承
+         * @description 返回直接父角色及去重后的可达祖先，保留停用角色定义。
+         */
+        get: operations["getRoleParents"];
+        /**
+         * 替换直接父角色
+         * @description 须为可信根直属有效五级。提交完整 ID 集合，空集清除配置。自继承或成环返回 ROLE_INHERITANCE_CYCLE，失败回滚。
+         */
+        put: operations["replaceRoleParents"];
         post?: never;
         delete?: never;
         options?: never;
@@ -501,8 +525,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 范围总览
-         * @description 服务端同一快照统计本人部门及全部下级的人员启停、有效组织节点和直接下级分布。不包含全局日志；最近活动由具日志API及共同根的用户另行查询。
+         * 公司总览
+         * @description 有总览读取权即可从可信公司根统计全组织的人员启停、有效组织节点及各直接分支。最近活动仍由具日志接口及共同根资格的用户另行查询。
          */
         get: operations["getOverview"];
         put?: never;
@@ -788,7 +812,7 @@ export interface paths {
         put?: never;
         /**
          * 保存应用配置并兼容一次提交启用
-         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。共同根锁后重验权限、完整指纹和配置，原子保存差量。activate=false保持应用当前状态。兼容activate=true或旧双确认请求，按提交后的配置校验启用条件，通过后保存配置并原子写入enabled=true、CONNECTED。启用要求至少一个启用角色持有有效独立登录项，且每个启用受控操作都有合法有效权限映射。权限的全部映射须指向启用的同应用API。实际修改本应用角色子集另需对应选权API。已有API和权限ID及其他应用授权和人员角色关联保持原值。诊断独立执行。
+         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。共同根锁后重验权限、完整指纹和配置，原子保存差量。activate=false保持应用当前状态。兼容activate=true或旧双确认请求，按提交后的配置校验启用条件，通过后保存配置并原子写入enabled=true、CONNECTED。启用要求独立登录项有效，且每个启用的受控操作都有合法有效权限映射。可以在启用后授予角色，实际登录仍检查员工当前的有效登录资格。权限的全部映射须指向启用的同应用API。实际修改本应用角色子集另需对应选权API。已有API和权限ID及其他应用授权和人员角色关联保持原值。诊断独立执行。
          */
         post: operations["completeOnboarding"];
         delete?: never;
@@ -887,6 +911,8 @@ export interface components {
             name: string;
             /** @description 当前应用登记的登录资格 */
             login: boolean;
+            /** @description 旧 RBAC 基础读取实际匹配的菜单编码，仅在映射启用且目标账号符合页面范围时返回。 */
+            navigationMenu?: string;
             sources: components["schemas"]["PermissionSourceVO"][];
         };
         PermissionSourceVO: {
@@ -894,6 +920,9 @@ export interface components {
             roleCode: string;
             roleName: string;
             roleEnabled: boolean;
+            assignedRoleId: number;
+            assignedRoleName: string;
+            inherited: boolean;
         };
         ResourcePermissionVO: {
             id: number;
@@ -942,6 +971,8 @@ export interface components {
             /** @description 固定基础角色级别5/4/3/2/1，自定义为null；不可由HTTP编辑 */
             managementLevel: number | null;
             type: components["schemas"]["RoleType"];
+            /** @description 仅角色目录提供。表示自定义角色是否存在显式部门可用配置，用于对齐角色定义维护资格。 */
+            departmentAvailabilityConfigured?: boolean;
             ownerDepartmentId: number | null;
             applicationId: number | null;
             ownerDepartmentName: string | null;
@@ -1045,7 +1076,7 @@ export interface components {
             /** @description 明确完整集合；[]清空，重复/null/未知/越权项拒绝，整体成功或回滚 */
             ids: number[];
         };
-        /** @description 创建管理员专用 GLOBAL_CUSTOM 或可供部门配置的 DEPARTMENT_CUSTOM。后者由可信根有效五级管理员定义。部门可用关系经部门配置入口设置，历史归属字段仅用于已存在角色的读取和筛选。 */
+        /** @description 省略类型时创建默认自定义角色 GLOBAL_CUSTOM，兼容显式指定 DEPARTMENT_CUSTOM。所有无固定管理级别的角色均可由可信根有效五级配置部门可用关系。历史归属字段用于既有角色的读取和筛选。 */
         RoleCreateDTO: {
             /** @description 先去首尾空白，再校验非空及1—100字符；编码创建后不可改 */
             code: string;
@@ -1107,9 +1138,31 @@ export interface components {
             phone?: string;
             position?: string;
         };
+        RoleParentsDTO: {
+            /** @description 全部直接父角色编号，允许空集合 */
+            ids: number[];
+        };
+        RoleHierarchyParentVO: {
+            id: number;
+            code: string;
+            name: string;
+            enabled: boolean;
+        };
+        RoleHierarchyVO: {
+            roleId: number;
+            parents: components["schemas"]["RoleHierarchyParentVO"][];
+            ancestors: components["schemas"]["RoleHierarchyParentVO"][];
+        };
+        RoleHierarchyVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["RoleHierarchyVO"];
+            requestId: string;
+        };
         Error: {
             /** @enum {string} */
-            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_CONFIRMATION_REQUIRED" | "ONBOARDING_INVALID";
+            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_CONFIRMATION_REQUIRED" | "ONBOARDING_INVALID";
             /** @description 安全的中文业务提示，不回显内部异常或秘密 */
             message: string;
             data: null;
@@ -1337,7 +1390,7 @@ export interface components {
             enabledUsers: number;
             disabledUsers: number;
             totalDepartments: number;
-            /** @description 范围根的直接子节点，每项总人数已含其子树；不重复列出孙节点参与加总 */
+            /** @description 公司根的直接子节点，每项总人数已含其子树；不重复列出孙节点参与加总 */
             distribution: components["schemas"]["DepartmentVO"][];
         };
         OverviewVOResponse: {
@@ -1424,7 +1477,7 @@ export interface components {
             pageSize: number;
         };
         /**
-         * @description 角色来源分类；只有SYSTEM_BUILTIN带固定管理级别
+         * @description 技术来源元数据。仅五个系统内置角色有固定级别，其他角色统一按自定义角色授权
          * @enum {string}
          */
         RoleType: "SYSTEM_BUILTIN" | "APPLICATION_PRESET" | "DEPARTMENT_CUSTOM" | "GLOBAL_CUSTOM";
@@ -2453,7 +2506,7 @@ export interface operations {
                  * @description 旧角色历史归属字段筛选
                  */
                 ownerDepartmentId?: number;
-                /** @description 目标部门，仅查看可由部门配置的自定义角色 */
+                /** @description 目标部门，查询可配置的无固定级别角色，包括应用接入角色 */
                 availableToDepartmentId?: number;
                 /** @description 指定部门时，true 查该部门可用角色，false 查尚不可用角色。缺省为 true */
                 policyAllowed?: boolean;
@@ -2761,6 +2814,155 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RolePermissionsVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getRoleParents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleHierarchyVOResponse"];
+                };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 当前管理准入或实际读取授权不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replaceRoleParents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleParentsDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleHierarchyVOResponse"];
                 };
             };
             /** @description 输入格式/关联/树或日志游标错误；无部分写入 */

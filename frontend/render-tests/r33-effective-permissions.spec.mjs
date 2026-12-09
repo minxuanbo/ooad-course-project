@@ -52,7 +52,13 @@ test('TC-R33 可查看不同部门人员的有效权限和来源角色', async (
   await row.getByRole('button', { name: '有效权限', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '测试下级 · 有效权限', exact: true })
   await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('查询人员')
+  const personnelMenu = dialog.getByRole('listitem').filter({ hasText: '人员管理菜单' })
+  await expect(personnelMenu).toHaveCount(1)
+  await expect(personnelMenu.locator('.badge')).toHaveCount(1)
+  await expect(dialog.getByText('查询人员', { exact: true })).toHaveCount(0)
+  await expect(dialog.getByText('查看部门树', { exact: true })).toHaveCount(0)
+  await expect(dialog.getByText('按钮 · rbac.users.permissions.read', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('接口 · rbac.users.roles.candidates.read', { exact: true })).toBeVisible()
   await expect(dialog).toContainText('测试角色')
   await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
   const other = page.getByRole('row').filter({ hasText: 'outside-member' })
@@ -62,6 +68,25 @@ test('TC-R33 可查看不同部门人员的有效权限和来源角色', async (
   expect(state.calls.some(call => call.path === '/api/users/3/permissions')).toBe(true)
   expect(state.denied).toEqual([])
   expect(state.errors).toEqual([])
+})
+
+/** 独立的辅助接口不把接口角色误归为菜单来源。 */
+test('TC-R33 人员菜单和独立部门树读取分别显示实际来源', async ({ page }) => {
+  const permission = { systemId: 1, systemCode: 'rbac', type: 'BUTTON', navigationMenu: 'rbac.workspace' }
+  await fixture(page, BASE_GRANTS, { selfPermissionItems: [
+    { ...permission, id: 110, code: 'rbac.users.read', name: '查询人员',
+      sources: [{ roleId: 21, roleName: '人员角色', roleEnabled: true }] },
+    { ...permission, id: 111, code: 'rbac.departments.tree.read', name: '查看部门树',
+      sources: [{ roleId: 22, roleName: '组织接口角色', roleEnabled: true }] },
+  ] })
+  await page.getByRole('link', { name: '我的权限', exact: true }).click()
+  const details = page.getByRole('region', { name: '权限详情', exact: true })
+  const menu = details.getByRole('listitem').filter({ hasText: '人员管理菜单' })
+  await expect(menu).toContainText('人员角色')
+  await expect(menu).not.toContainText('组织接口角色')
+  const tree = details.getByRole('listitem').filter({ hasText: '查看部门树' })
+  await expect(tree).toContainText('接口')
+  await expect(tree).toContainText('组织接口角色')
 })
 
 /** 缺读取权时隐藏按钮且不发起人员权限请求。 */

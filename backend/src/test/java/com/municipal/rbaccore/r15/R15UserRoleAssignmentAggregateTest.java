@@ -8,6 +8,7 @@ import com.municipal.rbaccore.service.ddd.domain.model.Department;
 import com.municipal.rbaccore.service.ddd.domain.model.DomainRuleViolation;
 import com.municipal.rbaccore.service.ddd.domain.model.OrganizationFacts;
 import com.municipal.rbaccore.service.ddd.domain.model.Role;
+import com.municipal.rbaccore.service.ddd.domain.model.RoleHierarchy;
 import com.municipal.rbaccore.service.ddd.domain.model.User;
 import com.municipal.rbaccore.service.ddd.domain.model.UserRoleAssignment;
 import java.util.List;
@@ -39,17 +40,21 @@ class R15UserRoleAssignmentAggregateTest {
         DomainRuleViolation.Rule.ROLE_NOT_ASSIGNABLE,
         assertThrows(
                 DomainRuleViolation.class,
-                () -> assignment.replaceWith(Set.of(ordinary), List.of(3L)))
+                () -> assignment.replaceWith(Set.of(ordinary), List.of(3L), RoleHierarchy.empty()))
             .rule());
     assertEquals(
         DomainRuleViolation.Rule.INVALID_ROLE_SELECTION,
         assertThrows(
                 DomainRuleViolation.class,
-                () -> assignment.replaceWith(Set.of(locked, ordinary), List.of(2L, 4L)))
+                () ->
+                    assignment.replaceWith(
+                        Set.of(locked, ordinary), List.of(2L, 4L), RoleHierarchy.empty()))
             .rule());
     assertEquals(
         Set.of(locked, ordinary),
-        assignment.replaceWith(Set.of(locked, ordinary), List.of(2L, 3L)).roles());
+        assignment
+            .replaceWith(Set.of(locked, ordinary), List.of(2L, 3L), RoleHierarchy.empty())
+            .roles());
     assertEquals(Set.of(locked), target.roles());
   }
 }

@@ -27,6 +27,7 @@ import com.municipal.rbaccore.service.port.user.UserManagementUseCase;
 import com.municipal.rbaccore.service.port.user.UserRolesResult;
 import com.municipal.rbaccore.service.port.user.UserWithRolesResult;
 import com.municipal.rbaccore.service.structured.auth.StructuredAuthenticationService;
+import com.municipal.rbaccore.service.structured.role.StructuredRoleGraph;
 import com.municipal.rbaccore.service.structured.security.StructuredDepartmentScopeService;
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
 import com.municipal.rbaccore.service.structured.security.StructuredMaintenanceGuard;
@@ -321,6 +322,10 @@ public class StructuredUserManagementService implements UserManagementUseCase {
         .collect(Collectors.toUnmodifiableSet());
     String pattern =
         "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+    Set<String> systems = applications.codes();
+    Set<Long> unsafeHierarchy =
+        StructuredRoleGraph.excludedCandidates(
+            roles.inheritanceRoots(), role -> withinDirectSubset(role, ownIds, systems));
     return (root, query, builder) -> {
       Subquery<Long> forbidden = query.subquery(Long.class);
       Root<RoleEntity> candidate = forbidden.correlate(root);
@@ -331,16 +336,17 @@ public class StructuredUserManagementService implements UserManagementUseCase {
           .select(permission.get("id"))
           .where(
               builder.or(
-                  builder.not(permission.get("system").get("code").in(applications.codes())),
+                  builder.not(permission.get("system").get("code").in(systems)),
                   builder.and(
                       builder.isTrue(permission.get("enabled")),
                       builder.or(
                           builder.isTrue(permission.get("system").get("enabled")),
-                          builder.notEqual(permission.get("system").get("code"), RbacCatalog.SYSTEM_CODE)),
+                          builder.notEqual(
+                              permission.get("system").get("code"), RbacCatalog.SYSTEM_CODE)),
                       outside)));
       Predicate departmentRole = builder.equal(root.get("type"), RoleType.DEPARTMENT_CUSTOM);
-      Predicate departmentAllowed = RoleDepartmentPredicates.allowed(
-          root, query, builder, departmentId, legacyOwners);
+      Predicate departmentAllowed =
+          RoleDepartmentPredicates.allowed(root, query, builder, departmentId, legacyOwners);
       return builder.and(
           builder.isTrue(root.get("enabled")),
           operator.administrator()
@@ -349,9 +355,12 @@ public class StructuredUserManagementService implements UserManagementUseCase {
                   builder.le(root.get("managementLevel"), operator.level()))
               : builder.or(
                   builder.le(root.get("managementLevel"), operator.level()),
-                  builder.and(departmentRole, departmentAllowed)),
+                  builder.and(RoleDepartmentPredicates.custom(root, builder), departmentAllowed)),
           builder.or(builder.not(departmentRole), departmentAllowed),
           builder.not(builder.exists(forbidden)),
+          unsafeHierarchy.isEmpty()
+              ? builder.conjunction()
+              : builder.not(root.get("id").in(unsafeHierarchy)),
           builder.or(
               builder.like(builder.lower(root.get("name")), pattern, '\\'),
               builder.like(builder.lower(root.get("code")), pattern, '\\')));
@@ -363,7 +372,7 @@ public class StructuredUserManagementService implements UserManagementUseCase {
     return RoleResultMapping.result(role);
   }
 
-  /** 删除关联校验级别与完整子集；全局及应用角色限管理员，部门角色另按领导及所属范围裁决。 */
+  /** 删除关联校验级别与完整子集；自定义角色的委派按目标部门挂载和管理范围裁决。 */
   private boolean canRemove(
       RoleEntity role,
       StructuredPersonnelAuthority.AuthoritySnapshot actor,
@@ -374,7 +383,7 @@ public class StructuredUserManagementService implements UserManagementUseCase {
       Long departmentId) {
     Integer level = role.getManagementLevel();
     boolean departmental = false;
-    if (role.getType() == RoleType.DEPARTMENT_CUSTOM) {
+    if (role.isCustom()) {
       Boolean configured = role.getDepartmentRules().get(departmentId);
       departmental = configured != null
           ? configured && manageableOwners.contains(departmentId)
@@ -384,6 +393,19 @@ public class StructuredUserManagementService implements UserManagementUseCase {
     if (level == null
         ? !(actor.administrator() || actor.level() >= 2 && departmental)
         : level > actor.level()) return false;
+    return withinPermissionSubset(role, ownIds, systems);
+  }
+
+  /** 即使父角色在目标部门当前不适用，也用可能生效的完整权限核对授予上限。 */
+  private boolean withinPermissionSubset(RoleEntity role, Set<Long> ownIds, Set<String> systems) {
+    return StructuredRoleGraph.reachable(
+            role, node -> node.getId().equals(role.getId()) || node.isEnabled())
+        .stream()
+        .allMatch(node -> withinDirectSubset(node, ownIds, systems));
+  }
+
+  /** 资格只按系统登记和直接计划权限比较。 */
+  private boolean withinDirectSubset(RoleEntity role, Set<Long> ownIds, Set<String> systems) {
     return role.getPermissions().stream()
         .allMatch(
             permission ->

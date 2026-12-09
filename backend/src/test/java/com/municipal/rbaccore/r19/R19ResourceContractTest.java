@@ -37,7 +37,7 @@ class R19ResourceContractTest extends ResourceContractFixture {
     String token = token("t07-admin");
     JsonNode roots = data(request("GET", TREE, token, null));
     assertEquals(1, roots.size());
-    assertEquals(36, roots.get(0).get("children").size());
+    assertEquals(38, roots.get(0).get("children").size());
     assertTrue(roots.get(0).get("parentId").isNull());
     long target = permissionIds.get("rbac.resources.read");
     JsonNode mapping = data(request("GET", mapping(target), token, null));

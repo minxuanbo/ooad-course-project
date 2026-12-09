@@ -13,4 +13,7 @@ public class EffectivePermissionSource {
   private String roleCode;
   private String roleName;
   private Boolean roleEnabled;
+  private Long assignedRoleId;
+  private String assignedRoleName;
+  private Boolean inherited;
 }

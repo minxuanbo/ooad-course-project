@@ -9,6 +9,13 @@ export function errorText(error: unknown) {
   )
 }
 
+/** 启用反馈保留具体配置原因和请求号，界面无需解读内部错误码。 */
+export function applicationActivationError(error: unknown) {
+  const message = errorMessage(error).split('；').join('\n')
+  const requestId = errorField(error, 'requestId')
+  return '应用未启用。\n' + message + (requestId ? '\n请求号 ' + requestId : '')
+}
+
 /** 权限查询的否定结果不是请求拒绝，认证结果也须与业务鉴权区分展示。 */
 export function authorizationResultLabel(row: Pick<Schema<'LogEntryVO'>, 'eventType' | 'allowed'>) {
   if (row.eventType === 'PERMISSION_CHECK') return row.allowed ? '有权限' : '无权限'

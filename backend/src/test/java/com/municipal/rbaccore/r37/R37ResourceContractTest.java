@@ -60,6 +60,6 @@ class R37ResourceContractTest extends ResourceContractFixture {
                         apis.saveAndFlush(
                             new ApiResourceEntity(
                                 systems.findById(systemId).orElseThrow(), "GET", USERS))));
-    assertEquals(36, apis.count());
+    assertEquals(38, apis.count());
   }
 }

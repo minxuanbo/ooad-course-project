@@ -122,9 +122,17 @@ public class StructuredRoleService implements RoleUseCase {
             .findAll(filter, PageRequest.of(query.getPage(), query.getSize(), Sort.by("id")))
             .getContent()
             .stream()
-            .map(this::result)
+            .map(this::listedRole)
             .toList();
     return new RolePageResult(items, total, query.getPage(), query.getSize());
+  }
+
+  /** 目录附带节点配置事实，供页面按当前角色维护资格展示操作。 */
+  private RoleResult listedRole(RoleEntity role) {
+    RoleResult result = result(role);
+    result.setDepartmentAvailabilityConfigured(
+        role.isCustom() && !role.getDepartmentRules().isEmpty());
+    return result;
   }
 
   /** 返回保存真值而非有效权限投影，停用项仍可识别和移除。 */
@@ -143,8 +151,8 @@ public class StructuredRoleService implements RoleUseCase {
             throw new BusinessException(409, "DATA_CONFLICT", "角色编码已存在");
           }
           RoleEntity created = new RoleEntity(command.getCode(), command.getName());
-          requireDefinition(actor, command.getType());
           if (command.getType() == RoleType.DEPARTMENT_CUSTOM) {
+            requireAdministratorLevel(actor);
             created.belongTo(null);
           }
           return result(roles.saveAndFlush(created));
@@ -157,7 +165,7 @@ public class StructuredRoleService implements RoleUseCase {
         header,
         actor -> {
           RoleEntity role = role(id);
-          requireDefinition(actor, role.getType());
+          requireDefinition(actor, role);
           CloneFactory.copyNotNull(role, command);
           return result(roles.saveAndFlush(role));
         });
@@ -170,7 +178,7 @@ public class StructuredRoleService implements RoleUseCase {
         header,
         actor -> {
           RoleEntity role = role(id);
-          requireDefinition(actor, role.getType());
+          requireDefinition(actor, role);
           Set<String> registeredSystems = applications.codes();
           if (role.getPermissions().stream()
               .anyMatch(
@@ -195,9 +203,17 @@ public class StructuredRoleService implements RoleUseCase {
   }
 
   /** 根门禁已在锁后校验，部门角色定义另查当前有效五级。 */
-  private void requireDefinition(CurrentIdentity actor, RoleType type) {
-    if (type == RoleType.DEPARTMENT_CUSTOM && authority.level(actor) != 5) {
+  private void requireAdministratorLevel(CurrentIdentity actor) {
+    if (authority.level(actor) != 5) {
       throw BusinessException.scopeDenied();
+    }
+  }
+
+  /** 已挂载定义可能影响部门委派，要求可信根有效五级。 */
+  private void requireDefinition(CurrentIdentity actor, RoleEntity role) {
+    if (role.getType() == RoleType.DEPARTMENT_CUSTOM
+        || (role.isCustom() && !role.getDepartmentRules().isEmpty())) {
+      requireAdministratorLevel(actor);
     }
   }
 

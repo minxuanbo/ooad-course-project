@@ -5,7 +5,7 @@ import { errorStatus, errorField } from '../lib/http-error.ts'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, canRoute, notify, refreshSession, session } from '../api.ts'
-import { applicationEnabled, errorText, RequestGeneration, resourcePageAvailable } from '../lib/presentation.ts'
+import { applicationActivationError, applicationEnabled, errorText, RequestGeneration, resourcePageAvailable } from '../lib/presentation.ts'
 import PageActions from '../components/PageActions.vue'
 import Pagination from '../components/Pagination.vue'
 import Modal from '../components/Modal.vue'
@@ -124,18 +124,24 @@ async function confirmChange() {
   const system = changing.value
   if (!system || saving.value || actionDenied.value || !canChange(system)) return
   const stopping = applicationEnabled(system)
+  let statusSaved = false
   saving.value = true
   actionError.value = ''
   configurationNeeded.value = false
   try {
     if (stopping) await api(`/systems/${system.id}`, 'DELETE')
     else await api(`/systems/${system.id}`, 'PATCH', { enabled: true })
+    statusSaved = true
     changing.value = null
     notify('应用启用状态已更新。')
     await refreshSession()
     await load(page.value)
   } catch (e) {
-    actionError.value = errorText(e)
+    if (statusSaved) {
+      notify('应用状态已更新。会话刷新失败，请重新读取应用列表。')
+      return
+    }
+    actionError.value = stopping ? errorText(e) : applicationActivationError(e)
     if (errorStatus(e) === 403) actionDenied.value = true
     if (!stopping && errorField(e, 'code') === 'ONBOARDING_INVALID') configurationNeeded.value = canConfigure(system)
   } finally {
@@ -190,11 +196,11 @@ onUnmounted(() => {
     </form>
   </Modal>
   <Modal v-if="changing" :title="applicationEnabled(changing) ? '停用应用' : '启用应用'" :busy="saving" @close="changing = null">
-    <p>{{ changing.name }} · {{ changing.code }}</p>
+    <p>{{ changing.name }}</p>
     <p>{{ applicationEnabled(changing)
       ? '停用后，后续身份和权限请求立即被拒绝。应用编号、原有授权和历史日志保留，可以重新启用。'
       : '启用时将检查已保存的配置。启用后，持有登录资格的员工可以登录。' }}</p>
-    <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+    <p v-if="actionError" class="error application-change-error" role="alert">{{ actionError }}</p>
     <footer class="dialog-actions">
       <button class="secondary" :disabled="saving" @click="changing = null">取消</button>
       <button v-if="configurationNeeded" class="primary" :disabled="saving" @click="configureFromChange">配置应用</button>
@@ -202,3 +208,6 @@ onUnmounted(() => {
     </footer>
   </Modal>
 </template>
+<style scoped>
+.application-change-error { white-space: pre-line; }
+</style>

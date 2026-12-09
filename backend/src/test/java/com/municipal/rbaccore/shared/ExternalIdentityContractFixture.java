@@ -65,6 +65,7 @@ public abstract class ExternalIdentityContractFixture {
             "import_sources",
             "user_roles",
             "role_permissions",
+            "role_inheritance",
             "permission_apis",
             "users",
             "roles",

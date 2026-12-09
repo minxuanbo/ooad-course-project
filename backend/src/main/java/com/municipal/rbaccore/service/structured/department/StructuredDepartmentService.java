@@ -55,7 +55,7 @@ public class StructuredDepartmentService implements DepartmentUseCase {
     return project(actor, rootId, scope.directoryIds(rootId), scope.allowedIds(actor));
   }
 
-  /** 总览继续仅计算本部门及下级，调用方持有一致快照。 */
+  /** 部门写入回读本部门及下级，调用方持有一致快照。 */
   public List<DepartmentResult> scopedList(CurrentIdentity actor) {
     List<Long> managedIds = scope.allowedIds(actor);
     return project(actor, actor.departmentId(), managedIds, managedIds);

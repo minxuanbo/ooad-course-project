@@ -47,7 +47,10 @@ public class DddWrite {
             BusinessException.bad("DEPARTMENT_TYPE_INVALID", violation.getMessage());
         case ONBOARDING_INVALID ->
             BusinessException.bad(violation.rule().name(), violation.getMessage());
-        case DEPARTMENT_ROOT_REQUIRED,
+        case UNKNOWN_ROLE_PARENT ->
+            new BusinessException(404, "RESOURCE_NOT_FOUND", violation.getMessage());
+        case ROLE_INHERITANCE_CYCLE,
+            DEPARTMENT_ROOT_REQUIRED,
             DEPARTMENT_NOT_EMPTY,
             DEPARTMENT_NAME_CONFLICT,
             ROLE_AVAILABILITY_IN_USE ->

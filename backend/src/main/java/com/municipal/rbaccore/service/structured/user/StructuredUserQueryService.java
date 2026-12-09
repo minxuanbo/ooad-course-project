@@ -141,7 +141,9 @@ public class StructuredUserQueryService implements UserQueryUseCase {
         users
             .findById(id)
             .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "人员不存在"));
-    return permissions.permissionOverview(target);
+    CurrentIdentity subject =
+        new CurrentIdentity(target.getId(), target.getUsername(), target.getDepartment().getId());
+    return permissions.permissionOverview(target, scope.isGlobal(subject));
   }
 
   /** 默认列表把独立初始化管理员放在数据库分页前首位，其余人员维持id稳定顺序。 */

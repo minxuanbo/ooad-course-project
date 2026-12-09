@@ -57,7 +57,7 @@ public final class UserRoleAssignment {
   }
 
   /** 只验证实际增删，锁定的原有关联可原样保留。 */
-  public User replaceWith(Set<Role> selected, List<Long> requestedIds) {
+  public User replaceWith(Set<Role> selected, List<Long> requestedIds, RoleHierarchy additions) {
     requireEditable();
     Set<Long> requested = Set.copyOf(requestedIds);
     Set<Long> resolved = selected.stream().map(Role::id).collect(Collectors.toSet());
@@ -71,7 +71,7 @@ public final class UserRoleAssignment {
     boolean allowedAdditions =
         selected.stream()
             .filter(role -> !existingIds.contains(role.id()))
-            .allMatch(this::canAssign);
+            .allMatch(role -> canAssign(role, additions));
     boolean allowedRemovals =
         existing.stream().filter(role -> !requested.contains(role.id())).allMatch(this::canRemove);
     if (!allowedAdditions || !allowedRemovals) {
@@ -81,29 +81,29 @@ public final class UserRoleAssignment {
   }
 
   /** 新增关联同时要求角色可用，并受到授予级别和完整权限子集限制。 */
-  private boolean canAssign(Role role) {
-    return RoleAssignmentPolicy.canAssign(
-        role,
-        level,
-        administrator,
-        allowedPermissions,
-        systems,
-        owners,
-        target.ancestorIds(),
-        target.user().department().id());
+  private boolean canAssign(Role role, RoleHierarchy additions) {
+    return role.enabled()
+        && role.applicable(target.user().department().id(), target.ancestorIds())
+        && canRemove(role, additions);
   }
 
   /** 锁定标记和保存的撤权分支使用同一资格。 */
   private boolean canRemove(Role role) {
+    return canRemove(role, target.hierarchy());
+  }
+
+  /** 新角色沿请求的父图核对，已持有的角色沿目标快照核对。 */
+  private boolean canRemove(Role role, RoleHierarchy hierarchy) {
     return RoleAssignmentPolicy.canRemove(
-        role,
-        level,
-        administrator,
-        allowedPermissions,
-        systems,
-        owners,
-        target.ancestorIds(),
-        target.user().department().id());
+            role,
+            level,
+            administrator,
+            allowedPermissions,
+            systems,
+            owners,
+            target.ancestorIds(),
+            target.user().department().id())
+        && hierarchy.withinPermissionSubset(role, allowedPermissions, systems);
   }
 
   /** 保留统一的管理范围拒绝，应用层负责协议翻译。 */

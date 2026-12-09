@@ -1,7 +1,9 @@
 package com.municipal.rbaccore.service.ddd.domain.repository;
 
+import com.municipal.rbaccore.service.ddd.domain.model.Department;
 import com.municipal.rbaccore.service.ddd.domain.model.DomainPage;
 import com.municipal.rbaccore.service.ddd.domain.model.Role;
+import com.municipal.rbaccore.service.ddd.domain.model.RoleHierarchy;
 import com.municipal.rbaccore.service.ddd.domain.model.SearchCriteria;
 import java.util.Optional;
 import java.util.Set;
@@ -18,7 +20,16 @@ public interface RoleRepository {
   DomainPage<Role> search(SearchCriteria.Roles criteria);
 
   /** 检查目标部门是否仍有持有人，包括停用员工。 */
-  boolean assignedInDepartment(Role.DepartmentRule rule);
+  boolean assignedInDepartment(Department.Key department, Role.Selection selection);
+
+  /** 读取当前全部显式父关系及相应角色事实。 */
+  RoleHierarchy hierarchy();
+
+  /** 只装配待授权角色可达的父权限事实。 */
+  RoleHierarchy hierarchyFor(Role.Selection selection);
+
+  /** 保存已由领域验证的完整直接父关系。 */
+  void saveParents(RoleHierarchy.ParentChange change);
 
   /** 只变更目标节点对角色的配置关系。 */
   void saveDepartmentRule(Role.DepartmentRule rule);

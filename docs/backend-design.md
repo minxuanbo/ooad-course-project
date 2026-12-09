@@ -99,7 +99,7 @@ Command/Query/Result与HTTP DTO/VO分离，Controller及预检/AOP注入service.
 | 人员角色/停用/调动          | UserManagementUseCase                           | StructuredUserManagementService / DddUserManagementService                                   |
 | 角色定义、选权              | RoleUseCase                                     | StructuredRoleService / DddRoleService                                             |
 | 资源与API映射               | ResourceUseCase                                 | StructuredResourceService / DddResourceService                                         |
-| 部门维护 / 范围总览         | DepartmentUseCase / OverviewUseCase             | StructuredDepartmentService / DddDepartmentService / StructuredOverviewService / DddOverviewService           |
+| 部门维护 / 公司总览         | DepartmentUseCase / OverviewUseCase             | StructuredDepartmentService / DddDepartmentService / StructuredOverviewService / DddOverviewService           |
 | 最小日志查询                | AuditLogUseCase                                 | StructuredAuditLogService / DddAuditLogService                                         |
 | 全局范围与操作预检          | ManagementAccessUseCase                         | StructuredGlobalManagementAccess / DddManagementAccess                                  |
 | 新项目账号导入 / 首次五角色 | ImportUseCase / AuthorizationBootstrapUseCase   | StructuredImportService / DddImportService / StructuredInitialAuthorizationService / DddInitialAuthorizationService   |
@@ -158,7 +158,7 @@ StructuredPersonnelAuthority集中角色级别与目标保护；StructuredDepart
 
 人员目录默认从可信组织根查询，指定部门时选择该节点的直属或子树口径，再组合roleId、搜索和状态。Structured在查询Service组装JPA谓词。DDD应用把筛选节点与roleId放入SearchCriteria.Users，由UserRepository适配器构造同条件计数与分页。角色过滤匹配保存的关联，停用角色仍可查成员。两策略以任职部门子树和人员级别单独计算writable；写入各验具体权限。
 
-部门目录从可信根投影完整树及人数，人员筛选与部门管理各校验实际API。Structured通过project复用树的装配；总览改由scopedList传入操作者的管理子树。DDD以DddDepartmentView的根参数区分完整目录和管理子树，后者用于总览及写入结果投影。角色详情可以读取范围外目标的实际已保存角色；候选及写入沿用管理范围、完整权限子集、人员级别和根锁等限制。
+部门目录从可信根投影完整树及人数，人员筛选与部门管理各校验实际API。Structured总览复用全组织目录的装配。DDD以DddDepartmentView的根参数区分完整目录和管理子树，总览从可信公司根读取，局部写入结果仍从管理子树投影。角色详情可以读取范围外目标的实际已保存角色；候选及写入沿用管理范围、完整权限子集、人员级别和根锁等限制。
 
 领域仓储输入输出使用领域对象，容器使用 JDK 集合、Optional 或 DomainPage。仓储协议独立于 HTTP 及 JPA。
 
@@ -267,7 +267,7 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 应用配置保存用 `StructuredGlobalManagementAccess.writeAsActor` 或 `DddWrite.globalAsActor` 在根锁后核验当前会话、实际操作及可信根，再把已核验的操作人传给用例。用例核实有效五级和目标应用，读取一份保存前配置校验指纹，按实际角色选权差集决定是否检查额外的 PUT 权限。原实现又在同一锁内调用 `checkTarget` 检查同一个实际 API 与根，还构造本人身份视图并重复选择目标。DDD 提前预检和导入预览只查目标应用，保存成功后的聚合回读仍用于构造真实响应。根锁、写事务隔离与写后完整 K 检查均保留。
 
-应用启用、部门角色定义和部门可用关系均使用锁后操作人，直接读取有效五级。应用启用校验已保存配置，部门角色定义校验当前角色类型，节点配置复核目标部门与持有关系。Structured 总览以同一管理子树生成操作标记并统计启用人员。DDD 总览在同一部门视图中复用组织事实。查询仍使用既有事务隔离。
+应用启用、部门角色定义和部门可用关系均使用锁后操作人，直接读取有效五级。应用启用校验已保存配置，已挂载的自定义角色与历史部门角色共用定义维护门槛，节点配置复核目标部门与持有关系。Structured 总览读取全组织目录并在同一快照聚合全公司启用人数。DDD 从可信公司根构造组织视图并复用领域统计。部分快捷操作标记仍按操作者的写入范围计算。查询仍使用既有事务隔离。
 
 K校验必须看见本事务的待提交变更。适配器保存时同步完整关联；只有确实需要在写边界捕获约束或让后续K查询看见写入，才使用saveAndFlush，不额外裸flush。不能在未同步的JPA旧实体图上或独立事务中检查K。检索候选维护者可按页批量取事实，一人完整成立即可；不缓存“曾经有管理员”。最后保留者必须启用、直属可信根、有效基础级别5，且其一个人的有效API覆盖原17项K。
 
@@ -277,7 +277,7 @@ K校验必须看见本事务的待提交变更。适配器保存时同步完整�
 
 ## 10. API、安全与错误
 
-OpenAPI定义47个操作（39项管理操作，含部门及总览5项扩展；另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
+OpenAPI定义49个操作（41项管理操作，含部门及总览5项扩展；另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
 
 账号唯一性和口令校验后还需管理端准入。Bearer索引保留在进程内，重启失效；每次管理请求重读最新状态/授权/部门，不把token内旧权限当真。用户停用后已有身份不能管理。统一{code,message,data,requestId}，401/403/404/409各按规范，500不泄露栈、SQL或输入。
 
@@ -291,12 +291,12 @@ OpenAPI定义47个操作（39项管理操作，含部门及总览5项扩展；�
 
 ### 10.2 请求入口、业务复核与审计
 
-管理接口以 Spring 已匹配的 HandlerMethod、HTTP 方法和路由模板为准。33 个 `@Managed` 操作在 MVC 参数解析前检查当前管理身份、登录资格和对应实际 API。提前校验的目标从路由变量或特定目录查询参数读取，业务对象与请求体引用由用例继续核对。`ManagedAspect` 复用同一请求中相同方法和模板的预检结论，缺少匹配结论时执行现场鉴权，按实际处理结果写审计。预检只作用于当次 HTTP 入口，写事务在共同根锁后重新读库。下面的接口路径以 `/api` 为前缀。
+管理接口以 Spring 已匹配的 HandlerMethod、HTTP 方法和路由模板为准。37 个 `@Managed` 操作在 MVC 参数解析前检查当前管理身份、登录资格和对应实际 API。提前校验的目标从路由变量或特定目录查询参数读取，业务对象与请求体引用由用例继续核对。`ManagedAspect` 复用同一请求中相同方法和模板的预检结论，缺少匹配结论时执行现场鉴权，按实际处理结果写审计。预检只作用于当次 HTTP 入口，写事务在共同根锁后重新读库。下面的接口路径以 `/api` 为前缀。
 
 | 管理路由 | 目标、范围及事务内检查 |
 | --- | --- |
 | `GET /users`、`GET /departments/tree` | 用实际读取 API 获准后查全组织。部门筛选和统计标记在查询快照中装配。 |
-| `GET /overview` | 用例按操作者部门子树聚合，保留总览范围。 |
+| `GET /overview` | 用例从可信公司根聚合全组织，管理写入标记沿用操作者的范围。 |
 | `GET /authorization-logs` | 用例核实可信根资格，按独立的日志可见性和游标规则读取。 |
 | `GET /users/{id}/roles`、`GET /users/{id}/assignable-roles`、`PUT /users/{id}/roles`、`PATCH /users/{id}/status`、`PUT /users/{id}/department` | 角色详情按全组织读取。候选和写入预检目标管理范围与人员保护。写入在根锁后核对当前源部门、目标及实际增删，最后检查维护者。 |
 | `GET/POST /departments`、`PATCH/DELETE /departments/{id}` | 读取全树。写入预检部门维护资格及已知目标，根锁后重查父子关系、范围、重复和删除条件。 |
@@ -492,7 +492,7 @@ DDD：`DddDepartmentService`，领域仓储/模型及策略边界如下。
 
 #### 部门可用角色配置（department-role-policy）
 
-Structured 通过 JPA 查改目标角色关系。DDD 用 RoleRepository 读取角色条件、核对持有人和保存单条节点规则。两套 Service 都与人员授撤共用根锁。
+Structured 通过 JPA 查改目标角色关系。DDD 通过 Role 计算节点规则与持有人保护条件，再经 RoleRepository 核对持有人和保存单条关系。两套 Service 都支持挂载自定义角色，并与人员授撤共用根锁。
 
 ![Structured 部门可用角色配置](design/class-structured-department-role-policy.png)
 
@@ -502,17 +502,17 @@ Structured 通过 JPA 查改目标角色关系。DDD 用 RoleRepository 读取�
 
 [DDD SVG](design/class-ddd-department-role-policy.svg)
 
-#### 范围总览（overview）
+#### 公司总览（overview）
 
 structured：`StructuredOverviewService`，直接依赖`UserJpaRepository`及`StructuredDepartmentService`。
 
-![structured 范围总览](design/class-structured-overview.png)
+![structured 公司总览](design/class-structured-overview.png)
 
 [structured SVG](design/class-structured-overview.svg)
 
 DDD：`DddOverviewService`，领域仓储/模型及策略边界如下。
 
-![DDD 范围总览](design/class-ddd-overview.png)
+![DDD 公司总览](design/class-ddd-overview.png)
 
 [DDD SVG](design/class-ddd-overview.svg)
 
@@ -650,9 +650,21 @@ DDD：`DddManagementAccess`，领域仓储/模型及策略边界如下。
 
 [DDD SVG](design/class-ddd-onboarding.svg)
 
+#### 角色继承（role-hierarchy）
+
+Structured 直接从 JPA 管理的角色集合读取配置。DDD 将关系和角色事实还原为不可变 RoleHierarchy，应用服务负责取数、锁后复核与提交。运行授权先读取父边 ID，再批量装配已授角色能到达的角色。候选分页前用反向边一次传播超出计划权限子集的编号，保持数据库总数和页内结果一致。
+
+![Structured 角色继承类图](design/class-structured-role-hierarchy.png)
+
+[Structured SVG](design/class-structured-role-hierarchy.svg)
+
+![DDD 角色继承类图](design/class-ddd-role-hierarchy.png)
+
+[DDD SVG](design/class-ddd-role-hierarchy.svg)
+
 ### 17.3 差异顺序图
 
-47 个 HTTP 操作、2 类离线入口和横切支撑涉及 28 组差异，Structured 和 DDD 各一张，共 56 张。新增员工和有效权限详情分别追溯到各自的数据读取与写入差异。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
+49 个 HTTP 操作、2 类离线入口和横切支撑涉及 28 组差异，Structured 和 DDD 各一张，共 60 张。新增员工和有效权限详情分别追溯到各自的数据读取与写入差异。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
 
 共同HTTP绑定/校验、Controller、DTO/VO映射、JWT签发/解析、AOP、技术日志、根锁取得、锁后重鉴权、最终保护调用、保存后的提交/回滚不画。普通保存本身不再作为两套差异重复展示；ImportBatch/Publication是领域批次边界，属于真实接口差异。`maintenance`组只画完整维护者资格算法，不重复最终保护/锁的共同编排。
 
@@ -1038,6 +1050,30 @@ structured直接维护ApplicationSystemEntity，DDD调用ApplicationSystem.revis
 
 [DDD SVG](design/sequence-onboarding-publication-ddd.svg)
 
+#### 查询直接父角色与祖先（role-hierarchy-read）
+
+Structured 从托管实体读取直接父角色并遍历。DDD 从领域仓储取图后调用 RoleHierarchy 的直接关系和可达查询。
+
+![Structured 查询角色继承差异](design/sequence-role-hierarchy-read-structured.png)
+
+[Structured SVG](design/sequence-role-hierarchy-read-structured.svg)
+
+![DDD 查询角色继承差异](design/sequence-role-hierarchy-read-ddd.png)
+
+[DDD SVG](design/sequence-role-hierarchy-read-ddd.svg)
+
+#### 整体替换父角色并防环（role-hierarchy-write）
+
+Structured 在事务脚本中检查每个待加入的父角色能否回到目标，再更新托管集合。DDD 由 RoleHierarchy 决定是否产生合法的 ParentChange，随后调用领域仓储。共同的 HTTP 校验、根锁、继承写资格及最后维护者保护见第 9 章。
+
+![Structured 替换父角色差异](design/sequence-role-hierarchy-write-structured.png)
+
+[Structured SVG](design/sequence-role-hierarchy-write-structured.svg)
+
+![DDD 替换父角色差异](design/sequence-role-hierarchy-write-ddd.png)
+
+[DDD SVG](design/sequence-role-hierarchy-write-ddd.svg)
+
 ### 17.4 覆盖与省略矩阵
 
 每个操作均有明确结论。“共同流程”表示两套语义和协作相同；纯类型/结果装配差异由类图说明，不制造仅换类名的顺序图。
@@ -1063,6 +1099,8 @@ structured直接维护ApplicationSystemEntity，DDD调用ApplicationSystem.revis
 | `PATCH /api/roles/{id}` | `RoleUseCase.patch` | role-update | 字段原地拷贝对领域Role.revise。 |
 | `GET /api/roles/{id}/permissions` | `RoleUseCase.selected` | 共同集合读取，不画 | 实际API读取权核实后查询指定角色的已选完整集合。仓储差异见角色类图。 |
 | `PUT /api/roles/{id}/permissions` | `RoleUseCase.replacePermissions` | role-permissions | 直接权限完整集合替换，不按API子集误判。 |
+| `GET /api/roles/{id}/parents` | `RoleHierarchyUseCase.parents` | role-hierarchy-read | 独立实际读取权，返回直接父角色和去重的配置祖先，保留停用项。 |
+| `PUT /api/roles/{id}/parents` | `RoleHierarchyUseCase.replaceParents` | role-hierarchy-write | 可信根有效五级在锁后读图并拒绝环。失败保留原边与最后维护者。 |
 | `GET /api/systems` | `ResourceUseCase.systems` | 共同目录读取，不画 | 均按已登记应用及状态读取；ApplicationSystemJpaRepository对领域ApplicationSystemRepository，静态边界见systems类图。 |
 | `GET /api/permissions/tree` | `ResourceUseCase.tree` | 共同只读投影，不画 | 按系统读取并转换权限树；PermissionJpaRepository对领域PermissionRepository，静态边界见resource类图。 |
 | `GET /api/api-resources` | `ResourceUseCase.apis` | user-query（分页模式复用） | ApiResourceJpaRepository.count/findAll 对 ApiResourceRepository.search(Apis)；同一范围先筛后分页模式。 |
@@ -1136,7 +1174,7 @@ StructuredUserManagementService 读取目标任职、关系规则及当前权限
 
 ApplicationController适配分页、新增、PATCH和DELETE，ResourceController原GET /api/systems保持选择器数组。两策略分别实现searchSystems/createSystem/patchSystem/removeSystem。DDD仓储接收SearchCriteria.Systems并返回DomainPage<ApplicationSystem>，structured使用Spring Data Specification。两者分页均使用同一REPEATABLE_READ快照。新登记外部应用初始停用，编码稳定。PATCH启用在共同根锁内复核可信根直属有效五级及实际PATCH资格，并按当前已保存配置校验。两策略各自复用本策略的应用配置校验。停用保留资源和授权关系，接口继续执行完整维护者保护。
 
-管理准入按有效授权链是否覆盖 `POST /api/auth/login` 判断。首次授权用 `rbac.login` 作为目录根，七个业务菜单显式映射页面基础读取，按钮分别映射其实际操作。只授登录的用户进入空工作台。撤回登录资格后，旧 JWT 的管理本人查询也拒绝，退出保持幂等。维护者还须具备 K17、有效五级和可信根资格。树查询在同一快照标记登录与父菜单覆盖的基础读取，角色选权只保存显式选择的 ID。课程对象权限继续由课程系统负责。
+管理准入按有效授权链是否覆盖 `POST /api/auth/login` 判断。首次授权将 `rbac.login` 和七个业务菜单作为同级节点。业务菜单显式映射页面基础读取，按钮分别映射独立操作。只授登录的用户进入空工作台。撤回登录资格后，旧 JWT 的管理本人查询也拒绝，退出保持幂等。维护者还须具备 K17、有效五级和可信根资格。树查询在同一快照标记登录与父菜单覆盖的基础读取，角色选权只保存显式选择的 ID。课程对象权限继续由课程系统负责。
 
 外部身份目录使用Spring Data JPA专用投影和同条件计数；JpaIdentityDirectoryGateway不再直接持有EntityManager或拼接动态JPQL。投影属于技术读模型，不把DTO或JPA类型泄漏到领域仓储。装配选择器只扫描所选策略；StructuredImportService没有组件注解，须保留显式导入，不能误认为被重复注册。
 

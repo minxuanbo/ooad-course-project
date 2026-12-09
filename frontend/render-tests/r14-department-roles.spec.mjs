@@ -31,14 +31,14 @@ test('TC-R14 从部门节点按当前可用关系查角色', async ({ page }) =>
   await expect(drawer.getByText(globalRole.name, { exact: true })).toHaveCount(0)
   const roleRequests = state.calls.filter(({ method, path }) => method === 'GET' && path === '/api/roles')
   expect(roleRequests.map(({ query }) => [query.get('type'), query.get('availableToDepartmentId')]))
-    .toEqual([['DEPARTMENT_CUSTOM', '1']])
+    .toEqual([[null, '1']])
   expect(state.denied).toEqual([])
   expect(state.errors).toEqual([])
 })
 
-test('TC-R14 部门从共享定义添加和移除同一个角色', async ({ page }) => {
-  const reusable = { id: 15, code: 'shared-audit', name: '共享审计角色',
-    type: 'DEPARTMENT_CUSTOM', enabled: true }
+test('TC-R14 部门可从共享目录添加和移除课程接入角色', async ({ page }) => {
+  const reusable = { id: 15, code: 'teacher', name: '课程教师资格',
+    type: 'APPLICATION_PRESET', applicationName: '课程管理系统', enabled: true }
   const state = await fixture(page, [...readGrants, 'PATCH /api/departments/{id}'],
     { roleCatalog: [ownerRole, reusable] })
   const drawer = await openDepartmentRoles(page, '测试部门')
@@ -46,6 +46,7 @@ test('TC-R14 部门从共享定义添加和移除同一个角色', async ({ page
   const row = drawer.getByRole('row').filter({ hasText: reusable.name })
   await row.getByRole('button', { name: '设为可用', exact: true }).click()
   await expect(row).toHaveCount(0)
+  await expect(drawer.getByText('暂无待添加的角色。', { exact: false })).toBeVisible()
   await drawer.getByRole('button', { name: '返回可用角色', exact: true }).click()
   await expect(row).toBeVisible()
   await row.getByRole('button', { name: '移除可用关系', exact: true }).click()
@@ -84,15 +85,26 @@ test('TC-R14 全局目录维护部门角色无需重查部门，无需部门目�
   const state = await fixture(page, [
     'GET /api/roles', 'GET /api/roles/{id}/permissions',
     'POST /api/roles', 'PATCH /api/roles/{id}', 'PUT /api/roles/{id}/permissions',
-  ], { roleCatalog: [ownerRole, globalRole] })
+  ], { roleCatalog: [ownerRole, globalRole, {
+    id: 17, code: 'seed-manager', name: '内置角色示例',
+    enabled: true, type: 'SYSTEM_BUILTIN', managementLevel: 3,
+  }] })
   await page.getByRole('navigation').getByRole('link', { name: '角色与权限', exact: true }).click()
+  await expect(page.getByRole('columnheader')).toHaveText(['角色名称', '角色编码', '状态', '操作'])
+  await expect(page.getByRole('combobox', { name: '角色类型', exact: true })).toHaveCount(0)
+  const builtin = page.getByRole('row').filter({ hasText: 'seed-manager' })
+  await expect(builtin).not.toContainText('部门经理')
+  await builtin.getByRole('button', { name: '编辑', exact: true }).click()
+  const builtinEditor = page.getByRole('dialog', { name: '编辑角色定义', exact: true })
+  await expect(builtinEditor.getByText(/管理级别|部门经理/)).toHaveCount(0)
+  await builtinEditor.getByRole('button', { name: '取消', exact: true }).click()
   const row = page.getByRole('row').filter({ hasText: ownerRole.name })
   await expect(row.getByRole('button', { name: '配置权限', exact: true })).toBeEnabled()
   await expect(row.getByRole('button', { name: '编辑', exact: true })).toBeEnabled()
   await expect(row.getByRole('button', { name: '停用', exact: true })).toBeEnabled()
   await row.getByRole('button', { name: '编辑', exact: true }).click()
   const editor = page.getByRole('dialog', { name: '编辑角色定义', exact: true })
-  await expect(editor).toContainText('历史归属 测试部门')
+  await expect(editor.getByText(/历史归属|管理级别/)).toHaveCount(0)
   await expect(editor.getByRole('combobox')).toHaveCount(0)
   await editor.getByRole('button', { name: '取消', exact: true }).click()
   const globalRow = page.getByRole('row').filter({ hasText: globalRole.name })
@@ -100,7 +112,7 @@ test('TC-R14 全局目录维护部门角色无需重查部门，无需部门目�
   await page.getByRole('button', { name: '新建角色', exact: true }).click()
   const form = page.getByRole('dialog', { name: '新建空权限角色', exact: true })
   await expect(form.getByLabel('角色编码', { exact: true })).toBeVisible()
-  await expect(form.getByRole('combobox', { name: '角色类型' })).toHaveValue('DEPARTMENT_CUSTOM')
+  await expect(form.getByRole('combobox', { name: '角色类型' })).toHaveCount(0)
   expect(state.calls.some(({ path }) => path.startsWith('/api/departments'))).toBe(false)
 })
 
@@ -116,7 +128,7 @@ test('TC-R14 角色页创建独立于组织节点的共享角色', async ({ page
   await expect(form).toBeHidden()
   expect(state.createdRoles).toEqual([{
     id: 100, code: 'new-department-role', name: '部门新角色',
-    type: 'DEPARTMENT_CUSTOM', enabled: true,
+    type: 'GLOBAL_CUSTOM', enabled: true,
   }])
   expect(state.calls.some(({ path }) => path.startsWith('/api/departments'))).toBe(false)
   expect(state.denied).toEqual([])

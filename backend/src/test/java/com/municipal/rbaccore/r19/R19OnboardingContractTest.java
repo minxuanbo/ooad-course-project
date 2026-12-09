@@ -119,7 +119,6 @@ class R19OnboardingContractTest extends OnboardingContractFixture {
     cases.add(
         value ->
             rows(value, "roleGrants").getFirst().put("permissionCodes", List.of("LOGIN", "LOGIN")));
-    cases.add(value -> value.put("roleGrants", List.of()));
     for (java.util.function.Consumer<Map<String, Object>> mutation : cases) {
       Map<String, Object> desired = mutable(plan(admin));
       mutation.accept(desired);

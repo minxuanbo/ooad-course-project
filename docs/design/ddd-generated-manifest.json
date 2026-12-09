@@ -9,6 +9,7 @@
     "class-ddd-personnel",
     "class-ddd-query",
     "class-ddd-role",
+    "class-ddd-role-hierarchy",
     "class-ddd-resource",
     "class-ddd-department",
     "class-ddd-department-role-policy",
@@ -77,6 +78,10 @@
     "sequence-user-create-structured",
     "sequence-user-create-ddd",
     "sequence-effective-permission-view-structured",
-    "sequence-effective-permission-view-ddd"
+    "sequence-effective-permission-view-ddd",
+    "sequence-role-hierarchy-read-structured",
+    "sequence-role-hierarchy-read-ddd",
+    "sequence-role-hierarchy-write-structured",
+    "sequence-role-hierarchy-write-ddd"
   ]
 }

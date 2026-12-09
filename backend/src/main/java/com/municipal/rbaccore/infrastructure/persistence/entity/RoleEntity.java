@@ -6,10 +6,10 @@ import com.municipal.rbaccore.service.port.role.UpdateRoleCommand;
 import jakarta.persistence.*;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.List;
 import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -103,6 +103,30 @@ public class RoleEntity {
   @Getter(AccessLevel.NONE)
   private Set<PermissionEntity> permissions = new LinkedHashSet<>();
 
+  /** 当前角色从这些父角色取得权限，关联自身角色的固定级别不变。 */
+  @org.hibernate.annotations.BatchSize(size = 32)
+  @ManyToMany
+  @JoinTable(
+      name = "role_inheritance",
+      joinColumns =
+          @JoinColumn(name = "role_id"),
+      inverseJoinColumns =
+          @JoinColumn(name = "parent_role_id"))
+  @Getter(AccessLevel.NONE)
+  private Set<RoleEntity> parents = new LinkedHashSet<>();
+
+  /** 角色图的直接父关系只读。 */
+  public Set<RoleEntity> getParents() {
+    return Collections.unmodifiableSet(parents);
+  }
+
+  /** 在加锁校验后同步直接父关系，保留 JPA 托管集合。 */
+  public void replaceParents(Collection<RoleEntity> selected) {
+    List<RoleEntity> desired = List.copyOf(selected);
+    parents.clear();
+    parents.addAll(desired);
+  }
+
   /** 创建必要定义，编码在创建后不再提供修改入口。 */
   public RoleEntity(String code, String name) {
     Assert.hasText(code, "角色编码不能为空");
@@ -115,6 +139,11 @@ public class RoleEntity {
   public void rename(String name) {
     Assert.hasText(name, "角色名称不能为空");
     this.name = name.trim();
+  }
+
+  /** 无固定级别的角色统一可以配置部门委派。 */
+  public boolean isCustom() {
+    return managementLevel == null;
   }
 
   /** 固定级别角色由初始化显式设置；自定义及应用角色不能附带管理级别。 */

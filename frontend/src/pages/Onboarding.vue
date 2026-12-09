@@ -3,7 +3,7 @@ import { errorStatus, errorField } from '../lib/http-error.ts'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { api, canRoute, notify, session, refreshSession } from '../api.ts'
-import { applicationEnabled, errorText, resourcePageAvailable } from '../lib/presentation.ts'
+import { applicationActivationError, applicationEnabled, errorText, resourcePageAvailable } from '../lib/presentation.ts'
 import PageActions from '../components/PageActions.vue'
 import AppIcon from '../components/AppIcon.vue'
 import Modal from '../components/Modal.vue'
@@ -327,7 +327,7 @@ async function createRole() {
   roleError.value = ''
   let created
   try {
-    created = await api('/roles', 'POST', { code, name, type: 'GLOBAL_CUSTOM' })
+    created = await api('/roles', 'POST', { code, name })
   } catch (e) {
     if (active) {
       roleError.value = errorText(e)
@@ -437,12 +437,14 @@ async function save() {
 async function changeEnabled() {
   if (!canChangeEnabled.value || !snapshot.value) return
   const stopping = enabled.value
+  let statusSaved = false
   busy.value = true
   error.value = ''
   try {
     const system = stopping
       ? await api(systemPath, 'DELETE')
       : await api(systemPath, 'PATCH', { enabled: true })
+    statusSaved = true
     if (!active) return
     snapshot.value.system = system
     stale.value = true
@@ -462,7 +464,7 @@ async function changeEnabled() {
       error.value = '应用已停用，服务器上的配置已变化。请核对草稿后重新读取配置。'
     }
   } catch (e) {
-    if (active) error.value = errorText(e)
+    if (active) error.value = stopping || statusSaved ? errorText(e) : applicationActivationError(e)
   } finally {
     busy.value = false
   }
@@ -541,7 +543,7 @@ onUnmounted(() => {
       返回应用管理
     </button>
   </PageActions>
-  <p v-if="error" class="error" role="alert">{{ error }}</p>
+  <p v-if="error" class="error application-configuration-error" role="alert">{{ error }}</p>
   <section v-if="draft && snapshot && canRead" class="card panel application-configuration">
     <header class="configuration-header">
       <div>
@@ -702,7 +704,7 @@ onUnmounted(() => {
               <button type="button" class="permission-choice"
                 :class="{ selected: selectedPermission === node.index }"
                 :aria-pressed="selectedPermission === node.index" @click="selectedPermission = node.index">
-                {{ node.name }}<small>{{ permissionKind(node, true) }} · {{ node.code }}</small>
+                {{ node.name }}<small>{{ permissionKind({ ...node, systemCode: snapshot?.system.code }) }} · {{ node.code }}</small>
               </button>
             </template>
           </PermissionTree>
@@ -784,7 +786,7 @@ onUnmounted(() => {
                 :disabled="!canWriteRoles || busy || (!node.enabled && !grant.permissionCodes.includes(node.code))"
                 @change="toggle(grant.permissionCodes, node.code, $event)" />
               <span>{{ node.name }}（{{ node.code }}）</span>
-              <small aria-hidden="true">{{ permissionKind(node) }}{{ node.enabled ? '' : ' · 停用' }}</small>
+              <small aria-hidden="true">{{ permissionKind({ ...node, systemCode: snapshot?.system.code }) }}{{ node.enabled ? '' : ' · 停用' }}</small>
             </label>
           </template>
         </PermissionTree>
@@ -846,7 +848,7 @@ onUnmounted(() => {
       <label>角色名称
         <input v-model="roleForm.name" required maxlength="100" :disabled="busy" />
       </label>
-      <p class="muted">创建全局自定义角色。创建后可以为它选择当前应用的权限。</p>
+      <p class="muted">保存角色后，可以为它选择当前应用的权限。</p>
       <p v-if="roleError" class="error" role="alert">{{ roleError }}</p>
       <footer class="dialog-actions">
         <button type="button" class="secondary" :disabled="busy" @click="roleForm = null">取消</button>
@@ -860,6 +862,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.application-configuration-error { white-space: pre-line; }
 .application-configuration { padding: 24px 28px; }
 .configuration-header, .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .configuration-header h2 { margin: 10px 0 0; font-size: 22px; }

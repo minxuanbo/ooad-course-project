@@ -9,14 +9,14 @@ import com.municipal.rbaccore.service.port.security.Managed;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
-/** 范围总览的HTTP适配，独立于全局鉴权日志。 */
+/** 公司总览的HTTP适配，日志使用单独的读取权限。 */
 @RestController
 @RequiredArgsConstructor
 @Managed
 public class OverviewController {
   private final OverviewUseCase service;
 
-  /** 不接收客户端范围参数，身份和范围始终来自服务端。 */
+  /** 服务端从公司根统计人员与组织。 */
   @GetMapping("/api/overview")
   public OverviewVO overview(
       @RequestHeader(value = "Authorization", required = false)

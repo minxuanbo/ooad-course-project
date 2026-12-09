@@ -86,7 +86,8 @@ public class DddAuthenticationService implements AuthenticationUseCase {
     User.Key user = new User.Key(require(header).id());
     AuthorizationFacts factsForUser =
         facts.facts(user).orElseThrow(BusinessException::unauthorized);
-    return DddResults.permissionOverview(factsForUser, applications.codes(), operations);
+    boolean global = OrganizationPolicy.global(scope.facts(), factsForUser.user().department().id());
+    return DddResults.permissionOverview(factsForUser, applications.codes(), operations, global);
   }
 
   /** 沿公共令牌存储幂等撤销会话。 */

@@ -32,13 +32,21 @@ public class JpaAuthorizationRepositoryAdapter implements AuthorizationRepositor
   /** 不调用结构化的有效权限查询，映射全部直接链。 */
   @Override
   public Optional<AuthorizationFacts> facts(User.Key key) {
-    return users.findById(key.value()).map(this::map);
+    return users
+        .findById(key.value())
+        .map(row -> map(row, JpaDomainMapper.hierarchyFor(roles, roleIds(row))));
   }
 
   /** 保存后限定到根直属有效人员，交给领域逐人核实独立覆盖。 */
   @Override
   public List<AuthorizationFacts> rootAccounts(Department.Key root) {
-    return users.findByDepartmentIdAndEnabledTrue(root.value()).stream().map(this::map).toList();
+    List<UserEntity> accounts = users.findByDepartmentIdAndEnabledTrue(root.value());
+    Set<Long> roots =
+        accounts.stream()
+            .flatMap(row -> roleIds(row).stream())
+            .collect(Collectors.toUnmodifiableSet());
+    RoleHierarchy graph = JpaDomainMapper.hierarchyFor(roles, roots);
+    return accounts.stream().map(row -> map(row, graph)).toList();
   }
 
   /** 无论外系统权限是否停用，候选SQL都排除受污染角色。 */
@@ -48,6 +56,8 @@ public class JpaAuthorizationRepositoryAdapter implements AuthorizationRepositor
     Set<Long> legacyOwners = criteria.targetAncestorIds().stream()
         .filter(id -> criteria.customPermitted() || criteria.manageableOwnerIds().contains(id))
         .collect(Collectors.toUnmodifiableSet());
+    Set<Long> unsafeHierarchy =
+        hierarchy().excludedCandidates(criteria.allowedPermissionIds(), criteria.systemCodes());
     Specification<RoleEntity> filter =
         (root, query, builder) -> {
           Subquery<Long> excluded = query.subquery(Long.class);
@@ -67,17 +77,20 @@ public class JpaAuthorizationRepositoryAdapter implements AuthorizationRepositor
                           builder.or(
                               builder.isTrue(permission.get("system").get("enabled")),
                               builder.notEqual(
-                                  permission.get("system").get("code"), ApplicationSystem.CODE_RBAC)),
+                                  permission.get("system").get("code"),
+                                  ApplicationSystem.CODE_RBAC)),
                           outOfSubset)));
           Predicate level = builder.le(root.get("managementLevel"), criteria.level());
           if (criteria.customPermitted()) {
             level = builder.or(level, builder.isNull(root.get("managementLevel")));
           }
           Predicate scopedRole = builder.equal(root.get("type"), RoleType.DEPARTMENT_CUSTOM);
-          Predicate departmentAllowed = RoleDepartmentPredicates.allowed(
-              root, query, builder, criteria.targetDepartmentId(), legacyOwners);
+          Predicate departmentAllowed =
+              RoleDepartmentPredicates.allowed(
+                  root, query, builder, criteria.targetDepartmentId(), legacyOwners);
           if (criteria.level() >= Role.FIRST_MANAGER_LEVEL) {
-            level = builder.or(level, builder.and(scopedRole, departmentAllowed));
+            level = builder.or(
+                level, builder.and(RoleDepartmentPredicates.custom(root, builder), departmentAllowed));
           }
           Predicate applicable = builder.or(builder.not(scopedRole), departmentAllowed);
           return builder.and(
@@ -85,6 +98,9 @@ public class JpaAuthorizationRepositoryAdapter implements AuthorizationRepositor
               level,
               applicable,
               builder.not(builder.exists(excluded)),
+              unsafeHierarchy.isEmpty()
+                  ? builder.conjunction()
+                  : builder.not(root.get("id").in(unsafeHierarchy)),
               builder.or(
                   builder.like(builder.lower(root.get("name")), pattern, '\\'),
                   builder.like(builder.lower(root.get("code")), pattern, '\\')));
@@ -97,14 +113,25 @@ public class JpaAuthorizationRepositoryAdapter implements AuthorizationRepositor
         page -> page.stream().map(JpaDomainMapper::roleSummary).toList());
   }
 
+  /** 当前已授角色编号用于裁剪关联装配范围。 */
+  private Set<Long> roleIds(UserEntity user) {
+    return user.getRoles().stream().map(RoleEntity::getId).collect(Collectors.toUnmodifiableSet());
+  }
+
+  /** 权限事实沿同一事务当前继承图计算。 */
+  private RoleHierarchy hierarchy() {
+    return JpaDomainMapper.hierarchy(roles.inheritanceRoots());
+  }
+
   /** 将JPA集合快照映射为真正不可变的领域值。 */
-  private AuthorizationFacts map(UserEntity row) {
+  private AuthorizationFacts map(UserEntity row, RoleHierarchy graph) {
     return new AuthorizationFacts(
         JpaDomainMapper.user(
             row,
             row.getRoles().stream()
                 .map(JpaDomainMapper::role)
                 .collect(Collectors.toUnmodifiableSet())),
-        departments.ancestorIds(row.getDepartment().getId()));
+        departments.ancestorIds(row.getDepartment().getId()),
+        graph);
   }
 }

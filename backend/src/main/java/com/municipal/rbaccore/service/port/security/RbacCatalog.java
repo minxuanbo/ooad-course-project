@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /** 已评审的RBAC自身目录，与Excel中系统管理后台等业务系统分开。 */
@@ -28,6 +29,10 @@ public final class RbacCatalog {
           "rbac.departments.write",
           "rbac.departments.create",
           "rbac.departments.delete");
+
+  private static final Map<String, List<Route>> PERMISSION_ROUTES = definitions();
+  private static final Set<String> GLOBAL_MENUS =
+      Set.of("rbac.systems.menu", "rbac.resources.menu", "rbac.logs.menu");
 
   private RbacCatalog() {}
 
@@ -85,6 +90,8 @@ public final class RbacCatalog {
     definitions.put(
         "rbac.systems.onboarding.complete",
         List.of(route("POST", "/api/systems/{id}/onboarding/complete")));
+    definitions.put("rbac.roles.hierarchy.read", List.of(route("GET", "/api/roles/{id}/parents")));
+    definitions.put("rbac.roles.hierarchy.write", List.of(route("PUT", "/api/roles/{id}/parents")));
     return java.util.Collections.unmodifiableMap(definitions);
   }
 
@@ -126,6 +133,8 @@ public final class RbacCatalog {
         Map.entry("rbac.roles.create", "新建角色"),
         Map.entry("rbac.roles.write", "修改角色"),
         Map.entry("rbac.roles.permissions.write", "配置角色权限"),
+        Map.entry("rbac.roles.hierarchy.read", "查看角色继承"),
+        Map.entry("rbac.roles.hierarchy.write", "配置角色继承"),
         Map.entry("rbac.logs.read", "查询鉴权日志"));
   }
 
@@ -175,6 +184,14 @@ public final class RbacCatalog {
     };
   }
 
+  /** 旧读取项只在当前映射和组织范围均匹配时归入页面菜单。 */
+  public static String navigationMenuForRead(
+      String code, Predicate<Route> mapsActiveRoute, boolean global) {
+    String menu = parentCode(code);
+    if (!isMenuBaseRead(code, menu) || (!global && GLOBAL_MENUS.contains(menu))) return null;
+    return PERMISSION_ROUTES.get(code).stream().allMatch(mapsActiveRoute) ? menu : null;
+  }
+
   /** 目录父级只组织展示，不参与权限继承或组织管理范围判定。 */
   public static String parentCode(String code) {
     if (LOGIN_CODE.equals(code)) return null;
@@ -206,6 +223,8 @@ public final class RbacCatalog {
                         "rbac.logs.read",
                         "rbac.users.create",
                         "rbac.users.permissions.read",
+                        "rbac.roles.hierarchy.read",
+                        "rbac.roles.hierarchy.write",
                         "rbac.users.disable",
                         "rbac.users.department.write",
                         "rbac.overview.read",

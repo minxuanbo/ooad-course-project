@@ -1,7 +1,14 @@
 package com.municipal.rbaccore.infrastructure.persistence.ddd;
 
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
+import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
+import java.util.ArrayDeque;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -41,8 +48,66 @@ final class JpaDomainMapper {
         row.getApis().stream().map(JpaDomainMapper::api).collect(Collectors.toUnmodifiableSet()));
   }
 
+  /** 平铺父关系装配领域图，避免递归重建或将 JPA 代理带入领域。 */
+  static RoleHierarchy hierarchy(List<RoleEntity> configured) {
+    Map<Long, Role> nodes = new HashMap<>();
+    Map<Long, Set<Long>> links = new HashMap<>();
+    for (RoleEntity child : configured) {
+      nodes.computeIfAbsent(child.getId(), ignored -> role(child));
+      links.put(
+          child.getId(),
+          child.getParents().stream()
+              .map(
+                  parent -> {
+                    nodes.computeIfAbsent(parent.getId(), ignored -> role(parent));
+                    return parent.getId();
+                  })
+              .collect(Collectors.toUnmodifiableSet()));
+    }
+    return new RoleHierarchy(nodes, links);
+  }
+
+  /** 按已授或待授角色编号截取可达事实，其他角色的权限图无需装载。 */
+  static RoleHierarchy hierarchyFor(RoleJpaRepository rows, Collection<Long> startIds) {
+    if (startIds.isEmpty()) {
+      return RoleHierarchy.empty();
+    }
+    Map<Long, Set<Long>> all =
+        rows.parentLinks().stream()
+            .collect(
+                Collectors.groupingBy(
+                    RoleJpaRepository.ParentLink::getChildId,
+                    Collectors.mapping(
+                        RoleJpaRepository.ParentLink::getParentId, Collectors.toSet())));
+    Map<Long, Set<Long>> links = new HashMap<>();
+    Set<Long> visited = new HashSet<>();
+    Set<Long> parentIds = new HashSet<>();
+    ArrayDeque<Long> pending = new ArrayDeque<>(startIds);
+    while (!pending.isEmpty()) {
+      Long childId = pending.removeFirst();
+      Set<Long> parents = all.get(childId);
+      if (visited.add(childId) && parents != null) {
+        links.put(childId, parents);
+        parentIds.addAll(parents);
+        pending.addAll(parents);
+      }
+    }
+    if (parentIds.isEmpty()) {
+      return RoleHierarchy.empty();
+    }
+    Map<Long, Role> parents =
+        rows.findAllById(parentIds).stream()
+            .collect(Collectors.toMap(RoleEntity::getId, JpaDomainMapper::role));
+    return new RoleHierarchy(parents, links);
+  }
+
   /** 人员分页只取角色状态和基础级别，不递归读取权限图。 */
   static Role roleSummary(RoleEntity row) {
+    return roleSummary(row, Map.of());
+  }
+
+  /** 角色目录带上节点关系，保持对权限集合的轻量读取。 */
+  static Role roleSummary(RoleEntity row, Map<Long, Boolean> departmentRules) {
     return new Role(
         row.getId(),
         row.getCode(),
@@ -52,7 +117,8 @@ final class JpaDomainMapper {
         Set.of(),
         Role.Type.valueOf(row.getType().name()),
         row.getOwnerDepartment() == null ? null : department(row.getOwnerDepartment()),
-        row.getApplication() == null ? null : system(row.getApplication()));
+        row.getApplication() == null ? null : system(row.getApplication()),
+        departmentRules);
   }
 
   /** 角色写入和授权策略使用角色的完整直接关联。 */

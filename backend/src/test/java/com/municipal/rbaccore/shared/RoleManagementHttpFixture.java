@@ -150,6 +150,7 @@ public abstract class RoleManagementHttpFixture {
             "import_sources",
             "user_roles",
             "role_permissions",
+            "role_inheritance",
             "permission_apis",
             "users",
             "roles",

@@ -37,9 +37,9 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 - **TC-R06 正常**。真实 `GET /api/users` 和 `GET /api/departments/tree` 从局部账号读取全组织，核对原父链、直属/含子树和角色、启停、关键词条件，计数与实际 ID 对齐，停用角色仍可依保存关系筛人。 [R06_DepartmentAndRoleMembers、R06_ReadsFullTreeAndPersonDirectory](../../backend/src/test/java/com/municipal/rbaccore/r06/R06PersonnelDirectoryHttpTest.java) · [R06_DirectoryShowsStoredPersonSummary](../../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java)
 - **TC-R06 异常与边界**。参数非法为 400，未知或墓碑部门 404，未知角色和无匹配关键字为空页，合法上限页码无条目且总数保留。真实 JPA 查询验证递归含自身、起点不存在为空、墓碑阻断父子遍历。目录为读取操作，无业务写入回滚。 [R06_MemberQueryValidation、R06_RejectsInvalidPersonnelFilters](../../backend/src/test/java/com/municipal/rbaccore/r06/R06PersonnelDirectoryHttpTest.java) · [R06_UserSearchRejectsDepartmentTombstone、R06_RecursiveDepartmentQueriesStopAtTombstones](../../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java)
 
-### R07 · 总览按管理范围
+### R07 · 全公司总览
 
-- **TC-R07 正常与边界**。`GET /api/overview` 以局部账号统计自己的部门和直接子层，排除父级和兄弟。读取结果核对启用 2、停用 1、总数 3，以及子部门直属和累计人数。独立 `GET /api/departments` 核对空项目为 0，且根的直属与累计人数各自正确。 [R07_OverviewKeepsDepartmentScope、R07_DirectoryCountsEachPersonOnce](../../backend/src/test/java/com/municipal/rbaccore/r07/R07ScopedOverviewHttpTest.java)
+- **TC-R07 正常与边界**。`GET /api/overview` 使用局部账号核对公司根、全部有效组织和其他分支。读取结果核对启用 4、停用 1、总数 5，以及各直接子树人数和其他分支的写操作标记。独立 `GET /api/departments` 核对空项目为 0，且根的直属与累计人数各自正确。 [R07_OverviewReadsCompany、R07_DirectoryCountsEachPersonOnce](../../backend/src/test/java/com/municipal/rbaccore/r07/R07ScopedOverviewHttpTest.java)
 - **TC-R07 异常**。缺可信根、缺本人部门节点通过仓储和投影白盒拒绝。尚缺专门用不具备总览 API 的已登录账号向 `/api/overview` 发真实 HTTP 并核对拒绝记录。 [缺本人部门](../../backend/src/test/java/com/municipal/rbaccore/r07/R07DepartmentProjectionScopeTest.java) · [缺可信根](../../backend/src/test/java/com/municipal/rbaccore/r07/R07TrustedRootBoundaryTest.java)
 
 ### R08 · 从部门节点调整角色
@@ -83,11 +83,11 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 ### R15 · 按授予级别及权限子集筛选
 
-- **Task 4 补项。** 同一个角色给两处获准部门使用，未配置的子节点拒绝新授。验证有持有者时拒绝改变政策、原有历史资格和显式撤回、实际数据库约束。 [部门可用政策](../../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentAvailableRolesHttpTest.java)
+- **Task 4 补项。** 同一个角色给两处获准部门使用，未配置的子节点拒绝新授。验证新建的默认类型可挂载，部门管理者的候选及提交随可用关系变化。有持有者时拒绝移除关系。保留对历史资格和实际数据库约束的覆盖。 [部门可用政策](../../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentAvailableRolesHttpTest.java)
 
 - **TC-R15 正常。** `GET /api/users/{id}/assignable-roles` 仅计启用且计划权限为本人子集的候选，实际 `PUT /api/users/{id}/roles` 重复提交幂等，空集合清除，保存后检查人员关联。对已停用外部应用，补齐当前操作者计划权限后才出现候选并成功落库。 [R15PersonnelRoleGrantHttpTest 的 AssignableRolesAreSubsetOfActor、ReplacesRolesAtomically、PlansPermissionsForStoppedApplications](../../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java)
-- **TC-R15 异常与边界。** 同一 API 的其他权限不算本人持有，少一项、外部未登记关联、停用角色及越界均拒绝，重复、未知和非数字 ID 返回 400。移出可信根后，即使五级也不能继续分配全局自定义角色。其他合法变化可以保留不可撤项。部门角色适用祖先与锁定关联另外由双策略规则测试验证。 [R15PersonnelRoleGrantHttpTest 的 RejectsDifferentPermissionForSameApi、RejectsExternalRoleGrants、RestrictsCustomRolesToRootLevelFive](../../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [R15OrganizationRoleGrantHttpTest 的 PreservedCustomRoleDoesNotBlockOtherChanges](../../backend/src/test/java/com/municipal/rbaccore/r15/R15OrganizationRoleGrantHttpTest.java) · [R15DepartmentRoleAssignmentBoundaryTest](../../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentRoleAssignmentBoundaryTest.java)
-- **TC-R15 核验范围。** 已覆盖关键级别、范围与权限子集代表场景。源码没有逐一枚举五个级别和四类角色的全组合，组合矩阵也涉及 R11 的保护与 R16 的维护者条件。
+- **TC-R15 异常与边界。** 同一 API 的其他权限不算本人持有，少一项、外部未登记关联、停用角色及越界均拒绝，重复、未知和非数字 ID 返回 400。移出可信根后，即使五级也不能继续集中分配未挂载的自定义角色。其他合法变化可以保留不可撤项。部门角色适用祖先与锁定关联另外由双策略规则测试验证。 [R15PersonnelRoleGrantHttpTest 的 RejectsDifferentPermissionForSameApi、RejectsExternalRoleGrants、RestrictsCustomRolesToRootLevelFive](../../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [R15OrganizationRoleGrantHttpTest 的 PreservedCustomRoleDoesNotBlockOtherChanges](../../backend/src/test/java/com/municipal/rbaccore/r15/R15OrganizationRoleGrantHttpTest.java) · [R15DepartmentRoleAssignmentBoundaryTest](../../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentRoleAssignmentBoundaryTest.java)
+- **TC-R15 核验范围。** 已覆盖关键级别、范围与权限子集代表场景。源码没有逐一枚举五个级别和不同部门配置的全组合，组合矩阵也涉及 R11 的保护与 R16 的维护者条件。
 
 - **Task 9 领域回归。** 用同一个人员角色维护对象取得锁定编号并保存合法差量。拒绝撤销锁定角色或提交与已解析角色不符的 ID，原有人员状态保持。 [R15 人员角色授撤聚合](../../backend/src/test/java/com/municipal/rbaccore/r15/R15UserRoleAssignmentAggregateTest.java)
 
@@ -95,6 +95,11 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 - **TC-R16 唯一维护者、多人拆分与多角色汇总。** 人员停用、移出根和撤回角色，角色停用和清空权限，权限、API 及映射变化分别走真实管理写入口。检查 409 `LAST_ADMIN_REQUIRED`、原状态回滚，以及同一有效根账号拥有完整 K 后的允许结果。 [R16PersonnelMaintenanceProtectionTest](../../backend/src/test/java/com/municipal/rbaccore/r16/R16PersonnelMaintenanceProtectionTest.java) · [R16RoleMaintenanceProtectionTest](../../backend/src/test/java/com/municipal/rbaccore/r16/R16RoleMaintenanceProtectionTest.java) · [R16ResourceContractTest](../../backend/src/test/java/com/municipal/rbaccore/r16/R16ResourceContractTest.java)
 - **TC-R16 锁等待与并发边界。** 两次冲突写争用同一根锁，至少一名完整维护者保留。等待期间撤销原令牌的写入权限或把目标调出范围，恢复执行后同一旧请求返回 403，原人员/角色/资源状态保持。领域测试分别排除停用和非根账号，不使用 HTTP，因为它只接收内存领域事实。 [R16_RechecksTargetScopeAfterLockWait](../../backend/src/test/java/com/municipal/rbaccore/r16/R16PersonnelMaintenanceProtectionTest.java) · [R16_RechecksAfterWaiting](../../backend/src/test/java/com/municipal/rbaccore/r16/R16RoleMaintenanceProtectionTest.java) · [R16_RechecksPermissionAfterWaitingForLock](../../backend/src/test/java/com/municipal/rbaccore/r16/R16ResourceContractTest.java) · [R16MaintainerQualificationPolicyTest](../../backend/src/test/java/com/municipal/rbaccore/r16/R16MaintainerQualificationPolicyTest.java)
+
+### R41 · 角色继承与有效授权
+
+- **TC-R41 正常。** 通过管理接口建立多层、多父关系。核对继承菜单、按钮、实际 API、本人和员工明细、去重来源及启停时的权限重算。外部身份验证课程 LOGIN、同应用 API、条件角色按应用匹配、统一主体及原 token 的后续结果。 [角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部会话 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java)
+- **TC-R41 异常与边界。** 非法父集合、自继承、跨层环、反向边并发、部门范围、候选子集及最后维护者保护均使用真实 HTTP 与 MySQL。浏览器验证保存、循环错误提示、草稿保留及回读，并核对原会话刷新后菜单和独立按钮分别撤销。 [角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [真实浏览器](../../frontend/e2e/r41-role-hierarchy.spec.mjs)
 
 ### R17 · 登记、改名和启停应用
 
@@ -179,7 +184,7 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 ### R32 · 菜单与登录资格选权
 
-- **TC-R32-A/B/C。** 双策略 HTTP 验证新目录登录根、外部登录编码、未配置登录标记、旧回执复用、人员和部门菜单基础路由、细粒度只读兼容、缺按钮和越界拒绝。回读越界目标的角色集合确认无写入。 [目录、登录和菜单 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32PermissionNavigationHttpTest.java)
+- **TC-R32-A/B/C。** 双策略 HTTP 验证新目录登录与业务菜单同级、外部登录编码、未配置登录标记、旧回执复用、人员和部门菜单基础路由、细粒度只读兼容、缺按钮和越界拒绝。回读越界目标的角色集合确认无写入。 [目录、登录和菜单 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32PermissionNavigationHttpTest.java)
 - **TC-R32-D/E/G。** HTTP 验证只读角色摘要的名称、类型及跨应用登录标记。浏览器渲染使用固定响应验证登录优先、祖先保留、折叠、显式选择、只读兼容、授权刷新和失权数据清除。树与导航的白盒测试核对跨应用显示、统一入口和实际读取判定。 [角色已选名称 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32RolePermissionLabelsHttpTest.java) · [权限树渲染](../../frontend/render-tests/r32-permission-tree.spec.mjs) · [导航渲染](../../frontend/render-tests/r32-navigation.spec.mjs) · [树单元](../../frontend/tests/r32-permission-tree.test.mjs) · [导航单元](../../frontend/tests/r32-navigation.test.mjs)
 - **TC-R32-F。** 脚本测试核对课程首次生成的父级关系、非法父级、环及旧回执摘要。隔离 MySQL 回读 `LOGIN`、学期和教师菜单及其子项，并核对教师、学生的登录授予与原 API 映射。 [课程首次目录](../../scripts/tests/test_r32_course_permission_tree.py)
 

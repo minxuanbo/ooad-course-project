@@ -11,22 +11,21 @@ import CollectionEditor from './CollectionEditor.vue'
 import MemberList from './MemberList.vue'
 import AppIcon from './AppIcon.vue'
 import PageActions from './PageActions.vue'
+import RoleHierarchyPanel from './RoleHierarchyPanel.vue'
 
 const props = defineProps<{ department?: Department }>()
 defineEmits(['close'])
 
 const departmentRoleType = 'DEPARTMENT_CUSTOM'
-const globalRoleType = 'GLOBAL_CUSTOM'
-const members = ref<Role | null>(null), roleType = ref<Role['type'] | ''>('')
+const members = ref<Role | null>(null)
 const policyAllowed = ref(true), policyError = ref('')
-const typeNames = { SYSTEM_BUILTIN: '系统内置', APPLICATION_PRESET: '应用预置', DEPARTMENT_CUSTOM: '部门可用角色', GLOBAL_CUSTOM: '管理员专用角色' }
 const isAdministrator = () => session.me?.user.globalScope && session.me?.user.managementLevel === 5
 
 /** 共享角色定义的维护权限在两个入口相同。 */
 function canDefine(role: Role, method: HttpMethod, path: string) {
   if (!canRoute(method, path, true)) return false
-  if (props.department && role.type !== departmentRoleType) return false
-  return role.type !== departmentRoleType || isAdministrator()
+  const departmentManaged = role.type === departmentRoleType || role.departmentAvailabilityConfigured
+  return !departmentManaged || isAdministrator()
 }
 
 /** 角色定义从全组织角色页创建。 */
@@ -43,14 +42,14 @@ const rows = ref<Role[]>([]),
   error = ref(''),
   editing = ref<(Role & { create?: false }) | { create: true } | null>(null),
   assigning = ref<Role | null>(null),
+  hierarchy = ref<Role | null>(null),
   saving = ref(false)
-const form = ref({ code: '', name: '', enabled: true, type: globalRoleType as Role['type'] }),
+const form = ref({ code: '', name: '', enabled: true }),
   actionError = ref('')
 const confirmChange = ref(false)
 const actionDenied = ref(false)
 const toggling = ref<Role | null>(null)
 const generation = new RequestGeneration()
-const levels: Record<number, string> = { 5: '系统管理员', 4: '公司领导', 3: '部门经理', 2: '项目经理', 1: '普通员工' }
 /** 列表由数据库搜索、计数与分页，权限定义读取与候选独立。 */
 async function load(next = 0) {
   if (!canRoute('GET', '/roles')) return
@@ -61,7 +60,6 @@ async function load(next = 0) {
   try {
     const result = await api(queryPath('/roles', {
       page: next, size: 20, q: q.value.trim(), enabled: enabled.value || undefined,
-      type: props.department ? departmentRoleType : roleType.value || undefined,
       availableToDepartmentId: props.department?.id,
       policyAllowed: props.department ? policyAllowed.value : undefined,
     }))
@@ -83,7 +81,6 @@ function edit(role: Role | null = null) {
     code: role?.code || '',
     name: role?.name || '',
     enabled: role?.enabled ?? true,
-    type: role?.type ?? (isAdministrator() ? departmentRoleType : globalRoleType),
   }
   actionError.value = ''
   actionDenied.value = false
@@ -102,6 +99,8 @@ function canConfigureDepartment() {
 
 function togglePolicyList() {
   policyAllowed.value = !policyAllowed.value
+  q.value = ''
+  enabled.value = ''
   policyError.value = ''
   return load(0)
 }
@@ -124,16 +123,12 @@ async function configureDepartment(role: Role, allowed: boolean) {
   }
 }
 
-function canSaveCreation() {
-  return canCreateRole() && (form.value.type !== departmentRoleType || isAdministrator())
-}
-
 /** 自定义角色只能创建空权限定义，级别不接收用户输入。 */
 async function save() {
   const role = editing.value
   if (actionDenied.value || saving.value || !role) return
   const creating = role.create
-  if (creating ? !canSaveCreation() : !canDefine(role, 'PATCH', '/roles/{id}')) return
+  if (creating ? !canCreateRole() : !canDefine(role, 'PATCH', '/roles/{id}')) return
   if (!creating && !confirmChange.value) {
     confirmChange.value = true
     return
@@ -143,9 +138,7 @@ async function save() {
   try {
     const name = form.value.name.trim()
     if (role.create) {
-      const type = form.value.type
-      if (type !== globalRoleType && type !== departmentRoleType) return
-      await api('/roles', 'POST', { code: form.value.code.trim(), name, type })
+      await api('/roles', 'POST', { code: form.value.code.trim(), name })
     } else {
       await api(`/roles/${role.id}`, 'PATCH', { name, enabled: form.value.enabled })
     }
@@ -199,7 +192,6 @@ async function toggleRole() {
 function resetFilters() {
   q.value = ''
   enabled.value = ''
-  roleType.value = ''
   load(0)
 }
 /** 本人能力确认撤回时关闭已读权限表单；临时暂停仍保留草稿。 */
@@ -207,6 +199,12 @@ watch(
   [() => session.authorizationUnavailable, () => canRoute('GET', '/roles/{id}/permissions')],
   ([suspended, readable]) => {
     if (!suspended && !readable) assigning.value = null
+  },
+)
+watch(
+  [() => session.authorizationUnavailable, () => canRoute('GET', '/roles/{id}/parents')],
+  ([suspended, readable]) => {
+    if (!suspended && !readable) hierarchy.value = null
   },
 )
 onMounted(() => load())
@@ -217,7 +215,7 @@ onUnmounted(() => {
 <template>
   <component
     :is="department ? Modal : 'div'"
-    v-bind="department ? { title: department.name + ' · 可用角色', drawer: true } : {}"
+    v-bind="department ? { title: department.name + ' · 可用角色', wide: true } : {}"
     @close="$emit('close')"
   >
     <div :class="{ 'department-role-actions': department }">
@@ -242,6 +240,7 @@ onUnmounted(() => {
       </PageActions>
     </div>
     <section class="card panel" :class="{ 'department-role-catalog': department }">
+      <h3 v-if="department">{{ policyAllowed ? '本部门已可用' : '待设为可用的角色' }}</h3>
       <form class="toolbar" @submit.prevent="load(0)">
         <label>
           搜索角色
@@ -255,15 +254,8 @@ onUnmounted(() => {
             <option value="false">停用</option>
           </select>
         </label>
-        <label v-if="!department">
-          角色类型
-          <select v-model="roleType">
-            <option value="">全部类型</option>
-            <option v-for="(name, type) in typeNames" :key="type" :value="type">{{ name }}</option>
-          </select>
-        </label>
-        <button class="primary" :disabled="busy">查询</button
-        ><button type="button" class="text-button" :disabled="busy" @click="resetFilters">
+        <button class="primary" :disabled="busy">查询</button>
+        <button type="button" class="text-button" :disabled="busy" @click="resetFilters">
           重置
         </button>
       </form>
@@ -278,7 +270,6 @@ onUnmounted(() => {
             <tr>
               <th>角色名称</th>
               <th>角色编码</th>
-              <th>来源 / 适用范围</th>
               <th>状态</th>
               <th>操作</th>
             </tr>
@@ -289,11 +280,6 @@ onUnmounted(() => {
                 <strong>{{ role.name }}</strong>
               </td>
               <td class="mono">{{ role.code }}</td>
-              <td>
-                <span class="badge" :class="{ blue: role.managementLevel }">{{
-                  levels[role.managementLevel ?? 0] || typeNames[role.type] || '自定义'
-                }}</span><small v-if="role.ownerDepartmentName" class="role-owner">历史范围 · {{ role.ownerDepartmentName }}及下级</small><small v-else-if="role.applicationName" class="role-owner">{{ role.applicationName }}</small>
-              </td>
               <td>
                 <span class="role-status" :class="{ off: !role.enabled }">
                   {{ role.enabled ? '启用' : '已停用' }}
@@ -325,6 +311,14 @@ onUnmounted(() => {
                 >
                   {{ canDefine(role, 'PUT', '/roles/{id}/permissions') ? '配置权限' : '查看权限' }}
                 </button>
+                <button
+                  v-if="canRoute('GET', '/roles/{id}/parents')"
+                  class="text-button"
+                  :disabled="saving"
+                  @click="hierarchy = role"
+                >
+                  角色继承
+                </button>
                 <button v-if="canDefine(role, 'PATCH', '/roles/{id}')"
                   class="text-button"
                   :disabled="saving"
@@ -345,8 +339,12 @@ onUnmounted(() => {
               </td>
             </tr>
             <tr v-if="!rows.length">
-              <td colspan="5" class="empty">
-                {{ busy ? '正在读取角色…' : error ? '角色读取失败' : '暂无匹配角色' }}
+              <td colspan="4" class="empty">
+                {{ busy ? '正在读取角色…' : error ? '角色读取失败' : department && !policyAllowed && !q && !enabled
+                    ? '暂无待添加的角色。已配置的角色可在「返回可用角色」中查看。'
+                    : department && policyAllowed && !q && !enabled
+                      ? '本部门尚未配置可用角色。可通过「选择已有角色」添加。'
+                      : '暂无匹配角色' }}
               </td>
             </tr>
           </tbody>
@@ -357,8 +355,8 @@ onUnmounted(() => {
         <AppIcon
           name="info"
         />{{ department
-          ? policyAllowed ? '本节点可授的角色。新配置仅作用于本节点。' : '从共享定义中选择可在本节点授予的角色。'
-          : '部门可用角色可配置给多个节点。角色定义和权限在各节点共用。' }}
+          ? policyAllowed ? '本节点可授的角色。新配置仅作用于本节点。' : '这里列出尚未在本部门设为可用的角色。设为可用后，获准的管理者可在人员列表中分配。'
+          : '同一角色的定义和权限在各部门共用。' }}
       </div>
     </section>
   </component>
@@ -377,16 +375,6 @@ onUnmounted(() => {
         角色名称
         <input v-model="form.name" required maxlength="100" />
       </label>
-      <label v-if="editing.create">
-        角色类型
-        <select v-model="form.type" :disabled="saving">
-          <option v-if="isAdministrator()" :value="departmentRoleType">部门可用角色</option>
-          <option :value="globalRoleType">管理员专用角色</option>
-        </select>
-      </label>
-      <p v-else-if="editing.ownerDepartmentName" class="muted">
-        历史归属 {{ editing.ownerDepartmentName }}
-      </p>
       <label v-if="!editing.create" class="checkbox-label">
         <input v-model="form.enabled" type="checkbox" />
         启用角色
@@ -406,7 +394,7 @@ onUnmounted(() => {
         <button
           class="primary"
           v-if="!actionDenied &&
-            (editing.create ? canSaveCreation() : canDefine(editing, 'PATCH', '/roles/{id}'))"
+            (editing.create ? canCreateRole() : canDefine(editing, 'PATCH', '/roles/{id}'))"
           :disabled="saving || !form.name.trim()"
         >
           {{ confirmChange ? '确认保存共享配置' : '保存' }}
@@ -414,6 +402,12 @@ onUnmounted(() => {
       </footer>
     </form>
   </Modal>
+  <RoleHierarchyPanel
+    v-if="hierarchy"
+    :key="hierarchy.id"
+    :role="hierarchy"
+    @close="hierarchy = null"
+  />
   <CollectionEditor
     v-if="assigning"
     :key="assigning.id"
@@ -447,7 +441,6 @@ onUnmounted(() => {
   >
 </template>
 <style scoped>
-.role-owner { display: block; margin-top: 5px; font-size: 11px; color: #8c9db7; }
 .panel {
   padding: 0;
 }
@@ -547,6 +540,9 @@ td .text-button {
   justify-content: flex-end;
   gap: 8px;
   margin-bottom: 12px;
+}
+.department-role-catalog .toolbar > label {
+  margin: 0;
 }
 .department-role-catalog table {
   min-width: 610px;

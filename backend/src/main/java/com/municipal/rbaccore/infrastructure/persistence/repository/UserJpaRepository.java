@@ -38,6 +38,9 @@ public interface UserJpaRepository
   /** 检查当前任职部门的所有现有分配，包含停用员工。 */
   boolean existsByDepartmentIdAndRolesId(Long departmentId, Long roleId);
 
+  /** 包含停用员工及角色，保护可能经过父角色的已保存关联。 */
+  boolean existsByDepartmentIdAndRolesIdIn(Long departmentId, java.util.Set<Long> roleIds);
+
   /** 范围内按部门聚合全部人员，不在浏览器或Service下载万人后统计。 */
   @Query(
       "select u.department.id,count(u) from UserEntity u where u.department.id in :ids group by"

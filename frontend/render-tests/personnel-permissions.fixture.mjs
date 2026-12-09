@@ -21,8 +21,18 @@ const selfPermissions = [
 
 const targetPermissions = [
   { id: 92, systemId: 1, systemCode: 'rbac', systemName: '权限管理系统', systemEnabled: true,
-    parentId: null, type: 'BUTTON', login: false, code: 'rbac.users.read', name: '查询人员',
+    parentId: null, type: 'BUTTON', login: false, code: 'rbac.users.read', name: '查询人员', navigationMenu: 'rbac.workspace',
     sources: [{ roleId: 7, roleCode: 'fixture-role', roleName: '测试角色', roleEnabled: true }] },
+  ...[
+    [93, 'rbac.departments.tree.read', '查看部门树'],
+    [94, 'rbac.users.permissions.read', '查看人员有效权限'],
+    [95, 'rbac.users.roles.candidates.read', '查询可授予角色'],
+  ].map(([id, code, name]) => ({
+    id, code, name, systemId: 1, systemCode: 'rbac', systemName: '权限管理系统', systemEnabled: true,
+    parentId: null, type: 'BUTTON', login: false,
+    navigationMenu: code === 'rbac.departments.tree.read' ? 'rbac.workspace' : undefined,
+    sources: [{ roleId: 7, roleCode: 'fixture-role', roleName: '测试角色', roleEnabled: true }],
+  })),
 ]
 
 const rbac = { id: 1, code: 'rbac', name: '权限管理系统', enabled: true, connectionStatus: 'CONNECTED' }

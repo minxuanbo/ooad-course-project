@@ -218,8 +218,6 @@ public class StructuredInitialAuthorizationService implements AuthorizationBoots
       }
       resourcePermissions.put(code, permissions.save(permission));
     }
-    PermissionEntity login = resourcePermissions.get(RbacCatalog.LOGIN_CODE);
-    menus.values().forEach(menu -> menu.moveTo(login));
     RbacCatalog.menuRoutes()
         .forEach(
             (code, routes) ->

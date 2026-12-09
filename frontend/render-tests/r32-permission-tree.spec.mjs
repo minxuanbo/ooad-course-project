@@ -70,7 +70,7 @@ async function openRoleEditor(page, assigned, tree) {
 }
 
 /** 角色只读用户可查看真实名称与业务类型，无需新增权限树读取能力。 */
-test('TC-R32 只读角色摘要优先显示登录及已有菜单和按钮', async ({ page }) => {
+test('TC-R32 只读角色摘要按登录、菜单和接口的实际类型展示', async ({ page }) => {
   const { dialog, requests } = await openRoleEditor(page, { ids: [7, 6, 8], items: [
     { id: 7, systemId: 2, name: '文档管理', type: 'MENU', login: false },
     { id: 6, systemId: 2, name: '登录文档应用', type: 'BUTTON', login: true },
@@ -82,7 +82,7 @@ test('TC-R32 只读角色摘要优先显示登录及已有菜单和按钮', asyn
   await expect(items.nth(1)).toContainText('文档管理')
   await expect(items.nth(1)).toContainText('菜单')
   await expect(items.nth(2)).toContainText('下载文档')
-  await expect(items.nth(2)).toContainText('按钮')
+  await expect(items.nth(2)).toContainText('接口')
   await expect(dialog.getByRole('button', { name: '保存完整集合' })).toHaveCount(0)
   expect(requests).not.toContain('/api/permissions/tree')
 })
@@ -93,14 +93,14 @@ test('TC-R32 菜单基础读取不重复列为候选，撤销旧授权不勾选�
     { id: 2, name: '人员管理', code: 'workspace', type: 'MENU', enabled: true, children: [
       { id: 3, name: '查询人员', code: 'members.read', type: 'API', enabled: true, includedInMenu: true },
       { id: 4, name: '查看部门树', code: 'department-tree.read', type: 'API', enabled: true, includedInMenu: true },
-      { id: 5, name: '查看人员角色', code: 'roles.read', type: 'API', enabled: true, includedInMenu: false },
+      { id: 5, name: '查看人员角色', code: 'roles.read', type: 'BUTTON', enabled: true, includedInMenu: false },
     ] },
   ] }]
   const { dialog, requests, writes } = await openRoleEditor(page, { ids: [1, 4, 22] }, nodes)
   const tree = dialog.getByRole('list', { name: '候选权限树' })
   const menu = tree.getByRole('checkbox', { name: '人员管理 菜单', exact: true })
-  const historicalRead = tree.getByRole('checkbox', { name: '查看部门树 按钮', exact: true })
-  const newCoveredRead = tree.getByRole('checkbox', { name: '查询人员 按钮', exact: true })
+  const historicalRead = tree.getByRole('checkbox', { name: '查看部门树 接口', exact: true })
+  const newCoveredRead = tree.getByRole('checkbox', { name: '查询人员 接口', exact: true })
   await expect(menu).not.toBeChecked()
   await expect(historicalRead).toBeChecked()
   await expect(newCoveredRead).toHaveCount(0)
@@ -126,7 +126,7 @@ test('TC-R32 菜单基础读取不重复列为候选，撤销旧授权不勾选�
 
   await page.getByRole('navigation').getByRole('link', { name: '资源与API', exact: true }).click()
   const directory = page.getByRole('list', { name: '权限目录节点' })
-  await expect(directory.getByRole('button', { name: '查询人员 按钮', exact: true })).toBeVisible()
+  await expect(directory.getByRole('button', { name: '查询人员 接口', exact: true })).toBeVisible()
 })
 
 /** 新应用能从编辑表单将菜单保存到登录资格下。 */
