@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.service.ddd.application.security;
 
+import com.municipal.rbaccore.service.ddd.application.role.DddConstraintValidator;
 import com.municipal.rbaccore.service.ddd.domain.model.ApiResource;
 import com.municipal.rbaccore.service.ddd.domain.model.Department;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.MaintenancePolicy;
@@ -29,6 +30,7 @@ public class DddMaintenanceGuard implements MaintenanceProtection {
 
   private final OrganizationRepository organization;
   private final AuthorizationRepository authorization;
+  private final DddConstraintValidator constraints;
 
   /** 锁前只查询根编号，不在持久化上下文保留权限或组织快照。 */
   @Override
@@ -44,6 +46,7 @@ public class DddMaintenanceGuard implements MaintenanceProtection {
         .noneMatch(facts -> MaintenancePolicy.qualifies(facts, root.value(), REQUIRED))) {
       throw new BusinessException(409, "LAST_ADMIN_REQUIRED", "必须保留至少一名具备完整维护权限的有效管理员");
     }
+    constraints.validateCurrent();
   }
 
   /** 根编号由来源记录决定。 */

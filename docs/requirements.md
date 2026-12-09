@@ -2,7 +2,7 @@
 
 本文按使用者要完成的事情组织。需求按 R01–R40 连续编号。表内每条给出可观察结果，同时列出整份主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。[逐条覆盖核验](requirements/coverage.md)记录场景、实际入口、断言与缺口，[测试与验收](testing-acceptance.md)记录执行结果。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
 
-Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.14.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
+Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.15.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
 
 ## 1. 认证与会话
 
@@ -42,6 +42,7 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
+| R42 | RBAC2 授权约束 | 具有对应实际 API 的可信根有效五级管理员可分页查看、新增、替换和移除规则。用户的配置角色集与角色的配置权限集都支持基数、互斥和共现，包含直接配置与去重的父链。保存规则或修改关系若使任何配置主体不符合规则，请求返回 409，保持原规则与授权。多个并发写服从同一根锁。 | [角色授权用例](requirements/roles-cases.md) · [HTTP 回归与扩展证明](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r42/R42ConstraintOnboardingHttpTest.java) · [前端渲染](../frontend/render-tests/r42-role-constraints.spec.mjs) · [真实浏览器](../frontend/e2e/r42-role-constraints.spec.mjs) |
 | R17 | 登记、改名和启停应用 | 首次授权只登记 RBAC，独立课程首次接入后初始目录共两应用。获准管理者可登记第三个应用，从登记完成处或列表直接进入配置。新应用初始停用，技术状态为 PENDING，已有角色权限保持原值。列表只显示一个启用状态，停用时阻断外部访问并保留资源、授权和日志。 | [应用和界面用例](requirements/applications-cases.md) | [应用登记与启停 HTTP](../backend/src/test/java/com/municipal/rbaccore/r17/R17ApplicationManagementContractTest.java) · [应用登记页面](../frontend/render-tests/r17-applications.spec.mjs) |
 | R18 | 登记和导入 API | 从应用配置手工添加 API，或预览 OpenAPI 后选择加入草稿。草稿保存后才写入当前应用。已登记的 API 方法、路径和 ID 是稳定引用。替换路由须新增替代项、显式调整对应映射和操作元数据，并停用旧 API。 | [应用和界面用例](requirements/applications-cases.md) | [API 草稿与导入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r18/R18OnboardingContractTest.java) · [OpenAPI 解析](../backend/src/test/java/com/municipal/rbaccore/r18/R18OpenApiImportBoundaryTest.java) · [API 配置界面](../frontend/render-tests/r18-onboarding.spec.mjs) · [登记至保存的浏览器测试](../frontend/e2e/r18-structured.spec.mjs) |
 | R19 | 权限树和同应用映射 | 可新增、编辑和停用权限并配置同应用 API。只有菜单可有下级，权限树无环；启用的 API 型权限须映射同应用的启用 API。非法树或映射使本次配置保存整体回滚。 | [应用和界面用例](requirements/applications-cases.md) | [应用权限保存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r19/R19OnboardingContractTest.java) · [权限树与映射 HTTP](../backend/src/test/java/com/municipal/rbaccore/r19/R19ResourceContractTest.java) · [权限模型约束](../backend/src/test/java/com/municipal/rbaccore/r19/R19PermissionTreeEntityTest.java) · [DDD 权限树](../backend/src/test/java/com/municipal/rbaccore/r19/R19PermissionTreeAggregateTest.java) · [DDD 映射不变量](../backend/src/test/java/com/municipal/rbaccore/r19/R19PermissionMappingAggregateTest.java) |

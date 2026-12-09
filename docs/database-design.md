@@ -351,9 +351,19 @@ role_department_rules 使用联合主键 (role_id, department_id)，两列分别
 
 `role_inheritance` 保存角色指向父角色的边。两列都是 BIGINT，非空。主键 `(role_id, parent_role_id)` 保证同一条边唯一。两列分别外键引用 `roles(id)`，`parent_role_id` 另有查找索引。CHECK 拒绝自继承。多层环在应用服务持共同根锁时检查，因而两个并发写入不能各自提交一半循环。角色停用保持边，实际计算停止经过该角色的分支。首次建库的继承表为空。
 
+## 授权约束支撑表
+
+| 表 | 字段与约束 |
+| --- | --- |
+| `role_constraints` | 自增 BIGINT `id`，名称 `name`，关系方向 `relation_kind`，注册类型编码 `rule_type`，可空整数 `lower_limit` 和 `upper_limit`。CHECK 限制关系方向及可配置范围。 |
+| `role_constraint_roles` | `constraint_id` 与 `role_id` 组成联合主键，分别引用规则与角色。`required_member` 标记共现依赖。 |
+| `role_constraint_permissions` | `constraint_id` 与 `permission_id` 组成联合主键，分别引用规则与权限。`required_member` 标记共现依赖。 |
+
+两张成员表在移除规则时级联清理。规则维护与人员角色、角色权限、父角色更新共用根锁。两套实现均用同一事务内的保存后关系计算并集，数据库负责外键和基本范围，规则类型拥有具体语义。首次建库创建空规则目录。
+
 ## 接入元数据支撑表
 
-以下两表使应用接入可在界面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。两份首次建库 SQL 共定义 16 张表和 86 个字段；核心图保留六实体，物理模型包含全部支撑关系。
+以下两表使应用接入可在界面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。两份首次建库 SQL 共定义 19 张表；核心图保留六实体，物理模型包含全部支撑关系。
 
 ### application_profiles
 

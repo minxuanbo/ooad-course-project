@@ -617,6 +617,44 @@
         "type": "UserRepository",
         "method": "+ find(key: User.Key): Optional<User>"
       }
+    },
+    {
+      "id": "role-constraints",
+      "title": "RBAC2 授权约束",
+      "service": "DddConstraintService",
+      "port": "RoleConstraintUseCase",
+      "repository": "ConstraintRuleRepository",
+      "repoMethods": [
+        "+ page(page, size): DomainPage<ConstraintRule>",
+        "+ all(): List<ConstraintRule>",
+        "+ save(rule): ConstraintRule"
+      ],
+      "model": "ConstraintRule",
+      "fields": [
+        "- id: Long",
+        "- relation: Relation",
+        "- type: String",
+        "- memberIds: List<Long>",
+        "- requiredIds: List<Long>"
+      ],
+      "methods": [
+        "+ accepts(ruleType): boolean",
+        "+ rejects(ruleType, members): boolean"
+      ],
+      "policy": "DddConstraintValidator",
+      "policyMethods": [
+        "~ validateDefinition(rule): void",
+        "+ validateCurrent(): void"
+      ],
+      "serviceMethods": [
+        "+ list(header, page, size): Page",
+        "+ save(header, id, definition): Rule",
+        "+ remove(header, id): void"
+      ],
+      "adapter": "JpaConstraintRuleRepositoryAdapter",
+      "repoRole": "rules",
+      "supportRole": "validator",
+      "supportInterface": false
     }
   ],
   "scenarios": [
@@ -2940,6 +2978,82 @@
           ]
         ]
       }
+    },
+    {
+      "id": "role-constraints-validation",
+      "title": "校验当前授权约束",
+      "source": "service/structured/constraint/StructuredConstraintValidator.java",
+      "anchor": "validateCurrent(",
+      "dddSource": "DddConstraintValidator",
+      "dddAnchor": "validateCurrent",
+      "structured": {
+        "lifelines": [
+          "validator: StructuredConstraintValidator",
+          "rules: RoleConstraintJpaRepository",
+          "queries: ConstraintRelationQueries",
+          "type: StructuredConstraintType"
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "validateCurrent 的差异片段"
+          ],
+          [
+            1,
+            2,
+            "current = findAllByOrderByIdAsc()"
+          ],
+          [
+            1,
+            3,
+            "parents = roleParents()"
+          ],
+          [
+            1,
+            4,
+            "permits(rule, memberIds)"
+          ]
+        ],
+        "loops": [
+          {
+            "first": 3,
+            "last": 3,
+            "text": "[各条规则及适用关系的主体]"
+          }
+        ]
+      },
+      "ddd": {
+        "lifelines": [
+          "validator: DddConstraintValidator",
+          "rules: ConstraintRuleRepository",
+          "facts: ConstraintMemberships"
+        ],
+        "calls": [
+          [
+            0,
+            1,
+            "validateCurrent 的差异片段"
+          ],
+          [
+            1,
+            2,
+            "configured = all()"
+          ],
+          [
+            1,
+            3,
+            "violation(rule, type)"
+          ]
+        ],
+        "loops": [
+          {
+            "first": 2,
+            "last": 2,
+            "text": "[逐条规则查询领域闭包冲突]"
+          }
+        ]
+      }
     }
   ],
   "sharedSequenceExcluded": [
@@ -3348,6 +3462,38 @@
         "useCase": "OnboardingUseCase.save",
         "fragments": "onboarding-publication",
         "reason": "Structured校验后差量写入JPA。DDD经configure产生新领域值并交领域仓储保存。兼容的complete进入同一写流程。"
+      },
+      {
+        "method": "GET",
+        "path": "/api/role-constraints",
+        "operationId": "listRoleConstraints",
+        "useCase": "RoleConstraintUseCase.list",
+        "fragments": "共同分页读取",
+        "reason": "分页、输入、授权及类型目录相同，规则模型差异见类图"
+      },
+      {
+        "method": "POST",
+        "path": "/api/role-constraints",
+        "operationId": "createRoleConstraint",
+        "useCase": "RoleConstraintUseCase.save",
+        "fragments": "role-constraints-validation",
+        "reason": "共同锁内保存，结构化投影和领域规则差异"
+      },
+      {
+        "method": "PUT",
+        "path": "/api/role-constraints/{id}",
+        "operationId": "replaceRoleConstraint",
+        "useCase": "RoleConstraintUseCase.save",
+        "fragments": "role-constraints-validation",
+        "reason": "同一规则替换后校验完整配置"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/role-constraints/{id}",
+        "operationId": "deleteRoleConstraint",
+        "useCase": "RoleConstraintUseCase.remove",
+        "fragments": "role-constraints-validation",
+        "reason": "移除后复用保护，保留实际关联"
       }
     ],
     "offline": [

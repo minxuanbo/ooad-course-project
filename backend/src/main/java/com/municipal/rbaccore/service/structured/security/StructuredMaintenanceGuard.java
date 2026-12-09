@@ -6,6 +6,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepos
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.security.MaintenanceProtection;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
+import com.municipal.rbaccore.service.structured.constraint.StructuredConstraintValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -20,6 +21,7 @@ public class StructuredMaintenanceGuard implements MaintenanceProtection {
   private final UserJpaRepository users;
   private final StructuredPersonnelAuthority authority;
   private final StructuredEffectivePermissionService permissions;
+  private final StructuredConstraintValidator constraints;
 
   /** 必须在调用方写事务中先锁同一个已核实根，避免各票使用不同锁点。 */
   @Transactional(propagation = Propagation.MANDATORY)
@@ -34,6 +36,7 @@ public class StructuredMaintenanceGuard implements MaintenanceProtection {
       if (permissions.canEnter(user.getId())
           && authority.level(user) == 5
           && permissions.routes(user.getId()).containsAll(RbacCatalog.maintenanceRoutes())) {
+        constraints.validateCurrent();
         return;
       }
     }

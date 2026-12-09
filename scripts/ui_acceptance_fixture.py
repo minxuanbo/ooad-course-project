@@ -33,7 +33,7 @@ def fixture_sql():
         for method,path in re.findall(r'route\("([^"]+)", "([^"]+)"\)',definition):
             api_id += 1
             statements += [f"INSERT INTO api_resources VALUES({api_id},1,'{method}','{path}',1);",f"INSERT INTO permission_apis VALUES({permission_id},{api_id});"]
-    assert len(entries) == 38 and api_id == 38
+    assert len(entries) == 42 and api_id == 42
     password = os.environ['UI_FIXTURE_PASSWORD'].encode('utf-8')
     if not 1 <= len(password) <= 72:
         raise ValueError('验收口令须为1至72字节')

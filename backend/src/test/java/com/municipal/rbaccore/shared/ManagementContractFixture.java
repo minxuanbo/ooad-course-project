@@ -27,6 +27,7 @@ public final class ManagementContractFixture {
             "import_sources",
             "user_roles",
             "role_permissions",
+            "role_constraints",
             "permission_apis",
             "users",
             "roles",

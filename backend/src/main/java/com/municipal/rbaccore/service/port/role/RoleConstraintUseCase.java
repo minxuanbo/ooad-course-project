@@ -1,0 +1,49 @@
+package com.municipal.rbaccore.service.port.role;
+
+import java.util.List;
+
+/** 两种策略共用的授权约束管理契约。 */
+public interface RoleConstraintUseCase {
+  /** 在报文解析前拒绝缺少实际操作权限或全局维护资格的请求。 */
+  void checkAccess(String header);
+
+  /** 读取分页规则及当前策略注册的规则类型。 */
+  Page list(String header, int page, int size);
+
+  /** 保存规则，现有配置须满足变更后的约束。 */
+  Rule save(String header, Long id, Definition definition);
+
+  /** 移除规则，不改动人员或角色已经配置的授权关系。 */
+  void remove(String header, Long id);
+
+  /** 约束的主体与成员方向。 */
+  enum Relation {
+    USER_ROLE,
+    ROLE_PERMISSION
+  }
+
+  /** 规则定义中的稳定 ID 与可选参数。 */
+  record Definition(
+      String name,
+      Relation relation,
+      String type,
+      List<Long> memberIds,
+      List<Long> requiredIds,
+      Integer minimum,
+      Integer maximum) {
+    /** 保留 API 校验后的顺序和完整列表。 */
+    public Definition {
+      memberIds = List.copyOf(memberIds);
+      requiredIds = requiredIds == null ? List.of() : List.copyOf(requiredIds);
+    }
+  }
+
+  /** 带数据库编号的已保存规则。 */
+  record Rule(Long id, Definition definition) {}
+
+  /** 描述规则表单所需字段，类型本身由策略注册。 */
+  record Type(String code, String name, boolean bounds, boolean prerequisites) {}
+
+  /** 规则分页与无需逐行查询的类型选项。 */
+  record Page(List<Rule> items, List<Type> types, long total) {}
+}

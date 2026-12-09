@@ -1,6 +1,6 @@
 # API业务约束与接口阅读说明
 
-版本 1.14.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 41 项 RBAC 操作和 8 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
+版本 1.15.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 45 项 RBAC 操作和 8 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
 
 管理协议包含授予级别、人员目标保护、部门增删改名、公司总览及只读职位/角色摘要。GET /me增加最新实际routes、managementLevel、globalScope和departmentName，前端按路由能力与范围显示入口，不额外查询日志来探测权限。
 
@@ -238,6 +238,16 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 
 八项仅显式启用时提供，由RBAC两策略实现，不属于管理API或K；课程业务处理器仍在老师工程。
 
+
+## RBAC2 授权约束
+
+`GET /api/role-constraints?page=0&size=20` 返回 `items`、`total` 和已注册的 `types`。新增 `POST /api/role-constraints` 返回 201，整体替换 `PUT /api/role-constraints/{id}` 返回 200，移除 `DELETE /api/role-constraints/{id}` 返回 204。四项操作分别授权，并要求可信根直属有效五级。缺身份返回 401，缺实际 API 或范围返回 403，格式、类型或成员错误返回 400，已获授权但编号不存在返回 404。
+
+`USER_ROLE` 以每位员工为主体，使用直接授予角色及各自可达父角色的去重并集。`ROLE_PERMISSION` 以每个角色为主体，使用该角色和全部可达父角色直接配置权限的去重并集。成员 ID 全局唯一，允许一条规则引用多个应用中的权限。停用人员、角色、权限或应用以及部门适用性均不清除保存的配置关系，因而不改变静态规则的计数；逐请求鉴权继续核对实际适用、启用状态及 API 映射。
+
+`CARDINALITY` 为有组内成员的主体校验包含边界的上下限，未提供下限时取 0，必须提供上限。`MUTEX` 允许同一主体选择组内最多一项。`COREQUISITE` 在任一触发成员出现时要求完整必需集合。三个类型走同一个规则注册契约。角色启停与部门变更仍应用既有授权规则。本轮约束检查是持久化配置规则。
+
+规则写入与现有授权写操作使用同一根锁。规则、关联、父链更新在写后检查最终事实。发生 `409 RBAC_CONSTRAINT_VIOLATION` 时，关联和规则均回滚。移除规则保留已授角色、权限和父边，K17 仍独立执行。 [RBAC2 用例](requirements/roles-cases.md)
 
 ## 应用配置与启停
 

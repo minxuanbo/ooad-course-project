@@ -321,6 +321,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/role-constraints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查看授权约束
+         * @description 返回当前规则分页和注册的可用规则类型。
+         */
+        get: operations["listRoleConstraints"];
+        put?: never;
+        /**
+         * 新增授权约束
+         * @description 根锁后重验授权。规则需符合当前完整配置。
+         */
+        post: operations["createRoleConstraint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    [path: `/api/role-constraints/${number}`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 整体替换授权约束
+         * @description 冲突时保留当前规则。
+         */
+        put: operations["replaceRoleConstraint"];
+        post?: never;
+        /**
+         * 移除授权约束
+         * @description 保留已有的员工角色、角色权限和继承关系。
+         */
+        delete: operations["deleteRoleConstraint"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/systems": {
         parameters: {
             query?: never;
@@ -1160,9 +1208,52 @@ export interface components {
             data: components["schemas"]["RoleHierarchyVO"];
             requestId: string;
         };
+        RoleConstraintDTO: {
+            name: string;
+            /** @enum {string} */
+            relation: "USER_ROLE" | "ROLE_PERMISSION";
+            /** @description 当前内置 CARDINALITY、MUTEX 和 COREQUISITE，类型可注册扩展。 */
+            type: string;
+            memberIds: number[];
+            requiredIds?: number[];
+            minimum?: number | null;
+            maximum?: number | null;
+        };
+        RoleConstraintVO: {
+            /** Format: int64 */
+            id: number;
+            definition: components["schemas"]["RoleConstraintDTO"];
+        };
+        RoleConstraintTypeVO: {
+            /** @description 当前内置 CARDINALITY、MUTEX 和 COREQUISITE，类型可注册扩展。 */
+            code: string;
+            name: string;
+            bounds: boolean;
+            prerequisites: boolean;
+        };
+        RoleConstraintPageVO: {
+            items: components["schemas"]["RoleConstraintVO"][];
+            types: components["schemas"]["RoleConstraintTypeVO"][];
+            /** Format: int64 */
+            total: number;
+        };
+        RoleConstraintVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["RoleConstraintVO"];
+            requestId: string;
+        };
+        RoleConstraintPageVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["RoleConstraintPageVO"];
+            requestId: string;
+        };
         Error: {
             /** @enum {string} */
-            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_CONFIRMATION_REQUIRED" | "ONBOARDING_INVALID";
+            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "RBAC_CONSTRAINT_VIOLATION" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_CONFIRMATION_REQUIRED" | "ONBOARDING_INVALID";
             /** @description 安全的中文业务提示，不回显内部异常或秘密 */
             message: string;
             data: null;
@@ -2168,7 +2259,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚。违反已保存授权规则时返回 RBAC_CONSTRAINT_VIOLATION。 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2852,7 +2943,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚。违反已保存授权规则时返回 RBAC_CONSTRAINT_VIOLATION。 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3001,7 +3092,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚。违反已保存授权规则时返回 RBAC_CONSTRAINT_VIOLATION。 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3011,6 +3102,290 @@ export interface operations {
                 };
             };
             /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listRoleConstraints: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleConstraintPageVOResponse"];
+                };
+            };
+            /** @description 输入无效或规则成员不匹配 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 可信身份无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际接口权限不足或不具备可信根有效五级 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，可按 requestId 追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createRoleConstraint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleConstraintDTO"];
+            };
+        };
+        responses: {
+            /** @description 已创建 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleConstraintVOResponse"];
+                };
+            };
+            /** @description 输入无效或规则成员不匹配 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 可信身份无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际接口权限不足或不具备可信根有效五级 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 授权约束冲突 RBAC_CONSTRAINT_VIOLATION，或写后失去最后维护者，事务回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，可按 requestId 追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replaceRoleConstraint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleConstraintDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleConstraintVOResponse"];
+                };
+            };
+            /** @description 输入无效或规则成员不匹配 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 可信身份无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际接口权限不足或不具备可信根有效五级 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 规则不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 授权约束冲突 RBAC_CONSTRAINT_VIOLATION，或写后失去最后维护者，事务回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，可按 requestId 追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteRoleConstraint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已移除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 输入无效或规则成员不匹配 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 可信身份无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际接口权限不足或不具备可信根有效五级 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 规则不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 授权约束冲突 RBAC_CONSTRAINT_VIOLATION，或写后失去最后维护者，事务回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，可按 requestId 追踪 */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -4983,7 +5358,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 编码冲突或最后维护者保护，整次事务回滚 */
+            /** @description 编码冲突或最后维护者保护，整次事务回滚。违反已保存授权规则时返回 RBAC_CONSTRAINT_VIOLATION。 */
             409: {
                 headers: {
                     [name: string]: unknown;

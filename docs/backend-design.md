@@ -662,9 +662,21 @@ Structured 直接从 JPA 管理的角色集合读取配置。DDD 将关系和角
 
 [DDD SVG](design/class-ddd-role-hierarchy.svg)
 
+#### RBAC2 授权约束（role-constraints）
+
+规则维护使用共享 HTTP 入口。Structured 用 JPA 仓储保存规则，读取当前关联并执行独立处理器。DDD 通过领域仓储读取 `ConstraintRule`，从事实网关取得原始关系并构造 `ConstraintMemberships`，领域类型执行规则。已注册规则集合为空时，两套实现都跳过关系闭包读取。
+
+![Structured 授权约束类图](design/class-structured-role-constraints.png)
+
+[Structured SVG](design/class-structured-role-constraints.svg)
+
+![DDD 授权约束类图](design/class-ddd-role-constraints.png)
+
+[DDD SVG](design/class-ddd-role-constraints.svg)
+
 ### 17.3 差异顺序图
 
-49 个 HTTP 操作、2 类离线入口和横切支撑涉及 28 组差异，Structured 和 DDD 各一张，共 60 张。新增员工和有效权限详情分别追溯到各自的数据读取与写入差异。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
+53 个 HTTP 操作、2 类离线入口和横切支撑涉及 31 组差异，Structured 和 DDD 各一张，共 62 张。新增员工和有效权限详情分别追溯到各自的数据读取与写入差异。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
 
 共同HTTP绑定/校验、Controller、DTO/VO映射、JWT签发/解析、AOP、技术日志、根锁取得、锁后重鉴权、最终保护调用、保存后的提交/回滚不画。普通保存本身不再作为两套差异重复展示；ImportBatch/Publication是领域批次边界，属于真实接口差异。`maintenance`组只画完整维护者资格算法，不重复最终保护/锁的共同编排。
 
@@ -1074,6 +1086,18 @@ Structured 在事务脚本中检查每个待加入的父角色能否回到目标
 
 [DDD SVG](design/sequence-role-hierarchy-write-ddd.svg)
 
+#### 校验当前授权约束（role-constraints-validation）
+
+变更操作在共同根锁内保存当前候选状态，最后维护者检查后执行规则校验。正常结果随事务提交，冲突回滚。图中仅比较 Structured 的投影与处理器和 DDD 的聚合与领域判定。
+
+![Structured 校验授权约束差异](design/sequence-role-constraints-validation-structured.png)
+
+[Structured SVG](design/sequence-role-constraints-validation-structured.svg)
+
+![DDD 校验授权约束差异](design/sequence-role-constraints-validation-ddd.png)
+
+[DDD SVG](design/sequence-role-constraints-validation-ddd.svg)
+
 ### 17.4 覆盖与省略矩阵
 
 每个操作均有明确结论。“共同流程”表示两套语义和协作相同；纯类型/结果装配差异由类图说明，不制造仅换类名的顺序图。
@@ -1130,6 +1154,10 @@ Structured 在事务脚本中检查每个待加入的父角色能否回到目标
 | `POST /api/systems/{id}/onboarding/import` | `OnboardingUseCase.preview` | 应用配置类图与共用解析 | 两策略各自读取应用事实，OpenAPI解析为共用技术。 |
 | `POST /api/systems/{id}/onboarding/check` | `OnboardingUseCase.check` | onboarding-publication（复用校验差异） | Structured由事务脚本校验开放条件，DDD由聚合problems校验。真实HTTP诊断共用。 |
 | `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.save` | onboarding-publication | Structured校验后差量写入JPA。DDD经configure产生新领域值并交领域仓储保存。兼容的complete进入同一写流程。 |
+| `GET /api/role-constraints` | `RoleConstraintUseCase.list` | 共同分页读取 | 分页、输入、授权及类型目录相同，规则模型差异见类图 |
+| `POST /api/role-constraints` | `RoleConstraintUseCase.save` | role-constraints-validation | 共同锁内保存，结构化投影和领域规则差异 |
+| `PUT /api/role-constraints/{id}` | `RoleConstraintUseCase.save` | role-constraints-validation | 同一规则替换后校验完整配置 |
+| `DELETE /api/role-constraints/{id}` | `RoleConstraintUseCase.remove` | role-constraints-validation | 移除后复用保护，保留实际关联 |
 <!-- END: backend-coverage -->
 
 | 非HTTP入口/支撑 | 对应差异 | 共同部分 |

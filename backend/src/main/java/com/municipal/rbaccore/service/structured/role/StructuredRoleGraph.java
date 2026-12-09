@@ -111,6 +111,11 @@ public final class StructuredRoleGraph {
     return result;
   }
 
+  /** 返回规则使用的完整已配置来源，保留停用边。 */
+  public static Set<Long> configuredIds(Set<Long> roots, Map<Long, Set<Long>> parents) {
+    return closure(roots, parents, ignored -> true);
+  }
+
   /** 对编号投影按方向遍历，过滤逻辑由事务脚本给出。 */
   private static Set<Long> closure(
       Set<Long> roots, Map<Long, Set<Long>> links, Predicate<Long> allowed) {
