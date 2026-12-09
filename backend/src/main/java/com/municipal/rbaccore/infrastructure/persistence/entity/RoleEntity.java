@@ -141,6 +141,11 @@ public class RoleEntity {
     this.name = name.trim();
   }
 
+  /** 无固定级别的角色统一可以配置部门委派。 */
+  public boolean isCustom() {
+    return managementLevel == null;
+  }
+
   /** 固定级别角色由初始化显式设置；自定义及应用角色不能附带管理级别。 */
   public void setManagementLevel(Integer level) {
     this.managementLevel = level;

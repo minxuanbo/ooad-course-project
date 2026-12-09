@@ -58,7 +58,7 @@ public final class RoleAssignmentPolicy {
     return true;
   }
 
-  /** 部门角色必须由所属部门或其上级领导分配，目标仍处于角色适用子树。 */
+  /** 验证管理者能否在目标任职节点分配已配置的角色。 */
   public static boolean departmental(
       Role role, int actorLevel, Set<Long> manageableOwners, Set<Long> targetAncestors) {
     return departmental(role, actorLevel, manageableOwners, targetAncestors, null);
@@ -78,7 +78,7 @@ public final class RoleAssignmentPolicy {
         && manageableOwners.contains(role.ownerDepartment().id());
   }
 
-  /** 角色来源、当前适用范围与权限子集共同决定新增资格。 */
+  /** 固定级别、目标节点委派和权限子集共同决定新增资格。 */
   public static boolean canAssign(
       Role role,
       int level,

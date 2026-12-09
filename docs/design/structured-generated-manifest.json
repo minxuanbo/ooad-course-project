@@ -233,6 +233,7 @@
         "save"
       ],
       "model": [
+        "isCustom",
         "setDepartmentRule"
       ],
       "support": [
@@ -240,6 +241,7 @@
       ],
       "fields": [
         "id",
+        "managementLevel",
         "type",
         "ownerDepartment",
         "departmentRules"

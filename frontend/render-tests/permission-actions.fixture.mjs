@@ -128,7 +128,7 @@ async function fixture(page, grants, {
           const recorded = state.departmentRuleChanges.findLast(
             (change) => change.roleId === item.id && change.departmentId === policyDepartment,
           )
-          return ['GLOBAL_CUSTOM', 'DEPARTMENT_CUSTOM'].includes(item.type) &&
+          return item.type !== 'SYSTEM_BUILTIN' &&
             (recorded?.roleAllowed ?? (item.ownerDepartmentId === policyDepartment)) === showAvailable
         })
         data = { items, total: items.length }

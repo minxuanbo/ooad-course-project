@@ -42,8 +42,8 @@ public class StructuredDepartmentRoleService implements DepartmentRoleUseCase {
               roles
                   .findById(roleId)
                   .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "角色不存在"));
-          if (!role.getType().custom()) {
-            throw BusinessException.bad("INVALID_ARGUMENT", "该角色不支持配置部门可用范围");
+          if (!role.isCustom()) {
+            throw BusinessException.bad("INVALID_ARGUMENT", "系统内置角色不能设为部门可用");
           }
           Set<Long> ancestors = departments.ancestorIds(departmentId);
           boolean current =

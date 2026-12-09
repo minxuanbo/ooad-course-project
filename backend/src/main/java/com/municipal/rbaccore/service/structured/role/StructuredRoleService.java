@@ -131,7 +131,7 @@ public class StructuredRoleService implements RoleUseCase {
   private RoleResult listedRole(RoleEntity role) {
     RoleResult result = result(role);
     result.setDepartmentAvailabilityConfigured(
-        role.getType().custom() && !role.getDepartmentRules().isEmpty());
+        role.isCustom() && !role.getDepartmentRules().isEmpty());
     return result;
   }
 
@@ -212,7 +212,7 @@ public class StructuredRoleService implements RoleUseCase {
   /** 已挂载定义可能影响部门委派，要求可信根有效五级。 */
   private void requireDefinition(CurrentIdentity actor, RoleEntity role) {
     if (role.getType() == RoleType.DEPARTMENT_CUSTOM
-        || (role.getType().custom() && !role.getDepartmentRules().isEmpty())) {
+        || (role.isCustom() && !role.getDepartmentRules().isEmpty())) {
       requireAdministratorLevel(actor);
     }
   }

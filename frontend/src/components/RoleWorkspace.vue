@@ -17,10 +17,8 @@ const props = defineProps<{ department?: Department }>()
 defineEmits(['close'])
 
 const departmentRoleType = 'DEPARTMENT_CUSTOM'
-const globalRoleType = 'GLOBAL_CUSTOM'
-const members = ref<Role | null>(null), roleType = ref<Role['type'] | ''>('')
+const members = ref<Role | null>(null)
 const policyAllowed = ref(true), policyError = ref('')
-const typeNames = { SYSTEM_BUILTIN: '系统内置', APPLICATION_PRESET: '应用预置', DEPARTMENT_CUSTOM: '历史部门角色', GLOBAL_CUSTOM: '自定义角色' }
 const isAdministrator = () => session.me?.user.globalScope && session.me?.user.managementLevel === 5
 
 /** 共享角色定义的维护权限在两个入口相同。 */
@@ -52,7 +50,6 @@ const confirmChange = ref(false)
 const actionDenied = ref(false)
 const toggling = ref<Role | null>(null)
 const generation = new RequestGeneration()
-const levels: Record<number, string> = { 5: '系统管理员', 4: '公司领导', 3: '部门经理', 2: '项目经理', 1: '普通员工' }
 /** 列表由数据库搜索、计数与分页，权限定义读取与候选独立。 */
 async function load(next = 0) {
   if (!canRoute('GET', '/roles')) return
@@ -63,7 +60,6 @@ async function load(next = 0) {
   try {
     const result = await api(queryPath('/roles', {
       page: next, size: 20, q: q.value.trim(), enabled: enabled.value || undefined,
-      type: props.department ? undefined : roleType.value || undefined,
       availableToDepartmentId: props.department?.id,
       policyAllowed: props.department ? policyAllowed.value : undefined,
     }))
@@ -196,7 +192,6 @@ async function toggleRole() {
 function resetFilters() {
   q.value = ''
   enabled.value = ''
-  roleType.value = ''
   load(0)
 }
 /** 本人能力确认撤回时关闭已读权限表单；临时暂停仍保留草稿。 */
@@ -245,7 +240,7 @@ onUnmounted(() => {
       </PageActions>
     </div>
     <section class="card panel" :class="{ 'department-role-catalog': department }">
-      <h3 v-if="department">{{ policyAllowed ? '本部门已可用' : '待设为可用的自定义角色' }}</h3>
+      <h3 v-if="department">{{ policyAllowed ? '本部门已可用' : '待设为可用的角色' }}</h3>
       <form class="toolbar" @submit.prevent="load(0)">
         <label>
           搜索角色
@@ -257,13 +252,6 @@ onUnmounted(() => {
             <option value="">全部</option>
             <option value="true">启用</option>
             <option value="false">停用</option>
-          </select>
-        </label>
-        <label v-if="!department">
-          角色类型
-          <select v-model="roleType">
-            <option value="">全部类型</option>
-            <option v-for="(name, type) in typeNames" :key="type" :value="type">{{ name }}</option>
           </select>
         </label>
         <button class="primary" :disabled="busy">查询</button>
@@ -282,7 +270,6 @@ onUnmounted(() => {
             <tr>
               <th>角色名称</th>
               <th>角色编码</th>
-              <th>来源 / 适用范围</th>
               <th>状态</th>
               <th>操作</th>
             </tr>
@@ -293,15 +280,6 @@ onUnmounted(() => {
                 <strong>{{ role.name }}</strong>
               </td>
               <td class="mono">{{ role.code }}</td>
-              <td>
-                <span class="badge" :class="{ blue: role.managementLevel }">{{
-                  role.type === departmentRoleType || role.type === globalRoleType
-                    ? '自定义角色'
-                    : typeNames[role.type]
-                }}</span><small v-if="role.managementLevel" class="role-owner">{{
-                  levels[role.managementLevel]
-                }}</small><small v-if="role.ownerDepartmentName" class="role-owner">历史范围 · {{ role.ownerDepartmentName }}及下级</small><small v-else-if="role.applicationName" class="role-owner">{{ role.applicationName }}</small>
-              </td>
               <td>
                 <span class="role-status" :class="{ off: !role.enabled }">
                   {{ role.enabled ? '启用' : '已停用' }}
@@ -361,9 +339,9 @@ onUnmounted(() => {
               </td>
             </tr>
             <tr v-if="!rows.length">
-              <td colspan="5" class="empty">
+              <td colspan="4" class="empty">
                 {{ busy ? '正在读取角色…' : error ? '角色读取失败' : department && !policyAllowed && !q && !enabled
-                    ? '暂无待添加的自定义角色。已配置的角色可在「返回可用角色」中查看。'
+                    ? '暂无待添加的角色。已配置的角色可在「返回可用角色」中查看。'
                     : department && policyAllowed && !q && !enabled
                       ? '本部门尚未配置可用角色。可通过「选择已有角色」添加。'
                       : '暂无匹配角色' }}
@@ -377,8 +355,8 @@ onUnmounted(() => {
         <AppIcon
           name="info"
         />{{ department
-          ? policyAllowed ? '本节点可授的角色。新配置仅作用于本节点。' : '这里列出尚未在本部门配置的自定义角色。设为可用后，可在人员列表中分配给员工。'
-          : '自定义角色可挂载到多个部门，角色定义和权限在各节点共用。' }}
+          ? policyAllowed ? '本节点可授的角色。新配置仅作用于本节点。' : '这里列出尚未在本部门设为可用的角色。设为可用后，获准的管理者可在人员列表中分配。'
+          : '同一角色的定义和权限在各部门共用。' }}
       </div>
     </section>
   </component>
@@ -397,9 +375,6 @@ onUnmounted(() => {
         角色名称
         <input v-model="form.name" required maxlength="100" />
       </label>
-      <p v-if="!editing.create && editing.ownerDepartmentName" class="muted">
-        历史归属 {{ editing.ownerDepartmentName }}
-      </p>
       <label v-if="!editing.create" class="checkbox-label">
         <input v-model="form.enabled" type="checkbox" />
         启用角色
@@ -466,7 +441,6 @@ onUnmounted(() => {
   >
 </template>
 <style scoped>
-.role-owner { display: block; margin-top: 5px; font-size: 11px; color: #8c9db7; }
 .panel {
   padding: 0;
 }

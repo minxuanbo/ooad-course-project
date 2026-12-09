@@ -327,7 +327,7 @@ async function createRole() {
   roleError.value = ''
   let created
   try {
-    created = await api('/roles', 'POST', { code, name, type: 'GLOBAL_CUSTOM' })
+    created = await api('/roles', 'POST', { code, name })
   } catch (e) {
     if (active) {
       roleError.value = errorText(e)
@@ -848,7 +848,7 @@ onUnmounted(() => {
       <label>角色名称
         <input v-model="roleForm.name" required maxlength="100" :disabled="busy" />
       </label>
-      <p class="muted">创建全局自定义角色。创建后可以为它选择当前应用的权限。</p>
+      <p class="muted">保存角色后，可以为它选择当前应用的权限。</p>
       <p v-if="roleError" class="error" role="alert">{{ roleError }}</p>
       <footer class="dialog-actions">
         <button type="button" class="secondary" :disabled="busy" @click="roleForm = null">取消</button>

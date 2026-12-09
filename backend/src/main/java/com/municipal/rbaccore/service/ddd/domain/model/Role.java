@@ -160,7 +160,7 @@ public record Role(
   public DepartmentAvailability changeDepartmentAvailability(
       Long departmentId, Set<Long> ancestors, boolean allowed) {
     if (!isCustom()) {
-      throw new DomainRuleViolation(DomainRuleViolation.Rule.INVALID_PERMISSION, "该角色不支持配置部门可用范围");
+      throw new DomainRuleViolation(DomainRuleViolation.Rule.INVALID_PERMISSION, "系统内置角色不能设为部门可用");
     }
     Boolean explicit = allowed || legacyApplies(ancestors) ? allowed : null;
     return new DepartmentAvailability(
@@ -174,9 +174,9 @@ public record Role(
     return type != Type.DEPARTMENT_CUSTOM || departmentAvailable(departmentId, legacyAncestors);
   }
 
-  /** 两种历史存储类型均可作为共享自定义角色参与部门挂载。 */
+  /** 无固定管理级别的角色统一按自定义角色参与部门委派。 */
   public boolean isCustom() {
-    return type == Type.GLOBAL_CUSTOM || type == Type.DEPARTMENT_CUSTOM;
+    return managementLevel == null;
   }
 
   /** 节点是否已开放委派，旧角色可按历史归属兼容。 */

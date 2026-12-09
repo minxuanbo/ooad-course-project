@@ -28,7 +28,7 @@ test('TC-R20 应用内新增角色后保留草稿并显式授予该应用权限'
   await expect(page).toHaveURL(/\/applications\/2\/onboarding$/)
   await expect(loginGrant).not.toBeChecked()
   await expect(readGrant).not.toBeChecked()
-  expect(state.roleCreates).toEqual([{ code: 'document-reader', name: '文档查阅员', type: 'GLOBAL_CUSTOM' }])
+  expect(state.roleCreates).toEqual([{ code: 'document-reader', name: '文档查阅员' }])
   expect(state.plan.roleGrants.find((grant) => grant.roleId === 4)?.permissionCodes).toEqual([])
   expect(state.writes).toEqual([])
 

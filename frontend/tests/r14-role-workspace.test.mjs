@@ -23,18 +23,17 @@ test('TC-R14 部门读取自身可用角色并只写单条关系', async () => {
   assert.equal(requests.some(({ method }) => method === 'POST'), false)
 })
 
-test('TC-R14 全组织角色目录可筛选全部类型并默认新建共享角色', async () => {
+test('TC-R14 角色目录不按角色来源筛选，新建仅提交编码和名称', async () => {
   const requests = []
   const run = workspace(async (path, method, body) => {
     requests.push({ path, method, body })
     return { items: [], total: 0 }
   })
-  run("roleType.value = 'APPLICATION_PRESET'")
   run('edit()')
   run("form.value.code = ' global-read '; form.value.name = ' 全局查看 '")
   await run('save()')
   const query = new URLSearchParams(requests.at(-1).path.split('?')[1])
-  assert.equal(query.get('type'), 'APPLICATION_PRESET')
+  assert.equal(query.has('type'), false)
   assert.equal(query.has('availableToDepartmentId'), false)
   assert.deepEqual(JSON.parse(JSON.stringify(requests.find((item) => item.method === 'POST').body)), {
     code: 'global-read', name: '全局查看',
@@ -64,6 +63,7 @@ test('TC-R14 全组织目录维护已有部门角色同样要求可信根和有�
   assert.equal(run(configuration), false)
   assert.equal(run("canDefine({type: 'GLOBAL_CUSTOM', departmentAvailabilityConfigured: true}, 'PATCH', '/roles/{id}')"), false)
   assert.equal(run("canDefine({type: 'GLOBAL_CUSTOM', departmentAvailabilityConfigured: false}, 'PATCH', '/roles/{id}')"), true)
+  assert.equal(run("canDefine({type: 'APPLICATION_PRESET', departmentAvailabilityConfigured: true}, 'PATCH', '/roles/{id}')"), false)
   run('session.me.user.managementLevel = 5; session.me.user.globalScope = false')
   assert.equal(run(configuration), false)
 })

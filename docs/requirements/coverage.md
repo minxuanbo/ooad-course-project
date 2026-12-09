@@ -87,7 +87,7 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 - **TC-R15 正常。** `GET /api/users/{id}/assignable-roles` 仅计启用且计划权限为本人子集的候选，实际 `PUT /api/users/{id}/roles` 重复提交幂等，空集合清除，保存后检查人员关联。对已停用外部应用，补齐当前操作者计划权限后才出现候选并成功落库。 [R15PersonnelRoleGrantHttpTest 的 AssignableRolesAreSubsetOfActor、ReplacesRolesAtomically、PlansPermissionsForStoppedApplications](../../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java)
 - **TC-R15 异常与边界。** 同一 API 的其他权限不算本人持有，少一项、外部未登记关联、停用角色及越界均拒绝，重复、未知和非数字 ID 返回 400。移出可信根后，即使五级也不能继续集中分配未挂载的自定义角色。其他合法变化可以保留不可撤项。部门角色适用祖先与锁定关联另外由双策略规则测试验证。 [R15PersonnelRoleGrantHttpTest 的 RejectsDifferentPermissionForSameApi、RejectsExternalRoleGrants、RestrictsCustomRolesToRootLevelFive](../../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [R15OrganizationRoleGrantHttpTest 的 PreservedCustomRoleDoesNotBlockOtherChanges](../../backend/src/test/java/com/municipal/rbaccore/r15/R15OrganizationRoleGrantHttpTest.java) · [R15DepartmentRoleAssignmentBoundaryTest](../../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentRoleAssignmentBoundaryTest.java)
-- **TC-R15 核验范围。** 已覆盖关键级别、范围与权限子集代表场景。源码没有逐一枚举五个级别和四类角色的全组合，组合矩阵也涉及 R11 的保护与 R16 的维护者条件。
+- **TC-R15 核验范围。** 已覆盖关键级别、范围与权限子集代表场景。源码没有逐一枚举五个级别和不同部门配置的全组合，组合矩阵也涉及 R11 的保护与 R16 的维护者条件。
 
 - **Task 9 领域回归。** 用同一个人员角色维护对象取得锁定编号并保存合法差量。拒绝撤销锁定角色或提交与已解析角色不符的 ID，原有人员状态保持。 [R15 人员角色授撤聚合](../../backend/src/test/java/com/municipal/rbaccore/r15/R15UserRoleAssignmentAggregateTest.java)
 

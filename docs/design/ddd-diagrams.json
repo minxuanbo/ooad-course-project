@@ -283,6 +283,7 @@
       "model": "Role",
       "fields": [
         "- id: Long",
+        "- managementLevel: Integer",
         "- type: Role.Type",
         "- ownerDepartment: Department",
         "- departmentRules: Map<Long, Boolean>"

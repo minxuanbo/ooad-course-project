@@ -139,7 +139,7 @@ export interface paths {
         get: operations["getUserRoles"];
         /**
          * 整体替换人员角色
-         * @description 锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。应用预置角色仅可信根有效五级授撤。该管理员也可集中授撤默认自定义角色。部门管理者须按目标任职节点的可用配置、组织管理范围及完整计划权限子集授撤自定义角色。人员停用或调动按原级别和部门范围判断。
+         * @description 锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。可信根有效五级可集中授撤无固定管理级别的角色，包括课程接入角色。部门管理者须按目标任职节点的可用配置、组织管理范围及完整计划权限子集授撤自定义角色。人员停用或调动按原级别和部门范围判断。
          */
         put: operations["replaceUserRoles"];
         post?: never;
@@ -178,7 +178,7 @@ export interface paths {
         };
         /**
          * 受限候选角色分页
-         * @description q匹配角色名称或编码。候选须启用，全部计划权限ID须属于本人集合，包含已登记停用外部应用的启用权限。先过滤再计数分页。非管理员不能修改本人、同级或上级。可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。应用预置角色须可信根有效五级。默认自定义角色由该管理员集中授撤，部门管理者按节点可用配置和人员管理范围授撤。角色变更按锁后差集校验，原有不可改项可保留。
+         * @description q匹配角色名称或编码。候选须启用，全部计划权限ID须属于本人集合，包含已登记停用外部应用的启用权限。先过滤再计数分页。非管理员不能修改本人、同级或上级。可信根直属有效五级管理员有人员保护例外，仍需实际API、范围及完整K。无固定管理级别的角色可由可信根有效五级集中授撤。通过节点可用配置委派后，部门管理者可在人员管理范围内授撤，包括课程接入角色。角色变更按锁后差集校验，原有不可改项可保留。
          */
         get: operations["listAssignableRoles"];
         put?: never;
@@ -1076,7 +1076,7 @@ export interface components {
             /** @description 明确完整集合；[]清空，重复/null/未知/越权项拒绝，整体成功或回滚 */
             ids: number[];
         };
-        /** @description 省略类型时创建默认自定义角色 GLOBAL_CUSTOM，兼容显式指定 DEPARTMENT_CUSTOM。两种存储类型均可由可信根有效五级管理员在部门节点配置可用关系。历史归属字段用于既有角色的读取和筛选。 */
+        /** @description 省略类型时创建默认自定义角色 GLOBAL_CUSTOM，兼容显式指定 DEPARTMENT_CUSTOM。所有无固定管理级别的角色均可由可信根有效五级配置部门可用关系。历史归属字段用于既有角色的读取和筛选。 */
         RoleCreateDTO: {
             /** @description 先去首尾空白，再校验非空及1—100字符；编码创建后不可改 */
             code: string;
@@ -1477,7 +1477,7 @@ export interface components {
             pageSize: number;
         };
         /**
-         * @description 角色来源分类；只有SYSTEM_BUILTIN带固定管理级别
+         * @description 技术来源元数据。仅五个系统内置角色有固定级别，其他角色统一按自定义角色授权
          * @enum {string}
          */
         RoleType: "SYSTEM_BUILTIN" | "APPLICATION_PRESET" | "DEPARTMENT_CUSTOM" | "GLOBAL_CUSTOM";
@@ -2506,7 +2506,7 @@ export interface operations {
                  * @description 旧角色历史归属字段筛选
                  */
                 ownerDepartmentId?: number;
-                /** @description 目标部门，仅查看可由部门配置的自定义角色 */
+                /** @description 目标部门，查询可配置的无固定级别角色，包括应用接入角色 */
                 availableToDepartmentId?: number;
                 /** @description 指定部门时，true 查该部门可用角色，false 查尚不可用角色。缺省为 true */
                 policyAllowed?: boolean;
