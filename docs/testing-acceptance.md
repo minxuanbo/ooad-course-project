@@ -239,4 +239,4 @@ PR #93 的公司总览、权限展示和应用启用修订在本机隔离 MySQL 
 
 ## Task 15 · 高频读 Redis 缓存
 
-本机隔离 MySQL 9.6（`127.0.0.1:3307`）与 Windows Redis 5.0.14.1（`127.0.0.1:6380`）双策略回归。缓存行为、人员与应用隔离、TTL、同版本并发、写提交后失效、跨实例版本推进、Redis 不可用回退均通过；默认回归不启用缓存。RED 已由关闭缓存时的命中断言失败复现，GREEN 为双策略通过。同一数据、同一账号、30 次请求的冷暖基线：`/api/me/permissions` 暖命中率 100%，Structured 每请求查询 13→5、DDD 15→9，平均延迟约减半；`/api/me` Structured 11→5、DDD 14→9。暖相位保留的查询为逐请求令牌、账号和准入检查。未验证多进程网络分区、Redis Sentinel/Cluster 与生产流量。策略、键、失效口径和复跑命令见[缓存策略](cache-policy.md)。 [Task 15](https://github.com/minxuanbo/ooad-course-project/issues/96)
+本机隔离 MySQL 9.6（`127.0.0.1:3307`）与 Windows Redis 5.0.14.1（`127.0.0.1:6380`）双策略完整回归，Structured 与 DDD 各 479 项通过，失败/错误/跳过 0。缓存行为、人员与应用隔离、TTL、同版本并发、写提交后失效、角色继承变更、应用停用、跨实例版本推进、Redis 不可用回退均通过；登录/退出和失败写不推进版本，默认回归不启用缓存。RED 已由关闭缓存时的命中断言失败复现，GREEN 为双策略通过。同一数据、同一账号、30 次请求的冷暖基线：`/api/me/permissions` 暖命中率 100%，Structured 每请求查询 13→5、DDD 15→9，平均延迟约减半；`/api/me` Structured 11→5、DDD 14→9。暖相位保留的查询为逐请求令牌、账号和准入检查。未验证多进程网络分区、Redis Sentinel/Cluster 与生产流量；#73 的 RBAC2 集成验收待 Task 11 合入后补跑。策略、键、失效口径和复跑命令见[缓存策略](cache-policy.md)。 [Task 15](https://github.com/minxuanbo/ooad-course-project/issues/96)

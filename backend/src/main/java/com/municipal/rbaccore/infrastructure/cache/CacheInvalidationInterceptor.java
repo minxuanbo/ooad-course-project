@@ -13,9 +13,10 @@ public class CacheInvalidationInterceptor implements HandlerInterceptor {
   private final CacheVersionStore versions;
 
   /**
-   * 写请求在 Controller 返回后执行，此时业务事务已提交；GET/HEAD/OPTIONS 不改数据。
+   * 成功写请求在 Controller 返回后推进版本，此时业务事务已提交；读请求不改数据。
    *
-   * <p>失败响应也推进版本：回滚不改变事实，但多推进一次只造成缓存未命中，不会留下旧授权。
+   * <p>登录和退出只操作进程内会话，不改变授权事实，排除后避免每次登录清空全部用户快照。
+   * 失败响应按未提交处理，不推进版本。
    */
   @Override
   public void afterCompletion(
@@ -24,8 +25,16 @@ public class CacheInvalidationInterceptor implements HandlerInterceptor {
       Object handler,
       Exception exception) {
     String method = request.getMethod();
-    if (!"GET".equals(method) && !"HEAD".equals(method) && !"OPTIONS".equals(method)) {
-      versions.bump();
+    if ("GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method)) {
+      return;
     }
+    if (response.getStatus() >= 400) {
+      return;
+    }
+    String path = request.getRequestURI();
+    if (path.endsWith("/auth/login") || path.endsWith("/auth/logout")) {
+      return;
+    }
+    versions.bump();
   }
 }

@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.infrastructure.cache;
 
+import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -15,16 +16,23 @@ public class CacheVersionStore {
 
   private final StringRedisTemplate redis;
   private final boolean enabled;
+  private final AtomicLong fallback = new AtomicLong(-1L);
 
   /** 只有显式开启缓存的部署才访问 Redis。 */
   public CacheVersionStore(
       StringRedisTemplate redis,
-      @Value("${app.cache.enabled:false}") boolean enabled) {
+      @Value("${app.cache.enabled:false}")
+          boolean enabled) {
     this.redis = redis;
     this.enabled = enabled;
   }
 
-  /** 读取当前共享版本；Redis 不可用时返回 0，不阻断业务请求。 */
+  /**
+   * 读取当前共享版本；Redis 不可用时返回本次调用独有的负数版本。
+   *
+   * <p>负数版本不会与任何已写缓存键相同，因此版本读取失败只会造成未命中并回退数据库，
+   * 不会误用旧版本快照。
+   */
   public long current() {
     if (!enabled) {
       return 0L;
@@ -33,7 +41,7 @@ public class CacheVersionStore {
       String value = redis.opsForValue().get(VERSION_KEY);
       return value == null ? 0L : Long.parseLong(value);
     } catch (RuntimeException exception) {
-      return 0L;
+      return fallback.getAndDecrement();
     }
   }
 

@@ -89,7 +89,7 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
-| R43 | 高频读缓存 | 依据可复跑基线选择本人身份、本人有效权限和外部应用身份投影接入 Spring Cache 与 Redis。每次请求仍先校验令牌、账号、应用与入口准入；缓存键含共享版本及人员、应用作用域。任一成功写请求提交后推进版本，撤权、角色继承、应用停用和实例间变更在下一请求按当前事实判断。Redis 不可用时回退数据库，TTL 兜底旧快照。 | [缓存策略](cache-policy.md) | [有效权限缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionCacheHttpTest.java) · [应用身份缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r22/R22ApplicationIdentityCacheHttpTest.java) · [Redis 故障回退](../backend/src/test/java/com/municipal/rbaccore/r33/R33CacheRedisUnavailableHttpTest.java) · [冷暖基线](../backend/src/test/java/com/municipal/rbaccore/r33/R33CacheBaselineHttpTest.java) |
+| R43 | 高频读缓存 | 依据可复跑基线选择本人身份、本人有效权限和外部应用身份投影接入 Spring Cache 与 Redis。每次请求仍先校验令牌、账号、应用与入口准入；缓存键含共享版本及人员、应用作用域。任一成功写请求提交后推进版本，撤权、角色继承、应用停用和实例间变更在下一请求按当前事实判断。Redis 不可用时回退数据库，TTL 兜底旧快照。 | [缓存策略](cache-policy.md) | [有效权限缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java) · [应用身份缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java) · [Redis 故障回退](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheRedisUnavailableHttpTest.java) · [冷暖基线](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheBaselineHttpTest.java) |
 
 ## 设计边界
 

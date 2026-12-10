@@ -1,4 +1,4 @@
-package com.municipal.rbaccore.r33;
+package com.municipal.rbaccore.r43;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -46,7 +46,7 @@ import org.springframework.test.context.ActiveProfiles;
     })
 @ActiveProfiles("core-user-test")
 @Import(PersonnelManagementHttpFixture.LockFixtures.class)
-class R33CacheBaselineHttpTest extends PersonnelManagementHttpFixture {
+class R43CacheBaselineHttpTest extends PersonnelManagementHttpFixture {
   private static final int REQUESTS = 30;
   private static final String SELF_PERMISSIONS = "/api/me/permissions";
   private static final String SELF = "/api/me";
@@ -55,9 +55,11 @@ class R33CacheBaselineHttpTest extends PersonnelManagementHttpFixture {
   private static final int REDIS_PORT =
       Integer.parseInt(System.getenv().getOrDefault("RBAC_CACHE_REDIS_PORT", "6380"));
 
-  @Autowired private EntityManagerFactory entityManagerFactory;
+  @Autowired
+  private EntityManagerFactory entityManagerFactory;
 
-  @Autowired private MeterRegistry meters;
+  @Autowired
+  private MeterRegistry meters;
 
   /** 每次从空缓存开始，冷相位逐请求清空以模拟持续未命中。 */
   @BeforeEach
@@ -68,8 +70,8 @@ class R33CacheBaselineHttpTest extends PersonnelManagementHttpFixture {
 
   /** 同一数据库和数据量下记录两类高频读的冷、暖相位基线。 */
   @Test
-  @DisplayName("TC-R33 冷暖缓存命中率、延迟与数据库负载基线")
-  void R33_RecordColdAndWarmBaseline() throws Exception {
+  @DisplayName("TC-R43 冷暖缓存命中率、延迟与数据库负载基线")
+  void R43_RecordColdAndWarmBaseline() throws Exception {
     String jwt = token(DEPT);
     assertNotNull(
         success(request("GET", SELF_PERMISSIONS, jwt, null), 200).path("permissions"));

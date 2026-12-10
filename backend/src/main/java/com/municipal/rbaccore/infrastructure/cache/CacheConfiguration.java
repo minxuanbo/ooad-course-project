@@ -28,7 +28,8 @@ public class CacheConfiguration {
       StringRedisTemplate redis,
       ObjectMapper mapper,
       MeterRegistry meters,
-      @Value("${app.cache.ttl-seconds:60}") long ttlSeconds) {
+      @Value("${app.cache.ttl-seconds:60}")
+          long ttlSeconds) {
     return new JsonRedisCacheManager(
         redis,
         mapper,

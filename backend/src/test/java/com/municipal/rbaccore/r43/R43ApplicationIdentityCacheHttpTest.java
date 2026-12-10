@@ -1,4 +1,4 @@
-package com.municipal.rbaccore.r22;
+package com.municipal.rbaccore.r43;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -33,7 +33,7 @@ import org.springframework.test.context.ActiveProfiles;
       "spring.data.redis.port=${RBAC_CACHE_REDIS_PORT:6380}"
     })
 @ActiveProfiles("core-resource-test")
-class R22ApplicationIdentityCacheHttpTest extends ExternalIdentityContractFixture {
+class R43ApplicationIdentityCacheHttpTest extends ExternalIdentityContractFixture {
   private static final String ROLE_PATCH = "/api/roles/2";
   private static final String REDIS_HOST =
       System.getenv().getOrDefault("RBAC_CACHE_REDIS_HOST", "127.0.0.1");
@@ -49,8 +49,8 @@ class R22ApplicationIdentityCacheHttpTest extends ExternalIdentityContractFixtur
 
   /** 命中缓存时不重建角色与权限投影，任一写请求提交后下一次按新状态判断。 */
   @Test
-  @DisplayName("TC-R22 应用身份缓存命中与写后失效")
-  void R22_ApplicationViewCacheHitAndInvalidate() {
+  @DisplayName("TC-R43 应用身份缓存命中与写后失效")
+  void R43_ApplicationViewCacheHitAndInvalidate() {
     String token = courseLogin();
     assertTrue(
         request(CHECK, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
@@ -79,6 +79,16 @@ class R22ApplicationIdentityCacheHttpTest extends ExternalIdentityContractFixtur
     JsonNode refreshed = request(ME, HttpMethod.GET, token, null, 200);
     assertTrue(
         refreshed.path("permissions").valueStream().noneMatch(code -> "MTR".equals(code.asText())));
+
+    // 应用停用由逐请求准入先于缓存判断，旧令牌下一请求立即被拒绝。
+    request(
+        "/api/systems/2",
+        HttpMethod.PATCH,
+        admin,
+        Map.of("enabled", false),
+        200);
+    JsonNode denied = request(ME, HttpMethod.GET, token, null, 403);
+    assertEquals("APPLICATION_ACCESS_DENIED", denied.path("code").asText());
   }
 
   /** 本机隔离 Redis 是否可连接；不可连接时跳过缓存行为用例。 */

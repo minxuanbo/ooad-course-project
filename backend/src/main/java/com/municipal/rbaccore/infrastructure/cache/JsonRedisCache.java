@@ -83,6 +83,7 @@ public class JsonRedisCache implements Cache {
 
   /** 命中返回缓存；未命中时由调用方加载并回写，加载失败不缓存。 */
   @Override
+  @SuppressWarnings("unchecked")
   public <T> T get(Object key, Callable<T> valueLoader) {
     ValueWrapper wrapper = get(key);
     if (wrapper != null) {

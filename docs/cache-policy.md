@@ -37,16 +37,15 @@ Spring Cache 命名空间与固定值类型：
 1. Bearer 令牌受众与签发者校验；
 2. 账号存在且启用；
 3. 管理端有效 RBAC 登录，或外部应用已登记、启用、CONNECTED 且账号有目标应用登录资格；
-4. 外部目录/API 操作的实际映射判断。
+4. 外部目录与操作门禁：令牌、应用和账号每请求重验；`/auth/api-permissions/{operationId}` 每次重读操作元数据，`/auth/me` 等返回的路由集合来自当前授权投影（写提交后失效，故下一请求按新状态判断）。
 
 缓存命中不会跳过上述检查。Meter 计数 `rbac.cache.requests{cache,result}` 区分 `hit`、`miss`、`error`。
 
 ## 失效与 TTL
 
-- 任一通过 MVC 的非 `GET/HEAD/OPTIONS` 请求完成后，`CacheInvalidationInterceptor` 在 Controller 返回（业务事务已提交）后推进 `rbac:cache:version`。NEXT 读请求使用新版本，旧键只等 TTL 回收。
+- 任一成功（HTTP <400）的非 `GET/HEAD/OPTIONS` 业务写请求完成后，`CacheInvalidationInterceptor` 在 Controller 返回（业务事务已提交）后推进 `rbac:cache:version`。登录、退出只改进程内会话，不推进版本，避免每次登录清空全部用户快照；失败响应不推进。下一读请求使用新版本，旧键只等 TTL 回收。
 - 失效按版本整体推进，不按业务表逐项登记；写频率远低于读频率，换取不遗漏人员和角色继承、部门挂载、应用启停、权限映射等全部写入口。
-- 失败响应同样推进版本：回滚不改变事实，多推进只造成一次未命中，不会留下旧授权。
-- 多实例共享同一 Redis 版本号；任一实例写后推进，其他实例下一请求即失效。
+- 多实例共享同一 Redis 版本号；任一实例成功写后推进，其他实例下一请求即失效。角色继承、应用启停、权限映射等写入口都通过同一 MVC 失效点覆盖。
 - 键在写入时带 TTL，默认 `60` 秒（`APP_CACHE_TTL_SECONDS`）。TTL 同时兜底写后推进失败或 Redis 短暂不可用后恢复的场景。
 - 同一版本内的并发读共享同一快照；版本在方法调用前捕获，旧快照回写落在旧版本键，不会覆盖新版本。
 
@@ -54,9 +53,9 @@ Spring Cache 命名空间与固定值类型：
 
 启用缓存但 Redis 连接失败时：
 
-- 版本读取返回 `0`，键生成不抛错；
+- 版本读取失败返回本次调用独有的负数版本，键生成不抛错且不可能命中旧快照；
 - 读取、写入、删除和命名空间清理均捕获连接与序列化异常；
-- 按未命中执行真实数据库查询，响应成功，不把缓存故障转成业务错误；
+- 按未命中执行真实数据库查询，响应成功，不把缓存故障转成业务错误；应用与账号准入仍逐请求执行；
 - 连接/读取超时默认 `500ms`，可在 `application-core-runtime.yml` 通过 `REDIS_TIMEOUT`、`REDIS_CONNECT_TIMEOUT` 覆盖。
 - 缓存是可选加速层，`management.health.redis.enabled=false`，Redis 故障不会让健康检查变红导致编排器重启服务；命中率、未命中率和故障次数通过 `rbac.cache.requests{cache,result}` 指标观察。
 
@@ -72,19 +71,19 @@ redis-server --port 6380 --bind 127.0.0.1 --dir <临时目录> --save "" --appen
 RBAC_CORE_USER_TEST_DB_URL='jdbc:mysql://127.0.0.1:3307/rbac_core_t11_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC' \
 RBAC_CORE_TEST_DB_USER=root RBAC_CORE_TEST_DB_PASSWORD= \
 APP_BACKEND_STRATEGY=structured|ddd \
-mvn -Dtest=R33EffectivePermissionCacheHttpTest test
+mvn -Dtest=R43EffectivePermissionCacheHttpTest test
 
 # 外部应用身份缓存
 RBAC_CORE_RESOURCE_TEST_DB_URL='jdbc:mysql://127.0.0.1:3307/rbac_core_t07_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC' \
 RBAC_CORE_TEST_DB_USER=root RBAC_CORE_TEST_DB_PASSWORD= \
 APP_BACKEND_STRATEGY=structured|ddd \
-mvn -Dtest=R22ApplicationIdentityCacheHttpTest test
+mvn -Dtest=R43ApplicationIdentityCacheHttpTest test
 
 # Redis 不可用时回退
-... mvn -Dtest=R33CacheRedisUnavailableHttpTest test
+... mvn -Dtest=R43CacheRedisUnavailableHttpTest test
 
 # 冷暖基线（结果写入 backend/target/cache-baseline.json）
-... mvn -Dtest=R33CacheBaselineHttpTest test
+... mvn -Dtest=R43CacheBaselineHttpTest test
 ```
 
 未启动 Redis 时，缓存行为用例通过 JUnit assumption 跳过；默认回归（`APP_CACHE_ENABLED=false`）不需要 Redis。
@@ -108,6 +107,6 @@ mvn -Dtest=R22ApplicationIdentityCacheHttpTest test
 
 ## 已验证与未验证
 
-已在本机隔离 MySQL 与 Redis 验证：miss/hit、TTL 过期、写提交后失效、撤权直接改库后命中与写后重算、人员与缓存键隔离、同版本 8 并发读、跨实例共享版本推进、Redis 连接拒绝时回退、Structured 与 DDD 双策略、冷暖命中率/延迟/查询负载基线。
+已在本机隔离 MySQL 与 Redis 验证：miss/hit、TTL 过期、写提交后失效、撤权直接改库后命中与写后重算、角色继承变更与应用停用后下一请求生效、人员与缓存键隔离、同版本 8 并发读、跨实例共享版本推进、Redis 连接拒绝时回退、Structured 与 DDD 双策略、冷暖命中率/延迟/查询负载基线。
 
-未验证：多进程真实部署下的网络分区与恢复抖动、Redis Sentinel/Cluster、长期 TTL 与内存上限、生产流量下的延迟分布。部署启用前需在目标栈增加 Redis 服务并设置 `APP_CACHE_ENABLED`、`REDIS_HOST`、`REDIS_PORT`、`APP_CACHE_TTL_SECONDS`。
+直接绕过应用写入口修改数据库不会推进版本，旧快照最多保留一个 TTL；这不是应用内的撤权路径。未验证：多进程真实部署下的网络分区与恢复抖动、Redis Sentinel/Cluster、长期 TTL 与内存上限、生产流量下的延迟分布。#73 的 RBAC2 规则变更尚未合入 `main`，其集成验收待 Task 11 合入后补跑。部署启用前需在目标栈增加 Redis 服务并设置 `APP_CACHE_ENABLED`、`REDIS_HOST`、`REDIS_PORT`、`APP_CACHE_TTL_SECONDS`。

@@ -1,4 +1,4 @@
-package com.municipal.rbaccore.r33;
+package com.municipal.rbaccore.r43;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,14 +25,14 @@ import org.springframework.test.context.ActiveProfiles;
     })
 @ActiveProfiles("core-user-test")
 @Import(PersonnelManagementHttpFixture.LockFixtures.class)
-class R33CacheRedisUnavailableHttpTest extends PersonnelManagementHttpFixture {
+class R43CacheRedisUnavailableHttpTest extends PersonnelManagementHttpFixture {
   private static final String SELF_PERMISSIONS = "/api/me/permissions";
   private static final String SELF = "/api/me";
 
   /** Redis 连接失败不得把缓存故障转成业务错误，响应仍需真实命中数据库。 */
   @Test
-  @DisplayName("TC-R33 Redis 不可用时回退数据库")
-  void R33_RedisUnavailableFallsBackToDatabase() throws Exception {
+  @DisplayName("TC-R43 Redis 不可用时回退数据库")
+  void R43_RedisUnavailableFallsBackToDatabase() throws Exception {
     String jwt = token(DEPT);
     JsonNode permissions = success(request("GET", SELF_PERMISSIONS, jwt, null), 200);
     assertNotNull(find(permissions, "rbac.login"));

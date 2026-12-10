@@ -1,4 +1,4 @@
-package com.municipal.rbaccore.r33;
+package com.municipal.rbaccore.r43;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -40,7 +40,7 @@ import org.springframework.test.context.ActiveProfiles;
     })
 @ActiveProfiles("core-user-test")
 @Import(PersonnelManagementHttpFixture.LockFixtures.class)
-class R33EffectivePermissionCacheHttpTest extends PersonnelManagementHttpFixture {
+class R43EffectivePermissionCacheHttpTest extends PersonnelManagementHttpFixture {
   private static final String SELF_PERMISSIONS = "/api/me/permissions";
   private static final String SELF = "/api/me";
   private static final String ROLE_PATCH = "/api/roles/%s";
@@ -66,8 +66,8 @@ class R33EffectivePermissionCacheHttpTest extends PersonnelManagementHttpFixture
 
   /** 命中缓存时不回表；写事务提交后下一请求按新角色权限重算。 */
   @Test
-  @DisplayName("TC-R33 缓存命中跳过重算，HTTP 写提交后失效")
-  void R33_CacheHitSkipsRecomputeAndWriteInvalidates() throws Exception {
+  @DisplayName("TC-R43 缓存命中跳过重算，HTTP 写提交后失效")
+  void R43_CacheHitSkipsRecomputeAndWriteInvalidates() throws Exception {
     long source =
         role("t11-cache-source", List.of(permissionIds.get("rbac.users.read")), true);
     assign(employeeUserId, source);
@@ -96,8 +96,8 @@ class R33EffectivePermissionCacheHttpTest extends PersonnelManagementHttpFixture
 
   /** 不同人员使用独立键，缓存一个账号不泄漏或覆盖另一个账号的结果。 */
   @Test
-  @DisplayName("TC-R33 人员维度缓存隔离")
-  void R33_CacheIsolatesUsers() throws Exception {
+  @DisplayName("TC-R43 人员维度缓存隔离")
+  void R43_CacheIsolatesUsers() throws Exception {
     long source =
         role("t11-cache-isolation", List.of(permissionIds.get("rbac.resources.read")), true);
     assign(employeeUserId, source);
@@ -123,8 +123,8 @@ class R33EffectivePermissionCacheHttpTest extends PersonnelManagementHttpFixture
 
   /** 超过 TTL 后旧快照自然过期，下一请求返回数据库当前状态。 */
   @Test
-  @DisplayName("TC-R33 缓存按 TTL 过期")
-  void R33_CacheExpiresAfterTtl() throws Exception {
+  @DisplayName("TC-R43 缓存按 TTL 过期")
+  void R43_CacheExpiresAfterTtl() throws Exception {
     long source =
         role("t11-cache-ttl", List.of(permissionIds.get("rbac.users.read")), true);
     assign(employeeUserId, source);
@@ -142,8 +142,8 @@ class R33EffectivePermissionCacheHttpTest extends PersonnelManagementHttpFixture
 
   /** 本人身份的部门名称命中缓存，写请求提交后按新事实重算。 */
   @Test
-  @DisplayName("TC-R33 本人身份缓存命中与写后失效")
-  void R33_IdentityCacheHitAndWriteInvalidates() throws Exception {
+  @DisplayName("TC-R43 本人身份缓存命中与写后失效")
+  void R43_IdentityCacheHitAndWriteInvalidates() throws Exception {
     String jwt = token(DEPT);
     JsonNode first = success(request("GET", SELF, jwt, null), 200);
     assertEquals("工程部", first.path("user").path("departmentName").asText());
@@ -165,8 +165,8 @@ class R33EffectivePermissionCacheHttpTest extends PersonnelManagementHttpFixture
 
   /** 其他实例成功写后推进共享版本，本实例下一请求即按数据库当前状态重算。 */
   @Test
-  @DisplayName("TC-R33 实例间共享版本失效")
-  void R33_SharedVersionInvalidatesAcrossInstances() throws Exception {
+  @DisplayName("TC-R43 实例间共享版本失效")
+  void R43_SharedVersionInvalidatesAcrossInstances() throws Exception {
     long source =
         role("t11-cache-shared", List.of(permissionIds.get("rbac.users.read")), true);
     assign(employeeUserId, source);
@@ -183,10 +183,33 @@ class R33EffectivePermissionCacheHttpTest extends PersonnelManagementHttpFixture
     assertNull(find(success(request("GET", SELF_PERMISSIONS, jwt, null), 200), "rbac.users.read"));
   }
 
+  /** 角色继承关系写入提交后，下一请求按新的父链重算有效权限。 */
+  @Test
+  @DisplayName("TC-R43 角色继承变更后下一请求生效")
+  void R43_RoleInheritanceChangeInvalidatesNextRequest() throws Exception {
+    long child =
+        role("t11-cache-child", List.of(permissionIds.get("rbac.login")), true);
+    long parent =
+        role("t11-cache-parent", List.of(permissionIds.get("rbac.users.read")), true);
+    assign(employeeUserId, child);
+    String jwt = token(EMPLOYEE);
+    assertNull(find(success(request("GET", SELF_PERMISSIONS, jwt, null), 200), "rbac.users.read"));
+
+    success(
+        request(
+            "PUT",
+            "/api/roles/%s/parents".formatted(child),
+            token(ROOT),
+            Map.of("ids", List.of(parent))),
+        200);
+    assertNotNull(
+        find(success(request("GET", SELF_PERMISSIONS, jwt, null), 200), "rbac.users.read"));
+  }
+
   /** 并发读取共享同一快照，不因线程竞争把旧数据库值写回新版本。 */
   @Test
-  @DisplayName("TC-R33 并发读共享缓存快照")
-  void R33_ConcurrentReadsShareCachedSnapshot() throws Exception {
+  @DisplayName("TC-R43 并发读共享缓存快照")
+  void R43_ConcurrentReadsShareCachedSnapshot() throws Exception {
     long source =
         role("t11-cache-concurrent", List.of(permissionIds.get("rbac.users.read")), true);
     assign(employeeUserId, source);
