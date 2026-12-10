@@ -67,7 +67,9 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 管理业务请求经请求标识过滤器和 MVC 入口门禁后，解析 DTO 并调用 Controller。切面关联入口授权与最终审计，选定的用例在事务内通过仓储读写 MySQL。请求追踪沿 `RequestContext` 传递，认证技术由 `IdentityTokenStore` 和 `PasswordHashing` 封装。写入在共同根锁内独立重验。 [入口与审计](#102-请求入口业务复核与审计)
 
-## 4. 双实现选择方式
+<a id="4-双实现选择方式"></a>
+
+## 4. 策略选择方式
 
 配置 `app.backend-strategy=structured|ddd|functional` 选择业务实现，亦可使用环境变量 `APP_BACKEND_STRATEGY`。默认 structured，未知值在创建数据源前失败。RuntimeStrategySelector 负责产品和首次授权，ImportStrategySelector 负责离线导入。两者共用 BackendStrategy 解析规则。运行时同时切换所有用例与 ManagementAuthorization、ManagementAccessUseCase、MaintenanceProtection；命令进程只装配当前入口需要的业务。
 
@@ -348,13 +350,13 @@ OpenAPI定义53个操作（45项管理操作，含4项RBAC2约束操作，另有
 
 领域仅依赖JDK与自身模型，领域仓储签名仅模型及JDK容器；应用不依赖JPA/结构化/HTTP。双策略装配测试检查同一配置入口的互斥装配和未知值，同时保留公共端口和基础设施的单向依赖检查。基础设施依赖DDD领域模型/仓储是合法适配，不得调用DDD应用服务。
 
-导入、认证、人员、角色、资源和组织 等共享契约在两个策略实例分别运行。生成的 CloneFactory 和显式领域映射使用字段断言验证。后端契约、独立JAR、浏览器与部署分别验证，不以共用前端或历史成绩代替另一策略的业务通过。当前执行入口与证据见[测试与验收](testing-acceptance.md)。
+导入、认证、人员、角色、资源和组织等共享契约在各策略的隔离实例分别运行。生成的 CloneFactory 和显式领域映射使用字段断言验证。后端契约、独立JAR、浏览器与部署分别验证，不以共用前端或历史成绩代替另一策略的业务通过。当前执行入口与证据见[测试与验收](testing-acceptance.md)。
 
 ## 12. 设计变更与验证原则
 
 业务规则在各策略中分别落实；共享契约测试验证相同输入、授权、错误和持久化结果，架构测试验证依赖方向。变更先取得真实行为RED，再完成最小实现并执行受影响回归。初始化、事务及锁须使用真实MySQL；映射验证生成源码及字段往返，浏览器验证真实HTTP与可操作状态。
 
-新增用例需同步需求、OpenAPI、端口、两套业务实现和操作追溯矩阵。只改文档或部署配置时执行对应链接、配置及工具检查，不把打包或静态审核记为业务回归通过。
+新增用例需同步需求、OpenAPI、端口、各策略实现和操作追溯矩阵。只改文档或部署配置时执行对应链接、配置及工具检查，不把打包或静态审核记为业务回归通过。
 
 ## 13. 关键设计决策
 

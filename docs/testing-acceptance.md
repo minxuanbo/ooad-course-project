@@ -256,3 +256,22 @@ PR #93 的公司总览、权限展示和应用启用修订在本机隔离 MySQL 
 五条接口各采集 30 次冷读和 30 次暖读。管理端暖读减少 SQL，DDD 的三个外部入口暖读仍需要当次领域事实，SQL 数量保持一致。已验证 OpenAPI 和 Vue 与本轮合入基线一致，重新生成并目检两套通用应用身份类图和差异顺序图。验证限于本机隔离环境，未部署。 [冷暖数据与复跑步骤](cache-policy.md)
 
 2026-12-10 补充选路验证。以 PR #106 的 `0e838bd` 后端、项目 Vue、固定课程源码的补丁副本及本机接入网关，分别运行 Structured 与 DDD。真实浏览器覆盖两个管理角色，课程 HTTP 覆盖教师、学生和课程管理员，两套各 5 个工作流通过。每套由 RBAC 后端记录 44 次成功读取，`/auth/me` 25 次、`/api/me` 8 次。两条直接外部门禁均为 0 次，课程侧转接产生的调用计入 `/auth/me`。该抽样关闭缓存，与前述等量冷暖测试分别统计。同一版本的 Vue 构建及 66 项单元测试通过。 [路径计数、选路及复跑](cache-policy.md#业务调用量抽样)
+
+<a id="task16-functional"></a>
+
+## Task 16 · 独立函数式 RBAC
+
+2026-12-10，以 `d3dd445` 的现行契约为基线，对 `0b878cd` 的后端、测试及配置在 JDK 21、MySQL 8.4.8、Redis 7.0.15 上做隔离回归。三套策略使用相同的输入快照和 HTTP 断言，各自在独立 MySQL 实例运行。Structured、DDD、Functional 分别通过 **508** 项，失败、错误和跳过均为 **0**。验证包含登录与逐请求鉴权、角色继承和防环、锁后授撤与最后维护者、RBAC2 两类关系的约束及回滚重试、外部操作授权和 Redis 失效及回退。新增的纯函数用例直接断言原始路由事实、继承图、委派及外部门禁的决策边界。后端 Python 工具测试 10 项通过。 [源码与图件入口](backend-design.md#42-functional-的核心与副作用边界) · [R36 用例](requirements/platform-cases.md#tc-r36--策略切换契约与依赖)
+
+Functional 的生产 JAR 使用 `APP_BACKEND_STRATEGY=functional` 绑定回环地址启动，在全新的虚构 RBAC 库完成 10 次真实 HTTP。通过管理 API 新建角色，提交自身作为父级得到 409，之后提交合法父边并授予课程虚构用户。该用户通过外部登录换取令牌，`GET /auth/api-permissions/createTerm` 返回允许。移除父关系后，以同一令牌重试返回 `allowed=false`。相关路径可通过同一 HTTP 测试入口复跑。 [继承 HTTP](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部继承 HTTP](../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java)
+
+从仓库根执行下列命令。按照[隔离配置](../backend/README.md#2-本地回归与隔离)为各策略配置独立 MySQL 实例的六个测试专库，并设置回环 Redis 的 `RBAC_CACHE_REDIS_PORT`。三种策略只切换环境变量和数据库实例，使用相同 Maven 命令。
+
+```powershell
+$env:APP_BACKEND_STRATEGY = 'functional' # 另用 structured 和 ddd 各在独立实例复跑
+mvn -f backend/pom.xml '-Djacoco.skip=true' clean test
+mvn -f backend/pom.xml '-Djacoco.skip=true' '-DskipTests' package
+python -B -m unittest discover -s backend/scripts/tests
+```
+
+Task 17 满血模型、Task 13 数据保护和 Task 14 MongoDB 集成后，再按最终契约完成四策略对照验收。本次是本机测试和打包验证。
