@@ -4,24 +4,61 @@
 
 ## 入口与工作负载
 
-| 入口 | 业务调用场景 | 缓存命名空间 |
+### 业务调用量抽样
+
+在独立回环环境关闭 Redis 缓存，以当前 Vue、RBAC、课程后端和本机课程接入网关运行同一组虚构用户工作流。浏览器用系统管理员、部门经理各登录一次，依次查看总览、人员管理、部门管理和「我的权限」。课程端用教师、学生、课程管理员分别登录，读取本人档案，并分别打开任课列表与教学班、选课列表与里程碑、全局课程与鉴权日志等业务入口。采样脚本驱动真实管理页面和课程 HTTP 接口。 [R43 工作流](../frontend/e2e/r43-cache-workload.spec.mjs)
+
+在 RBAC 后端记录成功的 GET，匿名探活、登录写请求及静态文件不入表。统计在 RBAC 侧完成。课程短码请求由接入网关读取 `/auth/me` 后判断，其流量记在 `/auth/me`。 [网关转发逻辑](../integrations/course/local_identity_gateway.py) · [正式网关对应逻辑](../integrations/course/deployment_gateway.py)
+
+| RBAC 实际收到的读路径 | Structured | DDD |
+| --- | ---: | ---: |
+| `/auth/me` | 25 | 25 |
+| `/api/me` | 8 | 8 |
+| `/api/me/permissions` | 2 | 2 |
+| `/api/overview` | 2 | 2 |
+| `/api/users` | 2 | 2 |
+| `/api/departments` | 2 | 2 |
+| `/api/departments/tree` | 2 | 2 |
+| `/api/authorization-logs` | 1 | 1 |
+| `/auth/permissions/{permission}` | 0 | 0 |
+| `/auth/api-permissions/{operationId}` | 0 | 0 |
+| **成功读取合计** | **44** | **44** |
+
+两套策略中，`/auth/me` 和 `/api/me` 合计占 75%。这是本机工作流的调用分布，生产流量、角色比例与操作密度可能不同。
+
+### 缓存选路与复用
+
+| 路径 | 选用依据及使用方式 | 缓存命名空间 |
 | --- | --- | --- |
-| `GET /api/me` | 管理端导航、回到工作区和重新核验会话 | `rbac-identity` |
-| `GET /api/me/permissions` | 「我的权限」页面打开或刷新 | `rbac-permissions` |
-| `GET /auth/me` | 外部应用读取统一主体、角色和权限投影 | `rbac-application-identity` |
-| `GET /auth/permissions/{permission}` | 外部应用按权限短码执行业务准入 | `rbac-application-identity` |
-| `GET /auth/api-permissions/{operationId}` | 外部应用按操作标识执行业务准入 | `rbac-application-identity` |
+| `GET /api/me` | 管理端每次导航重复读取，暖读减少两策略的 SQL | `rbac-identity` |
+| `GET /auth/me` | 课程身份，以及课程业务请求经网关触发的逐次准入，均集中读取该投影 | `rbac-application-identity` |
+| `GET /api/me/permissions` | 两类管理工作流均读取的权限详情，冷读成本较高，暖读每次减少 6 至 8 条 SQL，作为补充优化 | `rbac-permissions` |
+| `GET /auth/permissions/{permission}` | 直接调用时复用已有外部身份投影，依据其中短码当次判断 | `rbac-application-identity` |
+| `GET /auth/api-permissions/{operationId}` | 直接调用时复用已有外部身份投影，读取操作元数据后当次判断 | `rbac-application-identity` |
 
-基线从管理端会话与个人权限查询、课程身份与两类门禁三个入口场景构造。用相同虚构账号和相同 MySQL 数据，每条路径分别执行 30 次冷 HTTP 和 30 次暖 HTTP。冷相位每次请求前只清理本测试的对应缓存，暖相位先预热一次，随后才开始计数。该工作负载用于复跑同等请求量，生产流量分布仍待抽样。此前的课程接入日志显示业务读取主要访问 `/auth/me`，已有 `/api/me` 查询负载记录。匿名探活请求应排除在调用频率统计之外。 [课程调用记录](history/verification/release-evidence.md) · [管理读取负载](history/verification/ui-performance-evidence.md)
+两个外部门禁入口从同一个人员与应用的投影取数，权限短码和 operationId 的判断结果不单独写入 Redis。外部目录的准入使用同一投影，目录结果实时查询。列表、审计及按筛选条件分页的结果仍从数据库读取。登录和退出也不使用投影缓存。外部暖读的本机样本没有显示稳定的 SQL 或尾延迟收益，保留默认关闭的配置，启用收益以实际负载为准。
 
-列表、审计及按多个筛选条件分页的接口仍从数据库读取。登录和退出不使用身份投影缓存。外部目录的权限判断也复用当前事务内已通过准入的应用投影，目录结果每次实时查询。
+### 复跑调用量抽样
+
+1. 参照[课程本地联调](initialization.md#reproduction-6-课程系统本地联调)的补丁副本、组件端口和服务配置，启动独立回环服务。各策略分别准备两个空库，RBAC 执行完整首次建库 SQL，课程后端完成自身建表。跳过万人导入与正式课程接入，直接使用下面的虚构数据。设置 `UI_FIXTURE_PASSWORD` 为本次虚构账号的口令，从仓库根运行 `python scripts/course_integration_fixture.py --r25 --output-dir .local/r43-fixtures`，输出目录每次使用新路径，或者两套策略复用同一份已生成的夹具和口令。分别将两份 SQL 导入对应数据库。
+2. RBAC 进程设置 `APP_IDENTITY_ENABLED=true`、`APP_CACHE_ENABLED=false`，添加 Tomcat 参数 `--server.tomcat.accesslog.enabled=true`、`--server.tomcat.accesslog.rotate=false`、`--server.tomcat.accesslog.buffered=false`、`--server.tomcat.accesslog.pattern="%m %U %s"`。用 `server.tomcat.accesslog.directory` 指向本次独立日志目录。服务就绪后仅运行下面的工作流，切换策略时更换日志目录。
+3. 检查所有目标均指向本次回环服务。管理 Vue 的 API_TARGET 和课程接入网关的上游均指向本次 RBAC，课程后端的 IDENTITY_BASE_URL 指向本次接入网关。首次运行时在 `frontend` 目录安装 Playwright Chromium（`npx playwright install chromium`），再设置 `UI_ACCEPTANCE=1`、`UI_BASE_URL` 和 `R43_COURSE_BASE_URL` 为相应的 `http://127.0.0.1:<端口>`（管理 Vue 和课程后端），保留同一 `UI_FIXTURE_PASSWORD`，运行 `npm run test:e2e -- r43-cache-workload.spec.mjs`。该工作流只执行登录与读取，每套策略应有 5 项通过。
+4. 将 `$rbacAccessLog` 设为 RBAC 本次 access log 的路径后汇总。下例把外部门禁参数归为同一路径模板。
+
+```powershell
+Get-Content -LiteralPath $rbacAccessLog | ForEach-Object {
+    if ($_ -match '^GET (/(?:api|auth)/\S+) 2\d\d$') {
+        $Matches[1] -replace '^(/auth/(?:api-)?permissions)/[^/]+$', '$1/{参数}'
+    }
+} | Group-Object | Sort-Object Count -Descending | Select-Object Count, Name
+```
 
 ## 版本、键与授权
 
 - MySQL 首次建库创建单行 `authorization_cache_state`，授权相关表和接入元数据的触发器在原写事务更新版本 UUID。事务提交后版本与授权同时可见，回滚时两者同时撤回。RBAC2 规则、角色继承、部门、可信根导入来源及账号变更也走该版本。授权日志不更新版本。
 - 两套实现的授权投影读取使用 `REPEATABLE_READ`。版本和授权数据来自同一个 MySQL 快照，在途请求只会访问或写回该快照对应的键，撤权提交后开始的请求读取新键。
 - 每次请求实时校验令牌和账号状态。管理端核对当前登录资格。外部端核对应用状态，并在 Redis 查询前重新确认本应用当前的有效授权和已配置的登录资格。成功后才读取或装配权限投影。
-- Redis 键为 `<前缀>:cache:<命名空间>:<MySQL 版本>:u<人员 ID>`，外部投影另含 `:s<应用短码>`。默认前缀 `rbac` 可用 `APP_CACHE_NAMESPACE` 区分，Redis 中仅存对应投影。重新建库的初始 UUID 也隔离旧库键。
+- Redis 键为 `<前缀>:cache:<命名空间>:<MySQL 版本>:u<人员 ID>`，外部投影另含 `:s<应用短码>`。默认前缀 `rbac` 可用 `APP_CACHE_NAMESPACE` 区分，Redis 中仅存对应投影。当前版本及作用域下的键存在且可成功解码时才命中。重新建库的初始 UUID 也隔离旧库键。
 - Redis 连接或解码失败时跳过缓存结果，按当前 MySQL 快照装配。故障恢复后仍按 MySQL 当前版本查键。TTL 默认 60 秒，由 `APP_CACHE_TTL_SECONDS` 配置，用于回收缓存键。
 - 默认 Redis 连接和读取超时为 500 ms，可通过 `REDIS_CONNECT_TIMEOUT` 和 `REDIS_TIMEOUT` 修改。独立指标 `rbac.cache.requests{cache,result}` 计数命中、未命中、读取错误。Redis 不纳入服务存活检查。
 
@@ -51,7 +88,7 @@ try {
 
 ## 本机冷暖测量
 
-JDK 21、MySQL 8.4.8 和 Redis 7.0.15。表中耗时为 HTTP 毫秒数，统计包含真实准入和数据库授权版本。每个相位包含 30 次请求，冷命中率 0%，暖命中率 100%。
+JDK 21、MySQL 8.4.8 和 Redis 7.0.15。按已列入口每条独立回放 30 次冷读和 30 次暖读。此处的等量请求用于比较开销，业务频次见上面的独立抽样。表中耗时为 HTTP 毫秒数，统计包含真实准入和数据库授权版本。每个相位包含 30 次请求，冷命中率 0%，暖命中率 100%。
 
 | 策略 | 请求 | SQL/请求 冷→暖 | 平均 ms 冷→暖 | P50 ms 冷→暖 | P95 ms 冷→暖 |
 | --- | --- | --- | --- | --- | --- |
