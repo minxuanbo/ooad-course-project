@@ -28,6 +28,7 @@ import com.municipal.rbaccore.service.port.user.UserRolesResult;
 import com.municipal.rbaccore.service.port.user.UserWithRolesResult;
 import com.municipal.rbaccore.service.functional.auth.FunctionalAuthenticationService;
 import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
+import com.municipal.rbaccore.service.functional.core.RoleAccess;
 import com.municipal.rbaccore.service.functional.core.RoleAssignments;
 import com.municipal.rbaccore.service.functional.role.FunctionalRoleGraph;
 import com.municipal.rbaccore.service.functional.security.FunctionalDepartmentScopeService;
@@ -181,17 +182,19 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
           Long departmentId = target.getDepartment().getId();
           Set<Long> ancestors = departments.ancestorIds(departmentId);
           Set<String> systems = applications.codes();
+          RoleAssignments.Delegation delegation = new RoleAssignments.Delegation(
+              operator.level(), operator.administrator(), departmentId, owners, ancestors);
           Set<Long> changed = RoleAssignments.difference(existingIds, wanted);
           Map<Long, RoleAssignments.Eligibility> eligibility = new java.util.HashMap<>();
           for (RoleEntity role : selected) {
             boolean assignable = !existingIds.contains(role.getId()) && role.isEnabled()
                 && FunctionalEffectivePermissionService.applicable(role, departmentId, ancestors)
-                && canRemove(role, operator, ownIds, owners, ancestors, systems, departmentId);
+                && canChange(role, delegation, ownIds, systems);
             eligibility.put(role.getId(), new RoleAssignments.Eligibility(assignable, false));
           }
           for (RoleEntity role : target.getRoles()) {
             if (changed.contains(role.getId())) {
-              boolean revocable = canRemove(role, operator, ownIds, owners, ancestors, systems, departmentId);
+              boolean revocable = canChange(role, delegation, ownIds, systems);
               eligibility.put(role.getId(), new RoleAssignments.Eligibility(false, revocable));
             }
           }
@@ -381,28 +384,14 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
     return RoleResultMapping.result(role);
   }
 
-  /** 删除关联校验级别与完整子集；自定义角色的委派按目标部门挂载和管理范围裁决。 */
-  private boolean canRemove(
-      RoleEntity role,
-      FunctionalPersonnelAuthority.AuthoritySnapshot actor,
-      Set<Long> ownIds,
-      Set<Long> manageableOwners,
-      Set<Long> targetAncestors,
-      Set<String> systems,
-      Long departmentId) {
+  /** 先判断角色级别和部门委派，满足后才装载父链上的计划权限。 */
+  private boolean canChange(
+      RoleEntity role, RoleAssignments.Delegation delegation, Set<Long> ownIds, Set<String> systems) {
     Integer level = role.getManagementLevel();
-    boolean departmental = false;
-    if (role.isCustom()) {
-      Boolean configured = role.getDepartmentRules().get(departmentId);
-      departmental = configured != null
-          ? configured && manageableOwners.contains(departmentId)
-          : FunctionalEffectivePermissionService.legacyApplies(role, targetAncestors)
-              && manageableOwners.contains(role.getOwnerDepartment().getId());
-    }
-    if (level == null
-        ? !(actor.administrator() || actor.level() >= 2 && departmental)
-        : level > actor.level()) return false;
-    return withinPermissionSubset(role, ownIds, systems);
+    RoleAccess.Scope scope = level == null && role.isCustom() && !delegation.administrator()
+        ? FunctionalEffectivePermissionService.roleScope(role, delegation.department()) : null;
+    return RoleAssignments.permitsDelegation(delegation, level, role.isCustom(), scope)
+        && withinPermissionSubset(role, ownIds, systems);
   }
 
   /** 即使父角色在目标部门当前不适用，也用可能生效的完整权限核对授予上限。 */
@@ -432,14 +421,15 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
     Long departmentId = user.getDepartment().getId();
     Set<Long> ancestors = departments.ancestorIds(departmentId);
     Set<String> systems = applications.codes();
-    boolean manageable = owners.contains(user.getDepartment().getId())
-        && authority.canManage(operator, user);
+    boolean manageable = owners.contains(departmentId) && authority.canManage(operator, user);
+    RoleAssignments.Delegation delegation = new RoleAssignments.Delegation(
+        operator.level(), operator.administrator(), departmentId, owners, ancestors);
     List<Long> locked =
         user.getRoles().stream()
             .filter(
                 role ->
                     !manageable
-                        || !canRemove(role, operator, ownIds, owners, ancestors, systems, departmentId))
+                        || !canChange(role, delegation, ownIds, systems))
             .map(RoleEntity::getId)
             .sorted()
             .toList();

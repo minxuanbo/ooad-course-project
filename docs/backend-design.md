@@ -85,9 +85,9 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 DepartmentType只声明HEADQUARTERS/COMPANY/DEPARTMENT/PROJECT；结构化层级判断位于StructuredDepartmentService。源数据标识校验归infrastructure.excel，不再出现共享WorkbookImportPlanner导入service.structured的反向依赖。实体中的局部持久化保护不代表DDD领域对象，不能直接改名充当领域实现。
 
-当前RbacCatalog保存方法/路径、初始权限映射和固定K目录，两套实现须遵守同一契约；有效授权计算、人员保护及完整维护者计算不在目录类中。CurrentIdentity与请求能力快照不跨请求缓存授权；R43仅缓存准入后的只读身份和权限投影，授权写入和缓存版本在 MySQL 同事务提交，Redis 不可用时回退读库。DDD仍须锁后读取最新事实。
+当前 RbacCatalog 保存方法、路径、初始权限映射和固定 K 目录，各策略遵守同一契约；有效授权计算、人员保护及完整维护者计算不在目录类中。CurrentIdentity与请求能力快照不跨请求缓存授权；R43仅缓存准入后的只读身份和权限投影，授权写入和缓存版本在 MySQL 同事务提交，Redis 不可用时回退读库。DDD仍须锁后读取最新事实。
 
-两种策略分别使用隔离数据库运行同一组契约。启动命令及专库条件见[后端说明](../backend/README.md)。
+各策略分别使用隔离数据库运行同一组契约。启动命令及专库条件见[后端说明](../backend/README.md)。
 
 ### 4.2 Functional 的核心与副作用边界
 
@@ -95,8 +95,9 @@ DepartmentType只声明HEADQUARTERS/COMPANY/DEPARTMENT/PROJECT；结构化层级
 
 | 路径 | 输入和函数结果 | 边界副作用 |
 | --- | --- | --- |
+| 管理 API | `ManagementAuthority.effectiveRoutes` 从当前原始路由事实判定同应用且完整启用的来源链 | 仓储读取账号、角色、权限、路由和应用状态，门禁在写锁后重新调用 |
 | 角色父关系及外部身份 | `RoleInheritance` 接收不可变编号图，`RoleAccess.sources` 给出每个直接角色的有效来源，`ApplicationPermissions` 判断实际登录资格及操作路由 | 只读事务装载账号、角色父边和已登记映射，检查通过后缓存协议投影，写入时统一使用根锁 |
-| 人员授撤与角色选权 | `RoleAssignments` 返回实际增删或拒绝，`PermissionAssignments` 比较权限集合与登记范围，`ManagementAuthority` 独立判断管理级别和完整维护资格 | 根锁后重鉴权，应用层保存关联、刷新实体和翻译错误 |
+| 人员授撤与角色选权 | `RoleAssignments` 返回实际增删或拒绝，`PermissionAssignments` 比较权限集合与登记范围，`ManagementAuthority` 独立判断管理级别和完整维护资格 | 根锁后重鉴权，应用层读取部门可用及角色级别事实，随后按函数的增删计划保存 |
 | RBAC2 与接入配置 | `ConstraintRules` 计算配置闭包和首条冲突，`OnboardingDecision` 组合草稿校验，`OrganizationHierarchy` 判断父子类型 | 事务外壳读取本次配置、写入 MySQL、运行接入诊断或写审计。规则冲突使当前事务回滚 |
 
 真实示例使用 `PUT /api/roles/{id}/parents`。共享 `RoleHierarchyController.replaceParents` 做 HTTP 适配，调用 `FunctionalRoleHierarchyService.replaceParents`。服务在 `READ_COMMITTED` 写事务里取根锁并重新鉴权，确认父角色存在。随后 `FunctionalRoleGraph.configured` 从共享 JPA 适配器的 `RoleJpaRepository.parentLinks` 读取实际父边，转为不可变 `RoleInheritance`。纯函数 `wouldCycle` 返回判定。有环返回 `409 ROLE_INHERITANCE_CYCLE`。无环才更新关系、复核最后维护者及 RBAC2 约束，校验失败整体回滚。继承结果在下一次外部操作检查中由 `ApplicationPermissions.allowsOperation` 使用当前投影判断。 [继承 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部继承访问](../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java) · [约束事务用例](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)
@@ -351,7 +352,7 @@ OpenAPI定义53个操作（45项管理操作，含4项RBAC2约束操作，另有
 
 ## 12. 设计变更与验证原则
 
-业务规则在两套实现分别落实；共享契约测试验证相同输入、授权、错误和持久化结果，架构测试验证依赖方向。变更先取得真实行为RED，再完成最小实现并执行受影响回归。初始化、事务及锁须使用真实MySQL；映射验证生成源码及字段往返，浏览器验证真实HTTP与可操作状态。
+业务规则在各策略中分别落实；共享契约测试验证相同输入、授权、错误和持久化结果，架构测试验证依赖方向。变更先取得真实行为RED，再完成最小实现并执行受影响回归。初始化、事务及锁须使用真实MySQL；映射验证生成源码及字段往返，浏览器验证真实HTTP与可操作状态。
 
 新增用例需同步需求、OpenAPI、端口、两套业务实现和操作追溯矩阵。只改文档或部署配置时执行对应链接、配置及工具检查，不把打包或静态审核记为业务回归通过。
 

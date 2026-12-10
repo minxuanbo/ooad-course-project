@@ -90,43 +90,40 @@ HTTP默认8081，前端代理/api不变。后端37项管理操作与8项可选�
 
 两类登录通过JwtIdentityStore/JwtIdentityCodec统一签发及校验HS256 JWT；管理aud为rbac，外部aud为单一登记应用，使用Bearer请求头，继续实时读取权限。IDENTITY_JWT_SECRET/IDENTITY_JWT_ISSUER同时用于两类JWT，APP_IDENTITY_ENABLED仅控制外部8项端点。未配秘密时每进程随机；无论密钥是否固定，当前进程内会话索引在重启后丢失，须重新登录。当前测试与证据从[验收入口](../docs/testing-acceptance.md)阅读。
 
-## 7. 双策略JaCoCo复现
+## 7. JaCoCo 跨策略复现
 
 已完成的[完整HTML/XML报告包](../docs/reports/jacoco/final-rbac/README.md)可直接下载查看；其来源及边界见[本轮验证记录](../docs/history/verification/ui-performance-evidence.md#authorization-loading-performance-20261124)。下面的方法用于重新测试和生成新的报告。
 
-使用独立的真实MySQL测试实例及第2节六个专库，测试会建立和清理夹具、注入故障，不能使用业务库。纯领域、端口边界、文件和密码学测试与真实MySQL契约测试互补，不能将全部测试称为数据库测试。两套策略串行运行，避免覆盖同一个target或同时清理测试库。
+使用独立的真实MySQL测试实例及第2节六个专库，测试会建立和清理夹具、注入故障，不能使用业务库。纯领域、端口边界、文件和密码学测试与真实MySQL契约测试互补，不能将全部测试称为数据库测试。各策略串行运行，避免覆盖同一个 target 或同时清理测试库。完整快照还需提供回环 Redis 的 `RBAC_CACHE_REDIS_PORT`，让 R43 命中场景实际执行。
 
 先安装官方JaCoCo CLI 0.8.14的nodeps JAR，例如通过Maven的`dependency:get`获取`org.jacoco:org.jacoco.cli:0.8.14:jar:nodeps`。下列命令在仓库根执行，Maven使用JDK21，测试数据库环境变量已配置；Maven镜像按本机情况选择。`.local/coverage-run`必须是本次新证据目录。
 
 ```powershell
-$env:APP_BACKEND_STRATEGY='ddd'
-mvn -f backend/pom.xml clean package
-if ($LASTEXITCODE -ne 0) { throw 'DDD回归失败' }
-python backend/scripts/jacoco-evidence.py snapshot --target backend/target --strategy ddd --output .local/coverage-run/ddd
-if ($LASTEXITCODE -ne 0) { throw 'DDD快照失败' }
-$env:APP_BACKEND_STRATEGY='structured'
-mvn -f backend/pom.xml clean package
-if ($LASTEXITCODE -ne 0) { throw 'structured回归失败' }
-python backend/scripts/jacoco-evidence.py snapshot --target backend/target --strategy structured --output .local/coverage-run/structured
-if ($LASTEXITCODE -ne 0) { throw 'structured快照失败' }
+foreach ($strategy in 'ddd', 'structured', 'functional') {
+  $env:APP_BACKEND_STRATEGY=$strategy
+  mvn -f backend/pom.xml clean package
+  if ($LASTEXITCODE -ne 0) { throw "$strategy 回归失败" }
+  python backend/scripts/jacoco-evidence.py snapshot --target backend/target --strategy $strategy --output ".local/coverage-run/$strategy"
+  if ($LASTEXITCODE -ne 0) { throw "$strategy 快照失败" }
+}
 $coverageCli="$env:USERPROFILE/.m2/repository/org/jacoco/org.jacoco.cli/0.8.14/org.jacoco.cli-0.8.14-nodeps.jar"
-python backend/scripts/jacoco-evidence.py merge --ddd .local/coverage-run/ddd --structured .local/coverage-run/structured --classes backend/target/classes --sources backend/src/main/java --cli $coverageCli --java java --output .local/coverage-run/combined
+python backend/scripts/jacoco-evidence.py merge --ddd .local/coverage-run/ddd --structured .local/coverage-run/structured --functional .local/coverage-run/functional --classes backend/target/classes --sources backend/src/main/java --cli $coverageCli --java java --output .local/coverage-run/combined
 if ($LASTEXITCODE -ne 0) { throw '覆盖率合并或零遗漏检查失败' }
 ```
 
-工具保存测试计数、全部生产class的SHA-256及执行数据摘要；不复制可能含环境凭据的Surefire XML，不覆盖旧证据。合并时必须两份快照和当前class全部一致，使用官方CLI输出HTML/XML，再检查INSTRUCTION、BRANCH、LINE、COMPLEXITY、METHOD、CLASS全部missed=0；没有包排除或降门槛开关。
+工具保存测试计数、全部生产class的SHA-256及执行数据摘要；不复制可能含环境凭据的Surefire XML，不覆盖旧证据。合并时所有策略快照的生产字节码均须与当前 class 文件一致，使用官方CLI输出HTML/XML，再检查INSTRUCTION、BRANCH、LINE、COMPLEXITY、METHOD、CLASS全部missed=0；没有包排除或降门槛开关。
 
-最后将同一合并exec交给pom中原有`coverage-check`，不能用单策略exec替代，也不要再执行clean或重编译。以下操作保留并恢复structured原exec：
+最后将同一合并exec交给pom中原有`coverage-check`，不能用单策略exec替代，也不要再执行clean或重编译。以下操作保留并恢复最后一次运行的原始执行数据：
 
 ```powershell
-Copy-Item backend/target/jacoco.exec .local/coverage-run/structured-original.exec -ErrorAction Stop
+Copy-Item backend/target/jacoco.exec .local/coverage-run/last-strategy-original.exec -ErrorAction Stop
 try {
   Copy-Item .local/coverage-run/combined/jacoco.exec backend/target/jacoco.exec
   mvn -f backend/pom.xml org.jacoco:jacoco-maven-plugin:0.8.14:check@coverage-check
   if ($LASTEXITCODE -ne 0) { throw 'Maven六项门槛未通过' }
 } finally {
-  Copy-Item .local/coverage-run/structured-original.exec backend/target/jacoco.exec
+  Copy-Item .local/coverage-run/last-strategy-original.exec backend/target/jacoco.exec
 }
 ```
 
-100%表示当前测试执行覆盖全部JaCoCo可测计数，不证明不存在缺陷、完成所有业务场景、已通过压测或线上已发布。每次生产代码变更后须重新取得同字节码的完整双策略证据；历史报告不能直接沿用。
+100%表示当前测试执行覆盖全部JaCoCo可测计数，不证明不存在缺陷、完成所有业务场景、已通过压测或线上已发布。每次生产代码变更后须重新取得同字节码的完整跨策略证据；历史报告不能直接沿用。

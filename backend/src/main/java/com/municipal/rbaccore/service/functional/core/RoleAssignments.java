@@ -11,6 +11,35 @@ public final class RoleAssignments {
   /** 增加需要角色当前生效，撤回只要求调用者能维护相应关联。 */
   public record Eligibility(boolean assignable, boolean revocable) {}
 
+  /** 锁后读取的操作人级别、权限范围及目标部门事实。 */
+  public record Delegation(int actorLevel, boolean administrator, Long department,
+                           Set<Long> manageable, Set<Long> ancestors) {
+    /** 事务里的可管理部门和祖先集合只用于本次决策。 */
+    public Delegation {
+      manageable = Set.copyOf(manageable);
+      ancestors = Set.copyOf(ancestors);
+    }
+  }
+
+  /** 基础角色受原有级别限制，自定义角色依据管理员资格或部门挂载。 */
+  public static boolean permitsDelegation(
+      Delegation context, Integer roleLevel, boolean custom, RoleAccess.Scope scope) {
+    if (roleLevel != null) {
+      return roleLevel <= context.actorLevel();
+    }
+    if (context.administrator()) {
+      return true;
+    }
+    if (!custom || context.actorLevel() < 2) {
+      return false;
+    }
+    Boolean explicit = scope.departmentRules().get(context.department());
+    return explicit != null
+        ? explicit && context.manageable().contains(context.department())
+        : RoleAccess.legacyApplies(scope, context.ancestors())
+            && context.manageable().contains(scope.legacyOwner());
+  }
+
   /** 业务拒绝由外壳翻译为已有错误契约。 */
   public enum Status {
     ACCEPTED,

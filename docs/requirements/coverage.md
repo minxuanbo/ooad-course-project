@@ -220,10 +220,10 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 - **TC-R35-A/B，预检与首次授权。** 首次授权由独立命令行显式运行。`R35BootstrapCommandTest` 校验 CSV、已有路径和格式拒绝、输出回执及关闭上下文，依赖通过替身隔离。实际 MySQL 夹具预检只读并核对 1、64、106、72、9758 的角色计划，成功发布后核对 5 角色、10001 条关联、1 个 RBAC 应用和 1 份回执。离线步骤无 Controller。 [命令入口测试](../../backend/src/test/java/com/municipal/rbaccore/r35/R35BootstrapCommandTest.java) · [首次授权数据库断言](../../backend/src/test/java/com/municipal/rbaccore/shared/ManagementHttpFixture.java)
 - **TC-R35-C/D/E，合法重跑与失败。** `R35_DoesNotRestoreAdjustedGrants` 调真实库的首次授权用例，检查 `alreadyInitialized=true`、0 个新分配，口令哈希、账号状态、部门、角色及资源均保留调整后的值，回执仍只有一份。`R35_BootstrapPreflightRejectsStoredSourceDrift` 对数据库缺源、摘要、行号、绑定和来源类型损坏返回 `BOOTSTRAP_CONFLICT`。计划边界检查失配回执、已有人工修改，以及无回执的旧目录。实际初始化夹具在写人员角色阶段注入 1062，检查无目录、权限、角色和回执，解除故障后重试成功。回执插入阶段缺单独的 MySQL 故障注入。 [真实服务与 MySQL](../../backend/src/test/java/com/municipal/rbaccore/r35/R35BootstrapAuthorizationHttpTest.java) · [回执与边界测试](../../backend/src/test/java/com/municipal/rbaccore/r35/R35InitializationPolicyBoundaryTest.java) · [首次写入故障与重试](../../backend/src/test/java/com/municipal/rbaccore/shared/ManagementHttpFixture.java)
 
-### R36 · 双策略契约与依赖
+### R36 · 策略切换、契约与依赖
 
-- **TC-R36-A/B，装配与依赖。** `R36BackendStrategyTest` 分别以 Structured、DDD 和未知配置装配产品、首次授权和离线导入，断言单策略、拒绝错误值。ArchUnit/源码断言核对共享 Controller 只引用端口、DDD 不访问 JPA/实体、领域仓储不引技术模型、公共基础设施与策略隔离。装配拒绝早于建连，无业务 HTTP。 [双策略装配](../../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [依赖约束](../../backend/src/test/java/com/municipal/rbaccore/r36/R36ArchitectureDependencyTest.java)
-- **TC-R36-C，契约和路由边界。** 比对 YAML/JSON 解析树并对声明的网络错误码做契约断言。真实 Controller 测试以未知路径及错误方法验证 404/405 和稳定错误外壳。两策略共享套件，用同一断言集合评估响应。前端应用只构建一份。 [OpenAPI 语义一致](../../backend/src/test/java/com/municipal/rbaccore/r36/R36OpenApiSourceContractTest.java) · [真实路由错误](../../backend/src/test/java/com/municipal/rbaccore/r36/R36HttpRouteErrorTest.java)
+- **TC-R36-A/B，装配与依赖。** `R36BackendStrategyTest` 分别以 Structured、DDD、Functional 和未知配置装配产品、首次授权和离线导入，断言单策略、拒绝错误值。ArchUnit/源码断言核对共享 Controller 只引用端口、DDD 不访问 JPA/实体、领域仓储不引技术模型、公共基础设施与策略隔离、Functional 核心不依赖框架或其他策略。装配拒绝早于建连，无业务 HTTP。 [策略装配](../../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [依赖约束](../../backend/src/test/java/com/municipal/rbaccore/r36/R36ArchitectureDependencyTest.java)
+- **TC-R36-C，契约和路由边界。** 比对 YAML/JSON 解析树并对声明的网络错误码做契约断言。真实 Controller 测试以未知路径及错误方法验证 404/405 和稳定错误外壳。各策略共享套件，用同一断言集合评估响应。前端应用只构建一份。 [OpenAPI 语义一致](../../backend/src/test/java/com/municipal/rbaccore/r36/R36OpenApiSourceContractTest.java) · [真实路由错误](../../backend/src/test/java/com/municipal/rbaccore/r36/R36HttpRouteErrorTest.java)
 
 ### R37 · 事务、锁和字段映射
 

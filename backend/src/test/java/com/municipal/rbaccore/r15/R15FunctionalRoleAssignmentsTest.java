@@ -3,6 +3,7 @@ package com.municipal.rbaccore.r15;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.municipal.rbaccore.service.functional.core.RoleAccess;
 import com.municipal.rbaccore.service.functional.core.RoleAssignments;
 import com.municipal.rbaccore.service.functional.core.RoleAssignments.Eligibility;
 import com.municipal.rbaccore.service.functional.core.RoleAssignments.Status;
@@ -41,5 +42,25 @@ class R15FunctionalRoleAssignmentsTest {
     assertThat(revoke.removed()).isEmpty();
     assertThat(RoleAssignments.stale(Set.of(1L), Set.of(2L))).isTrue();
     assertThat(RoleAssignments.stale(Set.of(1L), null)).isFalse();
+  }
+
+  /** 部门挂载、历史归属、内置级别和全局资格来自锁后上下文。 */
+  @Test
+  @DisplayName("TC-R15 函数式部门委派使用节点配置和操作者级别")
+  void delegationRespectsCurrentNodeAndLevel() {
+    RoleAssignments.Delegation manager =
+        new RoleAssignments.Delegation(3, false, 10L, Set.of(10L, 11L), Set.of(10L, 11L, 12L));
+    RoleAccess.Scope attached = new RoleAccess.Scope(true, false, null, Map.of(10L, true));
+    RoleAccess.Scope excluded = new RoleAccess.Scope(true, true, 11L, Map.of(10L, false));
+    RoleAccess.Scope legacy = new RoleAccess.Scope(true, true, 11L, Map.of());
+    RoleAccess.Scope outOfScope = new RoleAccess.Scope(true, true, 12L, Map.of());
+    assertThat(RoleAssignments.permitsDelegation(manager, null, true, attached)).isTrue();
+    assertThat(RoleAssignments.permitsDelegation(manager, null, true, excluded)).isFalse();
+    assertThat(RoleAssignments.permitsDelegation(manager, null, true, legacy)).isTrue();
+    assertThat(RoleAssignments.permitsDelegation(manager, null, true, outOfScope)).isFalse();
+    assertThat(RoleAssignments.permitsDelegation(manager, 3, false, null)).isTrue();
+    assertThat(RoleAssignments.permitsDelegation(manager, 5, false, null)).isFalse();
+    assertThat(RoleAssignments.permitsDelegation(
+        new RoleAssignments.Delegation(5, true, 10L, Set.of(), Set.of()), null, true, null)).isTrue();
   }
 }

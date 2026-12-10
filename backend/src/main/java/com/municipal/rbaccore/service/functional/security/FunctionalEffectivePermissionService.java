@@ -20,6 +20,7 @@ import com.municipal.rbaccore.service.port.role.RoleType;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
+import com.municipal.rbaccore.service.functional.core.ManagementAuthority;
 import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
 import com.municipal.rbaccore.service.functional.core.RoleAccess;
 import com.municipal.rbaccore.service.functional.role.FunctionalRoleGraph;
@@ -74,7 +75,7 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
       UserEntity user, FunctionalRoleGraph.Snapshot graph) {
     Long departmentId = user.getDepartment().getId();
     Map<Long, RoleAccess.Scope> roleFacts = graph.roles().values().stream().collect(
-        Collectors.toUnmodifiableMap(RoleEntity::getId, FunctionalEffectivePermissionService::roleScope));
+        Collectors.toUnmodifiableMap(RoleEntity::getId, role -> sourceScope(role, departmentId)));
     Set<Long> assigned = user.getRoles().stream().map(RoleEntity::getId)
         .collect(Collectors.toUnmodifiableSet());
     List<RoleAccess.Source> active = RoleAccess.sources(user.isEnabled(), departmentId,
@@ -102,25 +103,41 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
 
   /** 当前任职节点的规则覆盖旧归属，空配置不会开放新角色。 */
   public static boolean applicable(RoleEntity role, Long departmentId, Set<Long> ancestors) {
-    return RoleAccess.applicable(roleScope(role), departmentId, ancestors);
+    return role.getType() != RoleType.DEPARTMENT_CUSTOM
+        || RoleAccess.applicable(roleScope(role, departmentId), departmentId, ancestors);
   }
 
   /** 部门挂载用于委派。历史部门角色也用同一规则核对原适用范围。 */
   public static boolean departmentAvailable(RoleEntity role, Long departmentId, Set<Long> ancestors) {
-    return RoleAccess.departmentAvailable(roleScope(role), departmentId, ancestors);
+    return RoleAccess.departmentAvailable(roleScope(role, departmentId), departmentId, ancestors);
   }
 
-  /** 既有子树资格只在历史所属部门有效且仍处于祖先链时成立。 */
-  public static boolean legacyApplies(RoleEntity role, Set<Long> ancestors) {
-    return RoleAccess.legacyApplies(roleScope(role), ancestors);
+  /** 只有历史部门角色的实际生效判断需要读取部门挂载。 */
+  private static RoleAccess.Scope sourceScope(RoleEntity role, Long department) {
+    if (role.isEnabled() && role.getType() == RoleType.DEPARTMENT_CUSTOM) {
+      return roleScope(role, department);
+    }
+    return new RoleAccess.Scope(role.isEnabled(), role.getType() == RoleType.DEPARTMENT_CUSTOM, null, Map.of());
   }
 
-  /** 对应的 JPA 数据只在外壳读取，核心接收无持久化引用的目标范围。 */
-  private static RoleAccess.Scope roleScope(RoleEntity role) {
-    Long activeOwner = role.getOwnerDepartment() == null || role.getOwnerDepartment().isDeleted()
-        ? null : role.getOwnerDepartment().getId();
+  /** 只向核心传递当前目标节点的一项显式配置和既有归属。 */
+  public static RoleAccess.Scope roleScope(RoleEntity role, Long department) {
+    Boolean explicitlyAvailable = role.getDepartmentRules().get(department);
+    Map<Long, Boolean> explicit = explicitlyAvailable == null ? Map.of() : Map.of(department, explicitlyAvailable);
     return new RoleAccess.Scope(role.isEnabled(), role.getType() == RoleType.DEPARTMENT_CUSTOM,
-        activeOwner, role.getDepartmentRules());
+        activeLegacyOwner(role), explicit);
+  }
+
+  /** 回收显式配置时，单独判断旧归属，不读取或误用当前目标的配置。 */
+  public static boolean legacyApplies(RoleEntity role, Set<Long> ancestors) {
+    return RoleAccess.legacyApplies(
+        new RoleAccess.Scope(role.isEnabled(), true, activeLegacyOwner(role), Map.of()), ancestors);
+  }
+
+  /** 已删除的历史部门不能作为资格来源。 */
+  private static Long activeLegacyOwner(RoleEntity role) {
+    return role.getOwnerDepartment() == null || role.getOwnerDepartment().isDeleted()
+        ? null : role.getOwnerDepartment().getId();
   }
 
   private final PermissionJpaRepository permissions;
@@ -134,11 +151,22 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
         permission.isEnabled(), permission.getSystem().isEnabled());
   }
 
-  /** 当前账号的有效API按完整同系统启用链计算。 */
+  /** 仓储只读原始关联与当前状态，是否形成有效链由函数决定。 */
   public Set<RbacCatalog.Route> routes(Long userId) {
-    return apis.effectiveApis(userId, effectiveRoleIds(userId), RbacCatalog.SYSTEM_CODE).stream()
-        .map(api -> new RbacCatalog.Route(api.getHttpMethod(), api.getPathTemplate()))
-        .collect(Collectors.toUnmodifiableSet());
+    Set<Long> contributors = effectiveRoleIds(userId);
+    if (contributors.isEmpty()) {
+      return Set.of();
+    }
+    return ManagementAuthority.effectiveRoutes(apis.routeFacts(userId, contributors, RbacCatalog.SYSTEM_CODE)
+        .stream().map(FunctionalEffectivePermissionService::routeCandidate).toList());
+  }
+
+  /** 在外壳把当前 JPA 行转换为无框架引用的路由事实。 */
+  private static ManagementAuthority.RouteCandidate routeCandidate(ApiResourceJpaRepository.RouteFacts row) {
+    return new ManagementAuthority.RouteCandidate(new RbacCatalog.Route(row.getRouteMethod(), row.getRoutePath()),
+        row.getPermissionSystemId(), row.getRouteSystemId(), row.getSubjectEnabled(), row.getRoleEnabled(),
+        row.getPermissionEnabled(), row.getRouteEnabled(),
+        row.getApplicationEnabled() && row.getApplicationStatus() == ConnectionStatus.CONNECTED);
   }
 
   /** 管理端独立登录能力必须有效，业务菜单和角色名称不能代替。 */
@@ -149,12 +177,6 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
   /** 后端只匹配服务端识别的方法与模板，不依赖前端权限参数。 */
   public boolean allows(Long userId, String method, String template) {
     return routes(userId).contains(new RbacCatalog.Route(method, template));
-  }
-
-  /** 导航不补入未实际授予的祖先权限。 */
-  public List<PermissionEntity> permissions(Long userId) {
-    return permissions.effectivePermissions(
-        userId, effectiveRoleIds(userId), RbacCatalog.SYSTEM_CODE);
   }
 
   /** 同一事务内返回权限并集、已授角色状态和关联应用状态。 */
