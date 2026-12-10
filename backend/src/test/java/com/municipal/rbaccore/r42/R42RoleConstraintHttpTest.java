@@ -8,6 +8,7 @@ import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.service.ddd.domain.model.constraint.ConstraintRule;
 import com.municipal.rbaccore.service.ddd.domain.model.constraint.ConstraintRuleType;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase;
+import com.municipal.rbaccore.service.functional.constraint.FunctionalConstraintType;
 import com.municipal.rbaccore.service.structured.constraint.StructuredConstraintType;
 import com.municipal.rbaccore.shared.RoleManagementHttpFixture;
 import java.sql.Connection;
@@ -376,6 +377,15 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
           return oddOrAbsent(rule.memberIds(), members, rule.minimum() != null);
         }
       };
+    }
+
+    /** 函数式外壳用同一公共请求契约注册新的纯决策。 */
+    @Bean
+    FunctionalConstraintType functionalOdd() {
+      return new FunctionalConstraintType(
+          new RoleConstraintUseCase.Type("PICK_ODD", "奇数组合", true, false),
+          rule -> rule.requiredIds().isEmpty(),
+          (rule, members) -> oddOrAbsent(rule.memberIds(), members, rule.minimum() != null));
     }
 
     /** 测试夹具共享扩展期望，生产处理器仍各自实现。 */

@@ -2,17 +2,17 @@
 
 业务依据为[需求说明](requirements.md)，领域语义见[领域模型](domain-model.md)，存储见[数据库设计](database-design.md)，HTTP契约见[OpenAPI](../api/openapi.yaml)。本文按模块职责、依赖方向、业务不变量和交互差异说明现行后端设计。
 
-同一后端工程提供 structured 和 DDD 两套实现，共用 HTTP 契约、Vue 和 MySQL。实际验证范围见[测试与验收](testing-acceptance.md)。
+同一后端工程提供 Structured、DDD 和 Functional 三套实现，共用 HTTP 契约、Vue 和 MySQL。实际验证范围见[测试与验收](testing-acceptance.md)。
 
 ## 1. 设计目标
 
-单仓库、单后端应用，提供structured/ddd两种业务实现，共用HTTP/数据库契约、前端与初始化来源。两种实现应在身份、授权、范围、错误、持久化状态、回滚和并发下保持一致。技术基线为Java21、Boot3.5.6、JPA、MySQL8.4、AOP及真实CloneFactory0.0.2。
+单仓库、单后端应用，共用 HTTP、数据库契约、前端和初始化来源。各策略应在身份、授权、范围、错误、持久化状态、回滚和并发下保持一致。技术基线为Java21、Boot3.5.6、JPA、MySQL8.4、AOP及真实CloneFactory0.0.2。
 
 本RBAC自己保存口令并认证，不照搬课程项目的外部统一身份。课程按通用身份协议显式接入；Redis、语音、存储和其他示例集成不纳入RBAC范围。
 
 默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、39项管理HTTP操作与8项可选通用应用身份操作、稳定HTTP错误、15表首次SQL、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及API仍要求CONNECTED。课程身份适配职责见[课程接入](course-integration.md)，两策略各自计算权限，不将业务实现放入共享port。
 
-共享用例端口隔离HTTP与业务实现，领域仓储隔离领域与持久化，配置互斥装配两种策略。RBAC负责本地账号认证与通用应用授权；课程业务及Teacher/Student绑定属于独立课程系统。
+共享用例端口隔离HTTP与业务实现，领域仓储隔离领域与持久化，配置互斥装配所选策略。RBAC负责本地账号认证与通用应用授权；课程业务及Teacher/Student绑定属于独立课程系统。
 
 ## 2. 总体结构
 
@@ -27,7 +27,7 @@
 | infrastructure.security/web/logging/excel            | BCrypt与身份索引、MVC预检/过滤器、最小日志、游标与来源读取                                  |
 | config / bootstrap                                   | 扫描/数据源守卫/秘密装配，以及RbacApplication、ImportCommand、BootstrapAuthorizationCommand |
 
-API与Vue只依赖共享用例/HTTP契约，两种业务实现相互独立；持久化模型和技术支撑可以复用，业务判断不放入公共技术类。数据库不因实现策略而复制两套表。
+API与Vue只依赖共享用例/HTTP契约，业务实现相互独立；持久化模型和技术支撑可以复用，业务判断不放入公共技术类。数据库不因实现策略而复制两套表。
 
 原始来源列由`infrastructure.excel.SourceCellsJson`统一编码和解码，沿用独立JSON设置，编码故障返回稳定来源错误，坏JSON交给后续一致性核验拒绝。它只承担技术转换；组织依赖排序、来源认领、首次授权及回执判断仍由各策略独立实现。
 
@@ -40,6 +40,7 @@ com.municipal.rbaccore
 ├── api                         现有Controller、DTO/VO、输入校验与HTTP适配
 ├── service.port                现有用例、Command/Query/Result及技术支撑抽象
 ├── service.structured          保留事务脚本与直接JPA访问
+├── service.functional          纯决策 core 与执行事务及 IO 的用例外壳
 ├── service.ddd                 独立领域实现
 │   ├── application
 │   │   ├── auth/user/role/resource/department/audit
@@ -66,11 +67,13 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 管理业务请求经请求标识过滤器和 MVC 入口门禁后，解析 DTO 并调用 Controller。切面关联入口授权与最终审计，选定的用例在事务内通过仓储读写 MySQL。请求追踪沿 `RequestContext` 传递，认证技术由 `IdentityTokenStore` 和 `PasswordHashing` 封装。写入在共同根锁内独立重验。 [入口与审计](#102-请求入口业务复核与审计)
 
-## 4. 双实现选择方式
+<a id="4-双实现选择方式"></a>
 
-配置 `app.backend-strategy=structured|ddd` 选择业务实现，亦可使用环境变量 `APP_BACKEND_STRATEGY`。默认 structured，未知值在创建数据源前失败。RuntimeStrategySelector 负责产品和首次授权，ImportStrategySelector 负责离线导入。两者共用 BackendStrategy 解析规则。运行时同时切换所有用例与 ManagementAuthorization、ManagementAccessUseCase、MaintenanceProtection；命令进程只装配当前入口需要的业务。
+## 4. 策略选择方式
 
-### 4.1 两套实现的边界
+配置 `app.backend-strategy=structured|ddd|functional` 选择业务实现，亦可使用环境变量 `APP_BACKEND_STRATEGY`。默认 structured，未知值在创建数据源前失败。RuntimeStrategySelector 负责产品和首次授权，ImportStrategySelector 负责离线导入。两者共用 BackendStrategy 解析规则。运行时同时切换所有用例与 ManagementAuthorization、ManagementAccessUseCase、MaintenanceProtection；命令进程只装配当前入口需要的业务。
+
+### 4.1 Structured 与 DDD 的边界
 
 | 区域                                | 当前内容                                                                     | DDD边界                                                                                                                                   |
 | ----------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -84,9 +87,28 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 DepartmentType只声明HEADQUARTERS/COMPANY/DEPARTMENT/PROJECT；结构化层级判断位于StructuredDepartmentService。源数据标识校验归infrastructure.excel，不再出现共享WorkbookImportPlanner导入service.structured的反向依赖。实体中的局部持久化保护不代表DDD领域对象，不能直接改名充当领域实现。
 
-当前RbacCatalog保存方法/路径、初始权限映射和固定K目录，两套实现须遵守同一契约；有效授权计算、人员保护及完整维护者计算不在目录类中。CurrentIdentity与请求能力快照不跨请求缓存授权；R43仅缓存准入后的只读身份和权限投影，授权写入和缓存版本在 MySQL 同事务提交，Redis 不可用时回退读库。DDD仍须锁后读取最新事实。
+当前 RbacCatalog 保存方法、路径、初始权限映射和固定 K 目录，各策略遵守同一契约；有效授权计算、人员保护及完整维护者计算不在目录类中。CurrentIdentity与请求能力快照不跨请求缓存授权；R43仅缓存准入后的只读身份和权限投影，授权写入和缓存版本在 MySQL 同事务提交，Redis 不可用时回退读库。DDD仍须锁后读取最新事实。
 
-两种策略分别使用隔离数据库运行同一组契约。启动命令及专库条件见[后端说明](../backend/README.md)。
+各策略分别使用隔离数据库运行同一组契约。启动命令及专库条件见[后端说明](../backend/README.md)。
+
+### 4.2 Functional 的核心与副作用边界
+
+`APP_BACKEND_STRATEGY=functional` 互斥装配独立用例和权限门禁，覆盖产品 HTTP、原始数据导入及首次批量授权。同一标准 Maven 产物包含三套策略。Structured 与 DDD 继续从各自的应用服务执行。技术层共享 MySQL/JPA、JWT、BCrypt、OpenAPI 和审计适配器。
+
+| 路径 | 输入和函数结果 | 边界副作用 |
+| --- | --- | --- |
+| 管理 API | `ManagementAuthority.effectiveRoutes` 从当前原始路由事实判定同应用且完整启用的来源链 | 仓储读取账号、角色、权限、路由和应用状态，门禁在写锁后重新调用 |
+| 角色父关系及外部身份 | `RoleInheritance` 接收不可变编号图，`RoleAccess.sources` 给出每个直接角色的有效来源，`ApplicationPermissions` 判断实际登录资格及操作路由 | 只读事务装载账号、角色父边和已登记映射，检查通过后缓存协议投影，写入时统一使用根锁 |
+| 人员授撤与角色选权 | `RoleAssignments` 返回实际增删或拒绝，`PermissionAssignments` 比较权限集合与登记范围，`ManagementAuthority` 独立判断管理级别和完整维护资格 | 根锁后重鉴权，应用层读取部门可用及角色级别事实，随后按函数的增删计划保存 |
+| RBAC2 与接入配置 | `ConstraintRules` 计算配置闭包和首条冲突，`OnboardingDecision` 组合草稿校验，`OrganizationHierarchy` 判断父子类型 | 事务外壳读取本次配置、写入 MySQL、运行接入诊断或写审计。规则冲突使当前事务回滚 |
+
+真实示例使用 `PUT /api/roles/{id}/parents`。共享 `RoleHierarchyController.replaceParents` 做 HTTP 适配，调用 `FunctionalRoleHierarchyService.replaceParents`。服务在 `READ_COMMITTED` 写事务里取根锁并重新鉴权，确认父角色存在。随后 `FunctionalRoleGraph.configured` 从共享 JPA 适配器的 `RoleJpaRepository.parentLinks` 读取实际父边，转为不可变 `RoleInheritance`。纯函数 `wouldCycle` 返回判定。有环返回 `409 ROLE_INHERITANCE_CYCLE`。无环才更新关系、复核最后维护者及 RBAC2 约束，校验失败整体回滚。继承结果在下一次外部操作检查中由 `ApplicationPermissions.allowsOperation` 使用当前投影判断。 [继承 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部继承访问](../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java) · [约束事务用例](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)
+
+![函数式角色继承类图](design/class-functional-role-hierarchy.svg)
+
+![函数式角色继承写入差异](design/sequence-role-hierarchy-write-functional.svg)
+
+参考了老师课程仓库远端 `abbdf35` 的策略装配与事务边界。该版本公开的是 `fullpower` 满血实现，课程运行的既定补丁来源仍为 `990cea2`。四套设计对照由 Task 20 汇总。 [老师课程参考提交](https://gitee.com/mingqcn/course-project-mgt/commit/abbdf3544e549c81d1ccfb4e6c93b3192d87f402)
 
 ## 5. 共享用例契约
 
@@ -328,13 +350,13 @@ OpenAPI定义53个操作（45项管理操作，含4项RBAC2约束操作，另有
 
 领域仅依赖JDK与自身模型，领域仓储签名仅模型及JDK容器；应用不依赖JPA/结构化/HTTP。双策略装配测试检查同一配置入口的互斥装配和未知值，同时保留公共端口和基础设施的单向依赖检查。基础设施依赖DDD领域模型/仓储是合法适配，不得调用DDD应用服务。
 
-导入、认证、人员、角色、资源和组织 等共享契约在两个策略实例分别运行。生成的 CloneFactory 和显式领域映射使用字段断言验证。后端契约、独立JAR、浏览器与部署分别验证，不以共用前端或历史成绩代替另一策略的业务通过。当前执行入口与证据见[测试与验收](testing-acceptance.md)。
+导入、认证、人员、角色、资源和组织等共享契约在各策略的隔离实例分别运行。生成的 CloneFactory 和显式领域映射使用字段断言验证。后端契约、独立JAR、浏览器与部署分别验证，不以共用前端或历史成绩代替另一策略的业务通过。当前执行入口与证据见[测试与验收](testing-acceptance.md)。
 
 ## 12. 设计变更与验证原则
 
-业务规则在两套实现分别落实；共享契约测试验证相同输入、授权、错误和持久化结果，架构测试验证依赖方向。变更先取得真实行为RED，再完成最小实现并执行受影响回归。初始化、事务及锁须使用真实MySQL；映射验证生成源码及字段往返，浏览器验证真实HTTP与可操作状态。
+业务规则在各策略中分别落实；共享契约测试验证相同输入、授权、错误和持久化结果，架构测试验证依赖方向。变更先取得真实行为RED，再完成最小实现并执行受影响回归。初始化、事务及锁须使用真实MySQL；映射验证生成源码及字段往返，浏览器验证真实HTTP与可操作状态。
 
-新增用例需同步需求、OpenAPI、端口、两套业务实现和操作追溯矩阵。只改文档或部署配置时执行对应链接、配置及工具检查，不把打包或静态审核记为业务回归通过。
+新增用例需同步需求、OpenAPI、端口、各策略实现和操作追溯矩阵。只改文档或部署配置时执行对应链接、配置及工具检查，不把打包或静态审核记为业务回归通过。
 
 ## 13. 关键设计决策
 

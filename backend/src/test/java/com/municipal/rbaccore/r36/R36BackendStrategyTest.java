@@ -41,6 +41,27 @@ class R36BackendStrategyTest {
             "DddInitialAuthorizationService");
   }
 
+  /** 函数式产品及离线入口只装配本策略的用例。 */
+  @Test
+  @DisplayName("TC-R36 函数式策略独立装配 HTTP、授权及离线入口")
+  void functionalSelectsOnlyItsOwnBusinessImplementations() {
+    List<String> functional = businessDefinitions(RuntimeConfiguration.class, "functional");
+    assertThat(functional).allMatch(name -> name.contains(".service.functional."));
+    assertThat(functional.stream().map(name -> name.substring(name.lastIndexOf('.') + 1)))
+        .contains(
+            "FunctionalAuthenticationService", "FunctionalUserQueryService",
+            "FunctionalUserManagementService", "FunctionalRoleService",
+            "FunctionalRoleHierarchyService", "FunctionalConstraintService",
+            "FunctionalResourceService", "FunctionalApplicationIdentityService",
+            "FunctionalDepartmentService", "FunctionalDepartmentRoleService",
+            "FunctionalOverviewService", "FunctionalAuditLogService",
+            "FunctionalOnboardingService", "FunctionalInitialAuthorizationService",
+            "FunctionalEffectivePermissionService", "FunctionalMaintenanceGuard");
+
+    assertThat(businessDefinitions(ImportConfiguration.class, "functional"))
+        .singleElement().asString().endsWith("FunctionalImportService");
+  }
+
   /** 离线导入按同一配置选择实现，保持独立于HTTP组件。 */
   @Test
   @DisplayName("TC-R36 离线导入只装配选中策略的导入服务")
@@ -85,6 +106,8 @@ class R36BackendStrategyTest {
                 new MapPropertySource(
                     "explicit-strategy", Map.of("app.backend-strategy", strategy)));
       }
+      context.getEnvironment().getPropertySources().addFirst(
+          new MapPropertySource("identity-enabled", Map.of("app.identity.enabled", "true")));
       context.register(entry);
       context.addBeanFactoryPostProcessor(
           factory -> {
@@ -95,7 +118,8 @@ class R36BackendStrategyTest {
                         name ->
                             name != null
                                 && (name.contains(".service.structured.")
-                                    || name.contains(".service.ddd.application.")))
+                                    || name.contains(".service.ddd.application.")
+                                    || name.contains(".service.functional.")))
                     .toList();
             throw new DefinitionsRecorded(definitions);
           });

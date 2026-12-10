@@ -1,4 +1,4 @@
-"""保存双策略覆盖率证据，核对相同字节码后通过官方JaCoCo CLI合并。"""
+"""保存各策略的覆盖率证据，核对相同字节码后通过官方JaCoCo CLI合并。"""
 
 import argparse
 import hashlib
@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 
 
 COUNTERS = {"INSTRUCTION", "BRANCH", "LINE", "COMPLEXITY", "METHOD", "CLASS"}
+FUNCTIONAL_PREFIX = "com/municipal/rbaccore/service/functional/"
 
 
 def class_hashes(classes):
@@ -59,14 +60,20 @@ def validate_snapshot(path, strategy):
 
 def merge(args):
     """官方CLI负责探针合并及报告，六项零遗漏与pom门槛一致。"""
-    ddd = validate_snapshot(args.ddd, "ddd")
-    structured = validate_snapshot(args.structured, "structured")
-    if ddd["classes"] != structured["classes"] or ddd["classes"] != class_hashes(args.classes):
-        raise ValueError("两次测试和当前生产class字节码不一致，禁止合并")
+    classes = class_hashes(args.classes)
+    snapshots = {"ddd": args.ddd, "structured": args.structured}
+    functional = getattr(args, "functional", None)
+    if functional is not None:
+        snapshots["functional"] = functional
+    elif any(name.startswith(FUNCTIONAL_PREFIX) for name in classes):
+        raise ValueError("当前生产字节码包含 Functional，请提供 functional 快照")
+    if any(validate_snapshot(path, strategy)["classes"] != classes
+           for strategy, path in snapshots.items()):
+        raise ValueError("策略快照与当前生产class字节码不一致，禁止合并")
     args.output.mkdir(parents=True, exist_ok=False)
     command = [str(args.java), "-jar", str(args.cli)]
-    subprocess.run(command + ["merge", str(args.ddd / "jacoco.exec"),
-                             str(args.structured / "jacoco.exec"), "--destfile",
+    execution_files = [str(path / "jacoco.exec") for path in snapshots.values()]
+    subprocess.run(command + ["merge", *execution_files, "--destfile",
                              str(args.output / "jacoco.exec")], check=True)
     subprocess.run(command + ["report", str(args.output / "jacoco.exec"), "--classfiles",
                              str(args.classes), "--sourcefiles", str(args.sources), "--html",
@@ -87,11 +94,12 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     save = commands.add_parser("snapshot")
     save.add_argument("--target", type=Path, required=True)
-    save.add_argument("--strategy", choices=("ddd", "structured"), required=True)
+    save.add_argument("--strategy", choices=("ddd", "structured", "functional"), required=True)
     save.add_argument("--output", type=Path, required=True)
     combine = commands.add_parser("merge")
     for name in ("ddd", "structured", "classes", "sources", "cli", "java", "output"):
         combine.add_argument("--" + name, type=Path, required=True)
+    combine.add_argument("--functional", type=Path)
     args = parser.parse_args()
     if args.command == "snapshot":
         snapshot(args.target, args.strategy, args.output)

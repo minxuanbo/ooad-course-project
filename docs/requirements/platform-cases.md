@@ -51,13 +51,13 @@
 | TC-R35-D | 分别使用未导入或缺失来源的库、来源与确认摘要不符、回执不匹配、已有部分目录但无回执的库。 | 每类均拒绝，原目录、人员关联与回执无变化。 |
 | TC-R35-E | 在首次发布保存角色或回执阶段触发持久化错误，再解除故障重试。 | 失败无部分提交，合法重试只生成一套目录、角色关联及回执。 |
 
-## TC-R36 · 双策略契约与依赖
+## TC-R36 · 策略切换、契约与依赖
 
 | 用例 | 输入与操作 | 可核对结果 |
 | --- | --- | --- |
-| TC-R36-A | 分别向产品及离线入口提供 `structured`、`ddd` 和未知策略配置，检查业务实现注册。 | 每个合法值只注册对应实现，未知值在连库前失败。 |
-| TC-R36-B | 检查两策略的 Controller 入参、依赖和持久化路径。 | Controller 依赖共同用例端口，两策略共用同一 API、SQL 及 Vue。DDD 应用直接依赖领域仓储接口，DDD 仓储签名只含领域及 JDK 类型，JPA 调用位于基础设施。 |
-| TC-R36-C | 解析仓库 YAML 和 JSON 两份规范，对比 HTTP 操作、输入、响应结构及状态码，抽查两策略的公共接口。 | 两份规范解析结果一致，同操作的字段、状态码和错误格式跨策略一致。 |
+| TC-R36-A | 分别向产品及离线入口提供 `structured`、`ddd`、`functional` 和未知策略配置，检查业务实现注册。 | 每个合法值只注册对应实现，未知值在连库前失败。 |
+| TC-R36-B | 检查三种策略的 Controller 入参、依赖和持久化路径。 | Controller 依赖共同用例端口，各策略共用 API、SQL 及 Vue。DDD 应用依赖领域仓储接口，其 JPA 调用由基础设施执行。Functional 核心仅依赖 JDK 与公共协议值，其他两种策略不调用 Functional。 |
+| TC-R36-C | 解析仓库 YAML 和 JSON 两份规范，对比 HTTP 操作、输入、响应结构及状态码，抽查各策略的公共接口。 | 两份规范解析结果一致，同操作的字段、状态码和错误格式跨策略一致。 |
 
 ## TC-R37 · 事务、锁和字段映射
 
@@ -81,4 +81,4 @@
 
 现有自动化检查覆盖初始化、审计日志、事务回滚和根锁等待后的重新鉴权。审计默认批量、1 和 500 两端、空集、组合筛选、末页、游标绑定及签名修改通过真实 HTTP 断言。并行提交时序另由 MySQL 组件测试验证。逐入口 MySQL 会话隔离仍待专项测量。 [R29 日志查询 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditSearchHttpTest.java) · [测试与验收](../testing-acceptance.md)
 
-[R27 审计写入 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r27/R27AuditRecordingHttpTest.java) · [R34 真实 MySQL 导入](../../backend/src/test/java/com/municipal/rbaccore/r34/R34ImportJpaContractTest.java) · [R36 双策略装配](../../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [R37 事务与回滚](../../backend/src/test/java/com/municipal/rbaccore/r37/R37JpaTransactionBoundaryTest.java)
+[R27 审计写入 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r27/R27AuditRecordingHttpTest.java) · [R34 真实 MySQL 导入](../../backend/src/test/java/com/municipal/rbaccore/r34/R34ImportJpaContractTest.java) · [R36 策略装配](../../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [R37 事务与回滚](../../backend/src/test/java/com/municipal/rbaccore/r37/R37JpaTransactionBoundaryTest.java)
