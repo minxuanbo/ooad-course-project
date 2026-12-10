@@ -12,6 +12,7 @@ import MemberList from './MemberList.vue'
 import AppIcon from './AppIcon.vue'
 import PageActions from './PageActions.vue'
 import RoleHierarchyPanel from './RoleHierarchyPanel.vue'
+import RoleConstraintPanel from './RoleConstraintPanel.vue'
 
 const props = defineProps<{ department?: Department }>()
 defineEmits(['close'])
@@ -20,6 +21,8 @@ const departmentRoleType = 'DEPARTMENT_CUSTOM'
 const members = ref<Role | null>(null)
 const policyAllowed = ref(true), policyError = ref('')
 const isAdministrator = () => session.me?.user.globalScope && session.me?.user.managementLevel === 5
+const constraintsOpen = ref(false)
+const canReadConstraints = () => !props.department && isAdministrator() && canRoute('GET', '/role-constraints', true)
 
 /** 共享角色定义的维护权限在两个入口相同。 */
 function canDefine(role: Role, method: HttpMethod, path: string) {
@@ -207,6 +210,12 @@ watch(
     if (!suspended && !readable) hierarchy.value = null
   },
 )
+watch(
+  [() => session.authorizationUnavailable, canReadConstraints],
+  ([suspended, readable]) => {
+    if (!suspended && !readable) constraintsOpen.value = false
+  },
+)
 onMounted(() => load())
 onUnmounted(() => {
   generation.cancel()
@@ -220,6 +229,8 @@ onUnmounted(() => {
   >
     <div :class="{ 'department-role-actions': department }">
       <PageActions :inline="!!department" :busy="busy || saving" @refresh="load(page)">
+        <button v-if="canReadConstraints()" class="secondary" :disabled="busy || saving"
+          @click="constraintsOpen = true">授权约束</button>
         <button
           v-if="(department) && (canConfigureDepartment())"
           class="primary"
@@ -402,6 +413,7 @@ onUnmounted(() => {
       </footer>
     </form>
   </Modal>
+  <RoleConstraintPanel v-if="constraintsOpen" @close="constraintsOpen = false" />
   <RoleHierarchyPanel
     v-if="hierarchy"
     :key="hierarchy.id"

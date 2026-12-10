@@ -11,6 +11,6 @@
 | 初始化与运行 | [首次初始化及完整本地复现](initialization.md)、[服务器部署](../deploy/README.md)、[监控](../deploy/monitoring.md) |
 | 验证与操作 | [测试方法、当前状态及自定义角色操作方案](testing-acceptance.md)、[最终JaCoCo](reports/jacoco/final-rbac/README.md) |
 
-仓库契约 1.14.1 含 49 项操作、39 条路径及 101 个模型，其中 41 项操作用于管理，8 项用于外部应用身份。权限树标记应用登记的登录资格，完整维护集合仍为 K17。Structured 与 DDD 共用 HTTP 契约、SQL 和 Vue SPA。 [验收与运行版本](testing-acceptance.md)
+仓库契约 1.15.0 含 53 项操作、41 条路径及 107 个模型，其中 45 项操作用于管理，8 项用于外部应用身份。权限树标记应用登记的登录资格，完整维护集合仍为 K17。Structured 与 DDD 共用 HTTP 契约、SQL 和 Vue SPA。 [验收与运行版本](testing-acceptance.md)
 
 接口对照已并入业务契约，复现并入初始化，角色演示并入测试与验收，物理字典并入数据库设计；不再维护重复入口。独有历史证据合为[三份主题档案](history/README.md)，原型确认及老师纪要仍保留。旧文件可由Git历史恢复，原Excel、桌面原件、旧库/卷和原始日志不属于文档清理范围。

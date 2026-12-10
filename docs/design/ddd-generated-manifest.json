@@ -23,6 +23,7 @@
     "class-ddd-authorization",
     "class-ddd-management-access",
     "class-ddd-onboarding",
+    "class-ddd-role-constraints",
     "sequence-authorization-structured",
     "sequence-authorization-ddd",
     "sequence-personnel-structured",
@@ -82,6 +83,8 @@
     "sequence-role-hierarchy-read-structured",
     "sequence-role-hierarchy-read-ddd",
     "sequence-role-hierarchy-write-structured",
-    "sequence-role-hierarchy-write-ddd"
+    "sequence-role-hierarchy-write-ddd",
+    "sequence-role-constraints-validation-structured",
+    "sequence-role-constraints-validation-ddd"
   ]
 }

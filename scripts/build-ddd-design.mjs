@@ -483,6 +483,7 @@ for (const item of design.entries) {
   const jpa = {
     UserRepository: 'UserJpaRepository',
     RoleRepository: 'RoleJpaRepository',
+    ConstraintRuleRepository: 'RoleConstraintJpaRepository',
     PermissionRepository: 'PermissionJpaRepository',
     ApiResourceRepository: 'ApiResourceJpaRepository',
     ApplicationSystemRepository: 'ApplicationSystemJpaRepository',

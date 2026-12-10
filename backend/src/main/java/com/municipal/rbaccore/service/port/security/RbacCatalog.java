@@ -92,6 +92,10 @@ public final class RbacCatalog {
         List.of(route("POST", "/api/systems/{id}/onboarding/complete")));
     definitions.put("rbac.roles.hierarchy.read", List.of(route("GET", "/api/roles/{id}/parents")));
     definitions.put("rbac.roles.hierarchy.write", List.of(route("PUT", "/api/roles/{id}/parents")));
+    definitions.put("rbac.roles.constraints.read", List.of(route("GET", "/api/role-constraints")));
+    definitions.put("rbac.roles.constraints.create", List.of(route("POST", "/api/role-constraints")));
+    definitions.put("rbac.roles.constraints.write", List.of(route("PUT", "/api/role-constraints/{id}")));
+    definitions.put("rbac.roles.constraints.remove", List.of(route("DELETE", "/api/role-constraints/{id}")));
     return java.util.Collections.unmodifiableMap(definitions);
   }
 
@@ -135,6 +139,10 @@ public final class RbacCatalog {
         Map.entry("rbac.roles.permissions.write", "配置角色权限"),
         Map.entry("rbac.roles.hierarchy.read", "查看角色继承"),
         Map.entry("rbac.roles.hierarchy.write", "配置角色继承"),
+        Map.entry("rbac.roles.constraints.read", "查看授权约束"),
+        Map.entry("rbac.roles.constraints.create", "新增授权约束"),
+        Map.entry("rbac.roles.constraints.write", "修改授权约束"),
+        Map.entry("rbac.roles.constraints.remove", "移除授权约束"),
         Map.entry("rbac.logs.read", "查询鉴权日志"));
   }
 
@@ -225,6 +233,10 @@ public final class RbacCatalog {
                         "rbac.users.permissions.read",
                         "rbac.roles.hierarchy.read",
                         "rbac.roles.hierarchy.write",
+                        "rbac.roles.constraints.read",
+                        "rbac.roles.constraints.create",
+                        "rbac.roles.constraints.write",
+                        "rbac.roles.constraints.remove",
                         "rbac.users.disable",
                         "rbac.users.department.write",
                         "rbac.overview.read",

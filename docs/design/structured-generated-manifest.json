@@ -515,5 +515,36 @@
         ]
       }
     }
+  },
+  {
+    "id": "role-constraints",
+    "name": "class-structured-role-constraints",
+    "service": "StructuredConstraintService",
+    "repository": "RoleConstraintJpaRepository",
+    "support": "StructuredConstraintValidator",
+    "model": "RoleConstraintEntity",
+    "port": "RoleConstraintUseCase",
+    "selected": {
+      "repo": [
+        "findById",
+        "findAll",
+        "save",
+        "findAllByOrderByIdAsc"
+      ],
+      "model": [
+        "replace"
+      ],
+      "support": [
+        "validateCurrent"
+      ],
+      "fields": [
+        "id",
+        "name",
+        "relation",
+        "type",
+        "minimum",
+        "maximum"
+      ]
+    }
   }
 ]

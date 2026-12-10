@@ -125,6 +125,40 @@ CREATE TABLE IF NOT EXISTS role_inheritance (
   CONSTRAINT ck_role_inheritance_not_self CHECK (role_id <> parent_role_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
+CREATE TABLE IF NOT EXISTS role_constraints (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  name VARCHAR(100) NOT NULL,
+  relation_kind VARCHAR(24) NOT NULL,
+  rule_type VARCHAR(40) NOT NULL,
+  lower_limit INT,
+  upper_limit INT,
+  PRIMARY KEY (id),
+  CONSTRAINT ck_role_constraint_relation CHECK (relation_kind IN ('USER_ROLE','ROLE_PERMISSION')),
+  CONSTRAINT ck_role_constraint_bounds CHECK (
+    (lower_limit IS NULL OR lower_limit BETWEEN 0 AND 64)
+    AND (upper_limit IS NULL OR upper_limit BETWEEN 1 AND 64)
+    AND (lower_limit IS NULL OR upper_limit IS NULL OR lower_limit <= upper_limit)
+  )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+CREATE TABLE IF NOT EXISTS role_constraint_roles (
+  constraint_id BIGINT NOT NULL,
+  role_id BIGINT NOT NULL,
+  required_member BIT NOT NULL,
+  PRIMARY KEY (constraint_id, role_id),
+  CONSTRAINT fk_constraint_roles_rule FOREIGN KEY (constraint_id) REFERENCES role_constraints(id) ON DELETE CASCADE,
+  CONSTRAINT fk_constraint_roles_role FOREIGN KEY (role_id) REFERENCES roles(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+CREATE TABLE IF NOT EXISTS role_constraint_permissions (
+  constraint_id BIGINT NOT NULL,
+  permission_id BIGINT NOT NULL,
+  required_member BIT NOT NULL,
+  PRIMARY KEY (constraint_id, permission_id),
+  CONSTRAINT fk_constraint_permissions_rule FOREIGN KEY (constraint_id) REFERENCES role_constraints(id) ON DELETE CASCADE,
+  CONSTRAINT fk_constraint_permissions_permission FOREIGN KEY (permission_id) REFERENCES permissions(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
 CREATE TABLE IF NOT EXISTS permission_apis (
   permission_id BIGINT NOT NULL,
   api_id BIGINT NOT NULL,
