@@ -138,6 +138,11 @@ public final class Permission {
     return this;
   }
 
+  /** 只展示当前已登记、已接入且启用的系统权限。 */
+  public boolean activeIn(Set<String> systems) {
+    return enabled && system.enabled() && system.connected() && systems.contains(system.code());
+  }
+
   /** 已登记的外部应用可停用后预配置；RBAC 自身须保持启用。 */
   public boolean selectableIn(Set<String> registeredSystems) {
     return enabled

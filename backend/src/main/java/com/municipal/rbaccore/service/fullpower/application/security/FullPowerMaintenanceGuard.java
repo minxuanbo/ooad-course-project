@@ -3,7 +3,6 @@ package com.municipal.rbaccore.service.fullpower.application.security;
 import com.municipal.rbaccore.service.fullpower.application.role.FullPowerConstraintValidator;
 import com.municipal.rbaccore.service.fullpower.domain.model.ApiResource;
 import com.municipal.rbaccore.service.fullpower.domain.model.Department;
-import com.municipal.rbaccore.service.fullpower.domain.model.policy.MaintenancePolicy;
 import com.municipal.rbaccore.service.fullpower.domain.repository.AuthorizationRepository;
 import com.municipal.rbaccore.service.fullpower.domain.repository.OrganizationRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
@@ -43,7 +42,7 @@ public class FullPowerMaintenanceGuard implements MaintenanceProtection {
   public void retainOne() {
     Department.Key root = root();
     if (authorization.rootAccounts(root).stream()
-        .noneMatch(facts -> MaintenancePolicy.qualifies(facts, root.value(), REQUIRED))) {
+        .noneMatch(facts -> facts.canMaintain(root.value(), REQUIRED))) {
       throw new BusinessException(409, "LAST_ADMIN_REQUIRED", "必须保留至少一名具备完整维护权限的有效管理员");
     }
     constraints.validateCurrent();

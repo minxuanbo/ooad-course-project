@@ -1,8 +1,8 @@
 package com.municipal.rbaccore.service.fullpower.application.user;
 
 import com.municipal.rbaccore.service.fullpower.application.support.*;
+import com.municipal.rbaccore.service.fullpower.domain.collaboration.AssignableRoleQueryGateway;
 import com.municipal.rbaccore.service.fullpower.domain.model.*;
-import com.municipal.rbaccore.service.fullpower.domain.model.policy.AuthorizationPolicy;
 import com.municipal.rbaccore.service.fullpower.domain.model.policy.OrganizationPolicy;
 import com.municipal.rbaccore.service.fullpower.domain.repository.*;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
@@ -30,6 +30,7 @@ public class FullPowerUserManagementService implements UserManagementUseCase {
   private final RoleRepository roles;
   private final OrganizationRepository organizations;
   private final AuthorizationRepository authorization;
+  private final AssignableRoleQueryGateway assignableRoles;
   private final FullPowerScope scope;
   private final FullPowerRequestAccess requests;
   private final FullPowerWrite writes;
@@ -109,8 +110,8 @@ public class FullPowerUserManagementService implements UserManagementUseCase {
     User target = target(actor, organization, id);
     requireEditable(operator.user(), organization, target);
     DomainPage<Role> page =
-        authorization.candidates(
-            new AuthorizationFacts.AssignableRoleCriteria(
+        assignableRoles.candidates(
+            new AssignableRoleQueryGateway.Criteria(
                 operator.user().level(),
                 customPermitted(operator.user(), organization),
                 subset(operator),
@@ -231,7 +232,7 @@ public class FullPowerUserManagementService implements UserManagementUseCase {
 
   /** 授予子集按完整权限编号比较，而非可执行API。 */
   private Set<Long> subset(AuthorizationFacts operator) {
-    return AuthorizationPolicy.plannedPermissions(operator, applications.codes()).stream()
+    return operator.plannedPermissions(applications.codes()).stream()
         .map(Permission::id)
         .collect(Collectors.toUnmodifiableSet());
   }

@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 
@@ -23,6 +24,7 @@ public final class Role {
   private final Department ownerDepartment;
   private final ApplicationSystem application;
   private final Map<Long, Boolean> departmentRules;
+  @Getter(AccessLevel.NONE)
   private Set<Long> directParentIds;
 
   public static final int DEFAULT_LEVEL = 1;
@@ -118,7 +120,7 @@ public final class Role {
       ApplicationSystem application,
       Map<Long, Boolean> departmentRules) {
     this(id, code, name, managementLevel, enabled, permissions, type, ownerDepartment, application,
-        departmentRules, Set.of());
+        departmentRules, null);
   }
 
   /** 从存储恢复独立状态，防止持久化集合成为聚合的可变成员。 */
@@ -144,7 +146,7 @@ public final class Role {
     this.ownerDepartment = ownerDepartment;
     this.application = application;
     this.departmentRules = Map.copyOf(departmentRules);
-    this.directParentIds = Set.copyOf(directParentIds);
+    this.directParentIds = directParentIds == null ? null : Set.copyOf(directParentIds);
   }
 
   /** 自定义角色总是以空权限开始，无固定管理等级。 */
@@ -165,12 +167,13 @@ public final class Role {
     return this;
   }
 
-  /** 自身负责父集合的存在性、自继承和间接成环约束。 */
-  public Role inheritFrom(User actor, List<Long> requested, RoleCatalog roles) {
-    if (!actor.canAdministerRoles()) {
+  /** 自身核对可信根五级资格、父集合存在性和成环，成功才替换恢复的父边。 */
+  public Role inheritFrom(User actor, Department.Key trustedRoot, List<Long> requested, RoleCatalog roles) {
+    if (!actor.canAdministerRoles() || !trustedRoot.value().equals(actor.department().id())) {
       throw new DomainRuleViolation(
-          DomainRuleViolation.Rule.ROLE_NOT_ASSIGNABLE, "角色继承需要当前有效五级");
+          DomainRuleViolation.Rule.ROLE_NOT_ASSIGNABLE, "角色继承需要可信根当前有效五级");
     }
+    requireLoadedParents();
     Set<Long> proposed = Set.copyOf(requested);
     Set<Role> candidates = roles.select(new Selection(proposed));
     Set<Long> actual = candidates.stream().map(Role::id).collect(Collectors.toUnmodifiableSet());
@@ -188,7 +191,15 @@ public final class Role {
 
   /** 将聚合已接受的完整父边写入同一事务。 */
   public RoleHierarchy.ParentChange parentChange() {
+    requireLoadedParents();
     return new RoleHierarchy.ParentChange(id, directParentIds);
+  }
+
+  /** 普通授权投影不携带直接父边，不能用于继承写入。 */
+  private void requireLoadedParents() {
+    if (directParentIds == null) {
+      throw new IllegalStateException("维护继承关系须先恢复角色的直接父边");
+    }
   }
 
   /** 只用完整的已登记目录选权，保留对未知应用旧授权的整体保护。 */

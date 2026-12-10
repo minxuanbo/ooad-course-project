@@ -2,9 +2,11 @@ package com.municipal.rbaccore.service.fullpower.application.role;
 
 import com.municipal.rbaccore.service.fullpower.application.support.FullPowerRequestAccess;
 import com.municipal.rbaccore.service.fullpower.application.support.FullPowerWrite;
+import com.municipal.rbaccore.service.fullpower.domain.model.Department;
 import com.municipal.rbaccore.service.fullpower.domain.model.Role;
 import com.municipal.rbaccore.service.fullpower.domain.model.RoleHierarchy;
 import com.municipal.rbaccore.service.fullpower.domain.model.User;
+import com.municipal.rbaccore.service.fullpower.domain.repository.OrganizationRepository;
 import com.municipal.rbaccore.service.fullpower.domain.repository.RoleRepository;
 import com.municipal.rbaccore.service.fullpower.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
@@ -26,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class FullPowerRoleHierarchyService implements RoleHierarchyUseCase {
   private final RoleRepository roles;
   private final UserRepository users;
+  private final OrganizationRepository organizations;
   private final FullPowerRequestAccess access;
   private final ManagementAccessUseCase global;
   private final FullPowerWrite writes;
@@ -59,7 +62,8 @@ public class FullPowerRoleHierarchyService implements RoleHierarchyUseCase {
           requireAdministrator(operator);
           Role child = roles.findForInheritance(new Role.Key(id))
               .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "角色不存在"));
-          child.inheritFrom(operator, ids, roles);
+          Department.Key root = organizations.trustedRoot().orElseThrow(BusinessException::scopeDenied);
+          child.inheritFrom(operator, root, ids, roles);
           roles.saveParents(child.parentChange());
           return result(child, roles.hierarchy());
         });

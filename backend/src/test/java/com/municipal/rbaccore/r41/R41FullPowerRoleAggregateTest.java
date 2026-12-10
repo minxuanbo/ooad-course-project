@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 
 /** 对同一角色实例验证拒绝时保留原父边及成功后的完整状态。 */
 class R41FullPowerRoleAggregateTest {
+  private static final Department.Key TRUSTED_ROOT = new Department.Key(1L);
 
   /** 候选不可绕过配置图，自环和跨层圈都不能部分改动聚合。 */
   @Test
@@ -29,7 +30,7 @@ class R41FullPowerRoleAggregateTest {
     Role oldParent = role(3L, Set.of());
     Role reachesChild = role(4L, Set.of(2L));
     Role safe = role(5L, Set.of());
-    User admin = person(5);
+    User admin = person(5, TRUSTED_ROOT.value());
     RoleCatalog catalog = mock(RoleCatalog.class);
     when(catalog.hierarchy()).thenReturn(
         new RoleHierarchy(Map.of(2L, child, 3L, oldParent, 4L, reachesChild, 5L, safe),
@@ -39,18 +40,18 @@ class R41FullPowerRoleAggregateTest {
     when(catalog.select(new Role.Selection(Set.of(5L)))).thenReturn(Set.of(safe));
     when(catalog.select(new Role.Selection(Set.of(42L)))).thenReturn(Set.of());
 
-    assertThatThrownBy(() -> child.inheritFrom(admin, List.of(2L), catalog))
+    assertThatThrownBy(() -> child.inheritFrom(admin, TRUSTED_ROOT, List.of(2L), catalog))
         .isInstanceOfSatisfying(DomainRuleViolation.class,
             error -> assertThat(error.rule()).isEqualTo(DomainRuleViolation.Rule.ROLE_INHERITANCE_CYCLE));
-    assertThatThrownBy(() -> child.inheritFrom(admin, List.of(4L, 5L), catalog))
+    assertThatThrownBy(() -> child.inheritFrom(admin, TRUSTED_ROOT, List.of(4L, 5L), catalog))
         .isInstanceOf(DomainRuleViolation.class);
-    assertThatThrownBy(() -> child.inheritFrom(admin, List.of(42L), catalog))
+    assertThatThrownBy(() -> child.inheritFrom(admin, TRUSTED_ROOT, List.of(42L), catalog))
         .isInstanceOfSatisfying(DomainRuleViolation.class,
             error -> assertThat(error.rule()).isEqualTo(DomainRuleViolation.Rule.UNKNOWN_ROLE_PARENT));
-    assertThat(child.directParentIds()).containsExactly(3L);
+    assertThat(child.parentChange().parentIds()).containsExactly(3L);
 
     Set<Role> indexed = Set.of(child);
-    assertThat(child.inheritFrom(admin, List.of(5L), catalog)).isSameAs(child);
+    assertThat(child.inheritFrom(admin, TRUSTED_ROOT, List.of(5L), catalog)).isSameAs(child);
     assertThat(child.parentChange().parentIds()).containsExactly(5L);
     assertThat(indexed).contains(child);
   }
@@ -61,10 +62,13 @@ class R41FullPowerRoleAggregateTest {
   void rejectsOperatorBeforeCollaborating() {
     Role child = role(2L, Set.of(3L));
     RoleCatalog catalog = mock(RoleCatalog.class);
-    assertThatThrownBy(() -> child.inheritFrom(person(3), List.of(5L), catalog))
+    assertThatThrownBy(() -> child.inheritFrom(person(3, TRUSTED_ROOT.value()), TRUSTED_ROOT, List.of(5L), catalog))
         .isInstanceOfSatisfying(DomainRuleViolation.class,
             error -> assertThat(error.rule()).isEqualTo(DomainRuleViolation.Rule.ROLE_NOT_ASSIGNABLE));
-    assertThat(child.directParentIds()).containsExactly(3L);
+    assertThat(child.parentChange().parentIds()).containsExactly(3L);
+    assertThatThrownBy(() -> child.inheritFrom(person(5, 9L), TRUSTED_ROOT, List.of(5L), catalog))
+        .isInstanceOfSatisfying(DomainRuleViolation.class,
+            error -> assertThat(error.rule()).isEqualTo(DomainRuleViolation.Rule.ROLE_NOT_ASSIGNABLE));
     verifyNoInteractions(catalog);
   }
 
@@ -75,9 +79,10 @@ class R41FullPowerRoleAggregateTest {
   }
 
   /** 仅通过启用的直接基础角色建立操作者级别。 */
-  private User person(int level) {
-    Department root = new Department(1L, "root", "总公司", null, Department.Type.HEADQUARTERS, false);
+  private User person(int level, Long departmentId) {
+    Department department = new Department(
+        departmentId, "operator-department", "任职部门", null, Department.Type.HEADQUARTERS, false);
     Role role = new Role(1L, "authority", "管理者", level, true, Set.of());
-    return new User(8L, "operator", "fixture", "操作人", null, null, root, true, Set.of(role));
+    return new User(8L, "operator", "fixture", "操作人", null, null, department, true, Set.of(role));
   }
 }

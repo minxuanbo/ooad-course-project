@@ -1,9 +1,10 @@
 package com.municipal.rbaccore.service.fullpower.domain.model;
 
+import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** 提供完整的角色、权限、API链路事实，包含未启用及外系统项。 */
@@ -50,64 +51,43 @@ public record AuthorizationFacts(User user, Set<Long> ancestorIds, RoleHierarchy
         .collect(Collectors.toUnmodifiableSet());
   }
 
-  /** 固定授权候选查询条件，在数据库中先过滤再分页。 */
-  public record AssignableRoleCriteria(
-      int level,
-      boolean customPermitted,
-      Set<Long> allowedPermissionIds,
-      String q,
-      int page,
-      int size,
-      Set<String> systemCodes,
-      Set<Long> manageableOwnerIds,
-      Set<Long> targetAncestorIds,
-      Long targetDepartmentId) {
-    /** 旧调用不开放任何部门角色。 */
-    public AssignableRoleCriteria(
-        int level,
-        boolean customPermitted,
-        Set<Long> allowedPermissionIds,
-        String q,
-        int page,
-        int size,
-        Set<String> systemCodes) {
-      this(
-          level,
-          customPermitted,
-          allowedPermissionIds,
-          q,
-          page,
-          size,
-          systemCodes,
-          Set.of(),
-          Set.of(),
-          null);
-    }
+  /** 完整维护资格要求同一启用的可信根五级账号拥有全部实际路由。 */
+  public boolean canMaintain(Long trustedRoot, Set<ApiResource.Route> required) {
+    return user.canAdministerRoles()
+        && trustedRoot.equals(user.department().id())
+        && managementRoutes().containsAll(required);
+  }
 
-    /** 未扩展系统目录的调用维持原RBAC语义。 */
-    public AssignableRoleCriteria(
-        int level,
-        boolean customPermitted,
-        Set<Long> allowedPermissionIds,
-        String q,
-        int page,
-        int size) {
-      this(
-          level,
-          customPermitted,
-          allowedPermissionIds,
-          q,
-          page,
-          size,
-          Set.of(ApplicationSystem.CODE_RBAC));
-    }
+  /** 计划授权保留停用外部应用的启用权限，避免用停用绕过授予子集。 */
+  public Set<Permission> plannedPermissions(Set<String> systems) {
+    return roleSources().values().stream()
+        .flatMap(Set::stream)
+        .flatMap(role -> role.permissions().stream())
+        .filter(permission -> permission.selectableIn(systems))
+        .collect(Collectors.toUnmodifiableSet());
+  }
 
-    /** 条件集合不可变，避免查询期间改变授权边界。 */
-    public AssignableRoleCriteria {
-      allowedPermissionIds = Set.copyOf(allowedPermissionIds);
-      systemCodes = Set.copyOf(systemCodes);
-      manageableOwnerIds = Set.copyOf(manageableOwnerIds);
-      targetAncestorIds = Set.copyOf(targetAncestorIds);
-    }
+  /** 外部短码保留当前应用内整个映射链有效的权限。 */
+  public Set<Permission> exportedPermissions(String system) {
+    return roleSources().values().stream()
+        .flatMap(Set::stream)
+        .flatMap(role -> role.permissions().stream())
+        .filter(permission -> permission.system().code().equals(system) && permission.exportable())
+        .collect(Collectors.toUnmodifiableSet());
+  }
+
+  /** 直接获授角色和实际贡献权限的角色共同标识一条授权来源。 */
+  public record Grant(Role assigned, Role source) {}
+
+  /** 汇总跨应用有效权限与独立来源，按权限编号稳定排序。 */
+  public Map<Permission, Set<Grant>> permissionsWithSources(Set<String> systems) {
+    return roleSources().entrySet().stream()
+        .flatMap(entry -> entry.getValue().stream().flatMap(source -> source.permissions().stream()
+            .filter(permission -> permission.activeIn(systems))
+            .map(permission -> Map.entry(permission, new Grant(entry.getKey(), source)))))
+        .sorted(Map.Entry.comparingByKey(Comparator.comparing(Permission::id)))
+        .collect(Collectors.groupingBy(
+            Map.Entry::getKey, LinkedHashMap::new,
+            Collectors.mapping(Map.Entry::getValue, Collectors.toUnmodifiableSet())));
   }
 }

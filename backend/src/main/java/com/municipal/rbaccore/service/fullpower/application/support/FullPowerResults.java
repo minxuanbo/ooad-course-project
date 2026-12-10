@@ -5,7 +5,6 @@ import com.municipal.rbaccore.service.fullpower.domain.model.AuthorizationFacts;
 import com.municipal.rbaccore.service.fullpower.domain.model.Permission;
 import com.municipal.rbaccore.service.fullpower.domain.model.Role;
 import com.municipal.rbaccore.service.fullpower.domain.model.User;
-import com.municipal.rbaccore.service.fullpower.domain.model.policy.AuthorizationPolicy;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionSource;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
@@ -88,7 +87,7 @@ public final class FullPowerResults {
       AuthorizationFacts facts, Set<String> registered, ApiOperationCatalog operations, boolean global) {
     Map<String, String> loginCodes = new HashMap<>();
     List<EffectivePermissionResult> permissions =
-        AuthorizationPolicy.permissionsWithSources(facts, registered).entrySet().stream()
+        facts.permissionsWithSources(registered).entrySet().stream()
             .map(
                 entry -> {
                   Permission permission = entry.getKey();
@@ -117,7 +116,7 @@ public final class FullPowerResults {
 
   /** 关系编号、类型转换与配置的登录资格来自领域事实。 */
   private static EffectivePermissionResult effectivePermission(
-      Permission permission, Set<AuthorizationPolicy.Grant> grants, String loginCode, boolean global) {
+      Permission permission, Set<AuthorizationFacts.Grant> grants, String loginCode, boolean global) {
     EffectivePermissionResult result = new EffectivePermissionResult();
     result.setId(permission.id());
     result.setSystemId(permission.system().id());
@@ -141,7 +140,7 @@ public final class FullPowerResults {
     result.setSources(
         grants.stream()
             .sorted(
-                Comparator.comparing((AuthorizationPolicy.Grant grant) -> grant.assigned().id())
+                Comparator.comparing((AuthorizationFacts.Grant grant) -> grant.assigned().id())
                     .thenComparing(grant -> grant.source().id()))
             .map(grant -> source(grant.source(), grant.assigned()))
             .toList());

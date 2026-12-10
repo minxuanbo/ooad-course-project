@@ -18,7 +18,7 @@
   <path d="M1216,345H1671 M1216,421H1671" stroke="#223046"/>
   <text x="1443.5" y="329" font-size="23" text-anchor="middle" fill="#223046">Role</text>
   <text x="1229" y="373" font-size="18" text-anchor="start" fill="#223046">- id: Long</text><text x="1229" y="401" font-size="18" text-anchor="start" fill="#223046">- directParentIds: Set&lt;Long&gt;</text>
-  <text x="1229" y="447" font-size="18" text-anchor="start" fill="#223046">+ inheritFrom(actor, ids, catalog): Role</text><text x="1229" y="475" font-size="18" text-anchor="start" fill="#223046">+ parentChange(): ParentChange</text><rect x="560" y="660" width="495" height="171" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="1229" y="447" font-size="15.806927044952102" text-anchor="start" fill="#223046">+ inheritFrom(actor, root, ids, catalog): Role</text><text x="1229" y="475" font-size="18" text-anchor="start" fill="#223046">+ parentChange(): ParentChange</text><rect x="560" y="660" width="495" height="171" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M560,708H1055 M560,756H1055" stroke="#223046"/>
   <text x="807.5" y="692" font-size="23" text-anchor="middle" fill="#223046">RoleHierarchy</text>
   <text x="573" y="736" font-size="18" text-anchor="start" fill="#223046">- links: Map&lt;Long, Set&lt;Long&gt;&gt;</text>

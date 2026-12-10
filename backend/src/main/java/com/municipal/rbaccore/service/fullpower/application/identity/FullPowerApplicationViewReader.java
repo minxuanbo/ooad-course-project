@@ -5,7 +5,6 @@ import com.municipal.rbaccore.service.fullpower.domain.model.AuthorizationFacts;
 import com.municipal.rbaccore.service.fullpower.domain.model.Permission;
 import com.municipal.rbaccore.service.fullpower.domain.model.Role;
 import com.municipal.rbaccore.service.fullpower.domain.model.User;
-import com.municipal.rbaccore.service.fullpower.domain.model.policy.ApplicationAuthorizationPolicy;
 import com.municipal.rbaccore.service.fullpower.domain.repository.AuthorizationRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApplicationIdentityResult;
@@ -36,7 +35,7 @@ public class FullPowerApplicationViewReader {
   /** 逐请求核对当前应用准入，外部登录与查询使用同一规则。 */
   public Access requireAccess(Long id, String system) {
     AuthorizationFacts facts = facts(id);
-    Set<Permission> direct = ApplicationAuthorizationPolicy.exported(facts, system);
+    Set<Permission> direct = facts.exportedPermissions(system);
     if (direct.isEmpty()
         || operations
             .loginPermission(system)

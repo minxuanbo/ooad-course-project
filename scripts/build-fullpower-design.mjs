@@ -17,7 +17,7 @@ const types = {
 const calls = [
   { from: 'caller', to: 'service', at: 222, method: 'replaceParents', label: 'replaceParents(header, id, ids)' },
   { from: 'service', to: 'repository', at: 304, method: 'findForInheritance', label: 'role = findForInheritance(key)' },
-  { from: 'service', to: 'role', at: 396, method: 'inheritFrom', label: 'inheritFrom(operator, ids, roles)' },
+  { from: 'service', to: 'role', at: 396, method: 'inheritFrom', label: 'inheritFrom(operator, root, ids, roles)' },
   { from: 'role', to: 'repository', at: 468, owner: 'catalog', method: 'select', label: 'candidates = select(selection)' },
   { from: 'role', to: 'repository', at: 548, owner: 'catalog', method: 'hierarchy', label: 'graph = hierarchy()' },
   { from: 'role', to: 'graph', at: 692, method: 'reaches', label: 'cycle = reaches(parent, roleId)' },
@@ -39,7 +39,7 @@ const boxes = [
     methods: ['+ findForInheritance(key): Optional<Role>', '+ saveParents(change): void'] },
   { id: 'role', x: 1216, y: 297, w: 455, h: 239, title: types.role[1],
     fields: ['- id: Long', '- directParentIds: Set<Long>'],
-    methods: ['+ inheritFrom(actor, ids, catalog): Role', '+ parentChange(): ParentChange'] },
+    methods: ['+ inheritFrom(actor, root, ids, catalog): Role', '+ parentChange(): ParentChange'] },
   { id: 'graph', x: 560, y: 660, w: 495, h: 171, title: types.graph[1],
     fields: ['- links: Map<Long, Set<Long>>'], methods: ['~ reaches(parent, roleId): boolean'] },
   { id: 'catalog', x: 1216, y: 660, w: 455, h: 190, title: '«interface» RoleCatalog',

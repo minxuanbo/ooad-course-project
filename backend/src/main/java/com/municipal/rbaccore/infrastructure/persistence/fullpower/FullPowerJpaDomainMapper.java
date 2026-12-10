@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** 在当前事务内显式构造不可变领域值，避免JPA代理跨越领域仓储。 */
+/** 在当前事务内显式恢复领域对象，避免JPA代理跨越领域仓储。 */
 final class FullPowerJpaDomainMapper {
   private FullPowerJpaDomainMapper() {}
 
@@ -123,7 +123,7 @@ final class FullPowerJpaDomainMapper {
 
   /** 角色写入和授权策略使用角色的完整直接关联。 */
   static Role role(RoleEntity row) {
-    return role(row, Set.of());
+    return role(row, null);
   }
 
   /** 继承写入专门装载直接父编号，无需递归恢复聚合。 */

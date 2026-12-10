@@ -1,6 +1,5 @@
 package com.municipal.rbaccore.service.fullpower.domain.model;
 
-import com.municipal.rbaccore.service.fullpower.domain.model.policy.AuthorizationPolicy;
 import com.municipal.rbaccore.service.fullpower.domain.model.policy.OrganizationPolicy;
 import java.util.List;
 import java.util.Set;
@@ -25,7 +24,7 @@ public final class UserRoleAssignment {
     boolean global = OrganizationPolicy.global(organization, ownDepartment);
     Long targetDepartment = target.user().department().id();
     editable = owners.contains(targetDepartment) && actor.canManage(target.user(), global);
-    Set<Long> permissions = AuthorizationPolicy.plannedPermissions(operator, systems).stream()
+    Set<Long> permissions = operator.plannedPermissions(systems).stream()
         .map(Permission::id).collect(Collectors.toUnmodifiableSet());
     delegation = new Role.Delegation(actor.level(), global && actor.canAdministerRoles(),
         permissions, systems, owners, target.ancestorIds(), targetDepartment);

@@ -1,6 +1,5 @@
 package com.municipal.rbaccore.service.fullpower.domain.model;
 
-import com.municipal.rbaccore.service.fullpower.domain.model.policy.AuthorizationPolicy;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -90,7 +89,7 @@ public record RoleHierarchy(Map<Long, Role> roles, Map<Long, Set<Long>> links) {
         .allMatch(
             permission ->
                 systems.contains(permission.system().code())
-                    && (!AuthorizationPolicy.planned(permission, systems)
+                    && (!permission.selectableIn(systems)
                         || allowed.contains(permission.id())));
   }
 
