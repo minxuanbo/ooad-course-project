@@ -17,7 +17,7 @@ python -c "import json,pathlib,yaml; p=pathlib.Path('api'); d=yaml.safe_load((p/
 
 导出后核对YAML/JSON语义相等、49项操作、17项K、所有引用可解析，使用OpenAPI3.1校验器检查。类型/长度静态约束不能替代跨字段、归一化、状态、数据库、授权或范围验证。
 
-仓库契约 1.14.0 含 49 项操作、39 条路径和 100 个模型。角色继承读写独立授权，权限来源字段区分直接与继承。权限树的 `login` 字段标记该应用登记的登录资格。全组织读取按操作的 `x-management-scope` 和实际 API 判断。初始目录为 RBAC 和课程。新应用默认停用，保存配置后可通过 PATCH 启用。旧配置接口的 `activate=true` 继续支持保存并校验启用。Apifox 项目 9042431 最近回读版本为 1.8.0。 [业务契约](../docs/api-contract.md) · [验收记录](../docs/testing-acceptance.md)
+仓库契约 1.14.1 含 49 项操作、39 条路径和 101 个模型。人员管理目录按列表读取权返回电话号码。角色继承读写独立授权，权限来源字段区分直接与继承。权限树的 `login` 字段标记该应用登记的登录资格。全组织读取按操作的 `x-management-scope` 和实际 API 判断。初始目录为 RBAC 和课程。新应用默认停用，保存配置后可通过 PATCH 启用。旧配置接口的 `activate=true` 继续支持保存并校验启用。Apifox 项目 9042431 最近回读版本为 1.8.0。 [业务契约](../docs/api-contract.md) · [验收记录](../docs/testing-acceptance.md)
 
 ## Apifox真实服务器调试
 

@@ -2,9 +2,9 @@ import { expect } from '@playwright/test'
 
 const people = [
   { id: 2, username: 'fixture-member', name: '测试下级', departmentId: 1,
-    departmentName: '测试部门', enabled: true, writable: true, roles: [] },
+    phone: null, departmentName: '测试部门', enabled: true, writable: true, roles: [] },
   { id: 3, username: 'outside-member', name: '范围外员工', departmentId: 9,
-    departmentName: '其他部门', enabled: true, writable: false, roles: [] },
+    phone: '13900000123', departmentName: '其他部门', enabled: true, writable: false, roles: [] },
 ]
 
 const departments = [
@@ -48,10 +48,15 @@ async function fixture(page, grants, {
   selfPermissionItems = selfPermissions,
   targetPermissionItems = targetPermissions,
   permissionStatus = 200,
+  managementLevel = 5,
+  roleConflict = false,
 } = {}) {
-  const state = { calls: [], denied: [], errors: [], created: [] }
+  const state = { calls: [], denied: [], errors: [], created: [], roleWrites: [] }
+  const initialRole = { id: 7, code: 'fixture-initial-role', name: '实验初始角色',
+    type: 'GLOBAL_CUSTOM', enabled: true }
+  let selectedRoles = []
   const user = { id: 1, username: 'fixture-reader', name: '测试操作员', enabled: true,
-    departmentId: 1, departmentName: '测试部门', managementLevel: 5, globalScope: true }
+    departmentId: 1, departmentName: '测试部门', managementLevel, globalScope: managementLevel === 5 }
   const routes = () => grants.map((grant) => {
     const [method, path] = grant.split(' ')
     return { method, path }
@@ -88,7 +93,11 @@ async function fixture(page, grants, {
       return
     }
     if (path === '/api/users' && method === 'GET') {
-      await route.fulfill({ json: { code: 'OK', data: { items: people, total: people.length } } })
+      const created = state.created.map(({ password, roleIds, ...profile }) => ({
+        ...profile, phone: profile.phone ?? null, departmentName: '测试部门', writable: true, roles: selectedRoles,
+      }))
+      const items = [...people, ...created]
+      await route.fulfill({ json: { code: 'OK', data: { items, total: items.length } } })
       return
     }
     if (path === '/api/users' && method === 'POST') {
@@ -97,6 +106,33 @@ async function fixture(page, grants, {
       const created = { id: 99, ...profile, enabled: true, roleIds: [] }
       state.created.push({ ...created, password, phone })
       await route.fulfill({ status: 201, json: { code: 'OK', data: created } })
+      return
+    }
+    if (path === '/api/users/99/assignable-roles' && method === 'GET') {
+      await route.fulfill({ json: { code: 'OK', data: { items: [initialRole], total: 1 } } })
+      return
+    }
+    if (path === '/api/users/99/roles') {
+      const { password, phone, position, ...profile } = state.created.at(-1)
+      if (method === 'PUT') {
+        const body = request.postDataJSON()
+        state.roleWrites.push(body)
+        if (roleConflict && state.roleWrites.length === 1) {
+          selectedRoles = [initialRole]
+          await route.fulfill({ status: 409, json: {
+            code: 'USER_ROLES_CHANGED', message: '角色已被其他操作修改，请重新读取后再保存',
+          } })
+          return
+        }
+        selectedRoles = body.ids.includes(initialRole.id) ? [initialRole] : []
+        const roleIds = selectedRoles.map(role => role.id)
+        await route.fulfill({ json: { code: 'OK', data: { ...profile, roleIds } } })
+        return
+      }
+      const roleIds = selectedRoles.map(role => role.id)
+      await route.fulfill({ json: { code: 'OK', data: {
+        user: { ...profile, roleIds }, roles: selectedRoles, lockedRoleIds: [],
+      } } })
       return
     }
     if (/^\/api\/users\/\d+\/permissions$/.test(path)) {

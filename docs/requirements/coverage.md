@@ -197,7 +197,7 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 ### R39 · 新增员工
 
-- **TC-R39-A/B，写入与脱敏。** `R39PersonnelCreateHttpTest` 双策略验证：有权者在管理子树内新增，工号/姓名去空白、部门与可选手机号岗位落库，响应不含口令或手机号，口令只存BCrypt哈希；空白手机号存空值。前后端校验口令上限为 72 个 UTF-8 字节，覆盖未超限和超限的多字节口令。缺新增API返回403 PERMISSION_DENIED；越界部门返回403 MANAGEMENT_SCOPE_DENIED；共同根范围请求未知部门404；工号或手机号冲突、非法输入均整体回滚且用户数不变。前端渲染核对新增入口仅在具备写API时显示，提交归一化字段并刷新列表。 [新增员工 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r39/R39PersonnelCreateHttpTest.java) · [新增员工渲染](../../frontend/render-tests/r39-create-user.spec.mjs) · [真实浏览器新增及回读](../../frontend/e2e/r39-structured.spec.mjs)
+- **TC-R39-A/B，写入与脱敏。** `R39PersonnelCreateHttpTest` 双策略验证：有权者在管理子树内新增，工号/姓名去空白、部门与可选手机号岗位落库，响应不含口令或手机号，口令只存BCrypt哈希；空白手机号存空值。前后端校验口令上限为 72 个 UTF-8 字节，覆盖未超限和超限的多字节口令。缺新增API返回403 PERMISSION_DENIED；越界部门返回403 MANAGEMENT_SCOPE_DENIED；共同根范围请求未知部门404；工号或手机号冲突、非法输入均整体回滚且用户数不变。前端渲染核对新增入口仅在具备写API时显示，提交归一化字段并刷新列表。渲染及端到端覆盖新增后直接分配初始角色，渲染额外覆盖跳过分配。人员目录回读电话号码。 [新增员工 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r39/R39PersonnelCreateHttpTest.java) · [新增员工渲染](../../frontend/render-tests/r39-create-user.spec.mjs) · [真实浏览器新增及回读](../../frontend/e2e/r39-structured.spec.mjs)
 - **未验证：** 并发唯一冲突的独立注入、课程档案同步（课程为独立库，本入口不触碰）。
 
 ### R40 · 人员列表管理员前置排序

@@ -376,7 +376,7 @@ JpaDomainMapper 显式构造领域记录；DddResults 等装配公开字段，�
 
 api.<业务>.dto下的类以DTO结尾，api.<业务>.vo下的类以VO结尾；请求@Valid，长度、范围、枚举、唯一数组、时间先后和JSON类型在API边界。Service负责授权、范围、状态、树及跨对象一致性，不承担请求格式清洗。
 
-缺省与null、整数安全范围、page/size和日志cursor/limit沿OpenAPI，不照搬老师pageSize。VO只包含契约允许字段，不返回Entity、口令哈希、手机号或导入原文。Controller负责映射，不承担查询/持久化；持久化约束错误在Adapter/Service写边界转稳定业务错误，Advice只统一HTTP响应。
+缺省与null、整数安全范围、page/size和日志cursor/limit沿OpenAPI，不照搬老师pageSize。VO只包含契约允许字段。完整电话号码仅由人员管理列表按列表读取权限返回。各 VO 均排除 Entity、口令哈希和导入原文。Controller负责映射，不承担查询/持久化；持久化约束错误在Adapter/Service写边界转稳定业务错误，Advice只统一HTTP响应。
 
 Java新增或修改类/接口/记录及关键方法写中文Javadoc；明确局部类型，不用var；每个注解独占一行，源码使用真实换行。领域状态/属性常量定义在对应领域对象，公共协议取值经应用Mapper转换。
 

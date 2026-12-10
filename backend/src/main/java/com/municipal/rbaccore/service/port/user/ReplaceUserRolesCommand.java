@@ -9,4 +9,5 @@ import lombok.Setter;
 @Setter
 public class ReplaceUserRolesCommand {
   private List<Long> ids;
+  private List<Long> expectedIds;
 }

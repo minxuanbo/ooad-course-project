@@ -141,7 +141,7 @@ public class UserController {
     return view;
   }
 
-  /** 显式空数组清空全部关联，整组校验与发布在同一写事务内完成。 */
+  /** 显式空数组清空关联，传入旧角色集合时在同一写事务中校验快照。 */
   @PutMapping("/users/{id}/roles")
   public UserWithRolesVO replaceRoles(
       @RequestHeader(value = "Authorization", required = false)

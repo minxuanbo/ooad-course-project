@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** 人员行不携带敏感字段或JPA关系。 */
+/** 管理人员目录行，包含电话号码及所需的角色摘要。 */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -16,6 +16,7 @@ public class UserVO {
   private String username;
   private String name;
   private String position;
+  private String phone;
   private Boolean writable;
 
   @CopyFrom.Exclude(UserResult.class)
