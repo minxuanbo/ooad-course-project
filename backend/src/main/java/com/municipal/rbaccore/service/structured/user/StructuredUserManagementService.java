@@ -160,15 +160,19 @@ public class StructuredUserManagementService implements UserManagementUseCase {
           UserEntity target = target(actor, id);
           StructuredPersonnelAuthority.AuthoritySnapshot operator = authority.snapshot(actor);
           if (!authority.canManage(operator, target)) throw BusinessException.scopeDenied();
+          Set<Long> existingIds =
+              target.getRoles().stream()
+                  .map(RoleEntity::getId)
+                  .collect(Collectors.toUnmodifiableSet());
+          List<Long> expectedIds = command.getExpectedIds();
+          if (expectedIds != null && !existingIds.equals(Set.copyOf(expectedIds))) {
+            throw new BusinessException(409, "USER_ROLES_CHANGED", "角色已被其他操作修改，请重新读取后再保存");
+          }
           Set<Long> wanted = new LinkedHashSet<>(command.getIds());
           List<RoleEntity> selected = roles.findAllById(wanted);
           if (selected.size() != wanted.size()) {
             throw BusinessException.bad("INVALID_ARGUMENT", "存在未知的角色ID");
           }
-          Set<Long> existingIds =
-              target.getRoles().stream()
-                  .map(RoleEntity::getId)
-                  .collect(Collectors.toUnmodifiableSet());
           Set<Long> ownIds = ownPermissionIds(actor);
           Set<Long> owners = Set.copyOf(scope.allowedIds(actor));
           Long departmentId = target.getDepartment().getId();

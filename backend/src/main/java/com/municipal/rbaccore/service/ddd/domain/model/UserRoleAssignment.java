@@ -56,6 +56,15 @@ public final class UserRoleAssignment {
     }
   }
 
+  /** 整体保存前确认目标角色仍与操作者读取时一致。 */
+  public void requireCurrentRoles(Set<Long> expectedIds) {
+    Set<Long> currentIds = target.user().roles().stream().map(Role::id).collect(Collectors.toSet());
+    if (!currentIds.equals(expectedIds)) {
+      throw new DomainRuleViolation(
+          DomainRuleViolation.Rule.USER_ROLES_CHANGED, "角色已被其他操作修改，请重新读取后再保存");
+    }
+  }
+
   /** 只验证实际增删，锁定的原有关联可原样保留。 */
   public User replaceWith(Set<Role> selected, List<Long> requestedIds, RoleHierarchy additions) {
     requireEditable();

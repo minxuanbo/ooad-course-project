@@ -110,7 +110,7 @@ export interface paths {
         };
         /**
          * 人员组合查询与分页
-         * @description 获准后查询全组织。q匹配姓名或工号。departmentScope默认SUBTREE（含下级），DIRECT仅查指定departmentId的直属员工且必须同时提供departmentId。未知或已删除部门404。roleId按已保存角色关联筛选，包含停用角色的成员，未知角色返回空页。数据库以AND组合条件计数并按id升序分页。越末页items=[]，total保持。
+         * @description 获准后查询全组织，列表行返回完整电话号码，未登记时为空。q匹配姓名或工号。departmentScope默认SUBTREE（含下级），DIRECT仅查指定departmentId的直属员工且必须同时提供departmentId。未知或已删除部门404。roleId按已保存角色关联筛选，包含停用角色的成员，未知角色返回空页。数据库以AND组合条件计数并按id升序分页。越末页items=[]，total保持。
          */
         get: operations["listUsers"];
         put?: never;
@@ -139,7 +139,7 @@ export interface paths {
         get: operations["getUserRoles"];
         /**
          * 整体替换人员角色
-         * @description 锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。可信根有效五级可集中授撤无固定管理级别的角色，包括课程接入角色。部门管理者须按目标任职节点的可用配置、组织管理范围及完整计划权限子集授撤自定义角色。人员停用或调动按原级别和部门范围判断。
+         * @description 锁后读取当前角色集合，只对新增与删除项检查授予级别及完整计划权限子集。已登记停用外部应用的启用权限也纳入子集。无权改变的现有项可以原样保留，非法变化整次回滚。可信根有效五级可集中授撤无固定管理级别的角色，包括课程接入角色。部门管理者须按目标任职节点的可用配置、组织管理范围及完整计划权限子集授撤自定义角色。人员停用或调动按原级别和部门范围判断。提供 expectedIds 时在锁后核对已保存的完整角色集合，不一致返回 409 USER_ROLES_CHANGED 且保留现有角色。
          */
         put: operations["replaceUserRoles"];
         post?: never;
@@ -924,6 +924,8 @@ export interface components {
             departmentId: number;
             departmentName: string;
             enabled: boolean;
+            /** @description 电话号码，未登记时为空。随人员列表读取权限返回。 */
+            phone: string | null;
             /** @description 只读岗位资料，不提供编辑 */
             position: string | null;
             /** @description 当前保存角色摘要，包含停用角色 */
@@ -1124,6 +1126,12 @@ export interface components {
             /** @description 明确完整集合；[]清空，重复/null/未知/越权项拒绝，整体成功或回滚 */
             ids: number[];
         };
+        UserRolesDTO: {
+            /** @description 完整目标角色集合，空数组清空关联 */
+            ids: number[];
+            /** @description 可选的完整已读角色集合，空数组表示当时无角色，缺省时按常规整体替换 */
+            expectedIds?: number[];
+        };
         /** @description 省略类型时创建默认自定义角色 GLOBAL_CUSTOM，兼容显式指定 DEPARTMENT_CUSTOM。所有无固定管理级别的角色均可由可信根有效五级配置部门可用关系。历史归属字段用于既有角色的读取和筛选。 */
         RoleCreateDTO: {
             /** @description 先去首尾空白，再校验非空及1—100字符；编码创建后不可改 */
@@ -1253,7 +1261,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "RBAC_CONSTRAINT_VIOLATION" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_CONFIRMATION_REQUIRED" | "ONBOARDING_INVALID";
+            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "RBAC_CONSTRAINT_VIOLATION" | "USER_ROLES_CHANGED" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_CONFIRMATION_REQUIRED" | "ONBOARDING_INVALID";
             /** @description 安全的中文业务提示，不回显内部异常或秘密 */
             message: string;
             data: null;
@@ -2210,7 +2218,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IdsDTO"];
+                "application/json": components["schemas"]["UserRolesDTO"];
             };
         };
         responses: {
@@ -2259,7 +2267,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description 数据冲突或写后失去最后完整维护者；全回滚。违反已保存授权规则时返回 RBAC_CONSTRAINT_VIOLATION。 */
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚。违反已保存授权规则时返回 RBAC_CONSTRAINT_VIOLATION。已读角色集合发生变化时返回 USER_ROLES_CHANGED。 */
             409: {
                 headers: {
                     [name: string]: unknown;

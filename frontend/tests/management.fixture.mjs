@@ -1,5 +1,5 @@
 import { queryPath } from '../src/lib/http-query.ts'
-import { errorStatus } from '../src/lib/http-error.ts'
+import { errorField, errorStatus } from '../src/lib/http-error.ts'
 import { loadScript } from './helpers/script.mjs'
 import vm from 'node:vm'
 import { RequestGeneration, errorText } from '../src/lib/presentation.ts'
@@ -10,7 +10,7 @@ function editor(api, props = {}) {
   const calls = []
   const context = vm.createContext({
     queryPath,
-    errorStatus,
+    errorField, errorStatus,
     ref: (value) => ({ value }),
     computed: (read) => ({
       get value() {

@@ -175,7 +175,10 @@ class R06PersonnelDirectoryHttpTest extends ManagementHttpFixture {
     assertEquals(adminId, first.get("items").get(0).get("id").asLong());
     assertEquals(minOther, second.get("items").get(0).get("id").asLong());
     assertTrue(minOther < adminId);
-    assertFalse(first.get("items").get(0).has("phone"));
+    assertTrue(first.get("items").get(0).path("phone").isNull());
+    String storedPhone =
+        jdbc.queryForObject("SELECT phone FROM users WHERE id=?", String.class, minOther);
+    assertEquals(storedPhone, second.get("items").get(0).path("phone").asText(null));
     assertEquals(
         expectedSearch,
         body(request("GET", USERS + "?q=sg", token, null)).get("data").get("total").asLong());

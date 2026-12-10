@@ -6,7 +6,7 @@
 
 ## 1. 共用HTTP约定
 
-RBAC管理端成功/失败包含code、message、data、requestId；成功code=OK，失败data=null。POST 创建角色或应用 201，部门角色关系配置成功 204 无响应体，其余成功 200。退出为 200/data=null。可信用户ID、权限、范围由服务端读取，不接受客户端actor/admin/scope字段。请求JSON类型严格，未知字段拒绝；DTO与VO分开，不返回JPA关系、哈希、手机号或完整原始导入资料；职位以只读字段返回。
+RBAC管理端成功/失败包含code、message、data、requestId；成功code=OK，失败data=null。各操作的成功状态见 OpenAPI。204 响应无响应体，管理端退出返回 200/data=null。可信用户ID、权限、范围由服务端读取，不接受客户端actor/admin/scope字段。请求JSON类型严格，未知字段拒绝；DTO与VO分开，人员管理目录的电话号码与职位以只读字段返回。响应保护口令哈希、JPA 关系和原始导入资料。
 
 不存在的端点返回404 ENDPOINT_NOT_FOUND；路径存在但HTTP方法不支持返回405 METHOD_NOT_ALLOWED，与业务对象不存在的404 RESOURCE_NOT_FOUND区分。部门父子类型错误为400 DEPARTMENT_TYPE_INVALID；删除根、删除非空节点及同级重名分别为409 DEPARTMENT_ROOT_REQUIRED、DEPARTMENT_NOT_EMPTY、DEPARTMENT_NAME_CONFLICT。以上均属于OpenAPI的Error.code枚举并保留requestId；离线导入/首次授权命令的错误不冒充HTTP接口契约。
 
@@ -36,7 +36,7 @@ GET /api/users在取得该实际API权限后查询全组织。departmentId、rol
 
 默认列表按初始化来源（import_sources 的 BOOTSTRAP 记录）识别独立管理员，不按自定义工号判断，在数据库分页前把该管理员置于首位，其余人员维持 id 稳定升序。管理员在当前筛选结果内才置顶，筛选排除时不插回，翻页不重复。
 
-POST /api/users新增员工：工号、姓名、所属部门（必填）、初始口令（最多 72 个 UTF-8 字节），手机号与岗位可选。锁后校验实际新增权限、目标部门在本人管理子树且未删除、工号与手机号跨用户唯一；口令只保存 BCrypt 哈希，响应与日志不返回口令或手机号；标识冲突或校验失败整体回滚，不产生部分记录。新增员工不授角色，课程档案独立维护。
+POST /api/users新增员工：工号、姓名、所属部门（必填）、初始口令（最多 72 个 UTF-8 字节），手机号与岗位可选。锁后校验实际新增权限、目标部门在本人管理子树且未删除、工号与手机号跨用户唯一；口令只保存 BCrypt 哈希，响应与日志不返回口令或手机号；标识冲突或校验失败整体回滚，不产生部分记录。新增初始角色为空。管理界面可在创建成功后进入可选分配步骤，仍使用 `GET /api/users/{id}/roles`、`GET /api/users/{id}/assignable-roles` 和 `PUT /api/users/{id}/roles` 的原有权限、范围与角色校验。新增与分配分别提交。跳过或分配失败时保留已创建的员工，本次分配不改动已保存角色。初始分配提交读到的完整角色 ID 作为 `expectedIds`，锁后核对有差异返回 409 `USER_ROLES_CHANGED`。界面可重新读取最新角色后再选择。初始分配仍校验 RBAC2 授权约束，违规时返回 409 `RBAC_CONSTRAINT_VIOLATION`。课程档案独立维护。
 
 沿启用用户→启用角色→启用权限→同系统启用API/系统，按服务端方法和路径模板判定。多角色/多权限OR，同一API可由多个权限覆盖；初始权限编码仅用于追溯，不是强制的授权入口。七个菜单显式映射各自读取API；父菜单或为导航补祖先不授予子按钮写API；父停用不级联撤销直接授予子项。
 
@@ -200,7 +200,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 人员授权 | `GET /api/users/{id}/permissions` | 按独立授权查看全组织人员有效权限及来源角色 | 路径/query/无body，见规范 | 有效权限明细 |
 | 人员授权 | `GET /api/users/{id}/roles` | 当前完整角色 | 路径/query/无body，见规范 | UserRolesVO |
 | 人员授权 | `GET /api/users/{id}/assignable-roles` | 受限候选角色分页 | 路径/query/无body，见规范 | AssignableRolePageVO |
-| 人员授权 | `PUT /api/users/{id}/roles` | 整体替换人员角色 | IdsDTO | UserWithRolesVO |
+| 人员授权 | `PUT /api/users/{id}/roles` | 整体替换人员角色，可附已读集合防止覆盖 | UserRolesDTO | UserWithRolesVO |
 | 人员授权 | `PATCH /api/users/{id}/status` | 停用人员 | UserDisableDTO | UserWithRolesVO |
 | 人员授权 | `PUT /api/users/{id}/department` | 跨部门调动 | UserDepartmentDTO | UserWithRolesVO |
 | 角色与权限、部门节点 | `GET /api/roles` | 全组织目录或按当前节点筛选已设为可用及待配置的自定义角色 | 路径/query/无body，见规范 | RolePageVO |

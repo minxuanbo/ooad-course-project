@@ -76,8 +76,18 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
     long base = account("r42-employee", childId, List.of());
     long employee = user("r42-employee");
     rule(admin, "USER_ROLE", "CARDINALITY", List.of(first, second, third), List.of(), 2, 2);
-    rejectedAssignments(admin, employee, List.of(base, first));
-    assignments(admin, employee, List.of(base, first, second));
+    String assignment = userRoles(employee);
+    assertError(
+        request(
+            "PUT", assignment, admin,
+            Map.of("ids", List.of(base, first), "expectedIds", List.of(base))),
+        409, "RBAC_CONSTRAINT_VIOLATION");
+    assertEquals(List.of(base), assigned(employee));
+    success(
+        request(
+            "PUT", assignment, admin,
+            Map.of("ids", List.of(base, first, second), "expectedIds", List.of(base))),
+        200);
     rejectedAssignments(admin, employee, List.of(base, first, second, third));
     assertEquals(List.of(first, second, base), assigned(employee));
     assignments(admin, employee, List.of(base));
