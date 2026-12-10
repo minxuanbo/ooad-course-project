@@ -69,7 +69,8 @@ class R36ArchitectureDependencyTest {
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(
-            BASE + ".infrastructure..", BASE + ".service.structured..", BASE + ".service.ddd..")
+            BASE + ".infrastructure..", BASE + ".service.structured..",
+            BASE + ".service.ddd..", BASE + ".service.functional..")
         .check(CLASSES);
     int count = 0;
     for (JavaClass controller : CLASSES) {
@@ -122,6 +123,7 @@ class R36ArchitectureDependencyTest {
             BASE + ".infrastructure..",
             BASE + ".service.structured..",
             BASE + ".service.ddd..",
+            BASE + ".service.functional..",
             BASE + ".api..",
             "jakarta.persistence..",
             "jakarta.servlet..",
@@ -138,7 +140,26 @@ class R36ArchitectureDependencyTest {
         .resideInAPackage(BASE + ".infrastructure..")
         .should()
         .dependOnClassesThat()
-        .resideInAnyPackage(BASE + ".service.structured..", BASE + ".service.ddd.application..")
+        .resideInAnyPackage(BASE + ".service.structured..", BASE + ".service.ddd.application..",
+            BASE + ".service.functional..")
+        .check(CLASSES);
+  }
+
+  /** 所有业务策略独立装配，纯核心只允许 Java 和不可变业务协议值。 */
+  @Test
+  @DisplayName("TC-R36 函数式核心与其他策略及 IO 适配层隔离")
+  void functionalCoreAndOtherStrategiesAreIsolated() {
+    noClasses().that().resideInAPackage(BASE + ".service.functional.core..")
+        .should().dependOnClassesThat().resideOutsideOfPackages(
+            BASE + ".service.functional.core..", BASE + ".service.port..", "java..")
+        .check(CLASSES);
+    noClasses().that().resideInAPackage(BASE + ".service.functional..")
+        .should().dependOnClassesThat().resideInAnyPackage(
+            BASE + ".service.structured..", BASE + ".service.ddd..", BASE + ".api..",
+            "jakarta.servlet..", "org.springframework.web..", "org.springframework.security..")
+        .check(CLASSES);
+    noClasses().that().resideInAnyPackage(BASE + ".service.structured..", BASE + ".service.ddd..")
+        .should().dependOnClassesThat().resideInAPackage(BASE + ".service.functional..")
         .check(CLASSES);
   }
 

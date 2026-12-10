@@ -13,7 +13,7 @@ else:
 class R36AcceptanceEnvironmentTest(AcceptanceEnvironmentFixture, unittest.TestCase):
     def test_tc_r36_selected_strategy_reaches_all_java_entrypoints(self):
         """三入口共用的Java环境必须保留选定策略，不能将DDD验收悄悄退回结构化。"""
-        for strategy in ('structured', 'ddd'):
+        for strategy in ('structured', 'ddd', 'functional'):
             with self.subTest(strategy=strategy), \
                     patch.object(PROBE, 'ENV', dict(self.environment(), APP_BACKEND_STRATEGY=strategy)), \
                     patch.object(PROBE, 'sql', side_effect=RuntimeError('私有实例核实入口')):

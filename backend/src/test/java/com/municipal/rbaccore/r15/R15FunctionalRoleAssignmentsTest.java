@@ -1,0 +1,45 @@
+package com.municipal.rbaccore.r15;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.municipal.rbaccore.service.functional.core.RoleAssignments;
+import com.municipal.rbaccore.service.functional.core.RoleAssignments.Eligibility;
+import com.municipal.rbaccore.service.functional.core.RoleAssignments.Status;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 确认函数式授撤只决定实际差量和拒绝原因。 */
+class R15FunctionalRoleAssignmentsTest {
+
+  /** 保留不可改项并允许新增和撤回各自已授权的变化。 */
+  @Test
+  @DisplayName("TC-R15 函数式授撤按实际差量保留锁定角色")
+  void keepsUntouchedLockedRoles() {
+    RoleAssignments.Plan change = RoleAssignments.plan(Set.of(1L, 2L), Set.of(1L, 3L), Map.of(
+        1L, new Eligibility(false, false), 2L, new Eligibility(false, true),
+        3L, new Eligibility(true, false)));
+
+    assertThat(change.status()).isEqualTo(Status.ACCEPTED);
+    assertThat(change.added()).containsExactly(3L);
+    assertThat(change.removed()).containsExactly(2L);
+    assertThatThrownBy(() -> change.removed().clear()).isInstanceOf(UnsupportedOperationException.class);
+  }
+
+  /** 明确区分旧快照、未知编号和无权撤回。 */
+  @Test
+  @DisplayName("TC-R15 函数式授撤拒绝未知、越权和过期快照")
+  void invalidRequestsCannotProducePartialChanges() {
+    Map<Long, Eligibility> facts = Map.of(1L, new Eligibility(false, false));
+    RoleAssignments.Plan unknown = RoleAssignments.plan(Set.of(1L), Set.of(7L), facts);
+    RoleAssignments.Plan revoke = RoleAssignments.plan(Set.of(1L), Set.of(), facts);
+    assertThat(unknown.status()).isEqualTo(Status.UNKNOWN_ROLE);
+    assertThat(revoke.status()).isEqualTo(Status.OUT_OF_SCOPE);
+    assertThat(unknown.added()).isEmpty();
+    assertThat(revoke.removed()).isEmpty();
+    assertThat(RoleAssignments.stale(Set.of(1L), Set.of(2L))).isTrue();
+    assertThat(RoleAssignments.stale(Set.of(1L), null)).isFalse();
+  }
+}

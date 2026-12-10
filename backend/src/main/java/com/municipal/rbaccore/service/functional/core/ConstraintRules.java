@@ -1,0 +1,81 @@
+package com.municipal.rbaccore.service.functional.core;
+
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.BiPredicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/** RBAC2 只在配置关系上运行，规则处理器不接触数据库或启停后的视图。 */
+public final class ConstraintRules {
+  private ConstraintRules() {}
+
+  /** 已按存储顺序装入的规则及其纯判定函数。 */
+  public record Check(Definition definition, BiPredicate<Definition, Set<Long>> permits) {}
+
+  /** 第一条不满足的规则和第一个受影响的主体。 */
+  public record Violation(Definition rule, Long subject) {}
+
+  /** 未持有组内任何成员始终合法，其余主体须满足上下界。 */
+  public static boolean permitsCardinality(Definition rule, Set<Long> members) {
+    long count = rule.memberIds().stream().filter(members::contains).count();
+    int minimum = rule.minimum() == null ? 0 : rule.minimum();
+    return count == 0 || (count >= minimum && count <= rule.maximum());
+  }
+
+  /** 配置成员包含最多一个互斥组元素。 */
+  public static boolean permitsMutex(Definition rule, Set<Long> members) {
+    return rule.memberIds().stream().filter(members::contains).limit(2).count() < 2;
+  }
+
+  /** 有任一触发成员才要求全部必需成员存在。 */
+  public static boolean permitsCorequisite(Definition rule, Set<Long> members) {
+    return rule.memberIds().stream().noneMatch(members::contains)
+        || members.containsAll(rule.requiredIds());
+  }
+
+  /** 只为需要的关系构造闭包，保留规则顺序并按主体编号返回稳定失败。 */
+  public static Optional<Violation> firstViolation(
+      List<Check> rules,
+      RoleInheritance graph,
+      Map<Long, Set<Long>> userRoles,
+      Map<Long, Set<Long>> rolePermissions) {
+    Set<Relation> relations = rules.stream().map(check -> check.definition().relation())
+        .collect(Collectors.toUnmodifiableSet());
+    Map<Long, Set<Long>> roleClosures = Stream.concat(rolePermissions.keySet().stream(),
+            userRoles.values().stream().flatMap(Set::stream)).distinct().collect(
+        Collectors.toUnmodifiableMap(role -> role, role -> graph.configured(Set.of(role))));
+    Map<Relation, Map<Long, Set<Long>>> memberships = relations.stream().collect(
+        Collectors.toUnmodifiableMap(relation -> relation, relation -> switch (relation) {
+          case USER_ROLE -> inheritedRoles(userRoles, roleClosures);
+          case ROLE_PERMISSION -> inheritedPermissions(rolePermissions, roleClosures);
+        }));
+    return rules.stream().flatMap(check -> memberships.get(check.definition().relation())
+        .entrySet().stream().sorted(Map.Entry.comparingByKey())
+        .filter(subject -> !check.permits().test(check.definition(), subject.getValue()))
+        .map(subject -> new Violation(check.definition(), subject.getKey())))
+        .findFirst();
+  }
+
+  /** 直接授予是种子，来源闭包合并后按编号去重。 */
+  private static Map<Long, Set<Long>> inheritedRoles(
+      Map<Long, Set<Long>> assignments, Map<Long, Set<Long>> closure) {
+    return assignments.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
+        user -> user.getValue().stream()
+            .flatMap(role -> closure.get(role).stream())
+            .collect(Collectors.toUnmodifiableSet())));
+  }
+
+  /** 对每个角色只比较配置的直接和父角色权限，不参考角色启停标记。 */
+  private static Map<Long, Set<Long>> inheritedPermissions(
+      Map<Long, Set<Long>> permissions, Map<Long, Set<Long>> closure) {
+    return permissions.keySet().stream().collect(Collectors.toUnmodifiableMap(role -> role,
+        role -> closure.get(role).stream()
+            .flatMap(source -> permissions.getOrDefault(source, Set.of()).stream())
+            .collect(Collectors.toUnmodifiableSet())));
+  }
+}

@@ -1,6 +1,6 @@
 # RBAC后端
 
-Java21、Spring Boot3.5.6、Spring Data JPA、MySQL8.4及老师真实CloneFactory。同一工程内提供structured和DDD两套业务实现，分别通过事务脚本和领域仓储编排。完整[后端设计](../docs/backend-design.md)说明共享API、用例、基础设施边界及代码与测试归类。
+Java21、Spring Boot3.5.6、Spring Data JPA、MySQL8.4及老师真实CloneFactory。同一工程内提供 Structured、DDD 和 Functional。三套实现分别使用事务脚本、领域仓储编排及纯函数核心与副作用外壳。完整[后端设计](../docs/backend-design.md)说明共享API、用例、基础设施边界及代码与测试归类。
 
 CloneFactory当前固定0.0.2，源码提交40583ff94764d2e758bcb13be17f5c05ea4d6352；按[本机依赖安装](../deploy/README.md#本机依赖安装)构建老师真实源码，依赖及处理器版本由同一个Maven属性维护。
 
@@ -15,6 +15,7 @@ backend/
 │   ├── api/{auth,user,department,role,resource,audit,identity,shared}
 │   ├── service/port/{auth,user,department,role,resource,audit,identity,security,importing,bootstrap,error}
 │   ├── service/structured/{auth,user,department,role,resource,audit,identity,security,importing,bootstrap}
+│   ├── service/functional/{core,auth,user,role,resource,identity,constraint,...}
 │   ├── service/ddd/application/{auth,user,department,role,resource,audit,identity,security,importing,bootstrap,support}
 │   ├── service/ddd/domain/{model,model/policy,repository}
 │   ├── infrastructure/{persistence,security,web,logging,excel}
@@ -49,7 +50,7 @@ python -B -m unittest discover -s backend/scripts/tests -v
 
 另提供共用RBAC_CORE_TEST_DB_USER/PASSWORD。URL只允许127.0.0.1或localhost及明确端口/专库，建议UTC参数；原profile/库名为兼容既有安全守卫而保留，不再决定测试源码目录。原Excel保留仓库根，可用RBAC_TEST_EXCEL_DIR明确指定原件目录。所有数据源安全守卫先于创建连接执行，不应为跑通测试放宽。
 
-分别设置`APP_BACKEND_STRATEGY=structured`或`APP_BACKEND_STRATEGY=ddd`并用对应隔离实例的六个同名专库运行相同测试。测试需要创建故障注入触发器；MySQL 8.4开启binlog时仅在私有测试实例允许`log_bin_trust_function_creators=ON`。
+分别将 `APP_BACKEND_STRATEGY` 设为 `structured`、`ddd`、`functional`，每种策略使用独立实例及六个同名测试专库运行相同测试。测试需要创建故障注入触发器；MySQL 8.4开启binlog时仅在私有测试实例允许`log_bin_trust_function_creators=ON`。
 
 Windows可使用[scripts/test-backend.ps1](scripts/test-backend.ps1)，其只检查前置并运行Maven，不创建/清空实例。跨平台直接运行上述Maven命令。模型测试只在其专库create-drop；HTTP/导入测试使用正式SQL及事务/清理夹具，不能在业务库执行。
 
@@ -57,7 +58,7 @@ Windows可使用[scripts/test-backend.ps1](scripts/test-backend.ps1)，其只检
 
 先显式准备独立rbac_core及专用账号，依次执行deploy/rbac-core-schema.sql、deploy/rbac-core-runtime.sql；应用启动只validate，不建表。完整来源/五角色/幂等规则见[初始化设计](../docs/initialization.md)。通过秘密环境配置提供RBAC_CORE_DB_URL/USER/PASSWORD、RBAC_CORE_SOURCE_DIR（含三份原Excel的仓库根）、RBAC_CORE_EMPLOYEE_PASSWORD和RBAC_CORE_ADMIN_PASSWORD；可选RBAC_CORE_ADMIN_USERNAME默认admin。不在命令参数、Git或报告填写秘密。
 
-在仓库根按顺序执行。将`APP_BACKEND_STRATEGY`设置为`ddd`可让导入、首次授权和产品使用DDD，默认是`structured`，未知值使启动失败。
+在仓库根按顺序执行。导入、首次授权和产品均使用 `APP_BACKEND_STRATEGY`。可选 `structured`、`ddd` 和 `functional`，默认 `structured`，未知值使启动失败。
 
 ```powershell
 $env:APP_BACKEND_STRATEGY='structured'

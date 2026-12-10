@@ -19,7 +19,7 @@ COMMON_GIT = Path(subprocess.check_output(
     ['git', 'rev-parse', '--git-common-dir'], cwd=ROOT, text=True).strip())
 WORKSPACE = (ROOT / COMMON_GIT).resolve().parent
 LOCAL = WORKSPACE / '.local'
-REPORT = LOCAL / 'rbac-issues' / ('dual-strategy-runtime-' + str(time.time_ns()))
+REPORT = LOCAL / 'rbac-issues' / ('rbac-runtime-' + str(time.time_ns()))
 SOURCES = {
     '市政公司员工信息表.xlsx': '66657800a5e2e252c9d1dedfee2dbd54b694e3a5912166c2bac79c8703b20516',
     '市政公司部门信息表.xlsx': '555ae8cb1a1569dda43cf53c47ee37f4ba4e8964f334ec8f2e1ef73699686c40',
@@ -62,7 +62,7 @@ def prepare():
                 'RBAC_CORE_EMPLOYEE_PASSWORD', 'RBAC_CORE_ADMIN_PASSWORD', 'RBAC_ACCEPTANCE_DATADIR')
     require(all(ENV.get(key) for key in required), '缺少RBAC运行验收必填环境配置，见验收说明')
     strategy = ENV.get('APP_BACKEND_STRATEGY', 'structured')
-    require(strategy in ('structured', 'ddd'), 'RBAC运行验收策略只允许structured或ddd')
+    require(strategy in ('structured', 'ddd', 'functional'), 'RBAC运行验收策略只允许 structured、ddd 或 functional')
     # Spring环境可覆盖YAML中的RBAC占位符；JVM环境还可注入-D/agent，必须先拒绝。
     overrides = []
     for key in ENV:
