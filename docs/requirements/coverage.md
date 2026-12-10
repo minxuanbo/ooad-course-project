@@ -83,6 +83,8 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 ### R15 · 按授予级别及权限子集筛选
 
+- **FullPower 领域测试。** 员工先核对快照和全部实际授撤，再改变自身角色集合。拒绝后集合保持。 [满血人员授撤](../../backend/src/test/java/com/municipal/rbaccore/r15/R15FullPowerUserAggregateTest.java)
+
 - **Task 4 补项。** 同一个角色给两处获准部门使用，未配置的子节点拒绝新授。验证新建的默认类型可挂载，部门管理者的候选及提交随可用关系变化。有持有者时拒绝移除关系。保留对历史资格和实际数据库约束的覆盖。 [部门可用政策](../../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentAvailableRolesHttpTest.java)
 
 - **TC-R15 正常。** `GET /api/users/{id}/assignable-roles` 仅计启用且计划权限为本人子集的候选，实际 `PUT /api/users/{id}/roles` 重复提交幂等，空集合清除，保存后检查人员关联。对已停用外部应用，补齐当前操作者计划权限后才出现候选并成功落库。 [R15PersonnelRoleGrantHttpTest 的 AssignableRolesAreSubsetOfActor、ReplacesRolesAtomically、PlansPermissionsForStoppedApplications](../../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java)
@@ -98,10 +100,14 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 ### R41 · 角色继承与有效授权
 
+- **FullPower 领域测试。** 角色实例向协作者取得候选与当前图，拒绝成环且保留自身父集合，合法重提更新同一实例。 [满血角色继承](../../backend/src/test/java/com/municipal/rbaccore/r41/R41FullPowerRoleAggregateTest.java)
+
 - **TC-R41 正常。** 通过管理接口建立多层、多父关系。核对继承菜单、按钮、实际 API、本人和员工明细、去重来源及启停时的权限重算。外部身份验证课程 LOGIN、同应用 API、条件角色按应用匹配、统一主体及原 token 的后续结果。 [角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部会话 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java)
 - **TC-R41 异常与边界。** 非法父集合、自继承、跨层环、反向边并发、部门范围、候选子集及最后维护者保护均使用真实 HTTP 与 MySQL。浏览器验证保存、循环错误提示、草稿保留及回读，并核对原会话刷新后菜单和独立按钮分别撤销。 [角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [真实浏览器](../../frontend/e2e/r41-role-hierarchy.spec.mjs)
 
 ### R42 · RBAC2 授权约束
+
+- **FullPower 领域测试。** 规则实例从当前闭包判定冲突并保留违规主体标识。 [满血规则判定](../../backend/src/test/java/com/municipal/rbaccore/r42/R42FullPowerConstraintAggregateTest.java)
 
 - **TC-R42-A–G、K–N。** 两类关系各三种规则，覆盖配置与读回、阈值边界、既有冲突、父链、批量原子性、锁内并发、拒绝后重试和新类型注册。 [用例](roles-cases.md) · [HTTP 回归](../../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) · [接入事务](../../backend/src/test/java/com/municipal/rbaccore/r42/R42ConstraintOnboardingHttpTest.java)
 - **TC-R42-H–J、O。** 渲染核对读取权限、草稿和跨应用候选，真实浏览器核对人员授予失败、规则移除后重试和服务器回读。 [渲染](../../frontend/render-tests/r42-role-constraints.spec.mjs) · [浏览器](../../frontend/e2e/r42-role-constraints.spec.mjs)
@@ -119,6 +125,8 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 - **TC-R18 浏览器边界。** 预览后选部分操作、手工登记和停止旧路由通过构建渲染检查，真实浏览器登记后验证草稿保存才获取持久 ID。仍有部分坏规范只在白盒直接解析覆盖，预览空选、全选和同名操作覆盖没有同等的真实浏览器证据。 [R18 配置页渲染](../../frontend/render-tests/r18-onboarding.spec.mjs) · [R18 登记至保存浏览器](../../frontend/e2e/r18-structured.spec.mjs)
 
 ### R19 · 权限树和同应用映射
+
+- **FullPower 领域测试。** 权限对象拒绝跨应用映射且保留自身关系，合法重提可恢复当前映射。 [满血映射不变量](../../backend/src/test/java/com/municipal/rbaccore/r19/R19FullPowerPermissionAggregateTest.java)
 
 - **TC-R19 正常及状态。** 应用配置保存后核对原权限编码和 ID。资源入口读取树及映射，`PATCH /api/permissions/{id}` 分别保留未传字段、显式移回根级及停用。`PUT /api/permissions/{id}/apis` 保存、重复提交、清空并读回。 [R19OnboardingContractTest.R19_ConfigurationSaveRetainsPermissionIdentity](../../backend/src/test/java/com/municipal/rbaccore/r19/R19OnboardingContractTest.java) · [R19ResourceContractTest 的 ReadsTreesAndMappings、PersistsNodeAndMappingChanges](../../backend/src/test/java/com/municipal/rbaccore/r19/R19ResourceContractTest.java)
 - **TC-R19 异常与边界。** 未知/重复关联、按钮父节点、自指/循环和非法类型拒绝。配置保存不支持启用 API 权限无有效映射，错误后读回原配置。跨应用父引用的损坏数据在读取时返回 409，不返回其他应用节点。实体和领域测试各检查同应用和树规则。 [R19OnboardingContractTest.R19_InvalidConfigurationReferences](../../backend/src/test/java/com/municipal/rbaccore/r19/R19OnboardingContractTest.java) · [R19ResourceContractTest.R19_RejectsInvalidInputAndTrees](../../backend/src/test/java/com/municipal/rbaccore/r19/R19ResourceContractTest.java) · [R19PermissionTreeIntegrityHttpTest](../../backend/src/test/java/com/municipal/rbaccore/r19/R19PermissionTreeIntegrityHttpTest.java) · [R19PermissionTreeEntityTest](../../backend/src/test/java/com/municipal/rbaccore/r19/R19PermissionTreeEntityTest.java) · [R19PermissionTreeAggregateTest](../../backend/src/test/java/com/municipal/rbaccore/r19/R19PermissionTreeAggregateTest.java) · [同应用和完整映射不变量](../../backend/src/test/java/com/municipal/rbaccore/r19/R19PermissionMappingAggregateTest.java)
@@ -222,7 +230,7 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 ### R36 · 策略切换、契约与依赖
 
-- **TC-R36-A/B，装配与依赖。** `R36BackendStrategyTest` 分别以 Structured、DDD、Functional 和未知配置装配产品、首次授权和离线导入，断言单策略、拒绝错误值。ArchUnit/源码断言核对共享 Controller 只引用端口、DDD 不访问 JPA/实体、领域仓储不引技术模型、公共基础设施与策略隔离、Functional 核心不依赖框架或其他策略。装配拒绝早于建连，无业务 HTTP。 [策略装配](../../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [依赖约束](../../backend/src/test/java/com/municipal/rbaccore/r36/R36ArchitectureDependencyTest.java)
+- **TC-R36-A/B，装配与依赖。** `R36BackendStrategyTest` 分别以 Structured、DDD、Functional、FullPower 和未知配置装配产品、首次授权和离线导入，断言单策略、拒绝错误值。ArchUnit/源码断言核对共享 Controller 只引用端口、DDD 不访问 JPA/实体、领域仓储不引技术模型、公共基础设施与策略隔离、Functional 核心不依赖框架或其他策略，FullPower 聚合和领域仓储不依赖框架，四套实现不互相引用。装配拒绝早于建连，无业务 HTTP。 [策略装配](../../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [依赖约束](../../backend/src/test/java/com/municipal/rbaccore/r36/R36ArchitectureDependencyTest.java)
 - **TC-R36-C，契约和路由边界。** 比对 YAML/JSON 解析树并对声明的网络错误码做契约断言。真实 Controller 测试以未知路径及错误方法验证 404/405 和稳定错误外壳。各策略共享套件，用同一断言集合评估响应。前端应用只构建一份。 [OpenAPI 语义一致](../../backend/src/test/java/com/municipal/rbaccore/r36/R36OpenApiSourceContractTest.java) · [真实路由错误](../../backend/src/test/java/com/municipal/rbaccore/r36/R36HttpRouteErrorTest.java)
 
 ### R37 · 事务、锁和字段映射

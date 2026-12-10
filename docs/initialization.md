@@ -134,7 +134,7 @@ mvn -version
 node --version
 ```
 
-要求JDK21、Maven、MySQL8.4、Node≥22.12及npm。使用`APP_BACKEND_STRATEGY`在产品、本机导入及首次授权三个入口选择 `structured`（默认）、`ddd` 或 `functional`。比较不同实现时为各策略使用单独实例和同名库。Maven实际使用的JDK也必须为21。先按[固定依赖安装](../deploy/README.md#本机依赖安装)从老师固定提交安装真实CloneFactory，不能以同名空包、BeanUtils或ObjectMapper代替。首次联网下载依赖需要访问Gitee、Maven及npm。
+要求JDK21、Maven、MySQL8.4、Node≥22.12及npm。使用`APP_BACKEND_STRATEGY`在产品、本机导入及首次授权三个入口选择 `structured`（默认）、`ddd`、`functional` 或 `fullpower`。比较不同实现时为各策略使用单独实例和同名库。Maven实际使用的JDK也必须为21。先按[固定依赖安装](../deploy/README.md#本机依赖安装)从老师固定提交安装真实CloneFactory，不能以同名空包、BeanUtils或ObjectMapper代替。首次联网下载依赖需要访问Gitee、Maven及npm。
 
 没有配置六个回归专库时，先只生成运行包：
 
@@ -248,7 +248,7 @@ npm run dev
 
 | 组件 | 本机示例 | 关键配置 |
 | --- | --- | --- |
-| RBAC | 8081 | APP_BACKEND_STRATEGY=structured、ddd 或 functional；APP_IDENTITY_ENABLED=true |
+| RBAC | 8081 | APP_BACKEND_STRATEGY=structured、ddd、functional 或 fullpower；APP_IDENTITY_ENABLED=true |
 | 课程 | 8080 | APP_BACKEND_STRATEGY=ddd或structured；使用固定来源补丁副本 |
 | 本机支撑 | 8085 | local_identity_gateway.py，SQLite及只读MySQL凭据放.local |
 | RBAC Vue | 5173 | API_TARGET=http://127.0.0.1:8081 |

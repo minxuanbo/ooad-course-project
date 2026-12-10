@@ -388,6 +388,33 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
           (rule, members) -> oddOrAbsent(rule.memberIds(), members, rule.minimum() != null));
     }
 
+    /** 满血策略另外注册其领域类型，由规则实例在提交前调用。 */
+    @Bean
+    com.municipal.rbaccore.service.fullpower.domain.model.constraint.ConstraintRuleType fullpowerOdd() {
+      return new com.municipal.rbaccore.service.fullpower.domain.model.constraint.ConstraintRuleType() {
+        /** 保留相同公共标识，测试只比较结果。 */
+        @Override
+        public Description description() {
+          return new Description("PICK_ODD", "奇数组合", true, false);
+        }
+
+        /** 只接受不带必需集合的定义。 */
+        @Override
+        public boolean accepts(
+            com.municipal.rbaccore.service.fullpower.domain.model.constraint.ConstraintRule rule) {
+          return rule.requiredIds().isEmpty();
+        }
+
+        /** 从当前静态配置闭包判断参与者成员数量。 */
+        @Override
+        public boolean permits(
+            com.municipal.rbaccore.service.fullpower.domain.model.constraint.ConstraintRule rule,
+            Set<Long> members) {
+          return oddOrAbsent(rule.memberIds(), members, rule.minimum() != null);
+        }
+      };
+    }
+
     /** 测试夹具共享扩展期望，生产处理器仍各自实现。 */
     private boolean oddOrAbsent(List<Long> group, Set<Long> members, boolean nonempty) {
       long size = group.stream().filter(members::contains).count();

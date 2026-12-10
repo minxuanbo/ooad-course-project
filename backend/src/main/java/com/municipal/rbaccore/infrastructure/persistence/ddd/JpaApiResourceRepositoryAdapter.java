@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.infrastructure.persistence.ddd;
 
+import com.municipal.rbaccore.infrastructure.persistence.repository.JpaWriteErrors;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApiResourceEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJpaRepository;
 import com.municipal.rbaccore.service.ddd.domain.model.*;

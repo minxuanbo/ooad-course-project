@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.infrastructure.persistence.ddd;
 
+import com.municipal.rbaccore.infrastructure.persistence.repository.JpaWriteErrors;
 import com.municipal.rbaccore.infrastructure.persistence.ApplicationSystemSpecifications;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationSystemEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;

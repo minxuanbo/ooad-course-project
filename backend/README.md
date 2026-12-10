@@ -1,6 +1,6 @@
 # RBAC后端
 
-Java21、Spring Boot3.5.6、Spring Data JPA、MySQL8.4及老师真实CloneFactory。同一工程内提供 Structured、DDD 和 Functional。三套实现分别使用事务脚本、领域仓储编排及纯函数核心与副作用外壳。完整[后端设计](../docs/backend-design.md)说明共享API、用例、基础设施边界及代码与测试归类。
+Java21、Spring Boot3.5.6、Spring Data JPA、MySQL8.4及老师真实CloneFactory。同一工程内提供 Structured、DDD、Functional 和 FullPower。四套实现分别采用事务脚本、领域仓储编排、纯函数核心与副作用外壳、由领域对象驱动的状态变更。完整[后端设计](../docs/backend-design.md)说明共享API、用例、基础设施边界及代码与测试归类。
 
 CloneFactory当前固定0.0.2，源码提交40583ff94764d2e758bcb13be17f5c05ea4d6352；按[本机依赖安装](../deploy/README.md#本机依赖安装)构建老师真实源码，依赖及处理器版本由同一个Maven属性维护。
 
@@ -15,6 +15,7 @@ backend/
 │   ├── api/{auth,user,department,role,resource,audit,identity,shared}
 │   ├── service/port/{auth,user,department,role,resource,audit,identity,security,importing,bootstrap,error}
 │   ├── service/structured/{auth,user,department,role,resource,audit,identity,security,importing,bootstrap}
+│   ├── service/fullpower/{application,domain}
 │   ├── service/functional/{core,auth,user,role,resource,identity,constraint,...}
 │   ├── service/ddd/application/{auth,user,department,role,resource,audit,identity,security,importing,bootstrap,support}
 │   ├── service/ddd/domain/{model,model/policy,repository}
@@ -50,7 +51,7 @@ python -B -m unittest discover -s backend/scripts/tests -v
 
 另提供共用RBAC_CORE_TEST_DB_USER/PASSWORD。URL只允许127.0.0.1或localhost及明确端口/专库，建议UTC参数；原profile/库名为兼容既有安全守卫而保留，不再决定测试源码目录。原Excel保留仓库根，可用RBAC_TEST_EXCEL_DIR明确指定原件目录。所有数据源安全守卫先于创建连接执行，不应为跑通测试放宽。
 
-分别将 `APP_BACKEND_STRATEGY` 设为 `structured`、`ddd`、`functional`，每种策略使用独立实例及六个同名测试专库运行相同测试。测试需要创建故障注入触发器；MySQL 8.4开启binlog时仅在私有测试实例允许`log_bin_trust_function_creators=ON`。
+分别将 `APP_BACKEND_STRATEGY` 设为 `structured`、`ddd`、`functional`、`fullpower`，每种策略使用独立实例及六个同名测试专库运行相同测试。测试需要创建故障注入触发器；MySQL 8.4开启binlog时仅在私有测试实例允许`log_bin_trust_function_creators=ON`。
 
 Windows可使用[scripts/test-backend.ps1](scripts/test-backend.ps1)，其只检查前置并运行Maven，不创建/清空实例。跨平台直接运行上述Maven命令。模型测试只在其专库create-drop；HTTP/导入测试使用正式SQL及事务/清理夹具，不能在业务库执行。
 
@@ -58,7 +59,7 @@ Windows可使用[scripts/test-backend.ps1](scripts/test-backend.ps1)，其只检
 
 先显式准备独立rbac_core及专用账号，依次执行deploy/rbac-core-schema.sql、deploy/rbac-core-runtime.sql；应用启动只validate，不建表。完整来源/五角色/幂等规则见[初始化设计](../docs/initialization.md)。通过秘密环境配置提供RBAC_CORE_DB_URL/USER/PASSWORD、RBAC_CORE_SOURCE_DIR（含三份原Excel的仓库根）、RBAC_CORE_EMPLOYEE_PASSWORD和RBAC_CORE_ADMIN_PASSWORD；可选RBAC_CORE_ADMIN_USERNAME默认admin。不在命令参数、Git或报告填写秘密。
 
-在仓库根按顺序执行。导入、首次授权和产品均使用 `APP_BACKEND_STRATEGY`。可选 `structured`、`ddd` 和 `functional`，默认 `structured`，未知值使启动失败。
+在仓库根按顺序执行。导入、首次授权和产品均使用 `APP_BACKEND_STRATEGY`。可选 `structured`、`ddd`、`functional` 和 `fullpower`，默认 `structured`，未知值使启动失败。
 
 ```powershell
 $env:APP_BACKEND_STRATEGY='structured'
@@ -99,7 +100,7 @@ HTTP默认8081，前端代理/api不变。后端45项管理操作与8项可选�
 先安装官方JaCoCo CLI 0.8.14的nodeps JAR，例如通过Maven的`dependency:get`获取`org.jacoco:org.jacoco.cli:0.8.14:jar:nodeps`。下列命令在仓库根执行，Maven使用JDK21，测试数据库环境变量已配置；Maven镜像按本机情况选择。`.local/coverage-run`必须是本次新证据目录。
 
 ```powershell
-foreach ($strategy in 'ddd', 'structured', 'functional') {
+foreach ($strategy in 'ddd', 'structured', 'functional', 'fullpower') {
   $env:APP_BACKEND_STRATEGY=$strategy
   mvn -f backend/pom.xml clean package
   if ($LASTEXITCODE -ne 0) { throw "$strategy 回归失败" }
@@ -107,7 +108,7 @@ foreach ($strategy in 'ddd', 'structured', 'functional') {
   if ($LASTEXITCODE -ne 0) { throw "$strategy 快照失败" }
 }
 $coverageCli="$env:USERPROFILE/.m2/repository/org/jacoco/org.jacoco.cli/0.8.14/org.jacoco.cli-0.8.14-nodeps.jar"
-python backend/scripts/jacoco-evidence.py merge --ddd .local/coverage-run/ddd --structured .local/coverage-run/structured --functional .local/coverage-run/functional --classes backend/target/classes --sources backend/src/main/java --cli $coverageCli --java java --output .local/coverage-run/combined
+python backend/scripts/jacoco-evidence.py merge --ddd .local/coverage-run/ddd --structured .local/coverage-run/structured --functional .local/coverage-run/functional --fullpower .local/coverage-run/fullpower --classes backend/target/classes --sources backend/src/main/java --cli $coverageCli --java java --output .local/coverage-run/combined
 if ($LASTEXITCODE -ne 0) { throw '覆盖率合并或零遗漏检查失败' }
 ```
 

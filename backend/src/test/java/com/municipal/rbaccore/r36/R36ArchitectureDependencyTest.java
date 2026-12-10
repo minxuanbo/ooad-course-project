@@ -1,5 +1,7 @@
 package com.municipal.rbaccore.r36;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -160,6 +162,36 @@ class R36ArchitectureDependencyTest {
         .check(CLASSES);
     noClasses().that().resideInAnyPackage(BASE + ".service.structured..", BASE + ".service.ddd..")
         .should().dependOnClassesThat().resideInAPackage(BASE + ".service.functional..")
+        .check(CLASSES);
+  }
+
+  /** 满血聚合跨对象经领域协作接口，应用与基础设施单向依赖自身领域。 */
+  @Test
+  @DisplayName("TC-R36 满血领域、应用、仓储和其他三套策略隔离")
+  void fullPowerHasAnIndependentDomainAndApplication() {
+    noClasses().that().resideInAPackage(BASE + ".service.fullpower.domain..")
+        .should().dependOnClassesThat(not(resideInAnyPackage(
+                BASE + ".service.fullpower.domain..", "java.."))
+            .and(com.tngtech.archunit.base.DescribedPredicate.describe(
+                "除 Lombok 生成访问器的字节码标记", target -> !target.getName().equals("lombok.Generated"))))
+        .check(CLASSES);
+    noClasses().that().resideInAPackage(BASE + ".service.fullpower.application..")
+        .should().dependOnClassesThat().resideInAnyPackage(
+            BASE + ".infrastructure..", BASE + ".api..", "jakarta.persistence..",
+            "org.springframework.data..", "org.springframework.jdbc..", "org.springframework.web..")
+        .check(CLASSES);
+    noClasses().that().resideInAnyPackage(
+            BASE + ".service.fullpower..", BASE + ".infrastructure.persistence.fullpower..")
+        .should().dependOnClassesThat().resideInAnyPackage(
+            BASE + ".service.ddd..", BASE + ".service.structured..", BASE + ".service.functional..",
+            BASE + ".infrastructure.persistence.ddd..")
+        .check(CLASSES);
+    noClasses().that().resideInAnyPackage(BASE + ".service.ddd..", BASE + ".service.functional..",
+            BASE + ".service.structured..", BASE + ".api..", BASE + ".service.port..")
+        .should().dependOnClassesThat().resideInAPackage(BASE + ".service.fullpower..")
+        .check(CLASSES);
+    noClasses().that().resideInAPackage(BASE + ".infrastructure..")
+        .should().dependOnClassesThat().resideInAPackage(BASE + ".service.fullpower.application..")
         .check(CLASSES);
   }
 

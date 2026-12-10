@@ -28,6 +28,7 @@ final class RuntimeStrategySelector implements ImportSelector, EnvironmentAware 
         case STRUCTURED -> Structured.class.getName();
         case DDD -> DomainDriven.class.getName();
         case FUNCTIONAL -> Functional.class.getName();
+        case FULLPOWER -> FullPower.class.getName();
       }
     };
   }
@@ -51,4 +52,12 @@ final class RuntimeStrategySelector implements ImportSelector, EnvironmentAware 
   @ComponentScan("com.municipal.rbaccore.service.functional")
   @Import(FunctionalImportService.class)
   static class Functional {}
+
+  /** 满血模型只装配自己的应用服务及领域仓储适配器。 */
+  @Configuration(proxyBeanMethods = false)
+  @ComponentScan({
+    "com.municipal.rbaccore.service.fullpower.application",
+    "com.municipal.rbaccore.infrastructure.persistence.fullpower"
+  })
+  static class FullPower {}
 }
