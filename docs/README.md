@@ -9,7 +9,7 @@
 | 双策略与页面 | [后端及差异UML](backend-design.md)、[双策略 API 演示](backend-design.md#20-双策略-api-对照与演示)、[前端设计](frontend-design.md)、[可编辑图件](design/README.md) |
 | 接口与接入 | [业务契约及全部页面API对照](api-contract.md)、[OpenAPI](../api/openapi.yaml)、[课程接入边界](course-integration.md) |
 | 初始化与运行 | [首次初始化及完整本地复现](initialization.md)、[服务器部署](../deploy/README.md)、[监控](../deploy/monitoring.md) |
-| 验证与操作 | [测试方法、当前状态及自定义角色操作方案](testing-acceptance.md)、[最终JaCoCo](reports/jacoco/final-rbac/README.md) |
+| 验证与操作 | [测试方法、当前状态及自定义角色操作方案](testing-acceptance.md)、[高频读缓存策略与基线](cache-policy.md)、[最终JaCoCo](reports/jacoco/final-rbac/README.md) |
 
 仓库契约 1.14.1 含 49 项操作、39 条路径及 101 个模型，其中 41 项操作用于管理，8 项用于外部应用身份。权限树标记应用登记的登录资格，完整维护集合仍为 K17。Structured 与 DDD 共用 HTTP 契约、SQL 和 Vue SPA。 [验收与运行版本](testing-acceptance.md)
 

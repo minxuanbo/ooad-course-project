@@ -1,6 +1,6 @@
 # RBAC 需求说明
 
-本文按使用者要完成的事情组织。需求按 R01–R40 连续编号。表内每条给出可观察结果，同时列出整份主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。[逐条覆盖核验](requirements/coverage.md)记录场景、实际入口、断言与缺口，[测试与验收](testing-acceptance.md)记录执行结果。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
+本文按使用者要完成的事情组织。需求按 R01–R43 连续编号。表内每条给出可观察结果，同时列出整份主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。[逐条覆盖核验](requirements/coverage.md)记录场景、实际入口、断言与缺口，[测试与验收](testing-acceptance.md)记录执行结果。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
 
 Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.14.1 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
 
@@ -84,6 +84,12 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | R36 | 双策略契约与依赖 | 按配置每次只装配一种策略。两策略共享 Controller、用例接口、SQL、OpenAPI 和 Vue。DDD 应用通过领域仓储，持久化由基础设施适配。 | [审计与交付用例](requirements/platform-cases.md) | [双策略装配](../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [分层依赖](../backend/src/test/java/com/municipal/rbaccore/r36/R36ArchitectureDependencyTest.java) · [双格式 OpenAPI](../backend/src/test/java/com/municipal/rbaccore/r36/R36OpenApiSourceContractTest.java) |
 | R37 | 事务、锁和字段映射 | 跨仓储业务写在 Service 事务内完成并翻译约束冲突。相同类型的直接映射使用项目固定的真实 CloneFactory 0.0.2。 | [审计与交付用例](requirements/platform-cases.md) | [MySQL 写入与回滚](../backend/src/test/java/com/municipal/rbaccore/r37/R37JpaTransactionBoundaryTest.java) · [锁与写入协议](../backend/src/test/java/com/municipal/rbaccore/r37/R37WriteProtocolBoundaryTest.java) · [CloneFactory 映射](../backend/src/test/java/com/municipal/rbaccore/r37/R37CloneFactoryMappingTest.java) |
 | R38 | 环境和原资料边界 | 产品启动只校验结构。首次初始化使用明确隔离库与外部凭据。原 Excel、历史证据和课程原工程保持可追溯。 | [审计与交付用例](requirements/platform-cases.md) | [运行配置与专库守卫](../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeDatabaseBoundaryTest.java) · [导入库守卫](../backend/src/test/java/com/municipal/rbaccore/r38/R38ImportDatabaseBoundaryTest.java) · [验收环境](../backend/scripts/tests/test_r38_accept_runtime.py) |
+
+## 9. 运行与缓存
+
+| 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
+| --- | --- | --- | --- | --- |
+| R43 | 高频读缓存 | 依据可复跑基线选择本人身份、本人有效权限和外部应用身份投影接入 Spring Cache 与 Redis。每次请求仍先校验令牌、账号、应用与入口准入；缓存键含共享版本及人员、应用作用域。任一成功写请求提交后推进版本，撤权、角色继承、应用停用和实例间变更在下一请求按当前事实判断。Redis 不可用时回退数据库，TTL 兜底旧快照。 | [缓存策略](cache-policy.md) | [有效权限缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionCacheHttpTest.java) · [应用身份缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r22/R22ApplicationIdentityCacheHttpTest.java) · [Redis 故障回退](../backend/src/test/java/com/municipal/rbaccore/r33/R33CacheRedisUnavailableHttpTest.java) · [冷暖基线](../backend/src/test/java/com/municipal/rbaccore/r33/R33CacheBaselineHttpTest.java) |
 
 ## 设计边界
 

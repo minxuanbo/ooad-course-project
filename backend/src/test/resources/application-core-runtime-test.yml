@@ -16,4 +16,5 @@ spring:
     properties.hibernate.jdbc.time_zone: UTC
   web.resources.add-mappings: false
 rbac.initialize: false
+management.health.redis.enabled: false
 logging.level.org.hibernate.engine.jdbc.spi.SqlExceptionHelper: OFF

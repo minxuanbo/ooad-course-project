@@ -230,3 +230,10 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 - **TC-R38-A/B，启动与隔离配置。** 用实际 JAR 连接空隔离库启动两策略，均因缺表拒绝启动，启动后表数仍为零。配置守卫逐项对照正确库、非本地测试库、错误库名、自动 DDL、旧初始化和凭据。真实 MySQL 元数据检查预期 14 张表、核心关联外键与联合主键。Python 验收脚本拒绝试图覆盖数据源的 Spring 或 JVM 配置，敏感参数不输出。另有健康及 Prometheus 的真实 HTTP 断言。 [运行库守卫](../../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeDatabaseBoundaryTest.java) · [MySQL 元数据](../../backend/src/test/java/com/municipal/rbaccore/r38/R38JpaSchemaContractTest.java) · [隔离验收脚本](../../backend/scripts/tests/test_r38_accept_runtime.py) · [健康 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r38/R38ManagementHealthHttpTest.java)
 - **TC-R38-C，维护资料边界。** 通过原件哈希、课程来源目录与固定提交、证据记录和 Git 差异检查，确认资料可追溯。源码边界测试核对旧产物已移除、构建部署入口存在，真实导入测试比对来源文件摘要；原件留存和课程来源版本属于静态验收，不适用模拟 HTTP。 [工程产物边界](../../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeArtifactBoundaryTest.java) · [课程来源](../course-integration.md) · [资料来源](sources.md)
+
+### R43 · 高频读缓存
+
+- **TC-R43-A，命中、隔离、TTL 与并发。** `R33EffectivePermissionCacheHttpTest` 在双策略隔离 MySQL 与隔离 Redis 中验证：绕过 HTTP 直接删除角色权限后，TTL 内本人有效权限继续命中缓存；成功写请求提交后下一请求重算；不同人员缓存键隔离；短期 TTL 到期后回退数据库；同版本 8 并发读共享同一快照。本人身份的部门名称同样覆盖命中与写后失效。 [有效权限缓存](../../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionCacheHttpTest.java)
+- **TC-R43-B，外部应用身份与跨实例。** `R22ApplicationIdentityCacheHttpTest` 验证 `/auth/me` 与 `/auth/permissions/{permission}` 命中缓存，管理端写请求提交后外部会话下一请求按新状态判断。`R33_SharedVersionInvalidatesAcrossInstances` 直接推进 Redis 共享版本，等价于另一实例完成写事务后的失效，本实例下一请求即重算。 [应用身份缓存](../../backend/src/test/java/com/municipal/rbaccore/r22/R22ApplicationIdentityCacheHttpTest.java)
+- **TC-R43-C，故障与基线。** `R33CacheRedisUnavailableHttpTest` 在 Redis 连接拒绝时仍由真实数据库完成本人身份和有效权限读取。`R33CacheBaselineHttpTest` 用同一数据与 30 次请求比较冷、暖相位，记录命中率、P50/P95 延迟和 Hibernate 每请求查询数；暖命中率 100%，每请求查询数严格低于冷相位。 [Redis 回退](../../backend/src/test/java/com/municipal/rbaccore/r33/R33CacheRedisUnavailableHttpTest.java) · [冷暖基线](../../backend/src/test/java/com/municipal/rbaccore/r33/R33CacheBaselineHttpTest.java) · [策略与结果](../cache-policy.md)
+- **未验证：** 多进程网络分区、Redis Sentinel/Cluster、生产流量延迟与内存上限。缓存默认关闭，部署启用需显式配置 Redis 与 `APP_CACHE_ENABLED`。

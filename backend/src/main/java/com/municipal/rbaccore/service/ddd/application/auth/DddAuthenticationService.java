@@ -1,18 +1,12 @@
 package com.municipal.rbaccore.service.ddd.application.auth;
 
-import com.municipal.rbaccore.service.ddd.application.support.DddResults;
-import com.municipal.rbaccore.service.ddd.application.support.DddScope;
-import com.municipal.rbaccore.service.ddd.domain.model.AuthorizationFacts;
+import com.municipal.rbaccore.service.ddd.application.support.DddAuthorizationSnapshotReader;
 import com.municipal.rbaccore.service.ddd.domain.model.User;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.AuthenticationPolicy;
-import com.municipal.rbaccore.service.ddd.domain.model.policy.OrganizationPolicy;
-import com.municipal.rbaccore.service.ddd.domain.repository.AuthorizationRepository;
 import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.auth.*;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.security.*;
-import java.util.Comparator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,14 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class DddAuthenticationService implements AuthenticationUseCase {
   private final UserRepository users;
-  private final AuthorizationRepository facts;
   private final PasswordHashing passwords;
   private final IdentityTokenStore tokens;
   private final ManagementAuthorization authorization;
+  private final DddAuthorizationSnapshotReader snapshots;
   private final RequestContext requests;
-  private final ManagedApplications applications;
-  private final ApiOperationCatalog operations;
-  private final DddScope scope;
 
   /** 同一工号或手机号定位唯一启用账号，再依当前权限判断管理准入。 */
   @Override
@@ -40,7 +31,8 @@ public class DddAuthenticationService implements AuthenticationUseCase {
       throw new BusinessException(403, "MANAGEMENT_ACCESS_DENIED", "该账号没有本权限系统的有效管理权限");
     }
     User user = active(actor.id());
-    return new LoginResult(tokens.issue(user.id()), result(user), tokens.expiresIn());
+    return new LoginResult(
+        tokens.issue(user.id()), snapshots.identity(user.id()), tokens.expiresIn());
   }
 
   /** 使用领域匹配和口令端口核实身份，不在凭据校验时签发应用身份。 */
@@ -77,17 +69,13 @@ public class DddAuthenticationService implements AuthenticationUseCase {
   /** 本人接口只要求当前启用身份。 */
   @Override
   public IdentityResult me(String header) {
-    return result(active(require(header).id()));
+    return snapshots.identity(require(header).id());
   }
 
   /** 跨已登记应用返回本人直接有效权限及来源角色，按稳定ID排序。 */
   @Override
   public EffectivePermissionsResult myPermissions(String header) {
-    User.Key user = new User.Key(require(header).id());
-    AuthorizationFacts factsForUser =
-        facts.facts(user).orElseThrow(BusinessException::unauthorized);
-    boolean global = OrganizationPolicy.global(scope.facts(), factsForUser.user().department().id());
-    return DddResults.permissionOverview(factsForUser, applications.codes(), operations, global);
+    return snapshots.permissionOverview(require(header).id());
   }
 
   /** 沿公共令牌存储幂等撤销会话。 */
@@ -102,25 +90,5 @@ public class DddAuthenticationService implements AuthenticationUseCase {
         .find(new User.Key(id))
         .filter(User::enabled)
         .orElseThrow(BusinessException::unauthorized);
-  }
-
-  /** 领域记录显式映射，权限及全局标记由当前事实派生。 */
-  private IdentityResult result(User user) {
-    IdentityResult identity = new IdentityResult();
-    identity.setId(user.id());
-    identity.setUsername(user.username());
-    identity.setName(user.name());
-    identity.setEnabled(user.enabled());
-    identity.setDepartmentName(user.department().name());
-    identity.setDepartmentId(user.department().id());
-    identity.setManagementLevel(user.level());
-    identity.setGlobalScope(OrganizationPolicy.global(scope.facts(), user.department().id()));
-    identity.setRoutes(
-        authorization.routes(user.id()).stream()
-            .sorted(
-                Comparator.comparing(RbacCatalog.Route::path)
-                    .thenComparing(RbacCatalog.Route::method))
-            .toList());
-    return identity;
   }
 }

@@ -234,3 +234,9 @@ PR #93 的公司总览、权限展示和应用启用修订在本机隔离 MySQL 
 完成后由有权人员撤销本次新增的角色关联，再停用验证角色；当前没有角色删除接口。恢复依据最初记录的完整角色集合，不重跑初始化重置所有用户。保留请求ID与真实允许/拒绝日志，不删除历史日志。测试中最后维护者冲突409属于预期保护，不应通过先撤掉自己的关键能力继续操作。
 
 规则位置：[人员、角色和应用需求](requirements.md)、[API契约](api-contract.md)、[领域规则](domain-model.md)。自动化对应：[部门角色授撤与调动](../backend/src/test/java/com/municipal/rbaccore/r09/R09RoleTransferCleanupHttpTest.java)、[全局自定义及锁定项](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java)、[登录及单菜单](../backend/src/test/java/com/municipal/rbaccore/r03/R03ApplicationManagementContractTest.java)。
+
+<a id="task15-redis-cache"></a>
+
+## Task 15 · 高频读 Redis 缓存
+
+本机隔离 MySQL 9.6（`127.0.0.1:3307`）与 Windows Redis 5.0.14.1（`127.0.0.1:6380`）双策略回归。缓存行为、人员与应用隔离、TTL、同版本并发、写提交后失效、跨实例版本推进、Redis 不可用回退均通过；默认回归不启用缓存。RED 已由关闭缓存时的命中断言失败复现，GREEN 为双策略通过。同一数据、同一账号、30 次请求的冷暖基线：`/api/me/permissions` 暖命中率 100%，Structured 每请求查询 13→5、DDD 15→9，平均延迟约减半；`/api/me` Structured 11→5、DDD 14→9。暖相位保留的查询为逐请求令牌、账号和准入检查。未验证多进程网络分区、Redis Sentinel/Cluster 与生产流量。策略、键、失效口径和复跑命令见[缓存策略](cache-policy.md)。 [Task 15](https://github.com/minxuanbo/ooad-course-project/issues/96)

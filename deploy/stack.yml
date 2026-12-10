@@ -47,6 +47,10 @@ services:
     image: ${RBAC_BACKEND_IMAGE}
     environment:
       APP_BACKEND_STRATEGY: ddd
+      APP_CACHE_ENABLED: ${APP_CACHE_ENABLED:-false}
+      APP_CACHE_TTL_SECONDS: ${APP_CACHE_TTL_SECONDS:-60}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
       RBAC_CORE_DB_URL: jdbc:mysql://mysql:3306/rbac_core?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&useSSL=false
       RBAC_CORE_DB_USER: rbac
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
