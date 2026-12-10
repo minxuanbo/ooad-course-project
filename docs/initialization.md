@@ -168,7 +168,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON rbac_core.* TO 'rbac_local'@'localhost';
 SHOW TABLES;
 ```
 
-应有 19 张表，包含部门可用角色、角色继承和 RBAC2 约束支撑表。首次建库没有继承边，五个基础角色仍有各自初始授权。两份 SQL 定义新库首次结构。应用使用 `ddl-auto=validate` 和 `sql.init.mode=never`；启动只校验结构。其他操作系统可使用等价的环境变量和 MySQL 客户端命令。
+应有 20 张表，包含部门可用角色、角色继承、RBAC2 约束和授权缓存版本表。首次建库没有继承边，五个基础角色仍有各自初始授权。两份 SQL 定义新库首次结构。应用使用 `ddl-auto=validate` 和 `sql.init.mode=never`；启动只校验结构。其他操作系统可使用等价的环境变量和 MySQL 客户端命令。
 
 <a id="reproduction-3-配置、导入及首次授权"></a>
 

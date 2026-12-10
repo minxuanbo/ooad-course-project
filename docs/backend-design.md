@@ -84,7 +84,7 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 DepartmentType只声明HEADQUARTERS/COMPANY/DEPARTMENT/PROJECT；结构化层级判断位于StructuredDepartmentService。源数据标识校验归infrastructure.excel，不再出现共享WorkbookImportPlanner导入service.structured的反向依赖。实体中的局部持久化保护不代表DDD领域对象，不能直接改名充当领域实现。
 
-当前RbacCatalog保存方法/路径、初始权限映射和固定K目录，两套实现须遵守同一契约；有效授权计算、人员保护及完整维护者计算不在目录类中。CurrentIdentity与请求能力快照不跨请求缓存授权，DDD仍须锁后读取最新事实。
+当前RbacCatalog保存方法/路径、初始权限映射和固定K目录，两套实现须遵守同一契约；有效授权计算、人员保护及完整维护者计算不在目录类中。CurrentIdentity与请求能力快照不跨请求缓存授权；R43仅缓存准入后的只读身份和权限投影，授权写入和缓存版本在 MySQL 同事务提交，Redis 不可用时回退读库。DDD仍须锁后读取最新事实。
 
 两种策略分别使用隔离数据库运行同一组契约。启动命令及专库条件见[后端说明](../backend/README.md)。
 
@@ -175,9 +175,9 @@ StructuredPersonnelAuthority集中角色级别与目标保护；StructuredDepart
 
 DomainPage<T>定义page、size、total、items，T必须为领域模型，应用服务转换为现有PageResult。query/count在同一快照、同一谓词；不能先分页候选后在Java过滤，导致total或合法候选错误。可授候选查询将级别/完整权限集合/污染系统条件转为NOT EXISTS等SQL，保存时重新加载完整目标和候选事实，由领域策略独立复验；不以查询SQL替代写业务规则。
 
-AuthorizationFacts应带完整相关链及每个对象的启用/同系统事实，再由AuthorizationPolicy计算；不能只返回SQL已判好的API列表、在领域层原样转发，冒称领域授权实现。事实查询可按当前用户和相关ID缩小数据，不全量读取万人授权图；字段仅供当前请求，禁止跨请求缓存有效结论。
+AuthorizationFacts应带完整相关链及每个对象的启用/同系统事实，再由AuthorizationPolicy计算；不能只返回SQL已判好的API列表、在领域层原样转发，冒称领域授权实现。事实查询可按当前用户和相关ID缩小数据，不全量读取万人授权图；字段仅供当前请求，禁止跨请求缓存有效结论；R43登记的身份与有效权限投影是唯一例外，且只保存通过准入后的视图，与准入使用同一只读事务快照，逐请求读取授权版本。
 
-关联装载由JPA适配层按批读取：角色权限集合每批最多32个角色、权限API集合每批最多128个权限、应用代理每批最多32项，避免千项计划权限逐项触发SQL。批处理只改变同一持久化上下文内的取数方式，仍保留空集合、停用项及外系统关联供领域判定；不增加二级缓存或跨请求授权缓存，也不省略预检查、Service门禁及写入锁后重鉴权。回归以真实MySQL统计SQL数量，并核对完整事实和撤权重读，不能仅以功能成功证明性能。
+关联装载由JPA适配层按批读取：角色权限集合每批最多32个角色、权限API集合每批最多128个权限、应用代理每批最多32项，避免千项计划权限逐项触发SQL。批处理只改变同一持久化上下文内的取数方式，仍保留空集合、停用项及外系统关联供领域判定；除R43登记的只读投影外，不增加二级缓存或跨请求授权缓存，也不省略预检查、Service门禁及写入锁后重鉴权。回归以真实MySQL统计SQL数量，并核对完整事实和撤权重读，不能仅以功能成功证明性能。
 
 日志的技术查询由共享 AuditQueryGateway 和 JpaAuditQueryGateway 提供，封装游标、指纹、快照及 JPA 投影。两套应用独立执行实际 API 和共同根的门禁，每一批重新授权。
 
@@ -271,7 +271,7 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 K校验必须看见本事务的待提交变更。适配器保存时同步完整关联；只有确实需要在写边界捕获约束或让后续K查询看见写入，才使用saveAndFlush，不额外裸flush。不能在未同步的JPA旧实体图上或独立事务中检查K。检索候选维护者可按页批量取事实，一人完整成立即可；不缓存“曾经有管理员”。最后保留者必须启用、直属可信根、有效基础级别5，且其一个人的有效API覆盖原17项K。
 
-读/写不把授权存入Bearer或跨请求缓存；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志继续独立REQUIRES_NEW及脱敏/去重，业务日志写失败不能改变授权结论。
+读/写不把授权存入Bearer；R43只缓存准入后的只读投影，读取同一数据库快照中的授权版本以隔离已提交变更；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志继续独立REQUIRES_NEW及脱敏/去重，业务日志写失败不能改变授权结论。
 
 可信根由来源映射及真实组织覆盖核实，不能按名称或任意null父节点挑选。两套实现跨所有相关写入口使用同一个锁点，防止两个事务各将对方视为最后维护者。
 
@@ -638,7 +638,7 @@ DDD：`DddManagementAccess`，领域仓储/模型及策略边界如下。
 
 [DDD SVG](design/class-ddd-application-identity.svg)
 
-两个Service均实现`ApplicationIdentityUseCase`。structured从当前适用角色和JPA仓储读取直接权限，DDD从领域仓储读取授权事实并由`ApplicationAuthorizationPolicy`筛选。`IdentityDirectoryGateway`与`ApiOperationCatalog`为共享端口。
+两套 Service 均实现 `ApplicationIdentityUseCase`。Structured 读取器从适用角色和 JPA 仓储核对直接权限，DDD 读取器从领域仓储装配授权事实并由 `ApplicationAuthorizationPolicy` 筛选。同一读事务读取授权版本，先校验授权再使用响应投影缓存。
 
 #### 应用配置（onboarding）
 
@@ -1030,9 +1030,9 @@ structured的规划器/Service直接核来源、账号与目录；DDD由InitialA
 
 #### 通用应用角色与短码投影（application-projection）
 
-structured的Service执行exportable筛选并投影角色/短码；DDD由ApplicationAuthorizationPolicy计算导出集合。未知/空授权错误契约相同，不重复失败时序。
+Structured 读取器从适用角色读取直接权限并检查可导出性，DDD 读取器由 `ApplicationAuthorizationPolicy` 计算导出集合。共同的入口鉴权、版本读取和投影缓存省略。
 
-源码：`service/structured/identity/StructuredApplicationIdentityService.java`的`view`；DDD：`DddApplicationIdentityService.view`。
+源码见 `StructuredApplicationViewReader.requireAccess` 和 `DddApplicationViewReader.requireAccess`。
 
 ![structured 通用应用角色与短码投影差异](design/sequence-application-projection-structured.png)
 

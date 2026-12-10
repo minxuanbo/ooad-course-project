@@ -377,16 +377,15 @@ async function applicationIdentityDiagram(ddd) {
   const collaborators = [
     { id: 'authentication', role: 'authentication', type: 'AuthenticationUseCase', operations: ['verify', 'requireForSystem'], x: 20, y: 105 },
     { id: 'tokens', role: 'tokens', type: 'IdentityTokenStore', operations: ['issueForSystem', 'requireForSystem', 'revoke'], x: 1470, y: 105 },
-    { id: 'repository', role: ddd ? 'authorization' : 'permissions',
-      type: ddd ? 'AuthorizationRepository' : 'PermissionJpaRepository',
-      operations: ddd ? ['facts'] : ['directPermissions'], x: 20, y: 415 },
+    { id: 'views', role: 'views',
+      type: ddd ? 'DddApplicationViewReader' : 'StructuredApplicationViewReader',
+      operations: ['requireAccess', 'view'], x: 20, y: 415 },
     { id: 'scope', role: ddd ? 'organizations' : 'scope',
       type: ddd ? 'OrganizationRepository' : 'StructuredDepartmentScopeService',
       operations: ddd ? ['trustedRoot'] : ['trustedRootId'], x: 20, y: 670 },
     { id: 'catalog', role: 'operations', type: 'ApiOperationCatalog', operations: ['find', 'loginPermission'], x: 1470, y: 415 },
-    { id: 'policy', role: ddd ? null : 'effective',
-      type: ddd ? 'ApplicationAuthorizationPolicy' : 'StructuredEffectivePermissionService',
-      operations: ddd ? ['exported'] : ['applicableRoleIds'], x: 1470, y: 670 },
+    { id: 'versions', role: 'versions', type: 'AuthorizationVersion',
+      operations: ['current'], x: 1470, y: 670 },
     { id: 'directory', role: 'directory', type: 'IdentityDirectoryGateway', operations: ['department', 'departments', 'users'], x: 645, y: 1030 },
   ]
   const fields = collaborators.filter(({ role }) => role).map(({ role, type }) => {
@@ -394,7 +393,7 @@ async function applicationIdentityDiagram(ddd) {
       throw Error(`身份类图字段失效：${service}.${role}`)
     return `- ${role}: ${type}`
   })
-  if (ddd && !serviceSource.includes('ApplicationAuthorizationPolicy.exported('))
+  if (ddd && !requireJava('DddApplicationViewReader').includes('ApplicationAuthorizationPolicy.exported('))
     throw Error(`身份类图策略调用失效：${service}`)
   const resultSource = requireJava('ApplicationIdentityResult')
   if (!resultSource.includes('Map<String, List<RbacCatalog.Route>> permissionApis') ||
@@ -435,7 +434,7 @@ async function applicationIdentityDiagram(ddd) {
   assertGeometry(boxes, edges)
   await emit(`class-${strategy.toLowerCase()}-application-identity`, svg(1990, 1280,
     `${strategy} · 通用应用身份类图`,
-    'Service实现八项身份用例；身份目录和操作目录为共享端口。图中保留与本模块相关的成员。',
+    'Service实现八项身份用例。投影读取器负责准入和装配，授权版本走共享端口。',
     edges.map(edge).join('') + boxes.map(box).join('')))
 }
 await applicationIdentityDiagram(false)

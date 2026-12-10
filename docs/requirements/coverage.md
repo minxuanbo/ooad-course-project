@@ -235,3 +235,10 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 - **TC-R38-A/B，启动与隔离配置。** 用实际 JAR 连接空隔离库启动两策略，均因缺表拒绝启动，启动后表数仍为零。配置守卫逐项对照正确库、非本地测试库、错误库名、自动 DDL、旧初始化和凭据。真实 MySQL 元数据检查预期 14 张表、核心关联外键与联合主键。Python 验收脚本拒绝试图覆盖数据源的 Spring 或 JVM 配置，敏感参数不输出。另有健康及 Prometheus 的真实 HTTP 断言。 [运行库守卫](../../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeDatabaseBoundaryTest.java) · [MySQL 元数据](../../backend/src/test/java/com/municipal/rbaccore/r38/R38JpaSchemaContractTest.java) · [隔离验收脚本](../../backend/scripts/tests/test_r38_accept_runtime.py) · [健康 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r38/R38ManagementHealthHttpTest.java)
 - **TC-R38-C，维护资料边界。** 通过原件哈希、课程来源目录与固定提交、证据记录和 Git 差异检查，确认资料可追溯。源码边界测试核对旧产物已移除、构建部署入口存在，真实导入测试比对来源文件摘要；原件留存和课程来源版本属于静态验收，不适用模拟 HTTP。 [工程产物边界](../../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeArtifactBoundaryTest.java) · [课程来源](../course-integration.md) · [资料来源](sources.md)
+
+### R43 · 高频读缓存
+
+- **TC-R43-A，命中、隔离和 TTL。** 同一版本的重复请求检查 Redis 命中，TTL 到期检查未命中。分别覆盖多个账号、同一账号的两个应用、同版本并行读取和角色继承写入后重算。 [有效权限缓存](../../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java) · [应用身份缓存](../../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java)
+- **TC-R43-B，回滚、并发和故障。** MySQL 同事务的版本读取覆盖并发撤权前后的读快照。暂停 Redis 连接并提交撤权，恢复原 Redis 后立即读到新权限。两个应用实例共享缓存与数据库，写入另一个实例后回读。暖缓存下的 RBAC2 违规写回滚并保留原版本及授权，解除规则后合法提交即时生效。 [有效权限缓存](../../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java) · [Redis 不可用](../../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheRedisUnavailableHttpTest.java)
+- **TC-R43-C，外部准入及冷暖基线。** 业务权限撤回、登录资格撤回及应用停用均使用真实管理写入口；覆盖旧令牌、新签发及两种策略。测量两条管理和三条外部读路径的等量冷暖 HTTP、命中、延迟及 ORM 查询。 [管理读基线](../../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheBaselineHttpTest.java) · [外部应用测试](../../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java) · [缓存策略](../cache-policy.md)
+- **TC-R43-D，业务调用量与选路。** 用真实管理端和课程端完成五类角色工作流。从 RBAC 后端的成功读请求计数识别反复调用的路径，并核对课程网关转发与直接门禁的区别。结合独立冷暖基线选择投影。 [业务工作流](../../frontend/e2e/r43-cache-workload.spec.mjs) · [抽样结果与复跑](../cache-policy.md#业务调用量抽样)

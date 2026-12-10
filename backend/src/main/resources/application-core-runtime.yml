@@ -15,10 +15,18 @@ spring:
     properties.hibernate.jdbc.time_zone: UTC
   web.resources.add-mappings: false
   jackson.deserialization.fail-on-unknown-properties: true
+  data.redis.host: ${REDIS_HOST:127.0.0.1}
+  data.redis.port: ${REDIS_PORT:6379}
+  data.redis.timeout: ${REDIS_TIMEOUT:500ms}
+  data.redis.connect-timeout: ${REDIS_CONNECT_TIMEOUT:500ms}
 server.port: ${PORT:8081}
 server.forward-headers-strategy: none
 app.audit.trusted-proxies: ${AUDIT_TRUSTED_PROXIES:}
 app.backend-strategy: ${APP_BACKEND_STRATEGY:structured}
+app.cache.namespace: ${APP_CACHE_NAMESPACE:rbac}
+app.cache.enabled: ${APP_CACHE_ENABLED:false}
+app.cache.ttl-seconds: ${APP_CACHE_TTL_SECONDS:60}
+management.health.redis.enabled: false
 app.identity.enabled: ${APP_IDENTITY_ENABLED:false}
 app.identity.allowed-origins: ${IDENTITY_ALLOWED_ORIGINS:}
 app.identity.issuer: ${IDENTITY_JWT_ISSUER:http://127.0.0.1:8081}

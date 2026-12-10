@@ -311,7 +311,7 @@ class R34ImportJpaContractTest {
                 + "WHERE d.name='总公司'",
             Integer.class));
     assertEquals(
-        19,
+        20,
         jdbc.queryForObject(
             "SELECT count(*) FROM information_schema.tables WHERE table_schema=DATABASE()",
             Integer.class));

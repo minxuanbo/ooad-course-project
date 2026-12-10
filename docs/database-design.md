@@ -363,7 +363,7 @@ role_department_rules 使用联合主键 (role_id, department_id)，两列分别
 
 ## 接入元数据支撑表
 
-以下两表使应用接入可在界面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。两份首次建库 SQL 共定义 19 张表；核心图保留六实体，物理模型包含全部支撑关系。
+以下两表使应用接入可在界面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。两份首次建库 SQL 共定义 20 张表；核心图保留六实体，物理模型包含全部支撑关系。
 
 ### application_profiles
 
@@ -387,3 +387,13 @@ role_department_rules 使用联合主键 (role_id, department_id)，两列分别
 | permission_roles | LONGTEXT | 否 | JSON字符串数组；指定哪些配置角色适用全局门禁 |
 
 联合主键(system_id,operation_id)、fk_operation_system、ck_operation_method、ck_operation_roles_json。permission_roles不是给人员授角色，不能代替课程对象范围；多operationId允许指向同一路由。运行每次读库，移除操作即404，无文件回退。已有权限/API只停用，接入操作元数据允许明确差量移除。
+
+
+### 授权缓存版本
+
+| 表 | 字段 | SQL 类型 | 约束及用途 |
+| --- | --- | --- | --- |
+| `authorization_cache_state` | `id` | `TINYINT` | 主键，固定为 1 |
+| `authorization_cache_state` | `version` | `CHAR(36)` | 非空。首次建库及授权表行变更时生成新的 UUID |
+
+人员、组织、应用、角色、权限、资源、授权关联、继承、RBAC2 约束、可信根导入来源和接入元数据的触发器在相同 MySQL 事务更新版本行。相关事务整体回滚时版本也回滚，授权日志不触发更新。读请求使用同一只读快照取版本及投影。该表及触发器随首次建库 SQL 创建。 [缓存策略](cache-policy.md)

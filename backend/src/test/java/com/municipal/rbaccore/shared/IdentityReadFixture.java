@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.ddd.application.identity.DddApplicationIdentityService;
+import com.municipal.rbaccore.service.ddd.application.identity.DddApplicationViewReader;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
 import com.municipal.rbaccore.service.ddd.domain.repository.*;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
@@ -13,6 +14,7 @@ import com.municipal.rbaccore.service.port.identity.*;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.security.*;
 import com.municipal.rbaccore.service.structured.identity.StructuredApplicationIdentityService;
+import com.municipal.rbaccore.service.structured.identity.StructuredApplicationViewReader;
 import com.municipal.rbaccore.service.structured.security.StructuredDepartmentScopeService;
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
 import java.util.List;
@@ -71,17 +73,18 @@ public abstract class IdentityReadFixture {
       entityUser.assignRole(entityRole);
       when(effective.activeRoleSources(entityUser))
           .thenReturn(Map.of(entityRole, Set.of(entityRole)));
+      ApiOperationCatalog operations = mock(ApiOperationCatalog.class);
       structured =
           new StructuredApplicationIdentityService(
               auth,
               tokens,
-              permissionRows,
-              effective,
+              () -> null,
+              new StructuredApplicationViewReader(userRows, permissionRows, effective, operations),
               systemRows,
               userRows,
               requests,
               directory,
-              mock(ApiOperationCatalog.class),
+              operations,
               scope);
 
       ApplicationSystem system = new ApplicationSystem(1L, SYSTEM, "外部应用", true);
@@ -108,17 +111,19 @@ public abstract class IdentityReadFixture {
       OrganizationRepository organizations = mock(OrganizationRepository.class);
       ApplicationSystemRepository systems = mock(ApplicationSystemRepository.class);
       when(systems.catalog()).thenReturn(List.of(system));
+      ApiOperationCatalog dddOperations = mock(ApiOperationCatalog.class);
       ddd =
           new DddApplicationIdentityService(
               auth,
               tokens,
-              authorization,
+              () -> null,
+              new DddApplicationViewReader(authorization, dddOperations),
               mock(UserRepository.class),
               systems,
               requests,
               organizations,
               directory,
-              mock(ApiOperationCatalog.class));
+              dddOperations);
     }
   }
 }

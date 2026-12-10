@@ -1,6 +1,5 @@
 package com.municipal.rbaccore.service.structured.auth;
 
-import cn.edu.xmu.clonefactory.util.CloneFactory;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
@@ -8,18 +7,19 @@ import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
 import com.municipal.rbaccore.service.port.auth.IdentityResult;
 import com.municipal.rbaccore.service.port.auth.LoginCommand;
 import com.municipal.rbaccore.service.port.auth.LoginResult;
+import com.municipal.rbaccore.service.port.cache.AuthorizationVersion;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.IdentityTokenStore;
 import com.municipal.rbaccore.service.port.security.PasswordHashing;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import com.municipal.rbaccore.service.port.security.RequestContext;
-import com.municipal.rbaccore.service.structured.security.StructuredDepartmentScopeService;
+import com.municipal.rbaccore.service.structured.security.StructuredAuthorizationSnapshotReader;
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
-import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 复用BCrypt、LOGIN_FAILED及Bearer外形，改接新账号和统一有效管理准入。 */
@@ -28,9 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class StructuredAuthenticationService implements AuthenticationUseCase {
   private final UserJpaRepository users;
-  private final StructuredPersonnelAuthority authority;
-  private final StructuredDepartmentScopeService scope;
   private final StructuredEffectivePermissionService permissions;
+  private final StructuredAuthorizationSnapshotReader snapshots;
+  private final AuthorizationVersion versions;
   private final PasswordHashing encoder;
   private final IdentityTokenStore identities;
   private final RequestContext requestContext;
@@ -42,7 +42,8 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
     if (!permissions.canEnter(user.getId())) {
       throw new BusinessException(403, "MANAGEMENT_ACCESS_DENIED", "该账号没有本权限系统的有效管理权限");
     }
-    return new LoginResult(identities.issue(user.getId()), identity(user), identities.expiresIn());
+    return new LoginResult(
+        identities.issue(user.getId()), snapshots.identity(user.getId(), null), identities.expiresIn());
   }
 
   /** 账号凭据验证复用于外部应用入口，但不在这里授予任何应用准入。 */
@@ -82,40 +83,21 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
   }
 
   /** 本人身份不额外要求人员查询权限。 */
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public IdentityResult me(String header) {
     CurrentIdentity current = require(header);
-    return identity(users.findById(current.id()).orElseThrow(BusinessException::unauthorized));
+    return snapshots.identity(current.id(), versions.current());
   }
 
   /** 跨已登记应用返回直接有效权限及来源角色，不补入未实际授予的祖先。 */
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public EffectivePermissionsResult myPermissions(String header) {
     CurrentIdentity current = require(header);
-    return permissions.permissionOverview(
-        users.findById(current.id()).orElseThrow(BusinessException::unauthorized),
-        scope.isGlobal(current));
+    return snapshots.permissions(current.id(), versions.current());
   }
 
   /** 保留既有退出端点行为，不创建新的认证流程。 */
   public void logout(String header) {
     identities.revoke(header);
-  }
-
-  /** 课程映射器复制同名字段，关系派生字段在事务内显式补充。 */
-  private IdentityResult identity(UserEntity user) {
-    IdentityResult result = CloneFactory.copy(new IdentityResult(), user);
-    result.setEnabled(user.isEnabled());
-    result.setDepartmentName(user.getDepartment().getName());
-    result.setManagementLevel(authority.level(user));
-    result.setRoutes(
-        permissions.routes(user.getId()).stream()
-            .sorted(
-                java.util.Comparator.comparing(RbacCatalog.Route::path)
-                    .thenComparing(RbacCatalog.Route::method))
-            .toList());
-    result.setGlobalScope(
-        scope.isGlobal(
-            new CurrentIdentity(user.getId(), user.getUsername(), user.getDepartment().getId())));
-    result.setDepartmentId(user.getDepartment().getId());
-    return result;
   }
 }

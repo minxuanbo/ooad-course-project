@@ -2416,81 +2416,44 @@
     {
       "id": "application-projection",
       "title": "通用应用角色与短码投影",
-      "source": "service/structured/identity/StructuredApplicationIdentityService.java",
-      "anchor": "view(",
-      "dddSource": "DddApplicationIdentityService",
-      "dddAnchor": "view",
+      "source": "service/structured/identity/StructuredApplicationViewReader.java",
+      "anchor": "requireAccess(",
+      "dddSource": "DddApplicationViewReader",
+      "dddAnchor": "requireAccess",
       "structured": {
         "lifelines": [
-          "service: StructuredApplicationIdentityService",
-          "permissions: PermissionJpaRepository",
-          "effective: StructuredEffectivePermissionService"
+          "views: StructuredApplicationViewReader",
+          "users: UserJpaRepository",
+          "effective: StructuredEffectivePermissionService",
+          "permissions: PermissionJpaRepository"
         ],
         "calls": [
-          [
-            0,
-            1,
-            "view 的差异片段"
-          ],
-          [
-            1,
-            3,
-            "roleIds = applicableRoleIds(id)"
-          ],
-          [
-            1,
-            2,
-            "direct = directPermissions(id, roleIds, Set.of(system))"
-          ],
-          [
-            1,
-            1,
-            "exportable(permission)"
-          ]
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "exportable展示短码遍历中的筛选；角色权限ID及API事实各自再遍历。",
-              "Service从适用角色中保留贡献本应用有效权限的角色。"
-            ]
-          }
+          [0, 1, "access = requireAccess(id, system)"],
+          [1, 2, "user = findById(id)"],
+          [1, 3, "roleSources = activeRoleSources(user)"],
+          [1, 4, "direct = directPermissions(id, applicableRoles, systems)"],
+          [1, 1, "exportable(permission)"]
         ],
         "loops": [
           {
-            "first": 3,
-            "last": 3,
-            "text": "[逐个直接权限核对是否可导出]"
+            "first": 4,
+            "last": 4,
+            "text": "[逐个直接权限检查应用、资源和映射状态]"
           }
         ]
       },
       "ddd": {
         "lifelines": [
-          "service: DddApplicationIdentityService",
+          "views: DddApplicationViewReader",
           "authorization: AuthorizationRepository",
           "ApplicationAuthorizationPolicy"
         ],
         "calls": [
-          [
-            0,
-            1,
-            "view 的差异片段"
-          ],
-          [
-            1,
-            2,
-            "facts = facts(User.Key(id))"
-          ],
-          [
-            1,
-            3,
-            "direct = exported(facts, system)"
-          ]
+          [0, 1, "access = requireAccess(id, system)"],
+          [1, 2, "facts = facts(User.Key(id))"],
+          [1, 3, "direct = exported(facts, system)"]
         ],
-        "meta": [
-          3
-        ]
+        "meta": [3]
       }
     },
     {

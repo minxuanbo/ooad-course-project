@@ -133,6 +133,7 @@ public abstract class PersonnelManagementHttpFixture {
             "authorization_logs",
             "bootstrap_receipts",
             "import_sources",
+            "role_inheritance",
             "user_roles",
             "role_permissions",
             "permission_apis",
