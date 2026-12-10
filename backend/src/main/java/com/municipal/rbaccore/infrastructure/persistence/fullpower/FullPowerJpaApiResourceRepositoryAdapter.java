@@ -2,6 +2,7 @@ package com.municipal.rbaccore.infrastructure.persistence.fullpower;
 
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApiResourceEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.JpaWriteErrors;
 import com.municipal.rbaccore.service.fullpower.domain.model.*;
 import com.municipal.rbaccore.service.fullpower.domain.repository.ApiResourceRepository;
 import java.util.Optional;
@@ -50,11 +51,17 @@ public class FullPowerJpaApiResourceRepositoryAdapter implements ApiResourceRepo
         page -> page.stream().map(FullPowerJpaDomainMapper::api).toList());
   }
 
-  /** API启停不会破坏已经保存的权限关联。 */
+  /** API 启停保留权限关联，事务刷新在原有冲突转译边界内执行。 */
   @Override
   public ApiResource save(ApiResource api) {
-    ApiResourceEntity row = rows.findById(api.id()).orElseThrow();
-    row.setEnabled(api.enabled());
-    return FullPowerJpaDomainMapper.api(row);
+    return JpaWriteErrors.persist(
+        "资源",
+        true,
+        () -> {
+          ApiResourceEntity row = rows.findById(api.id()).orElseThrow();
+          row.setEnabled(api.enabled());
+          rows.flush();
+          return FullPowerJpaDomainMapper.api(row);
+        });
   }
 }
