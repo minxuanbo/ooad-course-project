@@ -1,112 +1,71 @@
-# 高频读缓存策略（Task 15 / R43）
+# 高频读缓存（Task 15 / R43）
 
-本页记录 RBAC 管理端与外部身份入口的高频读缓存：选中哪些接口、键和版本如何组成、写入后如何失效、Redis 不可用时如何降级，以及本机隔离 Redis 的复跑证据。缓存默认关闭，只有显式设置 `APP_CACHE_ENABLED=true` 才启用。
+缓存默认关闭。开启前需使用完整的首次建库 SQL 建立版本表、初始行及全部相关触发器。使用早期结构的旧库继续保持关闭。`APP_CACHE_ENABLED=true` 时，Structured 与 DDD 通过 Spring Cache 把已通过准入的身份与权限投影保存在 Redis。
 
-## 选路依据
+## 入口与工作负载
 
-按页面初始化和外部应用逐请求门禁的调用形态，先用同一数据与请求量采集冷、暖基线，再选路。以下接口每次页面进入或每次外部业务请求都会读取，且结果由角色继承、部门范围和启用状态共同派生：
-
-| 接口 | 用途 | 策略 |
+| 入口 | 业务调用场景 | 缓存命名空间 |
 | --- | --- | --- |
-| `GET /api/me` | 管理端本人身份、动态路由、管理级别和全局范围 | Structured / DDD |
-| `GET /api/me/permissions` | 管理端跨应用有效权限并集与来源角色 | Structured / DDD |
-| `GET /auth/me` | 外部应用身份、角色编码、短权限码和 API 映射 | Structured / DDD |
-| `GET /auth/permissions/{permission}` | 外部应用单权限门禁 | Structured / DDD |
-| `GET /auth/api-permissions/{operationId}` | 外部应用按操作标识门禁 | Structured / DDD |
+| `GET /api/me` | 管理端导航、回到工作区和重新核验会话 | `rbac-identity` |
+| `GET /api/me/permissions` | 「我的权限」页面打开或刷新 | `rbac-permissions` |
+| `GET /auth/me` | 外部应用读取统一主体、角色和权限投影 | `rbac-application-identity` |
+| `GET /auth/permissions/{permission}` | 外部应用按权限短码执行业务准入 | `rbac-application-identity` |
+| `GET /auth/api-permissions/{operationId}` | 外部应用按操作标识执行业务准入 | `rbac-application-identity` |
 
-页面列表、审计、角色/部门分页与人员详情不进入缓存：请求参数组合多、增长快、单次访问稀疏，缓存收益低于失效成本。
+基线从管理端会话与个人权限查询、课程身份与两类门禁三个入口场景构造。用相同虚构账号和相同 MySQL 数据，每条路径分别执行 30 次冷 HTTP 和 30 次暖 HTTP。冷相位每次请求前只清理本测试的对应缓存，暖相位先预热一次，随后才开始计数。该工作负载用于复跑同等请求量，生产流量分布仍待抽样。此前的课程接入日志显示业务读取主要访问 `/auth/me`，已有 `/api/me` 查询负载记录。匿名探活请求应排除在调用频率统计之外。 [课程调用记录](history/verification/release-evidence.md) · [管理读取负载](history/verification/ui-performance-evidence.md)
 
-## 键与作用域
+列表、审计及按多个筛选条件分页的接口仍从数据库读取。登录和退出不使用身份投影缓存。外部目录的权限判断也复用当前事务内已通过准入的应用投影，目录结果每次实时查询。
 
-Spring Cache 命名空间与固定值类型：
+## 版本、键与授权
 
-| 命名空间 | 值类型 | 键组成 |
-| --- | --- | --- |
-| `rbac-identity` | `IdentityResult` | `版本 + ":u" + 人员ID` |
-| `rbac-permissions` | `EffectivePermissionsResult` | `版本 + ":u" + 人员ID` |
-| `rbac-application-identity` | `ApplicationIdentityResult` | `版本 + ":u" + 人员ID + ":s" + 应用短码` |
-
-物理键为 `rbac:cache:<命名空间>:<键>`，共享版本保存在 `rbac:cache:version`。版本、人员和应用共同隔离作用域；组织范围、全局标记和继承来源已包含在人员投影内，随人员当前部门与角色链重算。
-
-命中条件：调用方已通过上文请求级准入；Redis 中存在与当前共享版本、人员编号和环境短码一致的未过期键；读取与反序列化成功。任一条件不成立即按未命中查询数据库。
-
-## 请求级准入
-
-缓存只保存**准入检查之后**的投影。每次请求仍执行：
-
-1. Bearer 令牌受众与签发者校验；
-2. 账号存在且启用；
-3. 管理端有效 RBAC 登录，或外部应用已登记、启用、CONNECTED 且账号有目标应用登录资格；
-4. 外部目录与操作门禁：令牌、应用和账号每请求重验；`/auth/api-permissions/{operationId}` 每次重读操作元数据，`/auth/me` 等返回的路由集合来自当前授权投影（写提交后失效，故下一请求按新状态判断）。
-
-缓存命中不会跳过上述检查。Meter 计数 `rbac.cache.requests{cache,result}` 区分 `hit`、`miss`、`error`。
-
-## 失效与 TTL
-
-- 任一成功（HTTP <400）的非 `GET/HEAD/OPTIONS` 业务写请求完成后，`CacheInvalidationInterceptor` 在 Controller 返回（业务事务已提交）后推进 `rbac:cache:version`。登录、退出只改进程内会话，不推进版本，避免每次登录清空全部用户快照；失败响应不推进。下一读请求使用新版本，旧键只等 TTL 回收。
-- 失效按版本整体推进，不按业务表逐项登记；写频率远低于读频率，换取不遗漏人员和角色继承、部门挂载、应用启停、权限映射等全部写入口。
-- 多实例共享同一 Redis 版本号；任一实例成功写后推进，其他实例下一请求即失效。角色继承、应用启停、权限映射等写入口都通过同一 MVC 失效点覆盖。
-- 键在写入时带 TTL，默认 `60` 秒（`APP_CACHE_TTL_SECONDS`）。TTL 同时兜底写后推进失败或 Redis 短暂不可用后恢复的场景。
-- 同一版本内的并发读共享同一快照；版本在方法调用前捕获，旧快照回写落在旧版本键，不会覆盖新版本。
-
-## Redis 不可用时
-
-启用缓存但 Redis 连接失败时：
-
-- 版本读取失败返回本次调用独有的负数版本，键生成不抛错且不可能命中旧快照；
-- 读取、写入、删除和命名空间清理均捕获连接与序列化异常；
-- 按未命中执行真实数据库查询，响应成功，不把缓存故障转成业务错误；应用与账号准入仍逐请求执行；
-- 连接/读取超时默认 `500ms`，可在 `application-core-runtime.yml` 通过 `REDIS_TIMEOUT`、`REDIS_CONNECT_TIMEOUT` 覆盖。
-- 缓存是可选加速层，`management.health.redis.enabled=false`，Redis 故障不会让健康检查变红导致编排器重启服务；命中率、未命中率和故障次数通过 `rbac.cache.requests{cache,result}` 指标观察。
+- MySQL 首次建库创建单行 `authorization_cache_state`，授权相关表和接入元数据的触发器在原写事务更新版本 UUID。事务提交后版本与授权同时可见，回滚时两者同时撤回。RBAC2 规则、角色继承、部门、可信根导入来源及账号变更也走该版本。授权日志不更新版本。
+- 两套实现的授权投影读取使用 `REPEATABLE_READ`。版本和授权数据来自同一个 MySQL 快照，在途请求只会访问或写回该快照对应的键，撤权提交后开始的请求读取新键。
+- 每次请求实时校验令牌和账号状态。管理端核对当前登录资格。外部端核对应用状态，并在 Redis 查询前重新确认本应用当前的有效授权和已配置的登录资格。成功后才读取或装配权限投影。
+- Redis 键为 `<前缀>:cache:<命名空间>:<MySQL 版本>:u<人员 ID>`，外部投影另含 `:s<应用短码>`。默认前缀 `rbac` 可用 `APP_CACHE_NAMESPACE` 区分，Redis 中仅存对应投影。重新建库的初始 UUID 也隔离旧库键。
+- Redis 连接或解码失败时跳过缓存结果，按当前 MySQL 快照装配。故障恢复后仍按 MySQL 当前版本查键。TTL 默认 60 秒，由 `APP_CACHE_TTL_SECONDS` 配置，用于回收缓存键。
+- 默认 Redis 连接和读取超时为 500 ms，可通过 `REDIS_CONNECT_TIMEOUT` 和 `REDIS_TIMEOUT` 修改。独立指标 `rbac.cache.requests{cache,result}` 计数命中、未命中、读取错误。Redis 不纳入服务存活检查。
 
 ## 本机复跑
 
-环境：本机 MySQL 9.6（`127.0.0.1:3307`，六个隔离测试库）、Windows Redis 5.0.14.1（`127.0.0.1:6380`，独立数据目录、关闭持久化）、Maven 3.8.5，Structured 与 DDD 分别运行。
+使用首次建库 SQL 的本机隔离 MySQL。按照现有后端测试配置设置 `RBAC_CORE_USER_TEST_DB_URL`、`RBAC_CORE_RESOURCE_TEST_DB_URL`、`RBAC_CORE_ROLE_TEST_DB_URL`、`RBAC_CORE_TEST_DB_USER` 和 `RBAC_CORE_TEST_DB_PASSWORD`。启动只在回环监听、关闭持久化的一次性 Redis，将其端口写入 `RBAC_CACHE_REDIS_PORT`。
 
-```bash
-# 隔离 Redis（工作目录自选，不提交二进制）
-redis-server --port 6380 --bind 127.0.0.1 --dir <临时目录> --save "" --appendonly no
-
-# 缓存行为、隔离、TTL、并发、写后失效、跨实例版本
-RBAC_CORE_USER_TEST_DB_URL='jdbc:mysql://127.0.0.1:3307/rbac_core_t11_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC' \
-RBAC_CORE_TEST_DB_USER=root RBAC_CORE_TEST_DB_PASSWORD= \
-APP_BACKEND_STRATEGY=structured|ddd \
-mvn -Dtest=R43EffectivePermissionCacheHttpTest test
-
-# 外部应用身份缓存
-RBAC_CORE_RESOURCE_TEST_DB_URL='jdbc:mysql://127.0.0.1:3307/rbac_core_t07_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC' \
-RBAC_CORE_TEST_DB_USER=root RBAC_CORE_TEST_DB_PASSWORD= \
-APP_BACKEND_STRATEGY=structured|ddd \
-mvn -Dtest=R43ApplicationIdentityCacheHttpTest test
-
-# Redis 不可用时回退
-... mvn -Dtest=R43CacheRedisUnavailableHttpTest test
-
-# 冷暖基线（结果写入 backend/target/cache-baseline.json）
-... mvn -Dtest=R43CacheBaselineHttpTest test
+```powershell
+# 在仓库根设置一次性 Redis 的实际端口，再从 backend 执行。
+$env:RBAC_CACHE_REDIS_PORT = '6380'
+$selectors = 'R43EffectivePermissionCacheHttpTest,R43ApplicationIdentityCacheHttpTest,R43CacheRedisUnavailableHttpTest,R43CacheBaselineHttpTest,R42RoleConstraintHttpTest'
+Push-Location backend
+try {
+    foreach ($strategy in 'structured','ddd') {
+        $env:APP_BACKEND_STRATEGY = $strategy
+        mvn "-Dtest=$selectors" '-Djacoco.skip=true' test
+        if ($LASTEXITCODE -ne 0) { throw "R43/R42 verification failed for $strategy" }
+        Copy-Item target/cache-baseline.json "target/cache-baseline-$strategy.json"
+        Copy-Item target/cache-external-baseline.json "target/cache-external-baseline-$strategy.json"
+    }
+} finally {
+    Pop-Location
+}
 ```
 
-未启动 Redis 时，缓存行为用例通过 JUnit assumption 跳过；默认回归（`APP_CACHE_ENABLED=false`）不需要 Redis。
+用例只接受回环地址，使用随机命名空间，清理仅扫描本次测试的键。未选择 Redis 端口时仅跳过 Redis 命中相关用例，持续连接失败和 MySQL 版本回滚仍可验证。基线的 `queriesPerRequest` 来自 Hibernate 语句计数，包含每次缓存读取的授权版本查询，命中率以 30 次计时请求为分母。
 
-## 采集结果（2026-12-10，本机隔离环境）
+## 本机冷暖测量
 
-同一数据库、同一账号、同一 30 次请求序列；冷相位每次请求前清空 Redis，暖相位先填充再重复读取。`queries` 来自 Hibernate `prepareStatementCount`，包含令牌、账号和准入查询。
+JDK 21、MySQL 8.4.8 和 Redis 7.0.15。表中耗时为 HTTP 毫秒数，统计包含真实准入和数据库授权版本。每个相位包含 30 次请求，冷命中率 0%，暖命中率 100%。
 
-| 策略 | 接口 | 相位 | 命中率 | 查询/请求 | 平均 ms | P50 ms | P95 ms |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Structured | `/api/me/permissions` | 冷 | 0% | 13.0 | 56.6 | 53.3 | 84.7 |
-| Structured | `/api/me/permissions` | 暖 | 100% | 5.0 | 26.2 | 26.0 | 33.3 |
-| Structured | `/api/me` | 冷 | 0% | 11.0 | 42.0 | 40.7 | 56.7 |
-| Structured | `/api/me` | 暖 | 100% | 5.0 | 22.4 | 21.6 | 31.7 |
-| DDD | `/api/me/permissions` | 冷 | 0% | 15.0 | 51.0 | 48.7 | 65.8 |
-| DDD | `/api/me/permissions` | 暖 | 100% | 9.0 | 24.6 | 24.7 | 30.3 |
-| DDD | `/api/me` | 冷 | 0% | 14.0 | 35.3 | 36.0 | 42.5 |
-| DDD | `/api/me` | 暖 | 100% | 9.0 | 23.1 | 22.2 | 31.3 |
+| 策略 | 请求 | SQL/请求 冷→暖 | 平均 ms 冷→暖 | P50 ms 冷→暖 | P95 ms 冷→暖 |
+| --- | --- | --- | --- | --- | --- |
+| Structured | `/api/me` | 12.00 → 6.00 | 20.93 → 11.48 | 20.57 → 11.13 | 27.61 → 14.53 |
+| Structured | `/api/me/permissions` | 14.00 → 6.00 | 26.48 → 13.68 | 24.41 → 13.57 | 35.73 → 16.24 |
+| Structured | `/auth/me` | 10.00 → 9.00 | 20.58 → 26.12 | 20.05 → 25.42 | 25.39 → 31.28 |
+| Structured | `/auth/permissions/MTR` | 12.00 → 11.00 | 29.90 → 26.91 | 28.83 → 23.93 | 38.96 → 62.42 |
+| Structured | `/auth/api-permissions/createTerm` | 13.00 → 12.00 | 32.15 → 29.40 | 30.66 → 26.04 | 38.97 → 62.45 |
+| DDD | `/api/me` | 15.00 → 10.00 | 22.27 → 11.28 | 20.42 → 10.80 | 32.32 → 15.40 |
+| DDD | `/api/me/permissions` | 16.00 → 10.00 | 24.42 → 14.82 | 22.50 → 14.11 | 27.45 → 18.88 |
+| DDD | `/auth/me` | 11.00 → 11.00 | 25.23 → 23.70 | 23.11 → 22.92 | 36.46 → 29.24 |
+| DDD | `/auth/permissions/MTR` | 13.00 → 13.00 | 26.95 → 20.37 | 24.80 → 19.97 | 31.78 → 27.01 |
+| DDD | `/auth/api-permissions/createTerm` | 14.00 → 14.00 | 27.07 → 21.26 | 25.34 → 20.37 | 36.07 → 26.28 |
 
-阈值以采集基线为准并写进用例：暖相位命中率 ≥95%、冷相位命中率 0%、暖相位每请求查询数严格低于冷相位。实测暖命中率 100%；Structured 每请求查询减少 8 条（`/api/me/permissions`）和 6 条（`/api/me`），DDD 各减少 6 条和 5 条。暖相位保留的 5–9 条查询是逐请求令牌、账号状态和准入检查，不随缓存跳过。延迟为单机短样本，只作相对比较，不作为部署 SLA。
+两个管理入口的暖读减少数据库查询。Structured 的外部暖读各减少一条查询，DDD 仍需读取相同的领域事实以完成当次准入，查询数与冷读相同。耗时来自单机短样本，生产命中率和延迟需结合业务流量确认。
 
-## 已验证与未验证
-
-已在本机隔离 MySQL 与 Redis 验证：miss/hit、TTL 过期、写提交后失效、撤权直接改库后命中与写后重算、角色继承变更与应用停用后下一请求生效、人员与缓存键隔离、同版本 8 并发读、跨实例共享版本推进、Redis 连接拒绝时回退、Structured 与 DDD 双策略、冷暖命中率/延迟/查询负载基线。
-
-直接绕过应用写入口修改数据库不会推进版本，旧快照最多保留一个 TTL；这不是应用内的撤权路径。未验证：多进程真实部署下的网络分区与恢复抖动、Redis Sentinel/Cluster、长期 TTL 与内存上限、生产流量下的延迟分布。#73 的 RBAC2 规则变更尚未合入 `main`，其集成验收待 Task 11 合入后补跑。部署启用前需在目标栈增加 Redis 服务并设置 `APP_CACHE_ENABLED`、`REDIS_HOST`、`REDIS_PORT`、`APP_CACHE_TTL_SECONDS`。
+验证结果见[测试与验收](testing-acceptance.md#task15-redis-cache)。网络分区、Redis Sentinel/Cluster、生产命中率和内存上限属于后续运行环境验证。

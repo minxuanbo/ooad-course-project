@@ -23,6 +23,7 @@ server.port: ${PORT:8081}
 server.forward-headers-strategy: none
 app.audit.trusted-proxies: ${AUDIT_TRUSTED_PROXIES:}
 app.backend-strategy: ${APP_BACKEND_STRATEGY:structured}
+app.cache.namespace: ${APP_CACHE_NAMESPACE:rbac}
 app.cache.enabled: ${APP_CACHE_ENABLED:false}
 app.cache.ttl-seconds: ${APP_CACHE_TTL_SECONDS:60}
 management.health.redis.enabled: false

@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: 市政公司统一权限管理系统 API
-  version: 1.14.1
-  description: structured/DDD共享39项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
+  version: 1.15.0
+  description: Structured 与 DDD 共用45项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
 servers:
 - url: /
   description: 同源部署；路径已包含/api，避免重复拼接
@@ -395,7 +395,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: 数据冲突或写后失去最后完整维护者；全回滚
+          description: 数据冲突或写后失去最后完整维护者；全回滚。违反已保存授权规则时返回 RBAC_CONSTRAINT_VIOLATION。已读角色集合发生变化时返回 USER_ROLES_CHANGED。
           content:
             application/json:
               schema:
@@ -917,7 +917,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: 数据冲突或写后失去最后完整维护者；全回滚
+          description: 数据冲突或写后失去最后完整维护者；全回滚。违反已保存授权规则时返回 RBAC_CONSTRAINT_VIOLATION。
           content:
             application/json:
               schema:
@@ -1026,7 +1026,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: 数据冲突或写后失去最后完整维护者；全回滚
+          description: 数据冲突或写后失去最后完整维护者；全回滚。违反已保存授权规则时返回 RBAC_CONSTRAINT_VIOLATION。
           content:
             application/json:
               schema:
@@ -1048,6 +1048,224 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RoleParentsDTO'
+  /api/role-constraints:
+    get:
+      operationId: listRoleConstraints
+      tags:
+        - 角色与权限
+      summary: 查看授权约束
+      description: 返回当前规则分页和注册的可用规则类型。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleConstraintPageVOResponse'
+        '400':
+          description: 输入无效或规则成员不匹配
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 可信身份无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 实际接口权限不足或不具备可信根有效五级
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 安全内部错误，可按 requestId 追踪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-management-scope: trusted-root-level-5
+      x-initial-permission-code: rbac.roles.constraints.read
+      x-maintenance-member: false
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+    post:
+      operationId: createRoleConstraint
+      tags:
+        - 角色与权限
+      summary: 新增授权约束
+      description: 根锁后重验授权。规则需符合当前完整配置。
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleConstraintVOResponse'
+        '400':
+          description: 输入无效或规则成员不匹配
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 可信身份无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 实际接口权限不足或不具备可信根有效五级
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 授权约束冲突 RBAC_CONSTRAINT_VIOLATION，或写后失去最后维护者，事务回滚
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 安全内部错误，可按 requestId 追踪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-management-scope: trusted-root-level-5
+      x-initial-permission-code: rbac.roles.constraints.create
+      x-maintenance-member: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleConstraintDTO'
+  /api/role-constraints/{id}:
+    put:
+      operationId: replaceRoleConstraint
+      tags:
+        - 角色与权限
+      summary: 整体替换授权约束
+      description: 冲突时保留当前规则。
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleConstraintVOResponse'
+        '400':
+          description: 输入无效或规则成员不匹配
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 可信身份无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 实际接口权限不足或不具备可信根有效五级
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 规则不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 授权约束冲突 RBAC_CONSTRAINT_VIOLATION，或写后失去最后维护者，事务回滚
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 安全内部错误，可按 requestId 追踪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-management-scope: trusted-root-level-5
+      x-initial-permission-code: rbac.roles.constraints.write
+      x-maintenance-member: false
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleConstraintDTO'
+    delete:
+      operationId: deleteRoleConstraint
+      tags:
+        - 角色与权限
+      summary: 移除授权约束
+      description: 保留已有的员工角色、角色权限和继承关系。
+      responses:
+        '204':
+          description: 已移除
+        '400':
+          description: 输入无效或规则成员不匹配
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 可信身份无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 实际接口权限不足或不具备可信根有效五级
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 规则不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 授权约束冲突 RBAC_CONSTRAINT_VIOLATION，或写后失去最后维护者，事务回滚
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 安全内部错误，可按 requestId 追踪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-management-scope: trusted-root-level-5
+      x-initial-permission-code: rbac.roles.constraints.remove
+      x-maintenance-member: false
+      parameters:
+        - $ref: '#/components/parameters/Id'
   /api/systems:
     get:
       operationId: listSystems
@@ -2563,7 +2781,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: 编码冲突或最后维护者保护，整次事务回滚
+          description: 编码冲突或最后维护者保护，整次事务回滚。违反已保存授权规则时返回 RBAC_CONSTRAINT_VIOLATION。
           content:
             application/json:
               schema:
@@ -3875,6 +4093,148 @@ components:
       - message
       - data
       - requestId
+    RoleConstraintDTO:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        relation:
+          type: string
+          enum:
+            - USER_ROLE
+            - ROLE_PERMISSION
+        type:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{0,39}$
+          description: 当前内置 CARDINALITY、MUTEX 和 COREQUISITE，类型可注册扩展。
+        memberIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+          minItems: 1
+          maxItems: 64
+          uniqueItems: true
+        requiredIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+          maxItems: 64
+          uniqueItems: true
+        minimum:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          maximum: 64
+        maximum:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          maximum: 64
+      required:
+        - name
+        - relation
+        - type
+        - memberIds
+    RoleConstraintVO:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        definition:
+          $ref: '#/components/schemas/RoleConstraintDTO'
+      required:
+        - id
+        - definition
+    RoleConstraintTypeVO:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{0,39}$
+          description: 当前内置 CARDINALITY、MUTEX 和 COREQUISITE，类型可注册扩展。
+        name:
+          type: string
+        bounds:
+          type: boolean
+        prerequisites:
+          type: boolean
+      required:
+        - code
+        - name
+        - bounds
+        - prerequisites
+    RoleConstraintPageVO:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleConstraintVO'
+        types:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleConstraintTypeVO'
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+      required:
+        - items
+        - types
+        - total
+    RoleConstraintVOResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          const: OK
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/RoleConstraintVO'
+        requestId:
+          type: string
+      required:
+        - code
+        - message
+        - data
+        - requestId
+    RoleConstraintPageVOResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          const: OK
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/RoleConstraintPageVO'
+        requestId:
+          type: string
+      required:
+        - code
+        - message
+        - data
+        - requestId
     Error:
       type: object
       additionalProperties: false
@@ -3898,6 +4258,7 @@ components:
           - DEPARTMENT_NOT_EMPTY
           - ROLE_AVAILABILITY_IN_USE
           - ROLE_INHERITANCE_CYCLE
+          - RBAC_CONSTRAINT_VIOLATION
           - USER_ROLES_CHANGED
           - DEPARTMENT_NAME_CONFLICT
           - APPLICATION_CODE_CONFLICT

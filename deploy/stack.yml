@@ -51,6 +51,9 @@ services:
       APP_CACHE_TTL_SECONDS: ${APP_CACHE_TTL_SECONDS:-60}
       REDIS_HOST: ${REDIS_HOST:-redis}
       REDIS_PORT: ${REDIS_PORT:-6379}
+      APP_CACHE_NAMESPACE: ${APP_CACHE_NAMESPACE:-rbac}
+      REDIS_TIMEOUT: ${REDIS_TIMEOUT:-500ms}
+      REDIS_CONNECT_TIMEOUT: ${REDIS_CONNECT_TIMEOUT:-500ms}
       RBAC_CORE_DB_URL: jdbc:mysql://mysql:3306/rbac_core?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&useSSL=false
       RBAC_CORE_DB_USER: rbac
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/

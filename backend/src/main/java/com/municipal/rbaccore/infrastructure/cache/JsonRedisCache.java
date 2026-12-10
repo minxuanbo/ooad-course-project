@@ -3,10 +3,13 @@ package com.municipal.rbaccore.infrastructure.cache;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Callable;
 import org.springframework.cache.Cache;
 import org.springframework.cache.support.SimpleValueWrapper;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 /**
@@ -16,7 +19,9 @@ import org.springframework.data.redis.core.StringRedisTemplate;
  * 不把缓存故障传递为业务错误。
  */
 public class JsonRedisCache implements Cache {
-  private static final String ROOT_PREFIX = "rbac:cache:";
+  private static final int CLEAR_BATCH_SIZE = 100;
+
+  private final String prefix;
 
   private final String name;
   private final Class<?> valueType;
@@ -27,12 +32,14 @@ public class JsonRedisCache implements Cache {
 
   /** 命名空间、目标类型和 TTL 在装配时固定，业务键只描述作用域与版本。 */
   public JsonRedisCache(
+      String namespace,
       String name,
       Class<?> valueType,
       StringRedisTemplate redis,
       ObjectMapper mapper,
       Duration ttl,
       MeterRegistry meters) {
+    this.prefix = namespace + ":cache:" + name + ":";
     this.name = name;
     this.valueType = valueType;
     this.redis = redis;
@@ -62,8 +69,13 @@ public class JsonRedisCache implements Cache {
         record("miss");
         return null;
       }
+      Object value = mapper.readValue(json, valueType);
+      if (value == null) {
+        record("error");
+        return null;
+      }
       record("hit");
-      return new SimpleValueWrapper(mapper.readValue(json, valueType));
+      return new SimpleValueWrapper(value);
     } catch (Exception exception) {
       record("error");
       return null;
@@ -124,10 +136,18 @@ public class JsonRedisCache implements Cache {
   /** 清理整个命名空间，供运维或测试显式重置使用。 */
   @Override
   public void clear() {
-    try {
-      Set<String> keys = redis.keys(ROOT_PREFIX + name + ":*");
-      if (keys != null && !keys.isEmpty()) {
-        redis.delete(keys);
+    ScanOptions options = ScanOptions.scanOptions().match(prefix + "*").count(CLEAR_BATCH_SIZE).build();
+    try (Cursor<String> cursor = redis.scan(options)) {
+      List<String> batch = new ArrayList<>(CLEAR_BATCH_SIZE);
+      while (cursor.hasNext()) {
+        batch.add(cursor.next());
+        if (batch.size() == CLEAR_BATCH_SIZE) {
+          redis.delete(batch);
+          batch.clear();
+        }
+      }
+      if (!batch.isEmpty()) {
+        redis.delete(batch);
       }
     } catch (RuntimeException exception) {
       // 清理失败依赖 TTL 回收。
@@ -136,7 +156,7 @@ public class JsonRedisCache implements Cache {
 
   /** 稳定键包含命名空间、调用方版本与作用域，实例之间共享同一份 Redis。 */
   private String storageKey(Object key) {
-    return ROOT_PREFIX + name + ":" + key;
+    return prefix + key;
   }
 
   /** 按命名空间记录命中、未命中与故障，供基线采集和部署监控读取。 */

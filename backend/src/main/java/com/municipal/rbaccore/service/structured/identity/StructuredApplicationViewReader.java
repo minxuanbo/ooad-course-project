@@ -14,6 +14,7 @@ import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
@@ -23,7 +24,7 @@ import org.springframework.stereotype.Service;
  * Structured 策略的外部应用身份投影缓存。
  *
  * <p>令牌、应用启用和账号状态在调用方逐请求校验；本类只缓存按人员与应用作用域隔离的
- * 角色、短权限码和 API 映射，写请求提交后共享版本推进使快照失效。
+ * 角色、短权限码和 API 映射，缓存键使用当前 MySQL 快照中的授权版本。
  */
 @Service
 @RequiredArgsConstructor
@@ -33,23 +34,25 @@ public class StructuredApplicationViewReader {
   private final StructuredEffectivePermissionService effective;
   private final ApiOperationCatalog operations;
 
-  /** 应用身份投影按人员编号和应用短码缓存，避免每个外部请求重建授权链。 */
-  @Cacheable(
-      cacheNames = CacheNames.APPLICATION_IDENTITY,
-      key = "@cacheVersion.current() + ':u' + #a0 + ':s' + #a1")
-  public ApplicationIdentityResult view(Long id, String system) {
+  /** 已校验的角色来源及有效权限，供当前读事务装配响应。 */
+  record Access(
+      Map<RoleEntity, Set<RoleEntity>> roleSources, List<PermissionEntity> direct, List<String> codes) {}
+
+  /** 逐请求核对当前应用准入，外部登录与查询使用同一规则。 */
+  public Access requireAccess(Long id, String system) {
     UserEntity user = users.findById(id).orElseThrow(BusinessException::unauthorized);
-    java.util.Map<RoleEntity, Set<RoleEntity>> roleSources = effective.activeRoleSources(user);
+    Map<RoleEntity, Set<RoleEntity>> roleSources = effective.activeRoleSources(user);
     Set<Long> applicableRoles =
         roleSources.values().stream()
             .flatMap(Set::stream)
             .map(RoleEntity::getId)
             .collect(java.util.stream.Collectors.toUnmodifiableSet());
     List<PermissionEntity> direct =
-        permissions.directPermissions(id, applicableRoles, Set.of(system));
+        permissions.directPermissions(id, applicableRoles, Set.of(system)).stream()
+            .filter(this::exportable)
+            .toList();
     List<String> codes =
         direct.stream()
-            .filter(this::exportable)
             .map(PermissionEntity::getCode)
             .distinct()
             .sorted()
@@ -57,9 +60,19 @@ public class StructuredApplicationViewReader {
     if (codes.isEmpty()
         || operations.loginPermission(system).filter(code -> !codes.contains(code)).isPresent())
       throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "该账号没有此应用的有效授权");
+    return new Access(roleSources, direct, codes);
+  }
+
+  /** 只缓存通过本次准入后的响应投影。 */
+  @Cacheable(
+      cacheNames = CacheNames.APPLICATION_IDENTITY,
+      condition = "#a2 != null",
+      key = "#a2 + ':u' + #a0 + ':s' + #a1")
+  public ApplicationIdentityResult view(Long id, String system, String version, Access access) {
+    Map<RoleEntity, Set<RoleEntity>> roleSources = access.roleSources();
+    List<PermissionEntity> direct = access.direct();
     Set<Long> ids =
         direct.stream()
-            .filter(this::exportable)
             .map(PermissionEntity::getId)
             .collect(java.util.stream.Collectors.toSet());
     List<String> roles =
@@ -73,9 +86,8 @@ public class StructuredApplicationViewReader {
             .distinct()
             .sorted()
             .toList();
-    java.util.Map<String, List<RbacCatalog.Route>> apiFacts =
+    Map<String, List<RbacCatalog.Route>> apiFacts =
         direct.stream()
-            .filter(this::exportable)
             .collect(
                 java.util.stream.Collectors.toUnmodifiableMap(
                     PermissionEntity::getCode,
@@ -101,7 +113,7 @@ public class StructuredApplicationViewReader {
                 .map(RoleEntity::getCode)
                 .forEach(operationRoles::add));
     return new ApplicationIdentityResult(
-        id.toString(), roles, codes, system, apiFacts, operationRoles);
+        id.toString(), roles, access.codes(), system, apiFacts, operationRoles);
   }
 
   /** 无API的菜单与资格权限直接生效；有映射的短码要求全部映射同系统且启用。 */

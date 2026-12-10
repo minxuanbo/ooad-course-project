@@ -9,12 +9,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 在模型专库中核对当前结构及持久化约束。 */
+/** 在 Hibernate 模型专库核对映射表及约束；首次建库的授权版本表由 R43 核对。 */
 class R38JpaSchemaContractTest extends ModelDatabaseFixture {
-  /** 核对十六张精确表名、核心十三外键及关联联合主键，拒绝旧模型混入。 */
+  /** 核对十九张精确表名、核心十三外键及关联联合主键，拒绝旧模型混入。 */
   @Test
-  @org.junit.jupiter.api.DisplayName("TC-R38 核对十六张精确表名、核心十三外键及关联联合主键，拒绝旧模型混入。")
-  void mysqlHasNineCoreAndSevenSupportTablesWithConstraints() throws Exception {
+  @org.junit.jupiter.api.DisplayName("TC-R38 核对十九张精确表名、核心十三外键及关联联合主键，拒绝旧模型混入。")
+  void mysqlHasNineCoreAndTenSupportTablesWithConstraints() throws Exception {
     try (java.sql.Connection connection = dataSource.getConnection()) {
       assertEquals("MySQL", connection.getMetaData().getDatabaseProductName());
       assertTrue(connection.getMetaData().getDatabaseMajorVersion() >= 8);
@@ -31,6 +31,9 @@ class R38JpaSchemaContractTest extends ModelDatabaseFixture {
             "import_sources",
             "permission_apis",
             "permissions",
+            "role_constraint_permissions",
+            "role_constraint_roles",
+            "role_constraints",
             "role_department_rules",
             "role_inheritance",
             "role_permissions",
@@ -52,7 +55,11 @@ class R38JpaSchemaContractTest extends ModelDatabaseFixture {
                 "role_department_rules",
                 List.of("role_id", "department_id"),
                 "role_inheritance",
-                List.of("role_id", "parent_role_id"))
+                List.of("role_id", "parent_role_id"),
+                "role_constraint_roles",
+                List.of("constraint_id", "role_id"),
+                "role_constraint_permissions",
+                List.of("constraint_id", "permission_id"))
             .entrySet()) {
       assertEquals(
           new HashSet<>(entry.getValue()),

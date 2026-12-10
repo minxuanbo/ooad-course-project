@@ -1,59 +1,48 @@
 package com.municipal.rbaccore.infrastructure.cache;
 
-import java.util.concurrent.atomic.AtomicLong;
+import com.municipal.rbaccore.service.port.cache.AuthorizationVersion;
+import jakarta.annotation.PostConstruct;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceException;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.stereotype.Component;
 
-/**
- * 以 Redis 共享版本号为读缓存分组，写请求提交后整体推进版本。
- *
- * <p>版本读取失败返回 0，缓存实现随后按未命中处理并回退数据库；写失败时旧版本结果仅由 TTL 兜底。
- */
-@Component("cacheVersion")
-public class CacheVersionStore {
-  private static final String VERSION_KEY = "rbac:cache:version";
-
-  private final StringRedisTemplate redis;
+/** 在调用方的 MySQL 快照中读取授权版本，Redis 仅保存带版本的投影。 */
+@Component
+@DependsOnDatabaseInitialization
+public class CacheVersionStore implements AuthorizationVersion {
+  private final EntityManager entityManager;
   private final boolean enabled;
-  private final AtomicLong fallback = new AtomicLong(-1L);
 
-  /** 只有显式开启缓存的部署才访问 Redis。 */
+  /** 缓存停用的运行实例无需读取版本行。 */
   public CacheVersionStore(
-      StringRedisTemplate redis,
+      EntityManager entityManager,
       @Value("${app.cache.enabled:false}")
-          boolean enabled) {
-    this.redis = redis;
+      boolean enabled) {
+    this.entityManager = entityManager;
     this.enabled = enabled;
   }
 
-  /**
-   * 读取当前共享版本；Redis 不可用时返回本次调用独有的负数版本。
-   *
-   * <p>负数版本不会与任何已写缓存键相同，因此版本读取失败只会造成未命中并回退数据库，
-   * 不会误用旧版本快照。
-   */
-  public long current() {
-    if (!enabled) {
-      return 0L;
-    }
-    try {
-      String value = redis.opsForValue().get(VERSION_KEY);
-      return value == null ? 0L : Long.parseLong(value);
-    } catch (RuntimeException exception) {
-      return fallback.getAndDecrement();
+  /** 在接受请求前发现开启缓存但尚未建好版本表的实例。 */
+  @PostConstruct
+  void verifyEnabledDatabase() {
+    if (enabled) {
+      try {
+        current();
+      } catch (PersistenceException exception) {
+        throw new IllegalStateException("开启授权缓存前请使用完整首次建库 SQL 初始化数据库", exception);
+      }
     }
   }
 
-  /** 写请求完成后推进版本，使所有实例的下一读请求按新授权事实重算。 */
-  public void bump() {
+  /** 与授权事实一起使用同一个只读快照；数据库写事务回滚时版本也回滚。 */
+  @Override
+  public String current() {
     if (!enabled) {
-      return;
+      return null;
     }
-    try {
-      redis.opsForValue().increment(VERSION_KEY);
-    } catch (RuntimeException exception) {
-      // 缓存失效降级到 TTL，不反向影响已提交的业务事务。
-    }
+    return (String) entityManager.createNativeQuery(
+        "SELECT version FROM authorization_cache_state WHERE id=1").getSingleResult();
   }
 }

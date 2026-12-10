@@ -84,7 +84,7 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 DepartmentType只声明HEADQUARTERS/COMPANY/DEPARTMENT/PROJECT；结构化层级判断位于StructuredDepartmentService。源数据标识校验归infrastructure.excel，不再出现共享WorkbookImportPlanner导入service.structured的反向依赖。实体中的局部持久化保护不代表DDD领域对象，不能直接改名充当领域实现。
 
-当前RbacCatalog保存方法/路径、初始权限映射和固定K目录，两套实现须遵守同一契约；有效授权计算、人员保护及完整维护者计算不在目录类中。CurrentIdentity与请求能力快照不跨请求缓存授权；R43仅缓存准入后的只读身份和权限投影，成功写提交后共享版本失效，Redis不可用时回退读库。DDD仍须锁后读取最新事实。
+当前RbacCatalog保存方法/路径、初始权限映射和固定K目录，两套实现须遵守同一契约；有效授权计算、人员保护及完整维护者计算不在目录类中。CurrentIdentity与请求能力快照不跨请求缓存授权；R43仅缓存准入后的只读身份和权限投影，授权写入和缓存版本在 MySQL 同事务提交，Redis 不可用时回退读库。DDD仍须锁后读取最新事实。
 
 两种策略分别使用隔离数据库运行同一组契约。启动命令及专库条件见[后端说明](../backend/README.md)。
 
@@ -175,7 +175,7 @@ StructuredPersonnelAuthority集中角色级别与目标保护；StructuredDepart
 
 DomainPage<T>定义page、size、total、items，T必须为领域模型，应用服务转换为现有PageResult。query/count在同一快照、同一谓词；不能先分页候选后在Java过滤，导致total或合法候选错误。可授候选查询将级别/完整权限集合/污染系统条件转为NOT EXISTS等SQL，保存时重新加载完整目标和候选事实，由领域策略独立复验；不以查询SQL替代写业务规则。
 
-AuthorizationFacts应带完整相关链及每个对象的启用/同系统事实，再由AuthorizationPolicy计算；不能只返回SQL已判好的API列表、在领域层原样转发，冒称领域授权实现。事实查询可按当前用户和相关ID缩小数据，不全量读取万人授权图；字段仅供当前请求，禁止跨请求缓存有效结论；R43登记的身份与有效权限投影是唯一例外，且只保存准入结果，不跳过逐请求准入与写后失效。
+AuthorizationFacts应带完整相关链及每个对象的启用/同系统事实，再由AuthorizationPolicy计算；不能只返回SQL已判好的API列表、在领域层原样转发，冒称领域授权实现。事实查询可按当前用户和相关ID缩小数据，不全量读取万人授权图；字段仅供当前请求，禁止跨请求缓存有效结论；R43登记的身份与有效权限投影是唯一例外，且只保存通过准入后的视图，与准入使用同一只读事务快照，逐请求读取授权版本。
 
 关联装载由JPA适配层按批读取：角色权限集合每批最多32个角色、权限API集合每批最多128个权限、应用代理每批最多32项，避免千项计划权限逐项触发SQL。批处理只改变同一持久化上下文内的取数方式，仍保留空集合、停用项及外系统关联供领域判定；除R43登记的只读投影外，不增加二级缓存或跨请求授权缓存，也不省略预检查、Service门禁及写入锁后重鉴权。回归以真实MySQL统计SQL数量，并核对完整事实和撤权重读，不能仅以功能成功证明性能。
 
@@ -271,13 +271,13 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 K校验必须看见本事务的待提交变更。适配器保存时同步完整关联；只有确实需要在写边界捕获约束或让后续K查询看见写入，才使用saveAndFlush，不额外裸flush。不能在未同步的JPA旧实体图上或独立事务中检查K。检索候选维护者可按页批量取事实，一人完整成立即可；不缓存“曾经有管理员”。最后保留者必须启用、直属可信根、有效基础级别5，且其一个人的有效API覆盖原17项K。
 
-读/写不把授权存入Bearer；R43只缓存准入后的只读投影并在成功写提交后失效；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志继续独立REQUIRES_NEW及脱敏/去重，业务日志写失败不能改变授权结论。
+读/写不把授权存入Bearer；R43只缓存准入后的只读投影，读取同一数据库快照中的授权版本以隔离已提交变更；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志继续独立REQUIRES_NEW及脱敏/去重，业务日志写失败不能改变授权结论。
 
 可信根由来源映射及真实组织覆盖核实，不能按名称或任意null父节点挑选。两套实现跨所有相关写入口使用同一个锁点，防止两个事务各将对方视为最后维护者。
 
 ## 10. API、安全与错误
 
-OpenAPI定义49个操作（41项管理操作，含部门及总览5项扩展；另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
+OpenAPI定义53个操作（45项管理操作，含4项RBAC2约束操作，另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
 
 账号唯一性和口令校验后还需管理端准入。Bearer索引保留在进程内，重启失效；每次管理请求重读最新状态/授权/部门，不把token内旧权限当真。用户停用后已有身份不能管理。统一{code,message,data,requestId}，401/403/404/409各按规范，500不泄露栈、SQL或输入。
 
@@ -638,7 +638,7 @@ DDD：`DddManagementAccess`，领域仓储/模型及策略边界如下。
 
 [DDD SVG](design/class-ddd-application-identity.svg)
 
-两个Service均实现`ApplicationIdentityUseCase`。structured从当前适用角色和JPA仓储读取直接权限，DDD从领域仓储读取授权事实并由`ApplicationAuthorizationPolicy`筛选。`IdentityDirectoryGateway`与`ApiOperationCatalog`为共享端口。
+两套 Service 均实现 `ApplicationIdentityUseCase`。Structured 读取器从适用角色和 JPA 仓储核对直接权限，DDD 读取器从领域仓储装配授权事实并由 `ApplicationAuthorizationPolicy` 筛选。同一读事务读取授权版本，先校验授权再使用响应投影缓存。
 
 #### 应用配置（onboarding）
 
@@ -662,9 +662,21 @@ Structured 直接从 JPA 管理的角色集合读取配置。DDD 将关系和角
 
 [DDD SVG](design/class-ddd-role-hierarchy.svg)
 
+#### RBAC2 授权约束（role-constraints）
+
+规则维护使用共享 HTTP 入口。Structured 用 JPA 仓储保存规则，读取当前关联并执行独立处理器。DDD 通过领域仓储读取 `ConstraintRule`，从事实网关取得原始关系并构造 `ConstraintMemberships`，领域类型执行规则。已注册规则集合为空时，两套实现都跳过关系闭包读取。
+
+![Structured 授权约束类图](design/class-structured-role-constraints.png)
+
+[Structured SVG](design/class-structured-role-constraints.svg)
+
+![DDD 授权约束类图](design/class-ddd-role-constraints.png)
+
+[DDD SVG](design/class-ddd-role-constraints.svg)
+
 ### 17.3 差异顺序图
 
-49 个 HTTP 操作、2 类离线入口和横切支撑涉及 28 组差异，Structured 和 DDD 各一张，共 60 张。新增员工和有效权限详情分别追溯到各自的数据读取与写入差异。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
+53 个 HTTP 操作、2 类离线入口和横切支撑涉及 31 组差异，Structured 和 DDD 各一张，共 62 张。新增员工和有效权限详情分别追溯到各自的数据读取与写入差异。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
 
 共同HTTP绑定/校验、Controller、DTO/VO映射、JWT签发/解析、AOP、技术日志、根锁取得、锁后重鉴权、最终保护调用、保存后的提交/回滚不画。普通保存本身不再作为两套差异重复展示；ImportBatch/Publication是领域批次边界，属于真实接口差异。`maintenance`组只画完整维护者资格算法，不重复最终保护/锁的共同编排。
 
@@ -1018,9 +1030,9 @@ structured的规划器/Service直接核来源、账号与目录；DDD由InitialA
 
 #### 通用应用角色与短码投影（application-projection）
 
-structured的Service执行exportable筛选并投影角色/短码；DDD由ApplicationAuthorizationPolicy计算导出集合。未知/空授权错误契约相同，不重复失败时序。
+Structured 读取器从适用角色读取直接权限并检查可导出性，DDD 读取器由 `ApplicationAuthorizationPolicy` 计算导出集合。共同的入口鉴权、版本读取和投影缓存省略。
 
-源码：`service/structured/identity/StructuredApplicationIdentityService.java`的`view`；DDD：`DddApplicationIdentityService.view`。
+源码见 `StructuredApplicationViewReader.requireAccess` 和 `DddApplicationViewReader.requireAccess`。
 
 ![structured 通用应用角色与短码投影差异](design/sequence-application-projection-structured.png)
 
@@ -1073,6 +1085,18 @@ Structured 在事务脚本中检查每个待加入的父角色能否回到目标
 ![DDD 替换父角色差异](design/sequence-role-hierarchy-write-ddd.png)
 
 [DDD SVG](design/sequence-role-hierarchy-write-ddd.svg)
+
+#### 校验当前授权约束（role-constraints-validation）
+
+变更操作在共同根锁内保存当前候选状态，最后维护者检查后执行规则校验。正常结果随事务提交，冲突回滚。图中仅比较 Structured 的投影与处理器和 DDD 的聚合与领域判定。
+
+![Structured 校验授权约束差异](design/sequence-role-constraints-validation-structured.png)
+
+[Structured SVG](design/sequence-role-constraints-validation-structured.svg)
+
+![DDD 校验授权约束差异](design/sequence-role-constraints-validation-ddd.png)
+
+[DDD SVG](design/sequence-role-constraints-validation-ddd.svg)
 
 ### 17.4 覆盖与省略矩阵
 
@@ -1130,6 +1154,10 @@ Structured 在事务脚本中检查每个待加入的父角色能否回到目标
 | `POST /api/systems/{id}/onboarding/import` | `OnboardingUseCase.preview` | 应用配置类图与共用解析 | 两策略各自读取应用事实，OpenAPI解析为共用技术。 |
 | `POST /api/systems/{id}/onboarding/check` | `OnboardingUseCase.check` | onboarding-publication（复用校验差异） | Structured由事务脚本校验开放条件，DDD由聚合problems校验。真实HTTP诊断共用。 |
 | `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.save` | onboarding-publication | Structured校验后差量写入JPA。DDD经configure产生新领域值并交领域仓储保存。兼容的complete进入同一写流程。 |
+| `GET /api/role-constraints` | `RoleConstraintUseCase.list` | 共同分页读取 | 分页、输入、授权及类型目录相同，规则模型差异见类图 |
+| `POST /api/role-constraints` | `RoleConstraintUseCase.save` | role-constraints-validation | 共同锁内保存，结构化投影和领域规则差异 |
+| `PUT /api/role-constraints/{id}` | `RoleConstraintUseCase.save` | role-constraints-validation | 同一规则替换后校验完整配置 |
+| `DELETE /api/role-constraints/{id}` | `RoleConstraintUseCase.remove` | role-constraints-validation | 移除后复用保护，保留实际关联 |
 <!-- END: backend-coverage -->
 
 | 非HTTP入口/支撑 | 对应差异 | 共同部分 |

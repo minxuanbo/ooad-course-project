@@ -7,6 +7,7 @@ import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
 import com.municipal.rbaccore.service.port.auth.IdentityResult;
 import com.municipal.rbaccore.service.port.auth.LoginCommand;
 import com.municipal.rbaccore.service.port.auth.LoginResult;
+import com.municipal.rbaccore.service.port.cache.AuthorizationVersion;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.IdentityTokenStore;
@@ -18,6 +19,7 @@ import com.municipal.rbaccore.service.structured.security.StructuredEffectivePer
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 复用BCrypt、LOGIN_FAILED及Bearer外形，改接新账号和统一有效管理准入。 */
@@ -28,6 +30,7 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
   private final UserJpaRepository users;
   private final StructuredEffectivePermissionService permissions;
   private final StructuredAuthorizationSnapshotReader snapshots;
+  private final AuthorizationVersion versions;
   private final PasswordHashing encoder;
   private final IdentityTokenStore identities;
   private final RequestContext requestContext;
@@ -40,7 +43,7 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
       throw new BusinessException(403, "MANAGEMENT_ACCESS_DENIED", "该账号没有本权限系统的有效管理权限");
     }
     return new LoginResult(
-        identities.issue(user.getId()), snapshots.identity(user.getId()), identities.expiresIn());
+        identities.issue(user.getId()), snapshots.identity(user.getId(), null), identities.expiresIn());
   }
 
   /** 账号凭据验证复用于外部应用入口，但不在这里授予任何应用准入。 */
@@ -80,15 +83,17 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
   }
 
   /** 本人身份不额外要求人员查询权限。 */
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public IdentityResult me(String header) {
     CurrentIdentity current = require(header);
-    return snapshots.identity(current.id());
+    return snapshots.identity(current.id(), versions.current());
   }
 
   /** 跨已登记应用返回直接有效权限及来源角色，不补入未实际授予的祖先。 */
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public EffectivePermissionsResult myPermissions(String header) {
     CurrentIdentity current = require(header);
-    return snapshots.permissions(current.id());
+    return snapshots.permissions(current.id(), versions.current());
   }
 
   /** 保留既有退出端点行为，不创建新的认证流程。 */

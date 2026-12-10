@@ -4,6 +4,7 @@ import com.municipal.rbaccore.service.ddd.domain.model.*;
 import com.municipal.rbaccore.service.ddd.domain.repository.*;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.auth.LoginCommand;
+import com.municipal.rbaccore.service.port.cache.AuthorizationVersion;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.*;
 import com.municipal.rbaccore.service.port.security.*;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DddApplicationIdentityService implements ApplicationIdentityUseCase {
   private final AuthenticationUseCase authentication;
   private final IdentityTokenStore tokens;
+  private final AuthorizationVersion versions;
   private final DddApplicationViewReader views;
   private final UserRepository users;
   private final ApplicationSystemRepository systems;
@@ -35,7 +37,7 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
     requireSystem(system);
     requests.application(system);
     CurrentIdentity actor = authentication.verify(command);
-    views.view(actor.id(), system);
+    views.requireAccess(actor.id(), system);
     return new ApplicationLoginResult(
         tokens.issueForSystem(actor.id(), system), "Bearer", tokens.expiresIn());
   }
@@ -47,7 +49,9 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
     if (RbacCatalog.SYSTEM_CODE.equals(system)) throw BusinessException.unauthorized();
     requireSystem(system);
     requests.application(system);
-    return views.view(authentication.requireForSystem(header, system).id(), system);
+    Long id = authentication.requireForSystem(header, system).id();
+    DddApplicationViewReader.Access access = views.requireAccess(id, system);
+    return views.view(id, system, versions.current(), access);
   }
 
   /** 只检查当前应用投影，不接收客户端自报角色。 */

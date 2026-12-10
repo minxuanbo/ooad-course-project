@@ -125,6 +125,40 @@ CREATE TABLE IF NOT EXISTS role_inheritance (
   CONSTRAINT ck_role_inheritance_not_self CHECK (role_id <> parent_role_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
+CREATE TABLE IF NOT EXISTS role_constraints (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  name VARCHAR(100) NOT NULL,
+  relation_kind VARCHAR(24) NOT NULL,
+  rule_type VARCHAR(40) NOT NULL,
+  lower_limit INT,
+  upper_limit INT,
+  PRIMARY KEY (id),
+  CONSTRAINT ck_role_constraint_relation CHECK (relation_kind IN ('USER_ROLE','ROLE_PERMISSION')),
+  CONSTRAINT ck_role_constraint_bounds CHECK (
+    (lower_limit IS NULL OR lower_limit BETWEEN 0 AND 64)
+    AND (upper_limit IS NULL OR upper_limit BETWEEN 1 AND 64)
+    AND (lower_limit IS NULL OR upper_limit IS NULL OR lower_limit <= upper_limit)
+  )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+CREATE TABLE IF NOT EXISTS role_constraint_roles (
+  constraint_id BIGINT NOT NULL,
+  role_id BIGINT NOT NULL,
+  required_member BIT NOT NULL,
+  PRIMARY KEY (constraint_id, role_id),
+  CONSTRAINT fk_constraint_roles_rule FOREIGN KEY (constraint_id) REFERENCES role_constraints(id) ON DELETE CASCADE,
+  CONSTRAINT fk_constraint_roles_role FOREIGN KEY (role_id) REFERENCES roles(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+CREATE TABLE IF NOT EXISTS role_constraint_permissions (
+  constraint_id BIGINT NOT NULL,
+  permission_id BIGINT NOT NULL,
+  required_member BIT NOT NULL,
+  PRIMARY KEY (constraint_id, permission_id),
+  CONSTRAINT fk_constraint_permissions_rule FOREIGN KEY (constraint_id) REFERENCES role_constraints(id) ON DELETE CASCADE,
+  CONSTRAINT fk_constraint_permissions_permission FOREIGN KEY (permission_id) REFERENCES permissions(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
 CREATE TABLE IF NOT EXISTS permission_apis (
   permission_id BIGINT NOT NULL,
   api_id BIGINT NOT NULL,
@@ -152,3 +186,197 @@ CREATE TABLE IF NOT EXISTS import_sources (
     OR (source_type IN ('EMPLOYEE','BOOTSTRAP') AND user_id IS NOT NULL AND department_id IS NULL)
   )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+-- 授权变更和缓存版本同一事务提交。UUID 同时区分不同数据库与重新建库。
+CREATE TABLE IF NOT EXISTS authorization_cache_state (
+ id TINYINT NOT NULL,
+ version CHAR(36) NOT NULL,
+ PRIMARY KEY(id),
+ CONSTRAINT ck_authorization_cache_singleton CHECK(id=1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+INSERT IGNORE INTO authorization_cache_state(id,version) VALUES(1,UUID());
+
+CREATE TRIGGER IF NOT EXISTS cache_departments_insert
+ AFTER INSERT ON departments FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_departments_update
+ AFTER UPDATE ON departments FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_departments_delete
+ AFTER DELETE ON departments FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_systems_insert
+ AFTER INSERT ON systems FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_systems_update
+ AFTER UPDATE ON systems FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_systems_delete
+ AFTER DELETE ON systems FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_roles_insert
+ AFTER INSERT ON roles FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_roles_update
+ AFTER UPDATE ON roles FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_roles_delete
+ AFTER DELETE ON roles FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_department_rules_insert
+ AFTER INSERT ON role_department_rules FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_department_rules_update
+ AFTER UPDATE ON role_department_rules FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_department_rules_delete
+ AFTER DELETE ON role_department_rules FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_users_insert
+ AFTER INSERT ON users FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_users_update
+ AFTER UPDATE ON users FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_users_delete
+ AFTER DELETE ON users FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_api_resources_insert
+ AFTER INSERT ON api_resources FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_api_resources_update
+ AFTER UPDATE ON api_resources FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_api_resources_delete
+ AFTER DELETE ON api_resources FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_permissions_insert
+ AFTER INSERT ON permissions FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_permissions_update
+ AFTER UPDATE ON permissions FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_permissions_delete
+ AFTER DELETE ON permissions FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_user_roles_insert
+ AFTER INSERT ON user_roles FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_user_roles_update
+ AFTER UPDATE ON user_roles FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
+ AFTER DELETE ON user_roles FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_permissions_insert
+ AFTER INSERT ON role_permissions FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_permissions_update
+ AFTER UPDATE ON role_permissions FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_permissions_delete
+ AFTER DELETE ON role_permissions FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_inheritance_insert
+ AFTER INSERT ON role_inheritance FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_inheritance_update
+ AFTER UPDATE ON role_inheritance FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_inheritance_delete
+ AFTER DELETE ON role_inheritance FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_constraints_insert
+ AFTER INSERT ON role_constraints FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_constraints_update
+ AFTER UPDATE ON role_constraints FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_constraints_delete
+ AFTER DELETE ON role_constraints FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_constraint_roles_insert
+ AFTER INSERT ON role_constraint_roles FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_constraint_roles_update
+ AFTER UPDATE ON role_constraint_roles FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_constraint_roles_delete
+ AFTER DELETE ON role_constraint_roles FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_constraint_permissions_insert
+ AFTER INSERT ON role_constraint_permissions FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_constraint_permissions_update
+ AFTER UPDATE ON role_constraint_permissions FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_constraint_permissions_delete
+ AFTER DELETE ON role_constraint_permissions FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_permission_apis_insert
+ AFTER INSERT ON permission_apis FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_permission_apis_update
+ AFTER UPDATE ON permission_apis FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_permission_apis_delete
+ AFTER DELETE ON permission_apis FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+-- 可信根由总公司导入来源定位。其余导入记录不影响授权投影。
+CREATE TRIGGER IF NOT EXISTS cache_import_sources_insert
+ AFTER INSERT ON import_sources FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1
+   AND NEW.source_type='ORGANIZATION' AND NEW.source_key='总公司';
+
+CREATE TRIGGER IF NOT EXISTS cache_import_sources_update
+ AFTER UPDATE ON import_sources FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1 AND
+   ((OLD.source_type='ORGANIZATION' AND OLD.source_key='总公司') OR
+    (NEW.source_type='ORGANIZATION' AND NEW.source_key='总公司'));
+
+CREATE TRIGGER IF NOT EXISTS cache_import_sources_delete
+ AFTER DELETE ON import_sources FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1
+   AND OLD.source_type='ORGANIZATION' AND OLD.source_key='总公司';

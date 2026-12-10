@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
  * DDD 策略的外部应用身份投影缓存。
  *
  * <p>令牌、应用启用和账号状态在调用方逐请求校验；本类只缓存按人员与应用作用域隔离的
- * 角色、短权限码和 API 映射，写请求提交后共享版本推进使快照失效。
+ * 角色、短权限码和 API 映射，缓存键使用当前 MySQL 快照中的授权版本。
  */
 @Component
 @RequiredArgsConstructor
@@ -30,11 +30,11 @@ public class DddApplicationViewReader {
   private final AuthorizationRepository authorization;
   private final ApiOperationCatalog operations;
 
-  /** 应用身份投影按人员编号和应用短码缓存，避免每个外部请求重建领域授权链。 */
-  @Cacheable(
-      cacheNames = CacheNames.APPLICATION_IDENTITY,
-      key = "@cacheVersion.current() + ':u' + #a0 + ':s' + #a1")
-  public ApplicationIdentityResult view(Long id, String system) {
+  /** 已校验的领域事实及有效权限，供当前读事务装配响应。 */
+  record Access(AuthorizationFacts facts, Set<Permission> direct) {}
+
+  /** 逐请求核对当前应用准入，外部登录与查询使用同一规则。 */
+  public Access requireAccess(Long id, String system) {
     AuthorizationFacts facts = facts(id);
     Set<Permission> direct = ApplicationAuthorizationPolicy.exported(facts, system);
     if (direct.isEmpty()
@@ -43,9 +43,19 @@ public class DddApplicationViewReader {
             .filter(code -> direct.stream().noneMatch(permission -> permission.code().equals(code)))
             .isPresent())
       throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "该账号没有此应用的有效授权");
+    return new Access(facts, direct);
+  }
+
+  /** 只缓存通过本次准入后的响应投影。 */
+  @Cacheable(
+      cacheNames = CacheNames.APPLICATION_IDENTITY,
+      condition = "#a2 != null",
+      key = "#a2 + ':u' + #a0 + ':s' + #a1")
+  public ApplicationIdentityResult view(Long id, String system, String version, Access access) {
+    Set<Permission> direct = access.direct();
     Set<Long> ids =
         direct.stream().map(Permission::id).collect(java.util.stream.Collectors.toSet());
-    Map<Role, Set<Role>> roleSources = facts.roleSources();
+    Map<Role, Set<Role>> roleSources = access.facts().roleSources();
     List<String> roles =
         roleSources.entrySet().stream()
             .filter(

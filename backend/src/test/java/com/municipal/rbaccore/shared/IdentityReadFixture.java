@@ -78,6 +78,7 @@ public abstract class IdentityReadFixture {
           new StructuredApplicationIdentityService(
               auth,
               tokens,
+              () -> null,
               new StructuredApplicationViewReader(userRows, permissionRows, effective, operations),
               systemRows,
               userRows,
@@ -115,6 +116,7 @@ public abstract class IdentityReadFixture {
           new DddApplicationIdentityService(
               auth,
               tokens,
+              () -> null,
               new DddApplicationViewReader(authorization, dddOperations),
               mock(UserRepository.class),
               systems,

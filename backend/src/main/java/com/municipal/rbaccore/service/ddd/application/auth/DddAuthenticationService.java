@@ -5,10 +5,12 @@ import com.municipal.rbaccore.service.ddd.domain.model.User;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.AuthenticationPolicy;
 import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.auth.*;
+import com.municipal.rbaccore.service.port.cache.AuthorizationVersion;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.security.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 本地账号认证及本人信息查询，逐请求获取状态和动态能力。 */
@@ -21,6 +23,7 @@ public class DddAuthenticationService implements AuthenticationUseCase {
   private final IdentityTokenStore tokens;
   private final ManagementAuthorization authorization;
   private final DddAuthorizationSnapshotReader snapshots;
+  private final AuthorizationVersion versions;
   private final RequestContext requests;
 
   /** 同一工号或手机号定位唯一启用账号，再依当前权限判断管理准入。 */
@@ -32,7 +35,7 @@ public class DddAuthenticationService implements AuthenticationUseCase {
     }
     User user = active(actor.id());
     return new LoginResult(
-        tokens.issue(user.id()), snapshots.identity(user.id()), tokens.expiresIn());
+        tokens.issue(user.id()), snapshots.identity(user.id(), null), tokens.expiresIn());
   }
 
   /** 使用领域匹配和口令端口核实身份，不在凭据校验时签发应用身份。 */
@@ -68,14 +71,16 @@ public class DddAuthenticationService implements AuthenticationUseCase {
 
   /** 本人接口只要求当前启用身份。 */
   @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public IdentityResult me(String header) {
-    return snapshots.identity(require(header).id());
+    return snapshots.identity(require(header).id(), versions.current());
   }
 
   /** 跨已登记应用返回本人直接有效权限及来源角色，按稳定ID排序。 */
   @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public EffectivePermissionsResult myPermissions(String header) {
-    return snapshots.permissionOverview(require(header).id());
+    return snapshots.permissionOverview(require(header).id(), versions.current());
   }
 
   /** 沿公共令牌存储幂等撤销会话。 */

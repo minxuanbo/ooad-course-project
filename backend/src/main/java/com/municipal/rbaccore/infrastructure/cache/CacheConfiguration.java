@@ -29,11 +29,14 @@ public class CacheConfiguration {
       ObjectMapper mapper,
       MeterRegistry meters,
       @Value("${app.cache.ttl-seconds:60}")
-          long ttlSeconds) {
+          long ttlSeconds,
+      @Value("${app.cache.namespace:rbac}")
+          String namespace) {
     return new JsonRedisCacheManager(
         redis,
         mapper,
         Duration.ofSeconds(ttlSeconds),
+        namespace,
         Map.of(
             CacheNames.IDENTITY,
             IdentityResult.class,

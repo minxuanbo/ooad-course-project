@@ -101,6 +101,11 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 - **TC-R41 正常。** 通过管理接口建立多层、多父关系。核对继承菜单、按钮、实际 API、本人和员工明细、去重来源及启停时的权限重算。外部身份验证课程 LOGIN、同应用 API、条件角色按应用匹配、统一主体及原 token 的后续结果。 [角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部会话 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java)
 - **TC-R41 异常与边界。** 非法父集合、自继承、跨层环、反向边并发、部门范围、候选子集及最后维护者保护均使用真实 HTTP 与 MySQL。浏览器验证保存、循环错误提示、草稿保留及回读，并核对原会话刷新后菜单和独立按钮分别撤销。 [角色继承 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [真实浏览器](../../frontend/e2e/r41-role-hierarchy.spec.mjs)
 
+### R42 · RBAC2 授权约束
+
+- **TC-R42-A–G、K–N。** 两类关系各三种规则，覆盖配置与读回、阈值边界、既有冲突、父链、批量原子性、锁内并发、拒绝后重试和新类型注册。 [用例](roles-cases.md) · [HTTP 回归](../../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) · [接入事务](../../backend/src/test/java/com/municipal/rbaccore/r42/R42ConstraintOnboardingHttpTest.java)
+- **TC-R42-H–J、O。** 渲染核对读取权限、草稿和跨应用候选，真实浏览器核对人员授予失败、规则移除后重试和服务器回读。 [渲染](../../frontend/render-tests/r42-role-constraints.spec.mjs) · [浏览器](../../frontend/e2e/r42-role-constraints.spec.mjs)
+
 ### R17 · 登记、改名和启停应用
 
 - **TC-R17 正常及边界。** `POST /api/systems` 从两应用登记第三个，返回 201、有效 ID、停用和 PENDING。`PATCH/DELETE /api/systems/{id}` 改名、停用后用数据库读同一行，名称 191、编码 100 能保存，分页筛选把旧混合状态列为停用。 [R17ApplicationManagementContractTest 的 CreateReviseRemoveAndRestore、ValidBoundariesAndCurrentState](../../backend/src/test/java/com/municipal/rbaccore/r17/R17ApplicationManagementContractTest.java)
@@ -233,7 +238,6 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 
 ### R43 · 高频读缓存
 
-- **TC-R43-A，命中、隔离、TTL 与并发。** `R43EffectivePermissionCacheHttpTest` 在双策略隔离 MySQL 与隔离 Redis 中验证：绕过 HTTP 直接删除角色权限后，TTL 内本人有效权限继续命中缓存；成功写请求提交后下一请求重算；不同人员缓存键隔离；短期 TTL 到期后回退数据库；同版本 8 并发读共享同一快照。本人身份的部门名称同样覆盖命中与写后失效；角色继承关系通过 HTTP 写入后，下一请求取得父链新增权限。 [有效权限缓存](../../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java)
-- **TC-R43-B，外部应用身份与跨实例。** `R43ApplicationIdentityCacheHttpTest` 验证 `/auth/me` 与 `/auth/permissions/{permission}` 命中缓存，管理端写请求提交后外部会话下一请求按新状态判断。`R43_SharedVersionInvalidatesAcrossInstances` 直接推进 Redis 共享版本，等价于另一实例完成写事务后的失效，本实例下一请求即重算。同一用例通过管理端停用应用，验证旧外部令牌下一请求在缓存前即被拒绝。 [应用身份缓存](../../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java)
-- **TC-R43-C，故障与基线。** `R43CacheRedisUnavailableHttpTest` 在 Redis 连接拒绝时仍由真实数据库完成本人身份和有效权限读取。`R43CacheBaselineHttpTest` 用同一数据与 30 次请求比较冷、暖相位，记录命中率、P50/P95 延迟和 Hibernate 每请求查询数；暖命中率 100%，每请求查询数严格低于冷相位。 [Redis 回退](../../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheRedisUnavailableHttpTest.java) · [冷暖基线](../../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheBaselineHttpTest.java) · [策略与结果](../cache-policy.md)
-- **未验证：** 多进程网络分区、Redis Sentinel/Cluster、生产流量延迟与内存上限。#73 的 RBAC2 规则变更未合入 `main`，其集成验收待 Task 11 合入后补跑。缓存默认关闭，部署启用需显式配置 Redis 与 `APP_CACHE_ENABLED`。
+- **TC-R43-A，命中、隔离和 TTL。** 同一版本的重复请求检查 Redis 命中，TTL 到期检查未命中。分别覆盖多个账号、同一账号的两个应用、同版本并行读取和角色继承写入后重算。 [有效权限缓存](../../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java) · [应用身份缓存](../../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java)
+- **TC-R43-B，回滚、并发和故障。** MySQL 同事务的版本读取覆盖并发撤权前后的读快照。暂停 Redis 连接并提交撤权，恢复原 Redis 后立即读到新权限。两个应用实例共享缓存与数据库，写入另一个实例后回读。暖缓存下的 RBAC2 违规写回滚并保留原版本及授权，解除规则后合法提交即时生效。 [有效权限缓存](../../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java) · [Redis 不可用](../../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheRedisUnavailableHttpTest.java)
+- **TC-R43-C，外部准入及冷暖基线。** 业务权限撤回、登录资格撤回及应用停用均使用真实管理写入口；覆盖旧令牌、新签发及两种策略。测量两条管理和三条外部读路径的等量冷暖 HTTP、命中、延迟及 ORM 查询。 [管理读基线](../../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheBaselineHttpTest.java) · [外部应用测试](../../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java) · [缓存策略](../cache-policy.md)

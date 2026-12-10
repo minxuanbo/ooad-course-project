@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
  * Structured 策略的授权只读快照缓存入口。
  *
  * <p>调用方必须先完成令牌、账号状态和入口准入检查；本类只缓存检查通过后的身份与有效权限投影。
- * 键带共享版本与人员编号，写请求提交后版本推进使旧快照失效。
+ * 键带共享版本与人员编号，写请求提交时版本推进使旧快照失效。
  */
 @Service
 @RequiredArgsConstructor
@@ -31,8 +31,9 @@ public class StructuredAuthorizationSnapshotReader {
   /** 本人身份和动态路由按人员编号缓存，准入仍由认证服务逐请求执行。 */
   @Cacheable(
       cacheNames = CacheNames.IDENTITY,
-      key = "@cacheVersion.current() + ':u' + #a0")
-  public IdentityResult identity(Long userId) {
+      condition = "#a1 != null",
+      key = "#a1 + ':u' + #a0")
+  public IdentityResult identity(Long userId, String version) {
     UserEntity user = users.findById(userId).orElseThrow(BusinessException::unauthorized);
     IdentityResult result = CloneFactory.copy(new IdentityResult(), user);
     result.setEnabled(user.isEnabled());
@@ -54,8 +55,9 @@ public class StructuredAuthorizationSnapshotReader {
   /** 跨应用有效权限按人员编号缓存，应用并入与来源角色来自当前授权事实。 */
   @Cacheable(
       cacheNames = CacheNames.PERMISSIONS,
-      key = "@cacheVersion.current() + ':u' + #a0")
-  public EffectivePermissionsResult permissions(Long userId) {
+      condition = "#a1 != null",
+      key = "#a1 + ':u' + #a0")
+  public EffectivePermissionsResult permissions(Long userId, String version) {
     UserEntity user = users.findById(userId).orElseThrow(BusinessException::unauthorized);
     boolean global =
         scope.isGlobal(

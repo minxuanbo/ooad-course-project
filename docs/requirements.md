@@ -2,7 +2,7 @@
 
 本文按使用者要完成的事情组织。需求按 R01–R43 连续编号。表内每条给出可观察结果，同时列出整份主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。[逐条覆盖核验](requirements/coverage.md)记录场景、实际入口、断言与缺口，[测试与验收](testing-acceptance.md)记录执行结果。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
 
-Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.14.1 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
+Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.15.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
 
 ## 1. 认证与会话
 
@@ -37,6 +37,7 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | R15 | 按授予级别及权限子集筛选 | 可授候选与实际新增满足同一规则。锁后增删校验固定级别、完整计划权限子集以及目标任职部门的委派关系。部门管理者可授撤级别允许的内置角色，也可授撤目标任职节点已开放的自定义角色，包括课程接入角色。显式配置不继承至下级。可信根有效五级可集中授撤自定义角色。关闭节点关系前须撤回受影响的既有分配。已登记停用外部应用的启用权限也纳入子集。不可更改项可原样保留。 | [角色授权用例](requirements/roles-cases.md) | [可授候选与范围 HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [角色归属与授权边界](../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentRoleAssignmentBoundaryTest.java) · [实际授撤与锁定关联](../backend/src/test/java/com/municipal/rbaccore/r15/R15UserRoleAssignmentAggregateTest.java) · [部门挂载与授撤](../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentAvailableRolesHttpTest.java) |
 | R16 | 根锁与最后维护者 | 写事务取得共同根锁后检查当前授权。写后至少一名启用、可信根直属、有效五级的用户同时拥有 RBAC 登录及完整 K17。 | [角色授权用例](requirements/roles-cases.md) | [人员写并发](../backend/src/test/java/com/municipal/rbaccore/r16/R16PersonnelMaintenanceProtectionTest.java) · [角色写并发](../backend/src/test/java/com/municipal/rbaccore/r16/R16RoleMaintenanceProtectionTest.java) · [资源写并发](../backend/src/test/java/com/municipal/rbaccore/r16/R16ResourceContractTest.java) |
 | R41 | 角色继承与有效授权 | 管理员可为角色保存多个直接父角色，阻止自继承及多层或并发成环。持有角色及适用父链的有效权限按应用去重，保留直接或继承来源。停用节点中断该路径，启用可恢复。旧令牌的下一请求即时读取变化，撤一个来源仍有效，撤完失效。人员授予核对完整计划权限子集且保持部门和级别保护。 | [角色授权用例](requirements/roles-cases.md) | [角色继承 HTTP](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部身份继承](../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java) · [真实浏览器配置](../frontend/e2e/r41-role-hierarchy.spec.mjs) |
+| R42 | RBAC2 授权约束 | 具有对应实际 API 的可信根有效五级管理员可分页查看、新增、替换和移除规则。用户的配置角色集与角色的配置权限集都支持基数、互斥和共现，包含直接配置与去重的父链。基数规则允许零项组内配置。保存规则或修改关系若使任何配置主体不符合规则，请求返回 409，保持原规则与授权。多个并发写服从同一根锁。 | [角色授权用例](requirements/roles-cases.md) | [HTTP 回归与扩展证明](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r42/R42ConstraintOnboardingHttpTest.java) · [前端渲染](../frontend/render-tests/r42-role-constraints.spec.mjs) · [真实浏览器](../frontend/e2e/r42-role-constraints.spec.mjs) |
 
 ## 4. 应用与资源维护
 
@@ -89,7 +90,7 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
-| R43 | 高频读缓存 | 依据可复跑基线选择本人身份、本人有效权限和外部应用身份投影接入 Spring Cache 与 Redis。每次请求仍先校验令牌、账号、应用与入口准入；缓存键含共享版本及人员、应用作用域。任一成功写请求提交后推进版本，撤权、角色继承、应用停用和实例间变更在下一请求按当前事实判断。Redis 不可用时回退数据库，TTL 兜底旧快照。 | [缓存策略](cache-policy.md) | [有效权限缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java) · [应用身份缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java) · [Redis 故障回退](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheRedisUnavailableHttpTest.java) · [冷暖基线](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheBaselineHttpTest.java) |
+| R43 | 高频读缓存 | 依据可复跑基线选择本人身份、本人有效权限和外部应用身份投影接入 Spring Cache 与 Redis。每次请求仍先校验令牌、账号、应用与入口准入；缓存键含共享版本及人员、应用作用域。授权变更与缓存版本在 MySQL 同事务提交或回滚，读取使用同一快照。撤权、角色继承、应用停用和实例间变更在下一请求按当前事实判断。Redis 不可用时回退数据库，TTL 回收过期键。 | [缓存策略](cache-policy.md) | [有效权限缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java) · [应用身份缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java) · [Redis 故障回退](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheRedisUnavailableHttpTest.java) · [冷暖基线](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheBaselineHttpTest.java) |
 
 ## 设计边界
 

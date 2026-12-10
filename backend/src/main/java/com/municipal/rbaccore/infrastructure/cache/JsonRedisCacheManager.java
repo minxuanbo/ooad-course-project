@@ -16,6 +16,7 @@ public class JsonRedisCacheManager implements CacheManager {
   private final StringRedisTemplate redis;
   private final ObjectMapper mapper;
   private final Duration ttl;
+  private final String namespace;
   private final Map<String, Class<?>> types;
   private final MeterRegistry meters;
   private final ConcurrentMap<String, Cache> caches = new ConcurrentHashMap<>();
@@ -25,11 +26,16 @@ public class JsonRedisCacheManager implements CacheManager {
       StringRedisTemplate redis,
       ObjectMapper mapper,
       Duration ttl,
+      String namespace,
       Map<String, Class<?>> types,
       MeterRegistry meters) {
     this.redis = redis;
     this.mapper = mapper;
+    if (!namespace.matches("[A-Za-z0-9_-]+") || ttl.isZero() || ttl.isNegative()) {
+      throw new IllegalArgumentException("Redis 缓存前缀或有效期配置无效");
+    }
     this.ttl = ttl;
+    this.namespace = namespace;
     this.types = Map.copyOf(types);
     this.meters = meters;
   }
@@ -41,7 +47,7 @@ public class JsonRedisCacheManager implements CacheManager {
     return type == null
         ? null
         : caches.computeIfAbsent(
-            name, key -> new JsonRedisCache(key, type, redis, mapper, ttl, meters));
+            name, key -> new JsonRedisCache(namespace, key, type, redis, mapper, ttl, meters));
   }
 
   /** 暴露已配置的命名空间，便于监控识别。 */

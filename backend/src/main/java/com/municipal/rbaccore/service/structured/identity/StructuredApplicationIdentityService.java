@@ -5,6 +5,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationS
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.auth.LoginCommand;
+import com.municipal.rbaccore.service.port.cache.AuthorizationVersion;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.*;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class StructuredApplicationIdentityService implements ApplicationIdentityUseCase {
   private final AuthenticationUseCase authentication;
   private final IdentityTokenStore tokens;
+  private final AuthorizationVersion versions;
   private final StructuredApplicationViewReader views;
   private final ApplicationSystemJpaRepository systems;
   private final UserJpaRepository users;
@@ -38,7 +40,7 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
     requireSystem(system);
     requests.application(system);
     CurrentIdentity actor = authentication.verify(command);
-    views.view(actor.id(), system);
+    views.requireAccess(actor.id(), system);
     return new ApplicationLoginResult(
         tokens.issueForSystem(actor.id(), system), "Bearer", tokens.expiresIn());
   }
@@ -50,7 +52,9 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
     if (RbacCatalog.SYSTEM_CODE.equals(system)) throw BusinessException.unauthorized();
     requireSystem(system);
     requests.application(system);
-    return views.view(authentication.requireForSystem(header, system).id(), system);
+    Long id = authentication.requireForSystem(header, system).id();
+    StructuredApplicationViewReader.Access access = views.requireAccess(id, system);
+    return views.view(id, system, versions.current(), access);
   }
 
   /** 未授予、停用或未知权限均返回false。 */
