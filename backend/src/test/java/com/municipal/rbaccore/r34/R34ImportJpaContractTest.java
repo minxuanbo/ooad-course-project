@@ -21,6 +21,7 @@ import com.municipal.rbaccore.service.port.importing.BootstrapCredentials;
 import com.municipal.rbaccore.service.port.importing.ImportPlan;
 import com.municipal.rbaccore.service.port.importing.ImportReport;
 import com.municipal.rbaccore.service.port.importing.ImportUseCase;
+import com.municipal.rbaccore.shared.ProtectedFixtureData;
 import com.municipal.rbaccore.shared.TestProjectPaths;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -167,10 +168,9 @@ class R34ImportJpaContractTest {
             + " source_key='SG000001'",
         "SOURCE_CHANGED");
     assertRejectedMutation(
-        "UPDATE users SET username='renamed-employee' WHERE username='SG000001'", "SOURCE_CHANGED");
+        () -> renameFixtureUser("SG000001", "renamed-employee"), "SOURCE_CHANGED");
     assertRejectedMutation(
-        "UPDATE users SET username='renamed-administrator' WHERE username='admin'",
-        "SOURCE_CHANGED");
+        () -> renameFixtureUser("admin", "renamed-administrator"), "SOURCE_CHANGED");
     assertRejectedMutation(
         "UPDATE import_sources SET department_id=(SELECT id FROM departments WHERE code<>(SELECT"
             + " code FROM departments WHERE parent_id IS NULL) ORDER BY id LIMIT 1) WHERE"
@@ -453,12 +453,24 @@ class R34ImportJpaContractTest {
     assertEquals(0, roles.count());
   }
 
-  /** 模拟损坏后调用真实导入Service，检查拒绝并回滚样例损坏，保持后续断言独立。 */
+  /** 修改受保护夹具的工号，以便继续核对来源映射的独立拒绝行为。 */
+  private void renameFixtureUser(String originalUsername, String updatedUsername) {
+    long id = jdbc.queryForObject(
+        "SELECT id FROM users WHERE username=?", Long.class, originalUsername);
+    new ProtectedFixtureData(jdbc, protection).username(id, updatedUsername);
+  }
+
+  /** 模拟单条 SQL 造成的来源漂移。 */
   private void assertRejectedMutation(String sql, String expectedCode) {
+    assertRejectedMutation(() -> jdbc.update(sql), expectedCode);
+  }
+
+  /** 模拟损坏后调用真实导入 Service，检查拒绝并回滚样例损坏，保持后续断言独立。 */
+  private void assertRejectedMutation(Runnable mutation, String expectedCode) {
     new TransactionTemplate(transactionManager)
         .executeWithoutResult(
             status -> {
-              jdbc.update(sql);
+              mutation.run();
               assertEquals(
                   expectedCode,
                   assertThrows(

@@ -115,6 +115,13 @@ public record ProtectedFixtureData(JdbcTemplate jdbc, PersonnelProtection protec
     jdbc.update("UPDATE users SET enabled=?,info_signature=? WHERE id=?", enabled, signature, id);
   }
 
+  /** 模拟初始工号配置调整，同步更新以工号为签名主体的资料和角色集合。 */
+  public void username(long id, String username) {
+    jdbc.update("UPDATE users SET username=? WHERE id=?", username, id);
+    person(id);
+    userRoles(id);
+  }
+
   /** 为已经由测试构造的状态或归属变化更新人员事实签名。 */
   public void person(long id) {
     java.util.Map<String, Object> row = jdbc.queryForMap(
