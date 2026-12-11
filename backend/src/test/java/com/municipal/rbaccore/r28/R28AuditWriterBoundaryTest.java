@@ -1,39 +1,34 @@
 package com.municipal.rbaccore.r28;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
-import com.municipal.rbaccore.infrastructure.logging.JpaAuditWriter;
-import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
-import com.municipal.rbaccore.infrastructure.persistence.repository.AuthorizationLogJpaRepository;
+import com.municipal.rbaccore.infrastructure.logging.MongoAuditStore;
+import com.municipal.rbaccore.infrastructure.logging.MongoAuditWriter;
 import com.municipal.rbaccore.service.port.audit.AuditEvent;
+import com.municipal.rbaccore.service.port.audit.AuditWriteFailure;
 import java.time.Clock;
-import java.util.Optional;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionStatus;
+import org.springframework.dao.DataRetrievalFailureException;
 
-/** R16日志写入端口的故障协议，事务与取号顺序另由真实MySQL测试覆盖。 */
+/** R28 审计写入故障通知仅传递故障类型。 */
 class R28AuditWriterBoundaryTest {
-  /** 缺协调行不能无锁追加，运维事件不携带身份或底层异常。 */
+  /** 故障不传播到原业务请求，异常内容也不会随运维信号发送。 */
   @Test
-  @DisplayName("TC-R28 日志协调行缺失时不写日志且只报告安全故障类型")
-  void missingAppendLockPublishesSafeFailure() {
-    AuthorizationLogJpaRepository logs = mock(AuthorizationLogJpaRepository.class);
-    ApplicationSystemJpaRepository systems = mock(ApplicationSystemJpaRepository.class);
-    when(systems.lockForAuditAppend("rbac")).thenReturn(Optional.empty());
-    PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
-    when(transactions.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+  void publishesOnlyTheFailureType() {
+    MongoAuditStore store = mock(MongoAuditStore.class);
+    doThrow(new DataRetrievalFailureException("sensitive detail")).when(store).append(any(), any());
     ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    assertDoesNotThrow(() -> new JpaAuditWriter(logs, systems, transactions, Clock.systemUTC(), events)
-        .record(mock(AuditEvent.class)));
-    verifyNoInteractions(logs);
-    ArgumentCaptor<JpaAuditWriter.WriteFailure> failure = ArgumentCaptor.forClass(JpaAuditWriter.WriteFailure.class);
+    MongoAuditWriter writer = new MongoAuditWriter(store, Clock.systemUTC(), events);
+    assertDoesNotThrow(() -> writer.record(mock(AuditEvent.class)));
+    ArgumentCaptor<AuditWriteFailure> failure = ArgumentCaptor.forClass(AuditWriteFailure.class);
     verify(events).publishEvent(failure.capture());
     assertEquals("DataRetrievalFailureException", failure.getValue().exceptionType());
-    verify(transactions).rollback(any());
   }
 }

@@ -44,7 +44,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 在独立MySQL测试库准备资源目录、角色授权和根锁观察点。 */
-public abstract class ResourceContractFixture {
+public abstract class ResourceContractFixture extends MongoAuditFixture {
   protected static final String LOGIN = "/api/auth/login";
   protected static final String SYSTEMS = "/api/systems";
   protected static final String TREE = "/api/permissions/tree";
@@ -116,11 +116,11 @@ public abstract class ResourceContractFixture {
     assertEquals("rbac_core_t07_test", jdbc.queryForObject("SELECT DATABASE()", String.class));
     jdbc.execute("DROP TRIGGER IF EXISTS t07_fail_mapping");
     jdbc.update("UPDATE permissions SET parent_id=NULL");
+    auditCollection().deleteMany(com.mongodb.client.model.Filters.empty());
     for (String table :
         List.of(
             "api_operations",
             "application_profiles",
-            "authorization_logs",
             "bootstrap_receipts",
             "import_sources",
             "user_roles",

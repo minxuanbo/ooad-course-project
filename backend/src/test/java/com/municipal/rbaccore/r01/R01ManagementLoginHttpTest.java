@@ -109,10 +109,7 @@ class R01ManagementLoginHttpTest extends ManagementHttpFixture {
     assertNotNull(requestId);
     assertEquals(requestId, envelope.path("requestId").asText());
     Map<String, Object> audit =
-        jdbc.queryForMap(
-            "SELECT event_type,allowed,http_status,reason,app_code"
-                + " FROM authorization_logs WHERE request_id=?",
-            requestId);
+        auditOne(requestId);
     assertEquals("LOGIN_SUCCESS", audit.get("event_type"));
     assertEquals(true, audit.get("allowed"));
     assertEquals(200, audit.get("http_status"));

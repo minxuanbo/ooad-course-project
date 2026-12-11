@@ -10,8 +10,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.bson.Document;
+import java.util.function.Function;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /** 两个登录入口共用账号和口令等价类，以及拒绝审计断言。 */
 final class LoginRejectionFixture {
@@ -43,7 +44,7 @@ final class LoginRejectionFixture {
 
   /** 核对稳定错误、无令牌，以及按请求标识读回唯一的拒绝审计行。 */
   static void assertRejected(
-      JdbcTemplate jdbc,
+      Function<String, List<Document>> audit,
       ResponseEntity<?> response,
       JsonNode body,
       int status,
@@ -59,11 +60,8 @@ final class LoginRejectionFixture {
     String requestId = response.getHeaders().getFirst("X-Request-Id");
     assertNotNull(requestId);
     assertEquals(requestId, body.path("requestId").asText());
-    List<Map<String, Object>> records =
-        jdbc.queryForList(
-            "SELECT event_type,allowed,http_status,reason,app_code,http_method,request_path"
-                + " FROM authorization_logs WHERE request_id=?",
-            requestId);
+    List<Document> records =
+        audit.apply(requestId);
     assertEquals(1, records.size());
     Map<String, Object> record = records.getFirst();
     assertEquals("LOGIN_FAILED", record.get("event_type"));

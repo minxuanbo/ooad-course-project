@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.r28;
 
+import static com.mongodb.client.model.Filters.eq;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -49,10 +50,7 @@ class R28AuditVisibilityHttpTest extends ManagementHttpFixture {
     assertEquals(403, preflight.getStatusCode().value());
     for (ResponseEntity<String> response : List.of(login, denied, allowed, preflight)) {
       String ip =
-          jdbc.queryForObject(
-              "SELECT client_ip FROM authorization_logs WHERE request_id=?",
-              String.class,
-              response.getHeaders().getFirst("X-Request-Id"));
+          auditOne(response.getHeaders().getFirst("X-Request-Id")).getString("client_ip");
       assertTrue(java.net.InetAddress.getByName(ip).isLoopbackAddress());
       assertNotEquals("203.0.113.77", ip);
     }
@@ -107,19 +105,13 @@ class R28AuditVisibilityHttpTest extends ManagementHttpFixture {
     assertEquals(400, invalid.getStatusCode().value());
     assertEquals(
         0L,
-        jdbc.queryForObject(
-            "SELECT COUNT(*) FROM authorization_logs WHERE request_id=?",
-            Long.class,
-            invalid.getHeaders().getFirst("X-Request-Id")));
+        auditCount(eq("request_id", invalid.getHeaders().getFirst("X-Request-Id"))));
     ResponseEntity<String> allowed =
         request("GET", USERS + "?q=do-not-store-this-query", admin, null);
     assertEquals(200, allowed.getStatusCode().value());
     assertOneLog(allowed, "AUTHORIZATION", true);
     assertEquals(
         USERS,
-        jdbc.queryForObject(
-            "SELECT request_path FROM authorization_logs WHERE request_id=?",
-            String.class,
-            allowed.getHeaders().getFirst("X-Request-Id")));
+        auditOne(allowed.getHeaders().getFirst("X-Request-Id")).getString("request_path"));
   }
 }

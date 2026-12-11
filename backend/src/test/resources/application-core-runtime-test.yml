@@ -1,4 +1,7 @@
 spring:
+  data.mongodb:
+    uri: ${RBAC_AUDIT_TEST_MONGO_URI:mongodb://127.0.0.1:27017/?replicaSet=rbac-audit&serverSelectionTimeoutMS=1000&connectTimeoutMS=1000&timeoutMS=2500&readConcernLevel=majority}
+    database: rbac_audit_t05_test
   datasource:
     url: ${RBAC_CORE_HTTP_TEST_DB_URL}
     username: ${RBAC_CORE_TEST_DB_USER}
@@ -18,3 +21,4 @@ spring:
 rbac.initialize: false
 management.health.redis.enabled: false
 logging.level.org.hibernate.engine.jdbc.spi.SqlExceptionHelper: OFF
+management.health.mongo.enabled: false

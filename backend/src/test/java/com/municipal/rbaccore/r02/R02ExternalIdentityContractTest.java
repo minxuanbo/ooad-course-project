@@ -65,6 +65,6 @@ class R02ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   private void reject(Map<String, Object> input, int status) {
     ResponseEntity<JsonNode> response = http.postForEntity(LOGIN, input, JsonNode.class);
     LoginRejectionFixture.assertRejected(
-        jdbc, response, response.getBody(), status, LOGIN, status == 401 ? COURSE : "rbac");
+        this::auditForRequest, response, response.getBody(), status, LOGIN, status == 401 ? COURSE : "rbac");
   }
 }

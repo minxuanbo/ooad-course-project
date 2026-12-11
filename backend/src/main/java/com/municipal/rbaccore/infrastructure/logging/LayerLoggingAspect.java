@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.infrastructure.logging;
 
+import com.municipal.rbaccore.service.port.audit.AuditWriteFailure;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -42,7 +43,7 @@ public class LayerLoggingAspect {
 
   /** 鉴权日志存储故障由唯一集中入口报告，不包含任何业务记录内容。 */
   @EventListener
-  public void writeFailure(JpaAuditWriter.WriteFailure failure) {
+  public void writeFailure(AuditWriteFailure failure) {
     LOG.warn("最小鉴权日志写入失败，异常类型{}", failure.exceptionType());
   }
 }

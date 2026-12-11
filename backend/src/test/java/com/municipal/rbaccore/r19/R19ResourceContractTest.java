@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.r19;
 
+import static com.mongodb.client.model.Filters.eq;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -37,7 +38,7 @@ class R19ResourceContractTest extends ResourceContractFixture {
     String token = token("t07-admin");
     JsonNode roots = data(request("GET", TREE, token, null));
     assertEquals(1, roots.size());
-    assertEquals(42, roots.get(0).get("children").size());
+    assertEquals(43, roots.get(0).get("children").size());
     assertTrue(roots.get(0).get("parentId").isNull());
     long target = permissionIds.get("rbac.resources.read");
     JsonNode mapping = data(request("GET", mapping(target), token, null));
@@ -267,10 +268,7 @@ class R19ResourceContractTest extends ResourceContractFixture {
     assertError(denied, 400, "INVALID_ARGUMENT");
     assertEquals(
         0,
-        jdbc.queryForObject(
-            "SELECT count(*) FROM authorization_logs WHERE request_id=?",
-            Integer.class,
-            denied.getHeaders().getFirst("X-Request-Id")));
+        auditCount(eq("request_id", denied.getHeaders().getFirst("X-Request-Id"))));
     assertError(
         request("PATCH", APIS + "/" + foreign[1], admin, Map.of()), 400, "INVALID_ARGUMENT");
   }

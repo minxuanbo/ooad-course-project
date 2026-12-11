@@ -2,6 +2,7 @@ package com.municipal.rbaccore.service.fullpower.application.audit;
 
 import com.municipal.rbaccore.service.port.audit.AuditLogUseCase;
 import com.municipal.rbaccore.service.port.audit.AuditQueryGateway;
+import com.municipal.rbaccore.service.port.audit.LogEntryResult;
 import com.municipal.rbaccore.service.port.audit.LogPageResult;
 import com.municipal.rbaccore.service.port.audit.LogQuery;
 import com.municipal.rbaccore.service.port.security.ManagementAccessUseCase;
@@ -22,5 +23,12 @@ public class FullPowerAuditLogService implements AuditLogUseCase {
   public LogPageResult list(String header, LogQuery query) {
     access.require(header);
     return queries.list(query);
+  }
+
+  /** 详情请求保留页查询的身份与可信根检查。 */
+  @Override
+  public LogEntryResult detail(String header, long id) {
+    access.require(header);
+    return queries.detail(id);
   }
 }

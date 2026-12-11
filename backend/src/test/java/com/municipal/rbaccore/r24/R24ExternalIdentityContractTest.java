@@ -1,5 +1,7 @@
 package com.municipal.rbaccore.r24;
 
+import static com.mongodb.client.model.Filters.eq;
+import static com.mongodb.client.model.Filters.and;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -8,6 +10,7 @@ import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.ExternalIdentityContractFixture;
 import java.util.List;
 import java.util.Map;
+import org.bson.Document;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -48,25 +51,13 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     request(INVALID_USER_LOOKUP, HttpMethod.GET, token, null, 400);
     assertEquals(
         1,
-        jdbc.queryForObject(
-            "SELECT count(*) FROM authorization_logs WHERE request_path=? AND"
-                + " event_type='AUTHORIZATION' AND allowed=1 AND http_status=200",
-            Integer.class,
-            USER_LOOKUP));
+        auditCount(and(eq("request_path", USER_LOOKUP), eq("event_type", "AUTHORIZATION"), eq("allowed", true), eq("http_status", 200))));
     assertEquals(
         1,
-        jdbc.queryForObject(
-            "SELECT count(*) FROM authorization_logs WHERE request_path=? AND"
-                + " event_type='AUTHORIZATION' AND allowed=0 AND http_status=403",
-            Integer.class,
-            USER_LOOKUP));
+        auditCount(and(eq("request_path", USER_LOOKUP), eq("event_type", "AUTHORIZATION"), eq("allowed", false), eq("http_status", 403))));
     assertEquals(
         1,
-        jdbc.queryForObject(
-            "SELECT count(*) FROM authorization_logs WHERE request_path=? AND"
-                + " event_type='AUTHORIZATION' AND allowed=1 AND http_status=404",
-            Integer.class,
-            MISSING_USER_LOOKUP));
+        auditCount(and(eq("request_path", MISSING_USER_LOOKUP), eq("event_type", "AUTHORIZATION"), eq("allowed", true), eq("http_status", 404))));
   }
 
   /** HTTP入口限制JavaScript安全整数，不能让超界Long进入查人用例。 */
@@ -122,22 +113,15 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     request(DIRECTORY + "?parentId=999999", HttpMethod.GET, token, null, 403);
     assertEquals(
         1,
-        jdbc.queryForObject(
-            "SELECT count(*) FROM authorization_logs WHERE request_path=? AND"
-                + " event_type='AUTHORIZATION' AND http_status=403 AND allowed=0",
-            Integer.class,
-            DIRECTORY));
+        auditCount(and(eq("request_path", DIRECTORY), eq("event_type", "AUTHORIZATION"), eq("http_status", 403), eq("allowed", false))));
     jdbc.update("UPDATE api_resources SET enabled=1 WHERE id=110");
     jdbc.update("UPDATE import_sources SET department_id=2 WHERE source_key='总公司'");
     JsonNode denial = request(DIRECTORY, HttpMethod.GET, token, null, 403);
     assertEquals("MANAGEMENT_SCOPE_DENIED", denial.path("code").asText());
     String requestId = denial.path("requestId").asText();
     assertFalse(requestId.isBlank());
-    List<Map<String, Object>> events =
-        jdbc.queryForList(
-            "SELECT request_path,event_type,http_status,allowed,reason"
-                + " FROM authorization_logs WHERE request_id=?",
-            requestId);
+    List<Document> events =
+        auditForRequest(requestId);
     assertEquals(1, events.size());
     assertEquals(
         Map.of(

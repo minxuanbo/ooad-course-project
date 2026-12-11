@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.r27;
 
+import static com.mongodb.client.model.Filters.eq;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.municipal.rbaccore.config.RuntimeConfiguration;
@@ -36,21 +37,12 @@ class R27RoleAuditHttpTest extends RoleManagementHttpFixture {
     String requestId = response.getHeaders().getFirst("X-Request-Id");
     assertEquals(
         1,
-        jdbc.queryForObject(
-            "SELECT count(*) FROM authorization_logs WHERE request_id=?",
-            Integer.class,
-            requestId));
+        auditCount(eq("request_id", requestId)));
     assertEquals(
         201,
-        jdbc.queryForObject(
-            "SELECT http_status FROM authorization_logs WHERE request_id=?",
-            Integer.class,
-            requestId));
+        auditOne(requestId).getInteger("http_status"));
     assertEquals(
         ROLES,
-        jdbc.queryForObject(
-            "SELECT request_path FROM authorization_logs WHERE request_id=?",
-            String.class,
-            requestId));
+        auditOne(requestId).getString("request_path"));
   }
 }

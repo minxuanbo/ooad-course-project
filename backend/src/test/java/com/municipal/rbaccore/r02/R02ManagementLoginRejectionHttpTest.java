@@ -73,6 +73,6 @@ class R02ManagementLoginRejectionHttpTest extends ManagementHttpFixture {
   /** 通过真实管理端登录入口提交一次预期失败的请求。 */
   private void reject(Map<String, Object> input, int status) throws Exception {
     ResponseEntity<String> response = request("POST", LOGIN, null, input);
-    LoginRejectionFixture.assertRejected(jdbc, response, body(response), status, LOGIN, "rbac");
+    LoginRejectionFixture.assertRejected(this::auditForRequest, response, body(response), status, LOGIN, "rbac");
   }
 }

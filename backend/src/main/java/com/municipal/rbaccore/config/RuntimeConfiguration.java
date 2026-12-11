@@ -1,6 +1,7 @@
 package com.municipal.rbaccore.config;
 
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.mongodb.ConnectionString;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import com.municipal.rbaccore.service.port.error.ImportException;
@@ -63,7 +64,29 @@ public class RuntimeConfiguration {
         || !"false".equals(environment.getProperty("rbac.initialize"))) {
       throw new ImportException("IMPORT_DATABASE_UNSAFE", "只允许显式整改库及匹配的隔离配置，不加载旧初始化");
     }
+    if (isolatedTest) {
+      checkTestAuditDatabase(environment);
+    }
     return beanFactory -> {};
+  }
+
+  /** 测试夹具会清理审计记录，只允许匹配的本机 MongoDB 专库。 */
+  private static void checkTestAuditDatabase(Environment environment) {
+    String database = environment.getProperty("spring.data.mongodb.database", "");
+    String uri = environment.getProperty("spring.data.mongodb.uri", "");
+    String expected =
+        TEST_DATABASES.entrySet().stream()
+            .filter(entry -> environment.matchesProfiles(entry.getKey()))
+            .findFirst()
+            .orElseThrow()
+            .getValue()
+            .replace("rbac_core_", "rbac_audit_");
+    ConnectionString connection = new ConnectionString(uri);
+    if (!database.equals(expected)
+        || connection.getHosts().size() != 1
+        || !connection.getHosts().getFirst().matches("(?:127\\.0\\.0\\.1|localhost):[0-9]{1,5}")) {
+      throw new ImportException("IMPORT_DATABASE_UNSAFE", "审计测试只允许使用匹配的本机 MongoDB 专库");
+    }
   }
 
   /** 日志和原Bearer生命周期均使用UTC时钟。 */

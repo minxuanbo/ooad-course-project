@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.r14;
 
+import static com.mongodb.client.model.Filters.eq;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -332,10 +333,7 @@ class R14RoleMaintenanceHttpTest extends RoleManagementHttpFixture {
     assertError(denied, 403, "PERMISSION_DENIED");
     assertEquals(
         1,
-        jdbc.queryForObject(
-            "SELECT count(*) FROM authorization_logs WHERE request_id=?",
-            Integer.class,
-            denied.getHeaders().getFirst("X-Request-Id")));
+        auditCount(eq("request_id", denied.getHeaders().getFirst("X-Request-Id"))));
   }
 
   /** 共享定义的类型由持久化读回，部门可用关系随后独立配置。 */
