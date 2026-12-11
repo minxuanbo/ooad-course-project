@@ -32,6 +32,7 @@ class R16PersonnelMaintenanceProtectionTest extends PersonnelManagementHttpFixtu
   @DisplayName("TC-R16 最后管理员保护覆盖撤权、停用与移出根")
   void R16_ProtectsLastAdministrator() throws Exception {
     jdbc.update("DELETE FROM user_roles WHERE user_id=?", root2UserId);
+    fixtureData().userRoles(root2UserId);
     String root = token(ROOT);
     assertEquals(1, completeAdministrators());
     assertError(
@@ -52,6 +53,7 @@ class R16PersonnelMaintenanceProtectionTest extends PersonnelManagementHttpFixtu
         jdbc.queryForObject("SELECT enabled FROM users WHERE id=?", Boolean.class, rootUserId));
 
     jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", root2UserId, fullRoleId);
+    fixtureData().userRoles(root2UserId);
     assertEquals(2, completeAdministrators());
 
     success(request("PUT", userRoles(rootUserId), root, Map.of("ids", List.of())), 200);
@@ -80,7 +82,9 @@ class R16PersonnelMaintenanceProtectionTest extends PersonnelManagementHttpFixtu
   void R16_SharesProtectionWithRoleMaintenance() throws Exception {
     long backup = role("t11-backup", new ArrayList<>(permissionIds.values()), true);
     jdbc.update("DELETE FROM user_roles WHERE user_id=?", root2UserId);
+    fixtureData().userRoles(root2UserId);
     jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", root2UserId, backup);
+    fixtureData().userRoles(root2UserId);
     long partial =
         role(
             "t11-partial-operator",
@@ -123,6 +127,7 @@ class R16PersonnelMaintenanceProtectionTest extends PersonnelManagementHttpFixtu
                 }
                 jdbc.update(
                     "UPDATE users SET department_id=? WHERE id=?", siblingId, employeeUserId);
+                fixtureData().person(employeeUserId);
               });
       assertError(future.get().get(15, TimeUnit.SECONDS), 403, "MANAGEMENT_SCOPE_DENIED");
       assertTrue(

@@ -334,6 +334,7 @@ class R43EffectivePermissionCacheHttpTest extends PersonnelManagementHttpFixture
   /** 为夹具员工增加角色来源，模拟已存在的授权事实。 */
   private void assign(long userId, long roleId) {
     jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", userId, roleId);
+    fixtureData().userRoles(userId);
   }
 
   /** 按稳定编码定位有效权限项。 */

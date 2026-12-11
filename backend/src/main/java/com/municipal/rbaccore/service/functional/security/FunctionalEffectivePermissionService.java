@@ -88,15 +88,16 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
     return sources;
   }
 
-  /** 路由查询使用活动的递归角色闭包，一次返回全部编号。 */
-  private Set<Long> effectiveRoleIds(Long userId) {
+  /** 只把已验证的有效权限编号交给查询，避免再次读取未验证关系。 */
+  private Set<Long> effectivePermissionIds(Long userId) {
     return users
         .findById(userId)
         .map(
             user ->
                 activeRoleSources(user).values().stream()
                     .flatMap(Set::stream)
-                    .map(RoleEntity::getId)
+                    .flatMap(role -> role.getPermissions().stream())
+                    .map(PermissionEntity::getId)
                     .collect(Collectors.toUnmodifiableSet()))
         .orElse(Set.of());
   }
@@ -153,7 +154,7 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
 
   /** 仓储只读原始关联与当前状态，是否形成有效链由函数决定。 */
   public Set<RbacCatalog.Route> routes(Long userId) {
-    Set<Long> contributors = effectiveRoleIds(userId);
+    Set<Long> contributors = effectivePermissionIds(userId);
     if (contributors.isEmpty()) {
       return Set.of();
     }
@@ -164,7 +165,7 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
   /** 在外壳把当前 JPA 行转换为无框架引用的路由事实。 */
   private static ManagementAuthority.RouteCandidate routeCandidate(ApiResourceJpaRepository.RouteFacts row) {
     return new ManagementAuthority.RouteCandidate(new RbacCatalog.Route(row.getRouteMethod(), row.getRoutePath()),
-        row.getPermissionSystemId(), row.getRouteSystemId(), row.getSubjectEnabled(), row.getRoleEnabled(),
+        row.getPermissionSystemId(), row.getRouteSystemId(), row.getSubjectEnabled(), true,
         row.getPermissionEnabled(), row.getRouteEnabled(),
         row.getApplicationEnabled() && row.getApplicationStatus() == ConnectionStatus.CONNECTED);
   }
@@ -285,6 +286,6 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
 
   /** 已登记目录的计划授权子集独立于API可达性，包含无API菜单、按钮和身份标记。 */
   public List<PermissionEntity> assignablePermissions(Long userId) {
-    return permissions.plannedPermissions(userId, effectiveRoleIds(userId), applications.codes());
+    return permissions.plannedPermissions(userId, effectivePermissionIds(userId), applications.codes());
   }
 }

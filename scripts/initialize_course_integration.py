@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import subprocess
 
+from personnel_protection import PersonnelProtection
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -116,10 +118,19 @@ class Mysql:
         if (settings.get('client', 'host', fallback='') not in {'127.0.0.1', 'localhost'}
                 or not port.isdigit() or not 1 <= int(port) <= 65535):
             raise ValueError('LOCAL_DATABASE_REQUIRED')
+        self.connection_settings = dict(host='127.0.0.1', port=int(port), database=schema,
+                                        read_default_file=str(configuration.resolve()),
+                                        read_default_group='client', charset='utf8mb4', connect_timeout=5)
         self.command = [str(executable), '--defaults-file=' + str(configuration.resolve()),
                         '--no-login-paths', '--host=127.0.0.1', '--port=' + port,
                         '--protocol=TCP', '--skip-force',
                         '--default-character-set=utf8mb4', '--batch', '--raw', '--skip-column-names', schema]
+
+    def connect(self):
+        """保持一个 MySQL 会话，以便在根锁内验证并重签关系。"""
+        import pymysql
+
+        return pymysql.connect(**self.connection_settings)
 
     def execute(self, statement):
         """任何SQL失败整体报告失败，不回显可能含员工信息的数据库诊断。"""
@@ -134,21 +145,111 @@ class Mysql:
         return [json.loads(line) for line in output.splitlines()] if output else []
 
 
-def read_snapshot(database):
-    """只读取组织、身份与来源；不读取密码哈希、令牌或历史业务日志。"""
+def read_snapshot(database, protection):
+    """授权关系已校验，验证并解密人员资料后只向规划代码提供所需字段。"""
     users = database.rows("""SELECT JSON_OBJECT('id',u.id,'username',u.username,'name',u.name,
         'department_id',u.department_id,'enabled',u.enabled+0,
+        'hash',u.password_hash,'phone',u.phone,'lookup',u.phone_lookup,'position',u.position,
+        'signature',u.info_signature,
         'level',COALESCE(MAX(CASE WHEN r.enabled=1 THEN r.management_level END),1))
         FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id
         LEFT JOIN roles r ON r.id=ur.role_id GROUP BY u.id ORDER BY u.id;""")
+    for user in users:
+        name = protection.decrypt('personnel-name', user['name'])
+        phone = protection.decrypt('personnel-phone', user.pop('phone'))
+        fields = (user.pop('hash'), name, phone, user.pop('lookup'), user.pop('position'),
+                  str(user['department_id']), str(user['enabled']))
+        protection.verify(user.pop('signature'), 'user-info', user['username'], fields)
+        user['name'] = name
     departments = database.rows("""SELECT JSON_OBJECT('id',id,'name',name,'parent_id',parent_id,
         'type',type,'deleted',deleted+0) FROM departments ORDER BY id;""")
     sources = database.rows("""SELECT JSON_OBJECT('kind',source_type,'key',source_key,
         'department_id',department_id,'user_id',user_id,'hash',file_sha256,
-        'row',source_row,'cells',CAST(source_json AS JSON)) FROM import_sources ORDER BY id;""")
+        'row',source_row,'cells',source_json) FROM import_sources ORDER BY id;""")
+    for source in sources:
+        source['cells'] = json.loads(protection.decrypt('personnel-source', source['cells']))
     role_ids = database.rows("SELECT JSON_OBJECT('id',id) FROM roles WHERE enabled=1 AND management_level=5;")
     return {'users': users, 'departments': departments, 'sources': sources,
             'admin_role_ids': [row['id'] for row in role_ids]}
+
+
+MEMBERSHIP_QUERIES = {
+    'user-roles': ("""SELECT u.id,u.username,u.roles_signature,r.role_id
+        FROM users u LEFT JOIN user_roles r ON r.user_id=u.id ORDER BY u.id,r.role_id""",
+        'UPDATE users SET roles_signature=%s WHERE id=%s'),
+    'role-permissions': ("""SELECT r.id,r.code,r.permissions_signature,p.permission_id
+        FROM roles r LEFT JOIN role_permissions p ON p.role_id=r.id ORDER BY r.id,p.permission_id""",
+        'UPDATE roles SET permissions_signature=%s WHERE id=%s'),
+}
+
+
+def memberships(cursor):
+    """汇总直接关系，同时保留无成员主体和签名。"""
+    result = {}
+    for kind, (query, _) in MEMBERSHIP_QUERIES.items():
+        cursor.execute(query)
+        owners = result[kind] = {}
+        for ident, owner, signature, member in cursor:
+            codes = owners.setdefault(ident, (owner, signature, []))[2]
+            if member is not None:
+                codes.append(str(member))
+    return result
+
+
+def verified_memberships(cursor, protection):
+    """只使用通过完整集合签名校验的快照，不能为历史异常数据补签。"""
+    result = memberships(cursor)
+    for kind, owners in result.items():
+        for owner, signature, members in owners.values():
+            protection.verify(signature, kind, owner, members)
+    return result
+
+
+class CursorQuery:
+    """复用当前连接的快照读取单列 JSON 对象。"""
+    def __init__(self, cursor):
+        self.cursor = cursor
+
+    def rows(self, sql):
+        self.cursor.execute(sql)
+        return [json.loads(row[0]) for row in self.cursor]
+
+
+def protected_snapshot(database, protection):
+    """预览在同一只读快照中校验关系、用户资料和来源。"""
+    with database.connect() as connection, connection.cursor() as cursor:
+        cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+        cursor.execute('START TRANSACTION READ ONLY')
+        verified_memberships(cursor, protection)
+        return read_snapshot(CursorQuery(cursor), protection)
+
+
+def publish_rbac(database, statements, plan, configuration, catalog, operations, protection):
+    """根锁后重新校验计划，新关系、签名和回执在同一 MySQL 事务内提交。"""
+    with database.connect() as connection, connection.cursor() as cursor:
+        cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+        cursor.execute('SELECT id FROM departments WHERE id=%s FOR UPDATE', (plan['root_id'],))
+        if cursor.fetchone() is None:
+            raise ValueError('TRUSTED_ROOT_REQUIRED')
+        previous = verified_memberships(cursor, protection)
+        snapshot = read_snapshot(CursorQuery(cursor), protection)
+        refreshed = plan_initialization(snapshot, configuration, catalog)
+        refreshed['manifest'] = manifest(snapshot, configuration,
+            catalog if operations is None else {**catalog, 'operations': operations})
+        if refreshed != plan:
+            raise ValueError('INITIALIZATION_MANIFEST_CHANGED')
+        cursor.execute('SELECT EXISTS(SELECT 1 FROM role_constraints)')
+        if cursor.fetchone()[0]:
+            raise ValueError('COURSE_INITIALIZATION_REQUIRES_UNCONFIGURED_ROLE_RULES')
+        for statement in statements:
+            cursor.execute(statement)
+        for kind, owners in memberships(cursor).items():
+            updates = [(protection.sign(kind, owner, members), ident)
+                       for ident, (owner, signature, members) in owners.items()
+                       if previous[kind].get(ident) != (owner, signature, members)]
+            if updates:
+                cursor.executemany(MEMBERSHIP_QUERIES[kind][1], updates)
+        connection.commit()
 
 
 def course_bindings_sql(plan, teachers, students):
@@ -229,16 +330,18 @@ def permission_parents(configuration, codes, routes):
     return parents
 
 
-def rbac_initialization_sql(plan, configuration, catalog, operations=None):
-    """根锁内一次发布接入目录、角色、权限、人员关系与回执，不改变五角色级别。"""
+def rbac_initialization_sql(plan, configuration, catalog, operations, protection):
+    """生成受根锁保护的写入序列，提交由发布端统一执行。"""
     roles = plan['role_codes']
-    statements = ['START TRANSACTION;', f"SELECT id FROM departments WHERE id={plan['root_id']} FOR UPDATE;"]
+    statements = []
     statements.append('INSERT INTO systems(code,name,enabled) VALUES('
                       + sql_text(plan['system']) + ',' + sql_text(configuration['systemName']) + ',1);')
     statements.append('SET @course_system=LAST_INSERT_ID();')
     for key, label in [('teacher', '课程教师资格'), ('student', '课程学生资格'), ('administrator', '课程管理员')]:
-        statements.append('INSERT INTO roles(code,name,enabled,management_level,role_type,application_id) VALUES('
-                          + sql_text(roles[key]) + ',' + sql_text(label) + ",1,NULL,'APPLICATION_PRESET',@course_system);")
+        signature = protection.sign('role-permissions', roles[key], ())
+        statements.append('INSERT INTO roles(code,name,enabled,management_level,role_type,application_id,'
+                          'permissions_signature) VALUES(' + sql_text(roles[key]) + ',' + sql_text(label)
+                          + ",1,NULL,'APPLICATION_PRESET',@course_system," + sql_text(signature) + ');')
         statements.append('SET @course_' + key + '=LAST_INSERT_ID();')
     routes = catalog['routes']
     codes = catalog['display'] + sorted(routes)
@@ -285,12 +388,13 @@ def rbac_initialization_sql(plan, configuration, catalog, operations=None):
         statements.extend(operation_catalog_sql('@course_system', plan['system'], operations, login))
     statements.append('INSERT INTO bootstrap_receipts(seed_key,manifest_sha256,completed_at) VALUES('
                       + sql_text(configuration['seedKey']) + ',' + sql_text(plan['manifest']) + ',UTC_TIMESTAMP(3));')
-    return '\n'.join(statements + ['COMMIT;'])
+    return statements
 
 
 def initialize(rbac, course, configuration, catalog, apply=False, operations=None):
     """先建立课程本地绑定，再原子授RBAC角色；中断重跑不重复创建或重置。"""
-    snapshot = read_snapshot(rbac)
+    protection = PersonnelProtection.from_runtime()
+    snapshot = protected_snapshot(rbac, protection)
     receipts = rbac.rows('SELECT JSON_OBJECT(\'hash\',manifest_sha256) FROM bootstrap_receipts WHERE seed_key='
                          + sql_text(configuration['seedKey']) + ';')
     fingerprint = manifest(snapshot, configuration, catalog if operations is None else {**catalog, 'operations': operations})
@@ -309,10 +413,10 @@ def initialize(rbac, course, configuration, catalog, apply=False, operations=Non
     teachers = course.rows("SELECT JSON_OBJECT('user_id',user_id,'no',employee_no,'deleted',deleted_at IS NOT NULL) FROM teacher;")
     students = course.rows("SELECT JSON_OBJECT('user_id',user_id,'no',student_no) FROM student;")
     course_sql = course_bindings_sql(plan, teachers, students)
-    rbac_sql = rbac_initialization_sql(plan, configuration, catalog, operations)
+    statements = rbac_initialization_sql(plan, configuration, catalog, operations, protection)
     if apply:
         course.execute(course_sql)
-        rbac.execute(rbac_sql)
+        publish_rbac(rbac, statements, plan, configuration, catalog, operations, protection)
     return {'skipped': False, 'applied': apply, 'users': len(plan['people']),
             'teachers': len(plan['teachers']), 'students': len(plan['students']),
             'courseAdministrators': len(plan['administrators']), 'manifest': fingerprint}

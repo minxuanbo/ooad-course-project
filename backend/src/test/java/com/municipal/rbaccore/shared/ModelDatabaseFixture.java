@@ -29,6 +29,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -46,6 +47,7 @@ public abstract class ModelDatabaseFixture {
   @Configuration(proxyBeanMethods = false)
   @EnableAutoConfiguration
   @EntityScan(basePackageClasses = DepartmentEntity.class)
+  @Import(com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection.class)
   @EnableJpaRepositories(basePackageClasses = DepartmentJpaRepository.class)
   public static class ModelConfiguration {
     /** 在数据源创建前校验本机专库，禁止破坏性DDL连接业务库。 */

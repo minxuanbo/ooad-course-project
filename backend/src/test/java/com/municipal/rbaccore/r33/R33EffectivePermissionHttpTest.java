@@ -150,15 +150,14 @@ class R33EffectivePermissionHttpTest extends PersonnelManagementHttpFixture {
   @Test
   @DisplayName("TC-R33 部门可用角色关系变更即时生效")
   void R33_DepartmentRuleGatesRole() throws Exception {
-    jdbc.update(
-        "INSERT INTO roles(code,name,enabled,role_type)"
-            + " VALUES('t11-dept-gate','t11-dept-gate',1,'DEPARTMENT_CUSTOM')");
+    fixtureData().role(null, "t11-dept-gate", "t11-dept-gate", "DEPARTMENT_CUSTOM", null, null, null);
     long deptRole =
         jdbc.queryForObject("SELECT id FROM roles WHERE code='t11-dept-gate'", Long.class);
     jdbc.update(
         "INSERT INTO role_permissions(role_id,permission_id) VALUES(?,?)",
         deptRole,
         permissionIds.get("rbac.login"));
+    fixtureData().rolePermissions(deptRole);
     jdbc.update(
         "INSERT INTO role_department_rules(role_id,department_id,allowed) VALUES(?,?,0)",
         deptRole,
@@ -238,11 +237,13 @@ class R33EffectivePermissionHttpTest extends PersonnelManagementHttpFixture {
   /** 为夹具员工增加角色来源。 */
   private void assign(long userId, long roleId) {
     jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", userId, roleId);
+    fixtureData().userRoles(userId);
   }
 
   /** 仅撤回指定来源，不影响其他角色。 */
   private void unassign(long userId, long roleId) {
     jdbc.update("DELETE FROM user_roles WHERE user_id=? AND role_id=?", userId, roleId);
+    fixtureData().userRoles(userId);
   }
 
   private JsonNode find(JsonNode items, String code) {

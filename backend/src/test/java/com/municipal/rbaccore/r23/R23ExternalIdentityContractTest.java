@@ -145,6 +145,7 @@ class R23ExternalIdentityContractTest extends ExternalIdentityContractFixture {
         + " VALUES(109,3,'TC','另一应用的新增学期', 'API',1)");
     jdbc.update("INSERT INTO permission_apis(permission_id,api_id) VALUES(109,109)");
     jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES(2,109)");
+    fixtureData().rolePermissions(2);
     jdbc.update("INSERT INTO api_operations(system_id,operation_id,http_method,path_template,"
         + "requires_permission,permission_roles) VALUES(3,'otherApplicationOnly','POST','/terms',1,'[]')");
     assertFalse(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());

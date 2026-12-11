@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.infrastructure.persistence.entity;
 
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelFieldConverter;
 import com.municipal.rbaccore.service.port.importing.ImportPlan;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -53,6 +54,7 @@ public class ImportSourceEntity {
   @Column(name = "source_row")
   private Integer sourceRow;
 
+  @Convert(converter = PersonnelFieldConverter.Source.class)
   @Column(name = "source_json", nullable = false, columnDefinition = "longtext")
   private String sourceJson;
 

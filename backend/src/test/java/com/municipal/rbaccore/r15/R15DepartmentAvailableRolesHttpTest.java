@@ -79,23 +79,25 @@ class R15DepartmentAvailableRolesHttpTest extends OrganizationManagementHttpFixt
   void R15_delegatesCourseRole() {
     String admin = token(1);
     String manager = token(2);
-    jdbc.update("INSERT INTO roles(code,name,enabled,role_type,application_id)"
-        + " VALUES('teacher','课程教师',1,'APPLICATION_PRESET',2)");
+    fixtureData().role(null, "teacher", "课程教师", "APPLICATION_PRESET", null, null, 2L);
     long teacherRole = jdbc.queryForObject("SELECT id FROM roles WHERE code='teacher'", Long.class);
     jdbc.update("INSERT INTO role_permissions VALUES(?,999)", teacherRole);
     jdbc.update("INSERT INTO role_permissions VALUES(1,999),(2,999)");
+    fixtureData().rolePermissions(1, 2, teacherRole);
     List<Long> pending = catalog(admin, 2, false);
     assertTrue(pending.contains(teacherRole));
     assertFalse(pending.contains(1L));
     assertFalse(candidateIds(manager, 4).contains(teacherRole));
     assertEquals(403, grant(manager, 4, List.of(3L, teacherRole)).getStatusCode().value());
     jdbc.update("DELETE FROM role_permissions WHERE role_id=2 AND permission_id=999");
+    fixtureData().rolePermissions(2);
 
     assertEquals(204, changeAvailability(admin, 2, teacherRole, true).getStatusCode().value());
     assertTrue(catalog(admin, 2, true).contains(teacherRole));
     assertFalse(candidateIds(manager, 4).contains(teacherRole));
     assertEquals(403, grant(manager, 4, List.of(3L, teacherRole)).getStatusCode().value());
     jdbc.update("INSERT INTO role_permissions VALUES(2,999)");
+    fixtureData().rolePermissions(2);
     assertTrue(candidateIds(manager, 4).contains(teacherRole));
     assertEquals(200, grant(manager, 4, List.of(3L, teacherRole)).getStatusCode().value());
     assertEquals(409, changeAvailability(admin, 2, teacherRole, false).getStatusCode().value());
@@ -115,6 +117,9 @@ class R15DepartmentAvailableRolesHttpTest extends OrganizationManagementHttpFixt
     jdbc.update("DELETE FROM user_roles WHERE user_id IN (2,3,4)");
     jdbc.update("UPDATE users SET department_id=8 WHERE id=2");
     jdbc.update("UPDATE users SET department_id=9 WHERE id=3");
+    fixtureData().userRoles(2, 3, 4);
+    fixtureData().person(2);
+    fixtureData().person(3);
     assertEquals(204, changeAvailability(admin, 2, role, true).getStatusCode().value());
     assertEquals(204, changeAvailability(admin, 8, role, true).getStatusCode().value());
     assertEquals(List.of(role), catalog(admin, 8, true));
@@ -135,11 +140,11 @@ class R15DepartmentAvailableRolesHttpTest extends OrganizationManagementHttpFixt
   @DisplayName("TC-R15 移除可用关系前须撤回当前部门既有分配")
   void R15_requiresExplicitRevocationBeforeRemovingPolicy() {
     String admin = token(1);
-    jdbc.update("INSERT INTO roles(code,name,enabled,role_type,owner_department_id)"
-        + " VALUES('legacy-auditor','历史审计角色',1,'DEPARTMENT_CUSTOM',2)");
+    fixtureData().role(null, "legacy-auditor", "历史审计角色", "DEPARTMENT_CUSTOM", null, 2L, null);
     long role = jdbc.queryForObject(
         "SELECT id FROM roles WHERE code='legacy-auditor'", Long.class);
     jdbc.update("DELETE FROM user_roles WHERE user_id=4");
+    fixtureData().userRoles(4);
     assertEquals(200, grant(admin, 4, List.of(role)).getStatusCode().value());
     ResponseEntity<JsonNode> conflict = changeAvailability(admin, 2, role, false);
     assertEquals(409, conflict.getStatusCode().value(), String.valueOf(conflict.getBody()));

@@ -28,16 +28,16 @@ class R37JpaTransactionBoundaryTest extends ModelDatabaseFixture {
     String department = "(SELECT id FROM departments WHERE code='root')";
     return Stream.of(
         "INSERT INTO departments(code,name) VALUES('root','重复编码')",
-        "INSERT INTO roles(code,name,enabled) VALUES('role-a','重复编码',1)",
+        "INSERT INTO roles(code,name,enabled,permissions_signature) VALUES('role-a','重复编码',1,'fixture')",
         "INSERT INTO systems(code,name,enabled) VALUES('rbac-core','重复编码',1)",
-        "INSERT INTO users(username,password_hash,name,department_id,enabled)"
+        "INSERT INTO users(username,password_hash,name,department_id,enabled,info_signature,roles_signature)"
             + " VALUES('user-1','hash','重复工号',"
             + department
-            + ",1)",
-        "INSERT INTO users(username,phone,password_hash,name,department_id,enabled)"
-            + " VALUES('different-user','100000001','hash','重复手机号',"
+            + ",1,'fixture','fixture')",
+        "INSERT INTO users(username,phone_lookup,password_hash,name,department_id,enabled,info_signature,roles_signature)"
+            + " VALUES('different-user',(SELECT phone_lookup FROM users u WHERE u.username='user-1'),'hash','重复手机号',"
             + department
-            + ",1)",
+            + ",1,'fixture','fixture')",
         "INSERT INTO permissions(system_id,code,name,type,enabled)"
             + " VALUES("
             + system
@@ -68,8 +68,8 @@ class R37JpaTransactionBoundaryTest extends ModelDatabaseFixture {
     String api = "(SELECT id FROM api_resources LIMIT 1)";
     return Stream.of(
         "INSERT INTO departments(code,name,parent_id) VALUES('bad-parent','无效上级',-1)",
-        "INSERT INTO users(username,password_hash,name,department_id,enabled)"
-            + " VALUES('bad-dept','hash','无效部门',-1,1)",
+        "INSERT INTO users(username,password_hash,name,department_id,enabled,info_signature,roles_signature)"
+            + " VALUES('bad-dept','hash','无效部门',-1,1,'fixture','fixture')",
         "INSERT INTO permissions(system_id,code,name,type,enabled)"
             + " VALUES(-1,'bad-system','无效系统','MENU',1)",
         "INSERT INTO permissions(system_id,parent_id,code,name,type,enabled)"
@@ -102,8 +102,8 @@ class R37JpaTransactionBoundaryTest extends ModelDatabaseFixture {
   @ParameterizedTest
   @ValueSource(
       strings = {
-        "INSERT INTO users(username,password_hash,name,department_id,enabled)"
-            + " VALUES('missing','hash','无部门',NULL,1)",
+        "INSERT INTO users(username,password_hash,name,department_id,enabled,info_signature,roles_signature)"
+            + " VALUES('missing','hash','无部门',NULL,1,'fixture','fixture')",
         "INSERT INTO permissions(system_id,code,name,type,enabled)"
             + " VALUES(NULL,'missing','无系统','MENU',1)",
         "INSERT INTO api_resources(system_id,http_method,path_template,enabled)"

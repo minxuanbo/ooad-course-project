@@ -2,6 +2,7 @@ package com.municipal.rbaccore.api.shared.error;
 
 import com.municipal.rbaccore.api.shared.ApiResponse;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.error.PersonnelDataException;
 import com.municipal.rbaccore.service.port.security.RequestContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.*;
@@ -62,6 +63,8 @@ public class ApiExceptionHandler {
   /** 未预期故障隐藏内部消息，只返回可追踪的requestId。 */
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ApiResponse<Object>> unexpected(Exception e) {
+    PersonnelDataException data = PersonnelDataException.find(e);
+    if (data != null) return api(data);
     return error(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "服务器内部错误");
   }
 

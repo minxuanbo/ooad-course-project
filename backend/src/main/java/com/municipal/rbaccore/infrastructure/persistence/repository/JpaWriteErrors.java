@@ -1,6 +1,7 @@
 package com.municipal.rbaccore.infrastructure.persistence.repository;
 
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.error.PersonnelDataException;
 import java.util.function.Supplier;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataAccessException;
@@ -17,6 +18,8 @@ public final class JpaWriteErrors {
     } catch (DataIntegrityViolationException | ConcurrencyFailureException exception) {
       throw new BusinessException(409, "DATA_CONFLICT", operation + "保存冲突，请刷新后重试");
     } catch (DataAccessException exception) {
+      PersonnelDataException integrity = PersonnelDataException.find(exception);
+      if (integrity != null) throw integrity;
       if (allConflicts) {
         throw new BusinessException(409, "DATA_CONFLICT", operation + "保存冲突，请刷新后重试");
       }

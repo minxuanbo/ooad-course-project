@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.ManagementContractFixture;
+import com.municipal.rbaccore.shared.ProtectedFixtureData;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -21,6 +22,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -41,6 +43,9 @@ class R12ManagementPaginationContractTest {
   private static final String SEARCH = "?q=page-probe";
 
   @Autowired
+  private PersonnelProtection fixtureProtection;
+
+  @Autowired
   private TestRestTemplate http;
 
   @Autowired
@@ -52,14 +57,13 @@ class R12ManagementPaginationContractTest {
   /** 准备可按专用关键字筛选的 21 条数据及可读全部入口的根管理员。 */
   @BeforeEach
   void prepare() {
-    ManagementContractFixture.prepare(jdbc, encoder);
+    ManagementContractFixture.prepare(jdbc, encoder, fixtureProtection);
+    ProtectedFixtureData data = new ProtectedFixtureData(jdbc, fixtureProtection);
     String hash = encoder.encode(ManagementContractFixture.PASSWORD);
     for (int i = 1; i <= 21; i++) {
       String code = i == 21 ? "page-probe-21" : String.format(Locale.ROOT, "page-probe-regular-%02d", i);
-      jdbc.update(
-          "INSERT INTO users(username,password_hash,name,department_id,enabled) VALUES(?,?,?,2,1)",
-          code, hash, code);
-      jdbc.update("INSERT INTO roles(code,name,enabled) VALUES(?,?,1)", code, code);
+      data.user(null, code, hash, code, null, null, 2, true);
+      data.role(null, code, code, "GLOBAL_CUSTOM", null, null, null);
       jdbc.update("INSERT INTO systems(code,name,enabled) VALUES(?,?,1)", code, code);
       jdbc.update(
           "INSERT INTO api_resources(system_id,http_method,path_template,enabled) VALUES(1,'GET',?,1)",

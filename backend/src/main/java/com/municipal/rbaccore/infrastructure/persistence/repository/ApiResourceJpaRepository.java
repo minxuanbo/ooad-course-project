@@ -26,23 +26,23 @@ public interface ApiResourceJpaRepository
 
   /** 权限和API均须属于同一个启用系统，多角色多权限按OR汇总去重。 */
   @Query(
-      "select distinct a from RoleEntity r join r.permissions p join p.apis a where exists (select"
-          + " u.id from UserEntity u where u.id=:userId and u.enabled=true) and r.id in :roleIds"
-          + " and r.enabled=true and p.enabled=true and a.enabled=true and p.system.id=a.system.id"
+      "select distinct a from PermissionEntity p join p.apis a where exists (select"
+          + " u.id from UserEntity u where u.id=:userId and u.enabled=true) and p.id in :permissionIds"
+          + " and p.enabled=true and a.enabled=true and p.system.id=a.system.id"
           + " and a.system.enabled=true and a.system.connectionStatus=ConnectionStatus.CONNECTED"
           + " and a.system.code=:system")
-  List<ApiResourceEntity> effectiveApis(Long userId, java.util.Set<Long> roleIds, String system);
+  List<ApiResourceEntity> effectiveApis(Long userId, java.util.Set<Long> permissionIds, String system);
 
   /** 仅投影已选角色的关联事实，启停和跨应用判断由调用策略完成。 */
   @Query("""
       select distinct a.httpMethod as routeMethod, a.pathTemplate as routePath, u.enabled as subjectEnabled,
-          r.enabled as roleEnabled, p.enabled as permissionEnabled, a.enabled as routeEnabled,
+          p.enabled as permissionEnabled, a.enabled as routeEnabled,
           p.system.id as permissionSystemId, a.system.id as routeSystemId,
           a.system.enabled as applicationEnabled, a.system.connectionStatus as applicationStatus
-      from UserEntity u, RoleEntity r join r.permissions p join p.apis a
-      where u.id = :userId and r.id in :roleIds and a.system.code = :system
+      from UserEntity u, PermissionEntity p join p.apis a
+      where u.id = :userId and p.id in :permissionIds and a.system.code = :system
       """)
-  List<RouteFacts> routeFacts(Long userId, Set<Long> roleIds, String system);
+  List<RouteFacts> routeFacts(Long userId, Set<Long> permissionIds, String system);
 
   /** 同一条权限至 API 关系的原始值，面向只读投影。 */
   interface RouteFacts {
@@ -54,9 +54,6 @@ public interface ApiResourceJpaRepository
 
     /** 这一查询快照读到的账号启用状态。 */
     boolean getSubjectEnabled();
-
-    /** 这一条来源角色的当前启用状态。 */
-    boolean getRoleEnabled();
 
     /** 映射左端权限的当前启用状态。 */
     boolean getPermissionEnabled();

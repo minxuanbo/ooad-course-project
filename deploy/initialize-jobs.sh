@@ -14,10 +14,15 @@ if docker service inspect "$name" >/dev/null 2>&1; then
   exit 1
 fi
 common=(--name "$name" --detach --with-registry-auth --replicas 1 --restart-condition none --constraint node.hostname==course-worker-log --network javaee-proxy --limit-memory 896M --log-driver json-file --log-opt max-size=10m --log-opt max-file=5)
+protection=(
+  --env "RBAC_PROTECTION_VERSION=${RBAC_PROTECTION_VERSION:?}"
+  --secret "source=${SECRET_PREFIX}_rbac_protection_aes_key,target=RBAC_PROTECTION_AES_KEY"
+  --secret "source=${SECRET_PREFIX}_rbac_protection_hmac_key,target=RBAC_PROTECTION_HMAC_KEY"
+)
 if [[ "$phase" == course-* ]]; then
   args=()
   test "$phase" != course-apply || args+=(--apply)
-  docker service create "${common[@]}" \
+  docker service create "${common[@]}" "${protection[@]}" \
     --env DB_HOST=mysql --env INITIALIZATION_PHASE=offline-first-install \
     --secret "source=${SECRET_PREFIX}_rbac_db_password,target=rbac_db_password" \
     --secret "source=${SECRET_PREFIX}_course_db_password,target=course_db_password" \
@@ -31,7 +36,7 @@ else
     args+=("--rbac.core.preview-file=/app/.local/base-role-preview-$RELEASE_ID.csv")
   fi
   # 万人BCrypt计算会让事务连接长时间空闲；直连唯一MySQL任务，避开Swarm VIP空闲超时。
-  docker service create "${common[@]}" \
+  docker service create "${common[@]}" "${protection[@]}" \
     --env APP_BACKEND_STRATEGY=ddd \
     --env 'RBAC_CORE_DB_URL=jdbc:mysql://tasks.mysql:3306/rbac_core?connectionTimeZone=UTC&allowPublicKeyRetrieval=true&useSSL=false' \
     --env RBAC_CORE_DB_USER=rbac --env RBAC_CORE_SOURCE_DIR=/sources \

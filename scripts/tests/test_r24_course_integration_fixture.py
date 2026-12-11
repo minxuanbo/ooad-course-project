@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from personnel_protection import PersonnelProtection
 from course_integration_fixture import course_catalog, rbac_sql
 
 
@@ -17,7 +18,7 @@ class R24CourseIntegrationFixtureTest(unittest.TestCase):
         self.assertEqual([('GET', '/auth/departments')], routes['IDR'])
         self.assertEqual([('GET', '/auth/departments/{departmentId}/users')], routes['IDU'])
         with patch.dict(os.environ, {'UI_FIXTURE_PASSWORD': 'R33-synthetic-fixture-only'}):
-            sql = rbac_sql()
+            sql = rbac_sql(protection=PersonnelProtection('fixture', bytes(32), bytes([1])*32))
         self.assertIn("'/auth/departments'", sql)
         self.assertIn("'/auth/departments/{departmentId}/users'", sql)
         for code in ('IDR', 'IDU'):

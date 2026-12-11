@@ -80,8 +80,7 @@ class R37PersonnelWriteAndMappingHttpTest extends PersonnelManagementHttpFixture
   @Test
   @DisplayName("TC-R37 人员列表保留数据库姓名工号岗位与部门真值")
   void R37_PersonFieldsSurviveMappings() throws Exception {
-    jdbc.update(
-        "UPDATE users SET name=?,position=? WHERE id=?", "映射核对人员", "映射核对岗位", employeeUserId);
+    fixtureData().profile(employeeUserId, "映射核对人员", "映射核对岗位");
     String username =
         jdbc.queryForObject("SELECT username FROM users WHERE id=?", String.class, employeeUserId);
     JsonNode page = success(request("GET", USERS + "?q=" + username, token(ROOT), null), 200);

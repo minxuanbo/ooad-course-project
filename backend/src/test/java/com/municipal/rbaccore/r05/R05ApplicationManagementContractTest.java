@@ -43,9 +43,12 @@ class R05ApplicationManagementContractTest extends ApplicationManagementContract
     jdbc.update("DELETE FROM role_permissions WHERE role_id=1 AND permission_id=?", permission);
     jdbc.update("INSERT INTO role_permissions VALUES(4,?)", permission);
     jdbc.update("INSERT INTO user_roles VALUES(1,4)");
+    fixtureData().userRoles(1);
+    fixtureData().rolePermissions(1, 4);
     jdbc.update("UPDATE roles SET enabled=0 WHERE id=4");
     assertFalse(ids(admin).contains(permission));
     jdbc.update("INSERT INTO role_permissions VALUES(1,?)", permission);
+    fixtureData().rolePermissions(1);
     assertTrue(ids(admin).contains(permission));
     jdbc.update("UPDATE roles SET enabled=1 WHERE id=4");
     jdbc.update("UPDATE systems SET enabled=0 WHERE id=1");

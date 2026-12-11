@@ -156,6 +156,7 @@ class R16RoleMaintenanceProtectionTest extends RoleManagementHttpFixture {
                   throw new IllegalStateException(exception);
                 }
                 jdbc.update("DELETE FROM role_permissions WHERE role_id=?", writer);
+                fixtureData().rolePermissions(writer);
               });
       assertError(waiting.get().get(20, TimeUnit.SECONDS), 403, "MANAGEMENT_ACCESS_DENIED");
       assertEquals(

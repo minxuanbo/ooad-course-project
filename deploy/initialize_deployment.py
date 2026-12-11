@@ -9,7 +9,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from initialize_course_integration import (course_bindings_sql, manifest, plan_initialization,
-                                           read_snapshot, rbac_initialization_sql, sql_text)
+                                           protected_snapshot, publish_rbac, rbac_initialization_sql, sql_text)
+from personnel_protection import PersonnelProtection
 
 
 def reconcile_bindings(plan, teachers, students):
@@ -54,17 +55,20 @@ class Database:
                              database=schema, charset='utf8mb4', connect_timeout=5, read_timeout=120,
                              client_flag=pymysql.constants.CLIENT.MULTI_STATEMENTS)
 
+    def connect(self):
+        import pymysql
+
+        return pymysql.connect(**self.settings)
+
     def rows(self, sql):
         """读取每行JSON对象，避免姓名和工号中的分隔符影响核对。"""
-        import pymysql
-        with pymysql.connect(**self.settings) as connection, connection.cursor() as cursor:
+        with self.connect() as connection, connection.cursor() as cursor:
             cursor.execute(sql)
             return [json.loads(row[0]) for row in cursor.fetchall()]
 
     def execute(self, sql):
         """完整消费生成的事务SQL，错误回滚且不回显SQL或数据库秘密。"""
-        import pymysql
-        with pymysql.connect(**self.settings) as connection, connection.cursor() as cursor:
+        with self.connect() as connection, connection.cursor() as cursor:
             cursor.execute(sql)
             while cursor.nextset():
                 pass
@@ -73,7 +77,8 @@ class Database:
 
 def initialize(rbac, course, configuration, catalog, apply=False, operations=None):
     """先核对所有来源及冲突，再提交课程绑定，最后发布RBAC角色；中断可重试。"""
-    snapshot = read_snapshot(rbac)
+    protection = PersonnelProtection.from_runtime()
+    snapshot = protected_snapshot(rbac, protection)
     fingerprint = manifest(snapshot, configuration, catalog if operations is None else {**catalog, 'operations': operations})
     receipts = rbac.rows("SELECT JSON_OBJECT('hash',manifest_sha256) FROM bootstrap_receipts WHERE seed_key="
                          + sql_text(configuration['seedKey']) + ';')
@@ -92,10 +97,10 @@ def initialize(rbac, course, configuration, catalog, apply=False, operations=Non
     teachers = course.rows("SELECT JSON_OBJECT('id',id,'user_id',user_id,'no',employee_no,'deleted',deleted_at IS NOT NULL) FROM teacher;")
     students = course.rows("SELECT JSON_OBJECT('id',id,'user_id',user_id,'no',student_no,'status',status) FROM student;")
     course_sql, report = reconcile_bindings(plan, teachers, students)
-    rbac_sql = rbac_initialization_sql(plan, configuration, catalog, operations)
+    statements = rbac_initialization_sql(plan, configuration, catalog, operations, protection)
     if apply:
         course.execute(course_sql)
-        rbac.execute(rbac_sql)
+        publish_rbac(rbac, statements, plan, configuration, catalog, operations, protection)
     return {'skipped': False, 'applied': apply, 'users': len(plan['people']),
             'teachers': len(plan['teachers']), 'students': len(plan['students']),
             'courseAdministrators': len(plan['administrators']), 'bindings': report,

@@ -13,6 +13,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -45,6 +46,14 @@ public abstract class ExternalIdentityContractFixture {
   protected static final String PERMISSION_QUERY = "/auth/permissions/TC";
   protected static final String LOGS = "/api/authorization-logs";
   @Autowired
+  protected PersonnelProtection fixtureProtection;
+
+  /** 以当前测试上下文的技术配置准备合法的虚构数据变更。 */
+  protected ProtectedFixtureData fixtureData() {
+    return new ProtectedFixtureData(jdbc, fixtureProtection);
+  }
+
+  @Autowired
   protected TestRestTemplate http;
   @Autowired
   protected JdbcTemplate jdbc;
@@ -55,6 +64,7 @@ public abstract class ExternalIdentityContractFixture {
   @BeforeEach
   protected void prepareIsolatedFixture() throws Exception {
     assertEquals("rbac_core_t07_test", jdbc.queryForObject("SELECT DATABASE()", String.class));
+    ProtectedFixtureData data = new ProtectedFixtureData(jdbc, fixtureProtection);
     jdbc.update("UPDATE permissions SET parent_id=NULL");
     for (String table :
         List.of(
@@ -78,26 +88,19 @@ public abstract class ExternalIdentityContractFixture {
     jdbc.update("DELETE FROM departments");
     jdbc.update(
         "INSERT INTO departments(id,code,name,type) VALUES(1,'r29-root','联调总公司','HEADQUARTERS')");
-    jdbc.update(
-        "INSERT INTO import_sources(source_type,source_key,source_json,department_id)"
-            + " VALUES('ORGANIZATION','总公司','[]',1)");
+    data.root(1);
     jdbc.update(
         "INSERT INTO systems(id,code,name,enabled)"
             + " VALUES(1,'rbac','RBAC',1),(2,'course-project-management','课程项目管理',1),(3,'unapproved','未接入系统',1)");
-    jdbc.update(
-        "INSERT INTO roles(id,code,name,enabled,management_level,role_type)"
-            + " VALUES(1,'r29-admin','完整维护者',1,5,'SYSTEM_BUILTIN'),(2,'r29-course','课程教师',1,NULL,'GLOBAL_CUSTOM'),(3,'r29-ordinary','普通员工',1,1,'SYSTEM_BUILTIN')");
-    for (int id = 1; id <= 3; id++) {
+    data.role(1L, "r29-admin", "完整维护者", "SYSTEM_BUILTIN", 5, null, null);
+    data.role(2L, "r29-course", "课程教师", "GLOBAL_CUSTOM", null, null, null);
+    data.role(3L, "r29-ordinary", "普通员工", "SYSTEM_BUILTIN", 1, null, null);
+    for (long id = 1; id <= 3; id++) {
       String username = id == 1 ? "r29-admin" : id == 2 ? "r29-employee" : "r29-unassigned";
-      jdbc.update(
-          "INSERT INTO users(id,username,password_hash,name,department_id,enabled)"
-              + " VALUES(?,?,?,?,1,1)",
-          id,
-          username,
-          passwords.encode(PASSWORD),
-          "虚构员工" + id);
+      data.user(id, username, passwords.encode(PASSWORD), "虚构员工" + id, null, null, 1, true);
       jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", id, id);
     }
+    data.userRoles(1, 2, 3);
     long next = 1;
     for (Map.Entry<String, List<RbacCatalog.Route>> entry : RbacCatalog.definitions().entrySet()) {
       long permission = next;
@@ -164,6 +167,7 @@ public abstract class ExternalIdentityContractFixture {
             + " VALUES(106,2,'POST','/teachers',1)");
     jdbc.update("INSERT INTO permission_apis VALUES(108,106),(108,105)");
     jdbc.update("INSERT INTO role_permissions VALUES(1,108),(2,108)");
+    data.rolePermissions(1, 2, 3);
     // 显式安装测试操作目录；产品启动不会读取文件或重授角色。
     try (java.io.InputStream input =
         getClass().getResourceAsStream("/identity-test-operations.json")) {

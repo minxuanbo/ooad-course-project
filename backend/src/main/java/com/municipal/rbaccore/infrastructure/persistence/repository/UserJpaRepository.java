@@ -1,10 +1,14 @@
 package com.municipal.rbaccore.infrastructure.persistence.repository;
 
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
-import com.municipal.rbaccore.infrastructure.persistence.identity.UserDirectoryRow;
+import jakarta.persistence.criteria.JoinType;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,21 +17,49 @@ import org.springframework.data.jpa.repository.Query;
 
 /** 用户持久化；两个登录字段使用相同的二进制字符比较规则。 */
 public interface UserJpaRepository
-    extends JpaRepository<UserEntity, Long>, JpaSpecificationExecutor<UserEntity> {
+    extends JpaRepository<UserEntity, Long>, JpaSpecificationExecutor<UserEntity>, UserLoginLookup {
 
-  /** 外部目录只数指定部门直属人员，停用身份仍按原目录契约展示。 */
-  @Query(
-      "select count(u) from UserEntity u where u.department.id=:department and (lower(u.username)"
-          + " like :keyword escape '!' or lower(u.name) like :keyword escape '!')")
-  long countDirectory(Long department, String keyword);
+  /** 保持数据库顺序与范围，姓名解密后按字面搜索并对匹配结果分页。 */
+  default Page<UserEntity> searchPersonnel(
+      Specification<UserEntity> scope, String keyword, Pageable page) {
+    return searchPersonnel(scope, keyword, null, page);
+  }
 
-  /** 使用专用最小投影和数据库窗口，不读联系人及授权关系。 */
-  @Query(
-      "select new"
-          + " com.municipal.rbaccore.infrastructure.persistence.identity.UserDirectoryRow(u.id,u.username,u.name,u.department.id,u.department.name)"
-          + " from UserEntity u where u.department.id=:department and (lower(u.username) like"
-          + " :keyword escape '!' or lower(u.name) like :keyword escape '!') order by u.id")
-  java.util.List<UserDirectoryRow> directory(Long department, String keyword, Pageable pageable);
+  /** 角色条件只使用已验签的集合，计数及分页在校验之后执行。 */
+  default Page<UserEntity> searchPersonnel(
+      Specification<UserEntity> scope, String keyword, Long roleId, Pageable page) {
+    String literal = keyword == null ? "" : keyword.toLowerCase(Locale.ROOT);
+    if (literal.isEmpty() && roleId == null) {
+      long count = count(scope);
+      if (page.getOffset() >= count) return new PageImpl<>(List.of(), page, count);
+      return findAll(scope, page);
+    }
+    Specification<UserEntity> candidates = scope;
+    if (roleId != null) {
+      candidates = (root, query, builder) -> {
+        // 左联结保留已签名的空集合以及关系被删空的主体，一次加载候选人员与角色。
+        root.fetch("roles", JoinType.LEFT);
+        query.distinct(true);
+        return scope.toPredicate(root, query, builder);
+      };
+    }
+    List<UserEntity> matches = findAll(candidates, page.getSort()).stream()
+        .filter(user -> literal.isEmpty()
+            || user.getName().toLowerCase(Locale.ROOT).contains(literal)
+            || user.getUsername().toLowerCase(Locale.ROOT).contains(literal))
+        .filter(user -> roleId == null
+            || user.getRoles().stream().anyMatch(role -> roleId.equals(role.getId())))
+        .toList();
+    if (page.getOffset() >= matches.size()) return new PageImpl<>(List.of(), page, matches.size());
+    int start = Math.toIntExact(page.getOffset());
+    int end = (int) Math.min((long) start + page.getPageSize(), matches.size());
+    return new PageImpl<>(matches.subList(start, end), page, matches.size());
+  }
+
+  /** 一次加载范围内待匹配的身份及所属部门。 */
+  @Override
+  @EntityGraph(attributePaths = "department")
+  List<UserEntity> findAll(Specification<UserEntity> specification, Sort sort);
 
   /** 范围内启用人员聚合，不载入人员实体。 */
   long countByDepartmentIdInAndEnabledTrue(List<Long> ids);
@@ -35,11 +67,20 @@ public interface UserJpaRepository
   /** 部门删除需要同时包含启用和停用人员。 */
   boolean existsByDepartmentId(Long departmentId);
 
-  /** 检查当前任职部门的所有现有分配，包含停用员工。 */
-  boolean existsByDepartmentIdAndRolesId(Long departmentId, Long roleId);
+  /** 校验部门全部已有分配后判断角色是否在用，包含停用人员和空角色集合。 */
+  default boolean hasVerifiedDepartmentRoleAssignment(Long departmentId, Set<Long> roleIds) {
+    boolean assigned = false;
+    for (UserEntity user : findAllByDepartmentId(departmentId)) {
+      if (user.getRoles().stream().anyMatch(role -> roleIds.contains(role.getId()))) {
+        assigned = true;
+      }
+    }
+    return assigned;
+  }
 
-  /** 包含停用员工及角色，保护可能经过父角色的已保存关联。 */
-  boolean existsByDepartmentIdAndRolesIdIn(Long departmentId, java.util.Set<Long> roleIds);
+  /** 一次加载部门的人员及完整直接角色集合。 */
+  @EntityGraph(attributePaths = "roles")
+  List<UserEntity> findAllByDepartmentId(Long departmentId);
 
   /** 范围内按部门聚合全部人员，不在浏览器或Service下载万人后统计。 */
   @Query(
@@ -65,14 +106,11 @@ public interface UserJpaRepository
   /** 最后管理员保护只核对已核实根下有效人员，仍按实际权限集合逐人计算。 */
   List<UserEntity> findByDepartmentIdAndEnabledTrue(Long departmentId);
 
-  /** 一次查询保留所有匹配用户，调用方必须拒绝跨用户歧义，不取第一条。 */
-  List<UserEntity> findByUsernameOrPhone(String username, String phone);
-
   /** JPA结构校验不覆盖排序规则，读取实际元数据防止导入判重与登录查询不一致。 */
   @Query(
       value =
           "SELECT count(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
-              + " AND table_name='users' AND column_name IN ('username','phone')"
+              + " AND table_name='users' AND column_name IN ('username','phone_lookup')"
               + " AND collation_name='utf8mb4_0900_bin'",
       nativeQuery = true)
   long countBinaryLoginColumns();

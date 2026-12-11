@@ -13,6 +13,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -24,6 +25,14 @@ public abstract class ApplicationManagementContractFixture {
   protected static final String MY_PERMISSIONS = "/api/me/permissions";
   protected static final String USERS = "/api/users";
   @Autowired
+  protected PersonnelProtection fixtureProtection;
+
+  /** 以当前测试上下文的技术配置准备合法的虚构数据变更。 */
+  protected ProtectedFixtureData fixtureData() {
+    return new ProtectedFixtureData(jdbc, fixtureProtection);
+  }
+
+  @Autowired
   private TestRestTemplate http;
   @Autowired
   protected JdbcTemplate jdbc;
@@ -33,7 +42,7 @@ public abstract class ApplicationManagementContractFixture {
   /** 测试专库内每项独立重建，避免上项授权污染下一项。 */
   @BeforeEach
   protected void prepare() {
-    ManagementContractFixture.prepare(jdbc, encoder);
+    ManagementContractFixture.prepare(jdbc, encoder, fixtureProtection);
   }
 
   /** 使用真实账号口令建立测试会话。 */

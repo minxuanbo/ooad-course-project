@@ -47,7 +47,7 @@ class R35BootstrapAuthorizationHttpTest extends ManagementHttpFixture {
                 + " source_key='SG000001'",
             "UPDATE import_sources SET source_row=999999 WHERE source_type='EMPLOYEE' AND"
                 + " source_key='SG000001'",
-            "UPDATE import_sources SET source_json='not-json' WHERE source_type='EMPLOYEE' AND"
+            "UPDATE import_sources SET source_json='" + protection.encrypt("personnel-source", "not-json") + "' WHERE source_type='EMPLOYEE' AND"
                 + " source_key='SG000001'",
             "UPDATE users SET username='r06-renamed-source' WHERE username='SG000001'",
             "UPDATE import_sources SET source_type='EMPLOYEE' WHERE source_type='BOOTSTRAP'");
@@ -90,7 +90,9 @@ class R35BootstrapAuthorizationHttpTest extends ManagementHttpFixture {
           adjustedHash,
           root,
           departmentManagerId);
+      fixtureData().person(departmentManagerId);
       jdbc.update("DELETE FROM user_roles WHERE user_id=?", departmentManagerId);
+      fixtureData().userRoles(departmentManagerId);
       jdbc.update("UPDATE permissions SET enabled=0 WHERE code='rbac.users.disable'");
       BootstrapReport report = bootstrap.initialize(TestProjectPaths.sources());
       assertTrue(report.alreadyInitialized());
@@ -117,10 +119,12 @@ class R35BootstrapAuthorizationHttpTest extends ManagementHttpFixture {
           original.get("enabled"),
           original.get("department_id"),
           departmentManagerId);
+      fixtureData().person(departmentManagerId);
       jdbc.update(
           "INSERT IGNORE INTO user_roles(user_id,role_id) VALUES(?,?)",
           departmentManagerId,
           roleId);
+      fixtureData().userRoles(departmentManagerId);
       jdbc.update("UPDATE permissions SET enabled=1 WHERE code='rbac.users.disable'");
     }
   }
