@@ -11,7 +11,6 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.ImportSourceEnti
 import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
-import com.municipal.rbaccore.infrastructure.persistence.repository.ConstraintRelationQueries;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ImportSourceJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
@@ -66,7 +65,7 @@ class R34ImportJpaContractTest {
   @EnableJpaRepositories(
       basePackageClasses = {DepartmentJpaRepository.class, ImportSourceJpaRepository.class})
   @Import({ImportStrategySelector.class, SourceCellsJson.class, BCryptPasswordHashing.class,
-      PersonnelProtection.class, ConstraintRelationQueries.class})
+      PersonnelProtection.class})
   static class ImportTestConfiguration {
     /** 建表脚本只允许T03专用本机测试库，先于数据源创建执行。 */
     @Bean
