@@ -32,9 +32,11 @@ class R40InitialAdministratorOrderingHttpTest extends ManagementHttpFixture {
     long adminId =
         jdbc.queryForObject(
             "SELECT user_id FROM import_sources WHERE source_type='BOOTSTRAP'", Long.class);
+    String originalUsername =
+        jdbc.queryForObject("SELECT username FROM users WHERE id=?", String.class, adminId);
     try {
-      // 管理员按导入来源识别，不按工号猜测：改名后仍固定首位。
-      jdbc.update("UPDATE users SET username=? WHERE id=?", "ceo-custom-100001", adminId);
+      // 模拟初始化时配置了其他管理员工号，置顶顺序仍按导入来源判断。
+      fixtureData().username(adminId, "ceo-custom-100001");
       String admin = token("ceo-custom-100001", ADMIN_PASSWORD);
       JsonNode first = body(request("GET", USERS + "?size=1", admin, null)).get("data");
       assertEquals(adminId, first.get("items").get(0).get("id").asLong());
@@ -69,7 +71,7 @@ class R40InitialAdministratorOrderingHttpTest extends ManagementHttpFixture {
         previous = id;
       }
     } finally {
-      jdbc.update("UPDATE users SET username=? WHERE id=?", "admin", adminId);
+      fixtureData().username(adminId, originalUsername);
     }
   }
 }
