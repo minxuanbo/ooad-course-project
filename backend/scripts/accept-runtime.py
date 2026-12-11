@@ -221,7 +221,7 @@ def verify_login_and_queries(manager, admin_token):
     mt = second['token']
     require(original_permissions == expect('GET', '/api/me/permissions', token=mt), '双入口权限不一致')
     tree = expect('GET', '/api/departments/tree', token=mt)
-    require(tree and all(item['parentId'] is None for item in tree if item['id'] == manager['department']), '范围树根未投影')
+    require(any(item['id'] == manager['department'] for item in tree), '全组织树缺少操作者任职部门')
     page = expect('GET', '/api/users?size=2', token=mt)
     require(page['size'] == 2 and page['page'] == 0 and page['total'] >= len(page['items']), '分页外形错误')
     end = expect('GET', '/api/users?size=2&page=2147483647', token=mt)

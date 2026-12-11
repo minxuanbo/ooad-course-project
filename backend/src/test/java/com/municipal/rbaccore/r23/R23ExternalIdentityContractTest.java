@@ -163,6 +163,7 @@ class R23ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=104");
     assertFalse(request(path, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
     jdbc.update("UPDATE roles SET code='object-actor' WHERE id=2");
+    fixtureData().rolePermissions(2);
     assertTrue(request(path, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
   }
 }
