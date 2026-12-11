@@ -9,6 +9,7 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.DepartmentEntity
 import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
+import com.municipal.rbaccore.infrastructure.persistence.repository.ConstraintRelationQueries;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
@@ -47,7 +48,10 @@ public abstract class ModelDatabaseFixture {
   @Configuration(proxyBeanMethods = false)
   @EnableAutoConfiguration
   @EntityScan(basePackageClasses = DepartmentEntity.class)
-  @Import(com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection.class)
+  @Import({
+    com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection.class,
+    ConstraintRelationQueries.class
+  })
   @EnableJpaRepositories(basePackageClasses = DepartmentJpaRepository.class)
   public static class ModelConfiguration {
     /** 在数据源创建前校验本机专库，禁止破坏性DDL连接业务库。 */

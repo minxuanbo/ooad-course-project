@@ -3,6 +3,7 @@ package com.municipal.rbaccore.config;
 import com.municipal.rbaccore.infrastructure.excel.WorkbookImportPlanner;
 import com.municipal.rbaccore.infrastructure.persistence.entity.DepartmentEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ImportSourceEntity;
+import com.municipal.rbaccore.infrastructure.persistence.repository.ConstraintRelationQueries;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
 import com.municipal.rbaccore.service.port.error.ImportException;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
@@ -23,6 +24,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @EnableJpaRepositories(basePackageClasses = DepartmentJpaRepository.class)
 @Import({
   ImportStrategySelector.class,
+  ConstraintRelationQueries.class,
   com.municipal.rbaccore.infrastructure.excel.SourceCellsJson.class,
   com.municipal.rbaccore.infrastructure.security.BCryptPasswordHashing.class,
   com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection.class
