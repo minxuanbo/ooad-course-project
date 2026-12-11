@@ -224,6 +224,13 @@ def protected_snapshot(database, protection):
         return read_snapshot(CursorQuery(cursor), protection)
 
 
+def require_no_role_constraints(database):
+    """在跨库写入前发现已知冲突，根锁内继续复查。"""
+    configured = database.rows("SELECT JSON_OBJECT('configured',EXISTS(SELECT 1 FROM role_constraints));")
+    if configured[0]['configured']:
+        raise ValueError('COURSE_INITIALIZATION_REQUIRES_UNCONFIGURED_ROLE_RULES')
+
+
 def publish_rbac(database, statements, plan, configuration, catalog, operations, protection):
     """根锁后重新校验计划，新关系、签名和回执在同一 MySQL 事务内提交。"""
     with database.connect() as connection, connection.cursor() as cursor:
@@ -238,9 +245,7 @@ def publish_rbac(database, statements, plan, configuration, catalog, operations,
             catalog if operations is None else {**catalog, 'operations': operations})
         if refreshed != plan:
             raise ValueError('INITIALIZATION_MANIFEST_CHANGED')
-        cursor.execute('SELECT EXISTS(SELECT 1 FROM role_constraints)')
-        if cursor.fetchone()[0]:
-            raise ValueError('COURSE_INITIALIZATION_REQUIRES_UNCONFIGURED_ROLE_RULES')
+        require_no_role_constraints(CursorQuery(cursor))
         for statement in statements:
             cursor.execute(statement)
         for kind, owners in memberships(cursor).items():
@@ -410,6 +415,7 @@ def initialize(rbac, course, configuration, catalog, apply=False, operations=Non
                               + ','.join(sql_text(code) for code in plan['role_codes'].values()) + ');')[0]['count']
     if existing_catalog or existing_roles:
         raise ValueError('COURSE_CATALOG_ALREADY_PRESENT')
+    require_no_role_constraints(rbac)
     teachers = course.rows("SELECT JSON_OBJECT('user_id',user_id,'no',employee_no,'deleted',deleted_at IS NOT NULL) FROM teacher;")
     students = course.rows("SELECT JSON_OBJECT('user_id',user_id,'no',student_no) FROM student;")
     course_sql = course_bindings_sql(plan, teachers, students)

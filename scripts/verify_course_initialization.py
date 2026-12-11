@@ -3,9 +3,10 @@
 import argparse
 import json
 from pathlib import Path
+from personnel_protection import PersonnelProtection
 from urllib.parse import urlparse
 
-from initialize_course_integration import Mysql, initialize, plan_initialization, read_snapshot, sql_text
+from initialize_course_integration import Mysql, initialize, plan_initialization, protected_snapshot, sql_text
 from verify_course_integration import Verification
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,7 +121,7 @@ def run(args):
     catalog = json.loads(args.initialization_catalog.read_text(encoding='utf-8'))
     rbac = Mysql(args.mysql, args.client, 'rbac_core')
     course = Mysql(args.mysql, args.client, 'course_project')
-    snapshot = read_snapshot(rbac)
+    snapshot = protected_snapshot(rbac, PersonnelProtection.from_runtime())
     plan = plan_initialization(snapshot, configuration, catalog)
     accounts = choose_accounts(snapshot, plan)
     passwords = json.loads(args.credentials.read_text(encoding='utf-8-sig'))

@@ -1,6 +1,6 @@
 # 高频读缓存（Task 15 / R43）
 
-缓存默认关闭。开启前需使用完整的首次建库 SQL 建立版本表、初始行及全部相关触发器。使用早期结构的旧库继续保持关闭。`APP_CACHE_ENABLED=true` 时，Structured、DDD、Functional 与 FullPower 通过 Spring Cache 把已通过准入的身份与权限投影保存在 Redis。
+缓存默认关闭。开启前需使用完整的首次建库 SQL 建立版本表、初始行及全部相关触发器。使用早期结构的旧库继续保持关闭。`APP_CACHE_ENABLED=true` 时，Structured、DDD、Functional 与 FullPower 通过 Spring Cache 把已通过准入的身份与权限投影使用 AES-GCM 加密后写入 Redis，密文认证绑定完整缓存键。新键段为 `protected`，旧版投影按原 TTL 自然过期。
 
 ## 入口与工作负载
 

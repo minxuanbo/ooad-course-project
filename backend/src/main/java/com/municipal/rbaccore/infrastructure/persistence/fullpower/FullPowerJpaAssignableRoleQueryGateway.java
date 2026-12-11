@@ -27,6 +27,7 @@ public class FullPowerJpaAssignableRoleQueryGateway implements AssignableRoleQue
   /** 无论外系统权限是否停用，候选SQL都排除受污染角色。 */
   @Override
   public DomainPage<Role> candidates(Criteria criteria) {
+    roles.verifyCandidatePermissions();
     String pattern = FullPowerJpaDomainQueries.pattern(criteria.q());
     Set<Long> legacyOwners = criteria.targetAncestorIds().stream()
         .filter(id -> criteria.customPermitted() || criteria.manageableOwnerIds().contains(id))

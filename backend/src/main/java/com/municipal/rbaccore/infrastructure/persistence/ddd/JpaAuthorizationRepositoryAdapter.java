@@ -52,6 +52,7 @@ public class JpaAuthorizationRepositoryAdapter implements AuthorizationRepositor
   /** 无论外系统权限是否停用，候选SQL都排除受污染角色。 */
   @Override
   public DomainPage<Role> candidates(AuthorizationFacts.AssignableRoleCriteria criteria) {
+    roles.verifyCandidatePermissions();
     String pattern = JpaDomainQueries.pattern(criteria.q());
     Set<Long> legacyOwners = criteria.targetAncestorIds().stream()
         .filter(id -> criteria.customPermitted() || criteria.manageableOwnerIds().contains(id))
