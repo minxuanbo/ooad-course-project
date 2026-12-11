@@ -1,6 +1,7 @@
 package com.municipal.rbaccore.infrastructure.cache;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -13,7 +14,7 @@ import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 /**
- * 以 Redis 字符串值保存 JSON 的 Spring Cache 实现。
+ * 以带认证的加密字符串保存 JSON 投影的 Spring Cache 实现。
  *
  * <p>值类型按缓存命名空间固定，读取时不依赖 Jackson 类型标记；序列化或连接失败均按未命中降级，
  * 不把缓存故障传递为业务错误。
@@ -29,6 +30,7 @@ public class JsonRedisCache implements Cache {
   private final ObjectMapper mapper;
   private final Duration ttl;
   private final MeterRegistry meters;
+  private final PersonnelProtection protection;
 
   /** 命名空间、目标类型和 TTL 在装配时固定，业务键只描述作用域与版本。 */
   public JsonRedisCache(
@@ -38,14 +40,16 @@ public class JsonRedisCache implements Cache {
       StringRedisTemplate redis,
       ObjectMapper mapper,
       Duration ttl,
-      MeterRegistry meters) {
-    this.prefix = namespace + ":cache:" + name + ":";
+      MeterRegistry meters,
+      PersonnelProtection protection) {
+    this.prefix = namespace + ":cache:" + name + ":protected:";
     this.name = name;
     this.valueType = valueType;
     this.redis = redis;
     this.mapper = mapper;
     this.ttl = ttl;
     this.meters = meters;
+    this.protection = protection;
   }
 
   /** 返回稳定命名空间，供缓存统计和排障识别。 */
@@ -64,11 +68,13 @@ public class JsonRedisCache implements Cache {
   @Override
   public ValueWrapper get(Object key) {
     try {
-      String json = redis.opsForValue().get(storageKey(key));
-      if (json == null) {
+      String storageKey = storageKey(key);
+      String sealed = redis.opsForValue().get(storageKey);
+      if (sealed == null) {
         record("miss");
         return null;
       }
+      String json = protection.decrypt(cachePurpose(storageKey), sealed);
       Object value = mapper.readValue(json, valueType);
       if (value == null) {
         record("error");
@@ -117,7 +123,9 @@ public class JsonRedisCache implements Cache {
       return;
     }
     try {
-      redis.opsForValue().set(storageKey(key), mapper.writeValueAsString(value), ttl);
+      String storageKey = storageKey(key);
+      String sealed = protection.encrypt(cachePurpose(storageKey), mapper.writeValueAsString(value));
+      redis.opsForValue().set(storageKey, sealed, ttl);
     } catch (Exception exception) {
       // 缓存写失败按未命中处理，下一次请求仍可回退数据库。
     }
@@ -157,6 +165,11 @@ public class JsonRedisCache implements Cache {
   /** 稳定键包含命名空间、调用方版本与作用域，实例之间共享同一份 Redis。 */
   private String storageKey(Object key) {
     return prefix + key;
+  }
+
+  /** 将密文绑定到完整缓存键，保留用途、主体及授权版本隔离。 */
+  private String cachePurpose(String storageKey) {
+    return "redis-projection:" + storageKey;
   }
 
   /** 按命名空间记录命中、未命中与故障，供基线采集和部署监控读取。 */

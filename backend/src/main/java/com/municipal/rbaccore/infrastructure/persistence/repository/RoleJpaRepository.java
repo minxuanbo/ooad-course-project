@@ -6,7 +6,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 /** 角色查询在数据库执行筛选及分页，编码判重沿实际列排序规则。 */
 public interface RoleJpaRepository
-    extends JpaRepository<RoleEntity, Long>, JpaSpecificationExecutor<RoleEntity> {
+    extends JpaRepository<RoleEntity, Long>, JpaSpecificationExecutor<RoleEntity>, RolePermissionVerification {
   /** 当前页连同两种来源名称一次获取，避免每个角色额外读取所属部门或应用。 */
   @Override
   @org.springframework.data.jpa.repository.EntityGraph(

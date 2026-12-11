@@ -447,6 +447,7 @@ public abstract class ManagementHttpFixture {
                   "INSERT INTO role_permissions(role_id,permission_id) VALUES(?,?)",
                   role.getId(),
                   permissionId);
+              fixtureData().rolePermissions(role.getId());
               return role.getId();
             });
   }

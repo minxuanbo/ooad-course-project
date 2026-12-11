@@ -129,6 +129,7 @@ public class StructuredUserManagementService implements UserManagementUseCase {
     if (!authority.canManage(operator, target)) throw BusinessException.scopeDenied();
     Long departmentId = target.getDepartment().getId();
     String search = query.getQ() == null ? "" : query.getQ().toLowerCase(Locale.ROOT);
+    roles.verifyCandidatePermissions();
     Specification<RoleEntity> filter =
         assignableFilter(
             ownPermissionIds(actor),

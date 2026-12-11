@@ -49,23 +49,31 @@ class R35BootstrapAuthorizationHttpTest extends ManagementHttpFixture {
                 + " source_key='SG000001'",
             "UPDATE import_sources SET source_json='" + protection.encrypt("personnel-source", "not-json") + "' WHERE source_type='EMPLOYEE' AND"
                 + " source_key='SG000001'",
-            "UPDATE users SET username='r06-renamed-source' WHERE username='SG000001'",
             "UPDATE import_sources SET source_type='EMPLOYEE' WHERE source_type='BOOTSTRAP'");
     for (String sql : mutations) {
-      new TransactionTemplate(transactions)
-          .executeWithoutResult(
-              status -> {
-                jdbc.update(sql);
-                assertEquals(
-                    "BOOTSTRAP_CONFLICT",
-                    assertThrows(
-                            BusinessException.class,
-                            () -> bootstrap.preview(TestProjectPaths.sources()))
-                        .getCode(),
-                    sql);
-                status.setRollbackOnly();
-              });
+      assertBootstrapConflict(() -> jdbc.update(sql), sql);
     }
+    long employeeId =
+        jdbc.queryForObject("SELECT id FROM users WHERE username='SG000001'", Long.class);
+    assertBootstrapConflict(
+        () -> fixtureData().username(employeeId, "r06-renamed-source"), "来源工号漂移");
+  }
+
+  /** 在独立的回滚事务中验证预检拒绝每一种来源漂移。 */
+  private void assertBootstrapConflict(Runnable mutation, String scenario) {
+    new TransactionTemplate(transactions)
+        .executeWithoutResult(
+            status -> {
+              mutation.run();
+              assertEquals(
+                  "BOOTSTRAP_CONFLICT",
+                  assertThrows(
+                          BusinessException.class,
+                          () -> bootstrap.preview(TestProjectPaths.sources()))
+                      .getCode(),
+                  scenario);
+              status.setRollbackOnly();
+            });
   }
 
   /** 匹配回执仍保留后来提交的账号、角色及资源调整。 */

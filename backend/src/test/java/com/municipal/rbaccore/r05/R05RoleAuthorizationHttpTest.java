@@ -122,6 +122,8 @@ class R05RoleAuthorizationHttpTest extends RoleManagementHttpFixture {
     assertError(login("t09-multi"), 403, "MANAGEMENT_ACCESS_DENIED");
     jdbc.update(
         "DELETE FROM user_roles WHERE user_id=(SELECT id FROM users WHERE username='t09-multi')");
+    fixtureData().userRoles(jdbc.queryForObject(
+        "SELECT id FROM users WHERE username='t09-multi'", Long.class));
     assertError(login("t09-multi"), 403, "MANAGEMENT_ACCESS_DENIED");
   }
 
