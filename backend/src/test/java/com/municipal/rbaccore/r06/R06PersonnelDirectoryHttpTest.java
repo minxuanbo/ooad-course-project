@@ -147,11 +147,12 @@ class R06PersonnelDirectoryHttpTest extends ManagementHttpFixture {
         jdbc.queryForObject(
             "SELECT parent_id FROM departments WHERE id=?", Long.class, departmentId);
     long expected = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
-    long expectedSearch =
-        jdbc.queryForObject(
-            "SELECT COUNT(*) FROM users WHERE LOWER(username) LIKE '%sg%' OR LOWER(name) LIKE"
-                + " '%sg%'",
-            Long.class);
+    long expectedSearch = jdbc.query("SELECT username,name FROM users",
+        (row, index) -> row.getString("username").toLowerCase(Locale.ROOT).contains("sg")
+            || protection.decrypt("personnel-name", row.getString("name"))
+                .toLowerCase(Locale.ROOT).contains("sg")).stream()
+        .filter(Boolean.TRUE::equals)
+        .count();
     JsonNode tree = body(request("GET", TREE, token, null)).get("data");
     assertEquals(110, tree.size());
     assertEquals(rootId, tree.get(0).get("id").asLong());
@@ -178,7 +179,9 @@ class R06PersonnelDirectoryHttpTest extends ManagementHttpFixture {
     assertTrue(first.get("items").get(0).path("phone").isNull());
     String storedPhone =
         jdbc.queryForObject("SELECT phone FROM users WHERE id=?", String.class, minOther);
-    assertEquals(storedPhone, second.get("items").get(0).path("phone").asText(null));
+    String returnedPhone = second.get("items").get(0).path("phone").asText(null);
+    assertEquals(protection.decrypt("personnel-phone", storedPhone), returnedPhone);
+    assertNotEquals(storedPhone, returnedPhone);
     assertEquals(
         expectedSearch,
         body(request("GET", USERS + "?q=sg", token, null)).get("data").get("total").asLong());
