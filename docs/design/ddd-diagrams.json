@@ -341,7 +341,8 @@
       "port": "AuditLogUseCase",
       "repository": "AuditQueryGateway",
       "repoMethods": [
-        "+ list(query: LogQuery): LogPageResult"
+        "+ list(query: LogQuery): LogPageResult",
+        "+ detail(id: long): LogEntryResult"
       ],
       "model": "LogPageResult",
       "fields": [
@@ -357,9 +358,10 @@
         "+ require(header: String): CurrentIdentity"
       ],
       "serviceMethods": [
-        "+ list(header, query): LogPageResult"
+        "+ list(header, query): LogPageResult",
+        "+ detail(header, id): LogEntryResult"
       ],
-      "adapter": "JpaAuditQueryGateway",
+      "adapter": "MongoAuditQueryGateway",
       "repoRole": "queries",
       "supportRole": "access"
     },
@@ -3283,6 +3285,14 @@
         "useCase": "AuditLogUseCase.list",
         "fragments": "global-scope / authorization",
         "reason": "日志准入复用；两套都调用同一AuditQueryGateway，游标/快照/脱敏流程相同，不画双份。"
+      },
+      {
+        "operationId": "getAuthorizationLog",
+        "method": "GET",
+        "path": "/api/authorization-logs/{id}",
+        "useCase": "AuditLogUseCase.detail",
+        "fragments": "audit（类图）",
+        "reason": "独立操作授权和可信根检查；MongoDB 详情适配由各策略共用。"
       },
       {
         "operationId": "listDepartmentDirectory",

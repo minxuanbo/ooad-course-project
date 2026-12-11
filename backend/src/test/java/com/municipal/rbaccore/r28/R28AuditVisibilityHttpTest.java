@@ -99,6 +99,7 @@ class R28AuditVisibilityHttpTest extends ManagementHttpFixture {
       }
     } finally {
       removeRole(logRole);
+      fixtureData().userRoles(departmentManagerId);
     }
     ResponseEntity<String> anonymous = request("GET", USERS + "?size=0", null, null);
     assertEquals(401, anonymous.getStatusCode().value());

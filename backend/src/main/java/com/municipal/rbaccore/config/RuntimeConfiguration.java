@@ -1,9 +1,9 @@
 package com.municipal.rbaccore.config;
 
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
-import com.mongodb.ConnectionString;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.type.LogicalType;
+import com.mongodb.ConnectionString;
 import com.municipal.rbaccore.service.port.error.ImportException;
 import java.time.Clock;
 import java.util.Map;
@@ -81,8 +81,15 @@ public class RuntimeConfiguration {
             .orElseThrow()
             .getValue()
             .replace("rbac_core_", "rbac_audit_");
-    ConnectionString connection = new ConnectionString(uri);
+    ConnectionString connection;
+    try {
+      connection = new ConnectionString(uri);
+    } catch (IllegalArgumentException exception) {
+      throw new ImportException("IMPORT_DATABASE_UNSAFE", "审计测试 MongoDB 配置无效");
+    }
     if (!database.equals(expected)
+        || !Boolean.TRUE.equals(connection.isDirectConnection())
+        || !"rbac-audit".equals(connection.getRequiredReplicaSetName())
         || connection.getHosts().size() != 1
         || !connection.getHosts().getFirst().matches("(?:127\\.0\\.0\\.1|localhost):[0-9]{1,5}")) {
       throw new ImportException("IMPORT_DATABASE_UNSAFE", "审计测试只允许使用匹配的本机 MongoDB 专库");

@@ -6,15 +6,15 @@
   <path d="M580,448H1220 M580,524H1220" stroke="#223046"/>
   <text x="900" y="432" font-size="23" text-anchor="middle" fill="#223046">StructuredAuditLogService</text>
   <text x="593" y="476" font-size="18" text-anchor="start" fill="#223046">- queries: AuditQueryGateway</text><text x="593" y="504" font-size="18" text-anchor="start" fill="#223046">- scope: StructuredDepartmentScopeService</text>
-  <text x="593" y="550" font-size="18" text-anchor="start" fill="#223046">+ list(header, query): LogPageResult</text><rect x="580" y="105" width="640" height="190" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="593" y="550" font-size="18" text-anchor="start" fill="#223046">+ list(header, query): LogPageResult</text><text x="593" y="578" font-size="18" text-anchor="start" fill="#223046">+ detail(header, id): LogEntryResult</text><rect x="580" y="105" width="640" height="190" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M580,153H1220 M580,201H1220" stroke="#223046"/>
   <text x="900" y="137" font-size="23" text-anchor="middle" fill="#223046">«interface» AuditLogUseCase</text>
   <text x="593" y="181" font-size="18" text-anchor="start" fill="#223046">—</text>
-  <text x="593" y="227" font-size="18" text-anchor="start" fill="#223046">+ list(header, query): LogPageResult</text><rect x="20" y="405" width="450" height="285" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="593" y="227" font-size="18" text-anchor="start" fill="#223046">+ list(header, query): LogPageResult</text><text x="593" y="255" font-size="18" text-anchor="start" fill="#223046">+ detail(header, id): LogEntryResult</text><rect x="20" y="405" width="450" height="285" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M20,453H470 M20,501H470" stroke="#223046"/>
   <text x="245" y="437" font-size="23" text-anchor="middle" fill="#223046">«interface» AuditQueryGateway</text>
   <text x="33" y="481" font-size="18" text-anchor="start" fill="#223046">—</text>
-  <text x="33" y="527" font-size="18" text-anchor="start" fill="#223046">+ list(...)</text><rect x="1330" y="405" width="450" height="370" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <text x="33" y="527" font-size="18" text-anchor="start" fill="#223046">+ list(...)</text><text x="33" y="555" font-size="18" text-anchor="start" fill="#223046">+ detail(...)</text><rect x="1330" y="405" width="450" height="370" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
   <path d="M1330,453H1780 M1330,529H1780" stroke="#223046"/>
   <text x="1555" y="437" font-size="23" text-anchor="middle" fill="#223046">LogPageResult</text>
   <text x="1343" y="481" font-size="18" text-anchor="start" fill="#223046">- items: List&lt;LogEntryResult&gt;</text><text x="1343" y="509" font-size="18" text-anchor="start" fill="#223046">- total: long</text>

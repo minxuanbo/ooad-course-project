@@ -61,10 +61,8 @@ class R44RoleMembershipHttpTest extends OrganizationManagementHttpFixture {
   private void assertRejectedAndAudited(ResponseEntity<JsonNode> response) {
     assertEquals(500, response.getStatusCode().value());
     assertEquals("PERSONNEL_DATA_INVALID", response.getBody().path("code").asText());
-    Map<String, Object> audit = jdbc.queryForMap(
-        "SELECT allowed,reason FROM authorization_logs WHERE request_id=?",
-        response.getHeaders().getFirst("X-Request-Id"));
-    assertFalse((Boolean) audit.get("allowed"));
+    org.bson.Document audit = auditOne(response.getHeaders().getFirst("X-Request-Id"));
+    assertFalse(audit.getBoolean("allowed"));
     assertEquals("PERSONNEL_DATA_INVALID", audit.get("reason"));
   }
 }

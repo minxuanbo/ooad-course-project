@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $requiredVariables = @(
   'RBAC_CORE_TEST_DB_URL', 'RBAC_CORE_IMPORT_TEST_DB_URL', 'RBAC_CORE_HTTP_TEST_DB_URL',
   'RBAC_CORE_RESOURCE_TEST_DB_URL', 'RBAC_CORE_ROLE_TEST_DB_URL', 'RBAC_CORE_USER_TEST_DB_URL',
-  'RBAC_CORE_TEST_DB_USER', 'RBAC_CORE_TEST_DB_PASSWORD'
+  'RBAC_CORE_TEST_DB_USER', 'RBAC_CORE_TEST_DB_PASSWORD', 'RBAC_AUDIT_TEST_MONGO_URI'
 )
 foreach ($variableName in $requiredVariables) {
   if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($variableName))) {

@@ -30,7 +30,7 @@
 
 接入服务`/healthz`检查审计数据库连通性及`RBAC_HEALTH_BASE_URL`指定的内网`/actuator/health`。运维探测不调用身份接口，避免无令牌的健康检查反复产生匿名401鉴权日志；未配置探针、依赖异常或健康状态非UP均返回503。业务身份和权限请求仍逐次访问RBAC并正常留痕。
 
-课程文件实际存于file_object.content的MySQL LONGBLOB中，随数据库备份，不虚设未被代码使用的上传目录。默认不新建MongoDB、Redis或Elasticsearch。
+课程文件实际存于file_object.content的MySQL LONGBLOB中，随数据库备份，不虚设未被代码使用的上传目录。RBAC 审计连接独立的 MongoDB 副本集。课程文件及课程审计继续使用 MySQL。
 
 ## 3. 准备发布材料（本机）
 
@@ -144,6 +144,8 @@ Pop-Location
 本机组织账号导入、五角色预检/首次授权及默认JAR仍按[后端说明](../backend/README.md#3-新项目本地初始化与运行)和[复现指南](../docs/initialization.md#reproduction)执行。默认初始化仅登记RBAC；课程配置独立显式接入，不由产品启动自动触发。用户桌面设计交付与实际发布资料按明确修订任务同步；老师原目录保持不变。
 
 ## 请求来源IP
+
+RBAC 后端的 Stack 引用外部 Secret `${SECRET_PREFIX}_rbac_audit_mongo_uri`，挂载为 `spring.data.mongodb.uri`。在私有网络准备已认证的 MongoDB 8 副本集和专用读写账号。URI 显式指定副本集、独立数据库、多数派读取及有限超时。部署前从私密文件创建该 Secret。应用需要初始化本库索引及提交事件的权限，MongoDB 不开放公网。留存由环境管理，首次 MySQL SQL 不清理或覆盖旧日志。
 
 RBAC与正式接入服务默认不信任任何转发头。下次发布前分别核对实际Nginx/接入服务的对端地址及专用内网，设置RBAC_AUDIT_TRUSTED_PROXIES和INTEGRATION_AUDIT_TRUSTED_PROXIES；值为逗号分隔的IPv4/IPv6 CIDR，仅包含可信代理，不配置公网、整个云内网或0/0。Stack分别传入AUDIT_TRUSTED_PROXIES，RBAC禁用框架自动解析转发头，以免绕过此边界。
 

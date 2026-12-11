@@ -55,6 +55,7 @@ RBAC 首次授权为各菜单保存下列基础读取映射。
 | 部门管理 | `GET /api/departments` |
 | 角色与权限 | `GET /api/roles` |
 | 应用管理 | `GET /api/systems`、`GET /api/systems/page` |
+| 最小鉴权日志 | `GET /api/authorization-logs`、`GET /api/authorization-logs/{id}`，两项分别授权 |
 | 资源与 API | `GET /api/permissions/tree`、`GET /api/api-resources` |
 | 鉴权日志 | `GET /api/authorization-logs` |
 
@@ -169,6 +170,8 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 
 老师课程业务端点及外部业务审计协议不属于RBAC业务OpenAPI；完整本地接入与外部依赖另见[接入说明](course-integration.md)。
 
+
+审计列表沿用 ID 倒序、快照游标和固定 total。详情校验独立的实际 API 权限和可信根身份，未知事件 ID 返回 `404 AUDIT_LOG_NOT_FOUND`。已获授权的列表或详情遇到审计存储故障时返回 `503 AUDIT_STORAGE_UNAVAILABLE`，两者使用相同字段白名单。
 
 权限展示名称采用完整中文（如“查看总览”“分配人员角色”“查询鉴权日志”），稳定编码仍保留供关联、排错和接口使用，不按中文名称鉴权。各策略的首次授权与本地夹具读取同一RBAC中文目录；课程显示名称也来自独立接入配置，不在Vue按英文编码硬翻译。
 

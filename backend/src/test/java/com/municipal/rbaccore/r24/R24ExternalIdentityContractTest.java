@@ -124,17 +124,12 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     assertEquals("MANAGEMENT_SCOPE_DENIED", denial.path("code").asText());
     String requestId = denial.path("requestId").asText();
     assertFalse(requestId.isBlank());
-    List<Document> events =
-        auditForRequest(requestId);
-    assertEquals(1, events.size());
-    assertEquals(
-        Map.of(
-            "request_path", DIRECTORY,
-            "event_type", "AUTHORIZATION",
-            "http_status", 403,
-            "allowed", false,
-            "reason", "MANAGEMENT_SCOPE_DENIED"),
-        events.getFirst());
+    Document event = auditOne(requestId);
+    assertEquals(DIRECTORY, event.getString("request_path"));
+    assertEquals("AUTHORIZATION", event.getString("event_type"));
+    assertEquals(403, event.getInteger("http_status"));
+    assertFalse(event.getBoolean("allowed"));
+    assertEquals("MANAGEMENT_SCOPE_DENIED", event.getString("reason"));
     request(DIRECTORY + "?parentId=3", HttpMethod.GET, token, null, 200);
     jdbc.update("DELETE FROM import_sources WHERE source_key='总公司'");
     assertEquals(

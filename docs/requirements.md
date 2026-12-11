@@ -64,8 +64,8 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
 | R27 | 记录认证与鉴权结果 | 对真实登录、未认证访问、授权及外部权限查询记录对应事件；同一事件不重复；业务状态与鉴权判定分开。 | [审计与交付用例](requirements/platform-cases.md) | [审计写入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r27/R27AuditRecordingHttpTest.java) · [外部身份审计 HTTP](../backend/src/test/java/com/municipal/rbaccore/r27/R27ExternalIdentityContractTest.java) · [审计判定与业务状态](../backend/src/test/java/com/municipal/rbaccore/r27/R27ManagedAuditTest.java) |
-| R28 | 控制日志可见性并脱敏 | 仅有实际日志权限的可信根账号可读。日志保存约定的最少字段，口令、令牌和原始查询串不得落入结果或存储。 | [审计与交付用例](requirements/platform-cases.md) | [日志读取门禁 HTTP](../backend/src/test/java/com/municipal/rbaccore/r28/R28AuditVisibilityHttpTest.java) · [可信来源 IP](../backend/src/test/java/com/municipal/rbaccore/infrastructure/web/R28ClientIpTest.java) · [日志写故障脱敏](../backend/src/test/java/com/municipal/rbaccore/r28/R28AuditWriterBoundaryTest.java) |
-| R29 | 日志筛选与快照游标 | 日志按 ID 倒序，按用户、应用、事件、判定及时间组合筛选。limit 默认 100，范围 1 至 500，继续页保持快照 total。 | [审计与交付用例](requirements/platform-cases.md) | [日志筛选与快照 HTTP](../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditSearchHttpTest.java) · [游标边界](../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditCursorBoundaryTest.java) |
+| R28 | 控制日志可见性并脱敏 | 仅有实际日志权限的可信根账号可读。日志使用 MongoDB 保存约定的最少字段，口令、令牌、手机号登录输入和原始查询串不得落入结果或存储。写失败不改变业务提交或授权结果。 | [审计与交付用例](requirements/platform-cases.md) | [日志读取门禁 HTTP](../backend/src/test/java/com/municipal/rbaccore/r28/R28AuditVisibilityHttpTest.java) · [可信来源 IP](../backend/src/test/java/com/municipal/rbaccore/infrastructure/web/R28ClientIpTest.java) · [日志写故障脱敏](../backend/src/test/java/com/municipal/rbaccore/r28/R28AuditWriterBoundaryTest.java) |
+| R29 | 日志筛选与快照游标 | 日志按 ID 倒序，按用户、应用、事件、判定及时间组合筛选。limit 默认 100，范围 1 至 500，继续页保持快照 total。详情按独立权限回读相同字段，未知 ID 返回 404，存储失联时已授权日志查询返回 503。 | [审计与交付用例](requirements/platform-cases.md) | [日志筛选与快照 HTTP](../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditSearchHttpTest.java) · [游标边界](../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditCursorBoundaryTest.java) |
 
 ## 7. 后台交互
 

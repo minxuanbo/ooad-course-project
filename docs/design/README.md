@@ -1,6 +1,6 @@
 # 当前实现图资源
 
-Structured 和 DDD 的完整图集展示在[后端设计第17章](../backend-design.md#17-结构化与ddd-uml)：包图2组、两套类图20对、差异顺序图31对，共104组同源SVG/PNG。53项HTTP操作和2类离线入口的对应关系见该章17.4及[覆盖数据](ddd-diagrams.json)。
+Structured 和 DDD 的完整图集展示在[后端设计第17章](../backend-design.md#17-结构化与ddd-uml)：包图2组、两套类图20对、差异顺序图31对，共104组同源SVG/PNG。54 项 HTTP 操作和2类离线入口的对应关系见该章17.4及[覆盖数据](ddd-diagrams.json)。
 
 | 来源/脚本 | 生成范围 |
 | --- | --- |
