@@ -39,6 +39,7 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
     assertEquals(1, jdbc.update(
         "INSERT INTO role_permissions SELECT 3,id FROM permissions"
             + " WHERE system_id=1 AND code='rbac.users.read'"));
+    fixtureData().rolePermissions(3);
     Map<String, Object> desired = plan(admin);
     call(
         HttpMethod.POST,

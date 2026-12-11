@@ -3,6 +3,7 @@ package com.municipal.rbaccore.r02;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.ExternalIdentityContractFixture;
+import com.municipal.rbaccore.shared.ProtectedFixtureData;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -33,16 +34,17 @@ class R02ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   @DisplayName("TC-R02 应用登录拒绝未知、错口令、停用及跨用户歧义标识")
   void R02_RejectsUnknownWrongDisabledAndAmbiguousCredentials() {
     reject(credentials("unknown-r02", PASSWORD), 401);
-    jdbc.update("UPDATE users SET phone=? WHERE id=2", PHONE);
+    ProtectedFixtureData data = new ProtectedFixtureData(jdbc, fixtureProtection);
+    data.phone(2, PHONE);
     for (String account : List.of(EMPLOYEE, PHONE)) {
       reject(credentials(account, "wrong"), 401);
     }
-    jdbc.update("UPDATE users SET enabled=0 WHERE id=2");
+    data.enabled(2, false);
     for (String account : List.of(EMPLOYEE, PHONE)) {
       reject(credentials(account, PASSWORD), 401);
     }
-    jdbc.update("UPDATE users SET enabled=1 WHERE id=2");
-    jdbc.update("UPDATE users SET phone=? WHERE id=3", EMPLOYEE);
+    data.enabled(2, true);
+    data.phone(3, EMPLOYEE);
     reject(credentials(EMPLOYEE, PASSWORD), 401);
   }
 

@@ -6,7 +6,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && useradd --uid 10001 --gid integration --no-create-home integration
 COPY integrations/course/*.py integrations/course/
 COPY integrations/course/*.json integrations/course/
-COPY scripts/initialize_course_integration.py scripts/
+COPY scripts/initialize_course_integration.py scripts/personnel_protection.py scripts/
 COPY deploy/initialize_deployment.py deploy/initialize_deployment.py
 USER 10001:10001
 ENV PYTHONUNBUFFERED=1

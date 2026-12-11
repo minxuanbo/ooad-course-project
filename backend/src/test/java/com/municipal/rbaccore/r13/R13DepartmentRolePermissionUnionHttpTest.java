@@ -39,6 +39,7 @@ class R13DepartmentRolePermissionUnionHttpTest extends ExternalIdentityContractF
     long rbacReadUsers = permissionId("rbac.users.read");
     jdbc.update("DELETE FROM role_permissions WHERE role_id=2 AND permission_id NOT IN (100,101)");
     jdbc.update("INSERT INTO role_permissions VALUES(2,?)", rbacLogin);
+    fixtureData().rolePermissions(2);
     long first = configureRole(admin, "shared-course-first", List.of(rbacReadUsers, 103L));
     long second = configureRole(admin, "shared-course-second", List.of(rbacReadUsers, 103L));
     request(USER_ROLES, HttpMethod.PUT, admin, Map.of("ids", List.of(2L, first, second)), 200);

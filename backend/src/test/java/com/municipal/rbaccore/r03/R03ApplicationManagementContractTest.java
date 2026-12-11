@@ -25,6 +25,7 @@ class R03ApplicationManagementContractTest extends ApplicationManagementContract
     jdbc.update("DELETE FROM role_permissions WHERE role_id=2");
     jdbc.update(
         "INSERT INTO role_permissions SELECT 2,id FROM permissions WHERE code='rbac.login'");
+    fixtureData().rolePermissions(2);
     String reader = token(2);
     assertEquals(200, call(HttpMethod.GET, ME, reader, null).getStatusCode().value());
     assertEquals(403, call(HttpMethod.GET, USERS, reader, null).getStatusCode().value());
@@ -35,6 +36,7 @@ class R03ApplicationManagementContractTest extends ApplicationManagementContract
         "INSERT INTO permission_apis SELECT 800,id FROM api_resources WHERE http_method='GET' AND"
             + " path_template='/api/users'");
     jdbc.update("INSERT INTO role_permissions VALUES(2,800)");
+    fixtureData().rolePermissions(2);
     assertEquals(200, call(HttpMethod.GET, USERS, reader, null).getStatusCode().value());
     assertEquals(
         403,
@@ -44,6 +46,7 @@ class R03ApplicationManagementContractTest extends ApplicationManagementContract
     jdbc.update(
         "DELETE FROM role_permissions WHERE role_id=2 AND permission_id IN (SELECT id FROM"
             + " permissions WHERE code='rbac.login')");
+    fixtureData().rolePermissions(2);
     assertEquals(403, call(HttpMethod.GET, ME, reader, null).getStatusCode().value());
   }
 }

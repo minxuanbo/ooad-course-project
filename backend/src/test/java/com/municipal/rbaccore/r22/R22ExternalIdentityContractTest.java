@@ -51,6 +51,7 @@ class R22ExternalIdentityContractTest extends ExternalIdentityContractFixture {
         204);
     request(USER_ROLES, HttpMethod.PUT, admin, Map.of("ids", List.of(2L, role)), 200);
     jdbc.update("DELETE FROM role_permissions WHERE role_id=2 AND permission_id=103");
+    fixtureData().rolePermissions(2);
     jdbc.update(
         "UPDATE api_operations SET requires_permission=1,permission_roles=?"
             + " WHERE system_id=2 AND operation_id='createTerm'",
@@ -116,9 +117,11 @@ class R22ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     jdbc.update(
         "INSERT INTO permissions(id,system_id,code,name,type,enabled)"
             + " VALUES(300,3,'LOGIN','登录','BUTTON',1)");
-    jdbc.update("INSERT INTO roles(id,code,name,enabled) VALUES(7,'student','学生',1)");
+    fixtureData().role(7L, "student", "学生", "GLOBAL_CUSTOM", null, null, null);
     jdbc.update("INSERT INTO role_permissions VALUES(7,300)");
+    fixtureData().rolePermissions(7);
     jdbc.update("INSERT INTO user_roles VALUES(3,7)");
+    fixtureData().userRoles(3);
     String token =
         request(
                 LOGIN,
@@ -138,6 +141,7 @@ class R22ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     assertEquals("student", me.path("roles").get(0).asText());
     assertEquals("LOGIN", me.path("permissions").get(0).asText());
     jdbc.update("DELETE FROM user_roles WHERE user_id=3 AND role_id=7");
+    fixtureData().userRoles(3);
     request(ME, HttpMethod.GET, token, null, 403);
   }
 
@@ -145,10 +149,9 @@ class R22ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   @Test
   @DisplayName("TC-R22 外部权限按应用隔离，重叠授权去重后仍随最后一条来源撤回")
   void R22_ProjectsCurrentApplicationAndDeduplicatesRoleSources() {
-    jdbc.update(
-        "INSERT INTO roles(id,code,name,enabled,management_level,role_type)"
-            + " VALUES(4,'other-app-role','其他应用角色',1,NULL,'GLOBAL_CUSTOM')");
+    fixtureData().role(4L, "other-app-role", "其他应用角色", "GLOBAL_CUSTOM", null, null, null);
     jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(2,3),(2,4)");
+    fixtureData().userRoles(2);
     jdbc.update(
         "INSERT INTO permissions(id,system_id,code,name,type,enabled)"
             + " VALUES(109,3,'TC','其他应用同码','API',1)");
@@ -157,6 +160,7 @@ class R22ExternalIdentityContractTest extends ExternalIdentityContractFixture {
             + " VALUES(109,3,'GET','/other-terms',1)");
     jdbc.update("INSERT INTO permission_apis(permission_id,api_id) VALUES(109,109)");
     jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES(3,103),(4,109)");
+    fixtureData().rolePermissions(3, 4);
 
     String token = courseLogin();
     JsonNode initial = request(ME, HttpMethod.GET, token, null, 200);
@@ -176,6 +180,7 @@ class R22ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     jdbc.update("UPDATE roles SET name='改名后显示名' WHERE id=3");
     assertEquals(initial, request(ME, HttpMethod.GET, token, null, 200));
     jdbc.update("DELETE FROM role_permissions WHERE role_id=2 AND permission_id=103");
+    fixtureData().rolePermissions(2);
     assertTrue(
         request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
     jdbc.update("UPDATE roles SET enabled=0 WHERE id=3");

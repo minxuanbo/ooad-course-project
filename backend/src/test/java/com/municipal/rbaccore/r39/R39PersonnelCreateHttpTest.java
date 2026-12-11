@@ -55,9 +55,11 @@ class R39PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
             "SELECT username,name,department_id,phone,position,password_hash FROM users WHERE id=?",
             id);
     assertEquals("r39-new-user", stored.get("username"));
-    assertEquals("新增员工", stored.get("name"));
+    assertNotEquals("新增员工", stored.get("name"));
+    assertEquals("新增员工", protection.decrypt("personnel-name", (String) stored.get("name")));
     assertEquals(childId, ((Number) stored.get("department_id")).longValue());
-    assertEquals("13800000000", stored.get("phone"));
+    assertNotEquals("13800000000", stored.get("phone"));
+    assertEquals("13800000000", protection.decrypt("personnel-phone", (String) stored.get("phone")));
     JsonNode listed = success(request("GET", USERS + "?q=r39-new-user", admin, null), 200)
         .path("items").get(0);
     assertEquals("13800000000", listed.path("phone").asText());
@@ -161,7 +163,8 @@ class R39PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
     assertEquals(afterFirst, jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class));
     assertEquals(
         1,
-        jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE phone=?", Long.class, "13900000001"));
+        jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE phone_lookup=?", Long.class,
+            protection.phoneIndex("13900000001")));
   }
 
   /** 空白手机号不参与唯一性检查，按空值落库。 */

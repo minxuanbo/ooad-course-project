@@ -73,9 +73,11 @@ class R28AuditVisibilityHttpTest extends ManagementHttpFixture {
     jdbc.update(
         "INSERT INTO role_permissions SELECT ?,id FROM permissions WHERE code='rbac.login'",
         logRole);
+    fixtureData().rolePermissions(logRole);
     try {
       jdbc.update(
           "INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", departmentManagerId, logRole);
+      fixtureData().userRoles(departmentManagerId);
       String local = token(departmentManager, PASSWORD);
       ResponseEntity<String> scopeDenied = request("GET", LOGS, local, null);
       assertEquals(403, scopeDenied.getStatusCode().value());
@@ -88,6 +90,7 @@ class R28AuditVisibilityHttpTest extends ManagementHttpFixture {
       long rootLogOnly = fixture("t05-root-log", "00123456780", null, PASSWORD);
       try {
         jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", rootLogOnly, logRole);
+        fixtureData().userRoles(rootLogOnly);
         String rootLogToken = token("t05-root-log", PASSWORD);
         assertEquals(200, request("GET", LOGS, rootLogToken, null).getStatusCode().value());
         assertEquals(403, request("GET", USERS, rootLogToken, null).getStatusCode().value());

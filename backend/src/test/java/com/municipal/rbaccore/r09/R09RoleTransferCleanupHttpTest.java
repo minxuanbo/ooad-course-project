@@ -38,6 +38,7 @@ class R09RoleTransferCleanupHttpTest extends RoleManagementHttpFixture {
     assertEquals(204, request("PATCH", "/api/departments/" + rootId, admin,
         Map.of("roleId", role, "roleAllowed", true)).getStatusCode().value());
     jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", userId, role);
+    fixtureData().userRoles(userId);
     assertFalse(effective.allows(userId, "GET", USERS));
 
     success(request("PUT", USERS + "/" + userId + "/department", admin,
@@ -122,8 +123,10 @@ class R09RoleTransferCleanupHttpTest extends RoleManagementHttpFixture {
     assertTrue(effective.allows(target, "GET", USERS));
     // 独立数据变化不能复用分配时结论；每次真实授权读取当前归属。
     jdbc.update("UPDATE users SET department_id=? WHERE id=?", rootId, target);
+    fixtureData().person(target);
     assertFalse(effective.allows(target, "GET", USERS));
     jdbc.update("UPDATE users SET department_id=? WHERE id=?", childId, target);
+    fixtureData().person(target);
     jdbc.update(
         "INSERT INTO departments(code,name,parent_id,type) VALUES('transfer-other','其他部门',?,'DEPARTMENT')",
         rootId);

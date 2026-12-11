@@ -24,7 +24,7 @@
 
 六实体表为users、roles、permissions、departments、systems、api_resources；三组M:N分别落user_roles、role_permissions、permission_apis，共九张核心表。实体表使用BIGINT代理主键，关联表使用双外键联合主键。角色代码全局唯一；节点角色资格落在 role_department_rules，显式父角色边落在 role_inheritance。APPLICATION_PRESET 关联一个来源应用；历史部门归属仅兼容旧数据。
 
-工号username、可空phone、password_hash及岗位position作为users的现有属性保存，不增加employee_no、login_identifiers、独立公司、会话、管理员资格或直接用户权限表。
+users保存工号、口令哈希、岗位、姓名与手机号认证密文，并保存手机号精确索引及签名。不增加employee_no、login_identifiers、独立公司、会话、管理员资格或直接用户权限表。
 
 ## 3. 存储约束与业务约束分工
 
@@ -48,7 +48,7 @@ structured与ddd共用同一逻辑表结构、首次初始化来源及协议；�
 | --- | --- |
 | `DepartmentJpaRepository.ancestorIds` | 权限判定和人员管理读取任职部门及有效祖先。递归成员按 `departments.id` 主键查上一级，过滤删除节点，并通过 `UNION DISTINCT` 去重。标准 JPQL 无递归表达式，逐级投影会增加数据库往返。 |
 | `DepartmentJpaRepository.subtreeIds` | Structured 的管理范围、目录过滤和首次授权检查按 `parent_id` 遍历有效后代，只返回 ID。`uk_department_sibling_name(parent_id,active_name)` 的首列支持查找直属下级。组织写入维持无环，递归成员沿有效父子关系展开，墓碑及其分支退出遍历。Hibernate HQL 的递归 CTE 仍依赖数据库提供递归能力。 |
-| `UserJpaRepository.countBinaryLoginColumns` | 导入和首次授权读取当前库 `information_schema.columns`，核对 `users.username` 和 `users.phone` 的实际排序规则均为 `utf8mb4_0900_bin`。JPA `validate` 检查映射结构，字段排序规则需查询数据库元数据。两列的比较语义影响数据库唯一索引、工号和手机号查找及导入判重。 |
+| `UserJpaRepository.countBinaryLoginColumns` | 导入和首次授权读取当前库 `information_schema.columns`，核对 `users.username` 和 `users.phone_lookup` 的实际排序规则均为 `utf8mb4_0900_bin`。JPA `validate` 检查映射结构，字段排序规则需查询数据库元数据。两列的比较语义影响数据库唯一索引、工号和手机号查找及导入判重。 |
 
 两条部门递归查询各在一条 SQL 内读完路径，直接复用调用方事务的可见性。管理写入仍在共同根锁后重新判断有效授权及范围。部门范围和字段排序规则用例在真实隔离 MySQL 上运行。 [部门范围用例](../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java) · [导入排序规则用例](../backend/src/test/java/com/municipal/rbaccore/r34/R34ImportJpaContractTest.java)
 
@@ -152,8 +152,11 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 | id | BIGINT | 否 | 新库内部标识，不是工号；数据库自增 |
 | username | VARCHAR(100) | 否 | 工号，按字符串保留前导零 |
 | password_hash | VARCHAR(100) | 否 | BCrypt哈希，各账号独立盐 |
-| name | VARCHAR(100) | 否 | 显示名称 |
-| phone | VARCHAR(32) | 是 | 同一账号的另一个登录入口 |
+| name | VARCHAR(512) | 否 | AES-GCM 姓名密文 |
+| phone | VARCHAR(192) | 是 | AES-GCM 手机号密文 |
+| phone_lookup | CHAR(64) | 是 | HMAC 精确登录索引 |
+| info_signature | VARCHAR(81) | 否 | 人员事实完整性签名 |
+| roles_signature | VARCHAR(81) | 否 | 完整直接角色集合签名 |
 | position | VARCHAR(191) | 是 | 原表岗位，只作来源资料 |
 | department_id | BIGINT | 否 | 部门标识 |
 | enabled | BIT | 否 | 是否启用，影响实际有效性 |
@@ -162,10 +165,12 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 
 - `PRIMARY KEY (id)`
 - `CONSTRAINT uk_user_username UNIQUE (username)`
-- `CONSTRAINT uk_user_phone UNIQUE (phone)`
+- `CONSTRAINT uk_user_phone UNIQUE (phone_lookup)`
 - `CONSTRAINT fk_user_department FOREIGN KEY (department_id) REFERENCES departments(id)`
 
 <a id="physical-model-6-api_resources：api资源"></a>
+
+[R44 存储与签名边界](requirements/personnel-protection-cases.md)说明 roles.permissions_signature、两类直接授权关系及受保护导入来源。
 
 ### 6. api_resources：API资源
 
@@ -322,7 +327,7 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 
 | 场景 | 数据库兜底 | 业务层补足 |
 | --- | --- | --- |
-| 登录标识 | username、phone各自唯一，NULL手机号可多条 | 导入校验跨用户跨列碰撞；登录仍拒绝多用户歧义，不能误认两个索引已防跨列 |
+| 登录标识 | username、phone_lookup各自唯一，缺省手机号可多条 | 导入校验跨用户跨列碰撞；登录仍拒绝多用户歧义，不能误认两个索引已防跨列 |
 | 组织/权限树 | 可空自引用FK、非空归属FK | 单根连通无环；权限父子同系统，仅MENU可有子节点 |
 | 授权关联 | 联合主键、两端FK | 角色有效Permission子集、同系统、整体替换、实际API OR |
 | 共享维护 | 独立事务和根行锁所需行 | 锁后重验及同一启用根用户完整K，拒绝拼人 |

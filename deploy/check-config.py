@@ -25,6 +25,8 @@ def main():
     for key in ('RELEASE_ID', 'SECRET_PREFIX'):
         if not re.fullmatch(r'[A-Za-z0-9_.-]+', settings[key]):
             raise ValueError('INVALID_RELEASE_OR_SECRET_PREFIX')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,16}', settings.get('RBAC_PROTECTION_VERSION', '')):
+        raise ValueError('INVALID_RBAC_PROTECTION_VERSION')
     if settings.get('APP_REPLICAS', '0') not in ('0', '1'):
         raise ValueError('SINGLE_REPLICA_REQUIRED')
     for key, value in settings.items():
@@ -38,9 +40,14 @@ def main():
     text = (root / 'deploy/stack.yml').read_text(encoding='utf-8')
     def substitute(match):
         """仅替换Compose变量，不执行shell或文件中任何代码。"""
-        key, default = match.group(1), match.group(2)
-        return settings[key] if key in settings else default if default is not None else os.environ[key]
-    rendered = re.sub(r'\$\{([A-Z][A-Z0-9_]*)(?::-([^}]*))?\}', substitute, text)
+        key, operator, argument = match.groups()
+        value = settings.get(key)
+        if operator == ':-':
+            return value or argument
+        if operator == ':?' and not value:
+            raise ValueError('REQUIRED_CONFIGURATION_MISSING:' + key)
+        return value if value is not None else os.environ[key]
+    rendered = re.sub(r'\$\{([A-Z][A-Z0-9_]*)(?:(:-|:\?)([^}]*))?\}', substitute, text)
     stack = yaml.safe_load(rendered)
     for config in stack['configs'].values():
         if not (root / 'deploy' / config['file']).resolve().is_file():

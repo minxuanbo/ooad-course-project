@@ -34,6 +34,7 @@ class R06OrganizationDirectoryHttpTest extends OrganizationManagementHttpFixture
   void R06_ReadAdaptersKeepEmptyScopesAndTypedFilters() {
     String admin = token(1);
     jdbc.update("UPDATE users SET enabled=0 WHERE id=4");
+    fixtureData().person(4);
     JsonNode filtered =
         call(HttpMethod.GET, USERS + "?enabled=false", admin, null).getBody().path("data");
     assertEquals(1, filtered.path("total").asInt());

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.ManagementHttpFixture;
+import com.municipal.rbaccore.shared.ProtectedFixtureData;
 import java.util.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,7 @@ class R01ManagementLoginHttpTest extends ManagementHttpFixture {
   void R01_DualLoginReturnsSameIdentity() throws Exception {
     JsonNode byNumber = auditedLoginData("SG000001", PASSWORD);
     String phone =
-        jdbc.queryForObject("SELECT phone FROM users WHERE username='SG000001'", String.class);
+        fixturePhone("SG000001");
     JsonNode byPhone = auditedLoginData(phone, PASSWORD);
     assertEquals(byNumber.get("user"), byPhone.get("user"));
     String numberToken = "Bearer " + byNumber.get("token").asText();
@@ -62,9 +63,11 @@ class R01ManagementLoginHttpTest extends ManagementHttpFixture {
   @DisplayName("TC-R01 手机号缺失、同用户双字段同值及前导零边界")
   void R01_IdentifierBoundaries() throws Exception {
     String original =
-        jdbc.queryForObject("SELECT phone FROM users WHERE username='SG000001'", String.class);
+        fixturePhone("SG000001");
+    ProtectedFixtureData data = new ProtectedFixtureData(jdbc, protection);
+    long subject = id("SG000001");
     try {
-      jdbc.update("UPDATE users SET phone=NULL WHERE username='SG000001'");
+      data.phone(subject, null);
       assertEquals(
           id("SG000001"), auditedLoginData("SG000001", PASSWORD).get("user").get("id").asLong());
       assertEquals(
@@ -72,11 +75,11 @@ class R01ManagementLoginHttpTest extends ManagementHttpFixture {
           request("POST", LOGIN, null, Map.of("account", original, "password", PASSWORD))
               .getStatusCode()
               .value());
-      jdbc.update("UPDATE users SET phone=username WHERE username='SG000001'");
+      data.phone(subject, "SG000001");
       assertEquals(
           id("SG000001"), auditedLoginData("SG000001", PASSWORD).get("user").get("id").asLong());
     } finally {
-      jdbc.update("UPDATE users SET phone=? WHERE username='SG000001'", original);
+      data.phone(subject, original);
     }
     long leading = fixture("0003", "00123456789", "company-leader", " spaced password ");
     try {

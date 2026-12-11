@@ -70,6 +70,7 @@ class R04ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   void R04_LogoutAfterRevocation() {
     String token = courseLogin();
     jdbc.update("DELETE FROM user_roles WHERE user_id=2");
+    fixtureData().userRoles(2);
     request(ME, HttpMethod.GET, token, null, 403);
     request(APP_LOGOUT, HttpMethod.POST, token, null, 204);
     request(ME, HttpMethod.GET, token, null, 401);

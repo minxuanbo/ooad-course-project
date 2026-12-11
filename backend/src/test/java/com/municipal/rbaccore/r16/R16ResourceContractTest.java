@@ -169,7 +169,11 @@ class R16ResourceContractTest extends ResourceContractFixture {
                   Thread.currentThread().interrupt();
                   throw new IllegalStateException(exception);
                 }
+                long[] affectedRoles = jdbc.queryForList(
+                    "SELECT role_id FROM role_permissions WHERE permission_id=?", Long.class, privateWrite)
+                    .stream().mapToLong(Long::longValue).toArray();
                 jdbc.update("DELETE FROM role_permissions WHERE permission_id=?", privateWrite);
+                fixtureData().rolePermissions(affectedRoles);
               });
       assertError(waiting.get().get(15, TimeUnit.SECONDS), 403, "PERMISSION_DENIED");
       assertEquals(

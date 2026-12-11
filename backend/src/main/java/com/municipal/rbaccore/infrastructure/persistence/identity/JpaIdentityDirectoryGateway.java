@@ -3,10 +3,13 @@ package com.municipal.rbaccore.infrastructure.persistence.identity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.port.identity.*;
+import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,23 +68,16 @@ public class JpaIdentityDirectoryGateway implements IdentityDirectoryGateway {
   @Override
   public ApplicationDirectoryPage<ApplicationDepartmentUserResult> users(
       Long departmentId, String keyword, int page, int pageSize) {
-    String search = pattern(keyword);
-    long total = users.countDirectory(departmentId, search);
-    long offset = (long) (page - 1) * pageSize;
-    if (offset > Integer.MAX_VALUE || offset >= total)
-      return new ApplicationDirectoryPage<>(List.of(), total, page, pageSize);
-    List<ApplicationDepartmentUserResult> items =
-        users.directory(departmentId, search, PageRequest.of(page - 1, pageSize)).stream()
-            .map(
-                row ->
-                    new ApplicationDepartmentUserResult(
-                        row.id().toString(),
-                        row.username(),
-                        row.name(),
-                        row.departmentId(),
-                        row.departmentName()))
-            .toList();
-    return new ApplicationDirectoryPage<>(items, total, page, pageSize);
+    Page<UserEntity> result = users.searchPersonnel(
+        (root, query, builder) -> builder.equal(root.get("department").get("id"), departmentId),
+        keyword == null ? "" : keyword.trim(),
+        PageRequest.of(page - 1, pageSize, Sort.by("id")));
+    List<ApplicationDepartmentUserResult> items = result.stream()
+        .map(row -> new ApplicationDepartmentUserResult(
+            row.getId().toString(), row.getUsername(), row.getName(),
+            row.getDepartment().getId(), row.getDepartment().getName()))
+        .toList();
+    return new ApplicationDirectoryPage<>(items, result.getTotalElements(), page, pageSize);
   }
 
   /** 百分号和下划线作普通文字搜索，不允许调用者改变目录查询范围。 */

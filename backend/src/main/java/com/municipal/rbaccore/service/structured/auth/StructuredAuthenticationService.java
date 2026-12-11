@@ -36,6 +36,7 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
   private final RequestContext requestContext;
 
   /** 两个字段定位同一用户；歧义不选第一条，不为手机号另建口令或授权。 */
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public LoginResult login(LoginCommand command) {
     CurrentIdentity actor = verify(command);
     UserEntity user = users.findById(actor.id()).orElseThrow(BusinessException::unauthorized);

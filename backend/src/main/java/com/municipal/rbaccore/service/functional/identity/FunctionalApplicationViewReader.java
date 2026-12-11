@@ -44,10 +44,11 @@ public class FunctionalApplicationViewReader {
   public Access requireAccess(Long id, String system) {
     UserEntity user = users.findById(id).orElseThrow(BusinessException::unauthorized);
     Map<RoleEntity, Set<RoleEntity>> sources = effective.activeRoleSources(user);
-    Set<Long> roleIds = sources.values().stream().flatMap(Set::stream).map(RoleEntity::getId)
+    Set<Long> permissionIds = sources.values().stream().flatMap(Set::stream)
+        .flatMap(role -> role.getPermissions().stream()).map(PermissionEntity::getId)
         .collect(Collectors.toUnmodifiableSet());
     List<ApplicationPermissions.Permission> visible = ApplicationPermissions.visible(
-        permissions.directPermissions(id, roleIds, Set.of(system)).stream().map(this::facts).toList());
+        permissions.directPermissions(id, permissionIds, Set.of(system)).stream().map(this::facts).toList());
     if (visible.isEmpty() || !ApplicationPermissions.admits(visible, operations.loginPermission(system))) {
       throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "该账号没有此应用的有效授权");
     }

@@ -38,8 +38,10 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   void R24_UserLookupIsPermissionControlled() {
     String token = courseLogin();
     jdbc.update("DELETE FROM role_permissions WHERE role_id=2 AND permission_id=108");
+    fixtureData().rolePermissions(2);
     request(USER_LOOKUP, HttpMethod.GET, token, null, 403);
     jdbc.update("INSERT INTO role_permissions VALUES(2,107)");
+    fixtureData().rolePermissions(2);
     JsonNode user = request(USER_LOOKUP, HttpMethod.GET, token, null, 200);
     assertEquals(
         JsonNodeFactory.instance.objectNode()
@@ -66,6 +68,7 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   void R24_UserIdentityRejectsUnsafeInteger() {
     String token = courseLogin();
     jdbc.update("INSERT INTO role_permissions VALUES(2,107)");
+    fixtureData().rolePermissions(2);
     request(UNSAFE_USER_LOOKUP, HttpMethod.GET, token, null, 400);
   }
 
@@ -92,6 +95,7 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
             .put("hasChildren", false),
         filtered.path("items").get(0));
     jdbc.update("UPDATE users SET department_id=2 WHERE id=2");
+    fixtureData().person(2);
     JsonNode trustedRoot =
         request(DIRECTORY, HttpMethod.GET, token, null, 200).path("items").get(0);
     assertEquals(
@@ -198,7 +202,9 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     request(DIRECTORY + "/999999/users", HttpMethod.GET, token, null, 403);
     jdbc.update("UPDATE api_resources SET enabled=1 WHERE id=111");
     jdbc.update("UPDATE users SET department_id=2 WHERE id=2");
+    fixtureData().person(2);
     jdbc.update("UPDATE users SET department_id=3 WHERE id=3");
+    fixtureData().person(3);
     assertEquals(
         1, request(DEPARTMENT_USERS, HttpMethod.GET, token, null, 200).path("total").asInt());
     JsonNode otherBranch = request(DIRECTORY + "/3/users", HttpMethod.GET, token, null, 200);
@@ -291,6 +297,7 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
       jdbc.update(
           "DELETE FROM role_permissions WHERE role_id=2 AND permission_id IN (107,108,110,111)");
       jdbc.update("INSERT INTO role_permissions VALUES(2,?)", grant.getValue());
+      fixtureData().rolePermissions(2);
       for (String path : grantByPath.keySet()) {
         if (path.equals(grant.getKey())) {
           request(path, HttpMethod.GET, token, null, 200);
@@ -358,10 +365,8 @@ class R24ExternalIdentityContractTest extends ExternalIdentityContractFixture {
           id == 110 ? DIRECTORY : "/auth/departments/{departmentId}/users");
       jdbc.update("INSERT INTO permission_apis VALUES(?,?)", id, id);
       jdbc.update("INSERT INTO role_permissions VALUES(1,?),(2,?)", id, id);
+      fixtureData().rolePermissions(1, 2);
     }
-    jdbc.update(
-        "INSERT INTO users(id,username,password_hash,name,department_id,enabled)"
-            + " VALUES(4,'r32-child',?,'子部门员工',2,1)",
-        passwords.encode(PASSWORD));
+    fixtureData().user(4L, "r32-child", passwords.encode(PASSWORD), "子部门员工", null, null, 2, true);
   }
 }

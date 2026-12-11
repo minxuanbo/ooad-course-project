@@ -2,6 +2,7 @@ package com.municipal.rbaccore.infrastructure.web;
 
 import com.municipal.rbaccore.service.port.audit.AuditEvent;
 import com.municipal.rbaccore.service.port.audit.AuditWriter;
+import com.municipal.rbaccore.service.port.error.PersonnelDataException;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
@@ -79,13 +80,16 @@ public class RequestAuditFilter extends OncePerRequestFilter {
       Boolean decision = (Boolean) request.getAttribute("applicationAuthorizationDecision");
       Boolean check = (Boolean) request.getAttribute("permissionCheckDecision");
       Boolean outcome = decision == null ? check : decision;
-      boolean rejected = status == 401 || status == 403;
+      boolean invalidData = PersonnelDataException.CODE.equals(request.getAttribute("errorCode"));
+      boolean rejected = status == 401 || status == 403 || invalidData;
       boolean authorized = !rejected && (outcome == null ? status < 400 : outcome);
       if ((path.startsWith("/api/") || identity)
           && (login || outcome != null || rejected)
           && !Boolean.TRUE.equals(request.getAttribute("auditRecorded"))) {
         String event =
-            check != null
+            invalidData
+                ? "DATA_INTEGRITY_REJECTED"
+                : check != null
                 ? "PERMISSION_CHECK"
                 : decision != null
                 ? "AUTHORIZATION"

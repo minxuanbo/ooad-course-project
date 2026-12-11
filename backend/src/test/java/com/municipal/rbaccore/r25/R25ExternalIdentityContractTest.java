@@ -28,12 +28,14 @@ class R25ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   @Test
   @DisplayName("TC-R25 仅获课程登录不产生教师或学生角色，分别授予后立即投影")
   void R25_AdmissionDoesNotInventTeacherOrStudentRoles() {
-    jdbc.update("INSERT INTO roles(id,code,name,enabled,management_level,role_type)"
-        + " VALUES(4,'course-login','课程登录资格',1,NULL,'GLOBAL_CUSTOM'),"
-        + "(5,'teacher','教师',1,NULL,'GLOBAL_CUSTOM'),(6,'student','学生',1,NULL,'GLOBAL_CUSTOM')");
+    fixtureData().role(4L, "course-login", "课程登录资格", "GLOBAL_CUSTOM", null, null, null);
+    fixtureData().role(5L, "teacher", "教师", "GLOBAL_CUSTOM", null, null, null);
+    fixtureData().role(6L, "student", "学生", "GLOBAL_CUSTOM", null, null, null);
     jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES(4,100),(5,101),(6,102)");
+    fixtureData().rolePermissions(4, 5, 6);
     jdbc.update("DELETE FROM user_roles WHERE user_id IN (2,3)");
     jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(2,4),(3,4)");
+    fixtureData().userRoles(2, 3);
 
     String teacher = courseLogin();
     String student = courseLogin("r29-unassigned");
@@ -41,6 +43,7 @@ class R25ExternalIdentityContractTest extends ExternalIdentityContractFixture {
       assertEquals("[\"course-login\"]", request(ME, HttpMethod.GET, token, null, 200).path("roles").toString());
     }
     jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(2,5),(3,6)");
+    fixtureData().userRoles(2, 3);
     assertEquals("[\"course-login\",\"teacher\"]",
         request(ME, HttpMethod.GET, teacher, null, 200).path("roles").toString());
     assertEquals("[\"course-login\",\"student\"]",

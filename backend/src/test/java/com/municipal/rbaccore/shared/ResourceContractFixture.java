@@ -38,6 +38,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -59,6 +60,14 @@ public abstract class ResourceContractFixture extends MongoAuditFixture {
   private ObjectMapper json;
   @Autowired
   protected JdbcTemplate jdbc;
+
+  @Autowired
+  protected PersonnelProtection protection;
+
+  /** 以当前测试上下文的技术配置准备合法的虚构数据变更。 */
+  protected ProtectedFixtureData fixtureData() {
+    return new ProtectedFixtureData(jdbc, protection);
+  }
   @Autowired
   private PasswordEncoder encoder;
   @Autowired
@@ -177,8 +186,8 @@ public abstract class ResourceContractFixture extends MongoAuditFixture {
               users.save(user);
               jdbc.update(
                   "INSERT INTO import_sources(source_type,source_key,source_json,department_id)"
-                      + " VALUES('ORGANIZATION','总公司','[]',?)",
-                  rootId);
+                      + " VALUES('ORGANIZATION','总公司',?,?)",
+                  protection.encrypt("personnel-source", "[]"), rootId);
             });
   }
 

@@ -24,6 +24,8 @@ IDs为正安全整数，保留内部主键/工号职责差异；工号不转数�
 
 account/password是一个入口，工号或手机号定位唯一用户，共用口令/状态/授权；同用户两字段同值算一人，跨用户歧义不选择第一条。未知/错口令/停用/歧义统一401 LOGIN_FAILED；账号口令正确但无显式映射POST /api/auth/login的有效RBAC登录权限为403 MANAGEMENT_ACCESS_DENIED。只授登录可进入空工作台；业务菜单、按钮分别依显式读取/操作API授权。普通员工初始化无此资格，课程角色不自动取得RBAC登录资格。不新增刷新令牌、注册或找回流程。
 
+受保护人员或直接授权数据校验失败时返回 HTTP 500 和 `PERSONNEL_DATA_INVALID`。拒绝按本次请求标识审计。工号、手机号和姓名查询的请求字段保持现有契约。 [R44 用例及数据边界](requirements/personnel-protection-cases.md)
+
 管理登录与外部应用登录统一签发HS256身份JWT，通过Authorization: Bearer携带。仅含sub/aud/iss/iat/exp/jti，无角色权限快照；管理aud为rbac，外部aud为单个登记应用。两类登录沿原token/accessToken字段及响应包装，受众不能混用。签名、issuer、严格到期及当前会话索引均须通过，所有业务授权继续逐请求读库。进程内会话支持单令牌退出，重启后旧JWT失效；共享签名秘密不等于多实例共享会话。
 
 本人及本人权限每次还检查有效RBAC登录资格；撤回登录权限后旧JWT的管理请求、本人查询及再次登录均403 MANAGEMENT_ACCESS_DENIED，幂等退出仍允许。只撤业务API但保留登录资格，仍可读取本人并进入空工作台。退出沿现有幂等行为，缺失/未知/重复/非Bearer头成功空操作，携带有效Bearer则撤销；不创建新身份。

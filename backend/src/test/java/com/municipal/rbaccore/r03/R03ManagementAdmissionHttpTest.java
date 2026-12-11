@@ -32,7 +32,7 @@ class R03ManagementAdmissionHttpTest extends ManagementHttpFixture {
   @DisplayName("TC-R03 无管理登录权的员工从工号或手机号入口均被拒绝")
   void R03_ManagementAdmissionRequiresPermission() throws Exception {
     String ordinaryPhone =
-        jdbc.queryForObject("SELECT phone FROM users WHERE username='SG010000'", String.class);
+        fixturePhone("SG010000");
     for (String account : List.of("SG010000", ordinaryPhone)) {
       ResponseEntity<String> response =
           request("POST", LOGIN, null, Map.of("account", account, "password", PASSWORD));
@@ -58,6 +58,7 @@ class R03ManagementAdmissionHttpTest extends ManagementHttpFixture {
               .getStatusCode()
               .value());
       jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", account, menuRole);
+      fixtureData().userRoles(account);
       assertEquals(
           403,
           request("POST", LOGIN, null, Map.of("account", "t05-no-access", "password", PASSWORD))
@@ -81,14 +82,16 @@ class R03ManagementAdmissionHttpTest extends ManagementHttpFixture {
           jdbc.queryForObject(
               "SELECT id FROM api_resources WHERE system_id=?", Long.class, externalSystem);
       jdbc.update("INSERT INTO permission_apis(permission_id,api_id) VALUES(?,?)", permission, api);
-      jdbc.update("INSERT INTO roles(code,name,enabled) VALUES('t05-external','系统管理员',1)");
+      fixtureData().role(null, "t05-external", "系统管理员", "GLOBAL_CUSTOM", null, null, null);
       externalRole =
           jdbc.queryForObject("SELECT id FROM roles WHERE code='t05-external'", Long.class);
       jdbc.update(
           "INSERT INTO role_permissions(role_id,permission_id) VALUES(?,?)",
           externalRole,
           permission);
+      fixtureData().rolePermissions(externalRole);
       jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", account, externalRole);
+      fixtureData().userRoles(account);
       assertEquals(
           403,
           request("POST", LOGIN, null, Map.of("account", "t05-no-access", "password", PASSWORD))

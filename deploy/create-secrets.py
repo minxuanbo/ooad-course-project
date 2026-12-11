@@ -7,7 +7,9 @@ from pathlib import Path
 import secrets
 
 NAMES = ('mysql_root_password', 'rbac_db_password', 'course_db_password', 'audit_db_password',
-         'course_read_password', 'jwt_secret', 'employee_password', 'admin_password')
+         'course_read_password', 'jwt_secret', 'employee_password', 'admin_password',
+         'rbac_protection_aes_key', 'rbac_protection_hmac_key')
+BASE64_KEYS = {'jwt_secret', 'rbac_protection_aes_key', 'rbac_protection_hmac_key'}
 
 
 def main():
@@ -23,7 +25,8 @@ def main():
     for name in NAMES:
         value = os.environ.get('RBAC_CORE_' + name.upper()) if name in ('employee_password', 'admin_password') else None
         if value is None:
-            value = base64.b64encode(secrets.token_bytes(32)).decode() if name == 'jwt_secret' else secrets.token_hex(24)
+            value = (base64.b64encode(secrets.token_bytes(32)).decode('ascii')
+                     if name in BASE64_KEYS else secrets.token_hex(24))
         if not value or len(value.encode('utf-8')) > 72:
             raise ValueError('SECRET_LENGTH_INVALID')
         path = directory / name

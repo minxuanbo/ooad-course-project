@@ -34,6 +34,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.*;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -54,6 +55,14 @@ public abstract class RoleManagementHttpFixture extends MongoAuditFixture {
   ObjectMapper json;
   @Autowired
   protected JdbcTemplate jdbc;
+
+  @Autowired
+  protected PersonnelProtection protection;
+
+  /** 以当前测试上下文的技术配置准备合法的虚构数据变更。 */
+  protected ProtectedFixtureData fixtureData() {
+    return new ProtectedFixtureData(jdbc, protection);
+  }
   @Autowired
   PasswordEncoder encoder;
   @Autowired
@@ -192,8 +201,8 @@ public abstract class RoleManagementHttpFixture extends MongoAuditFixture {
               }
               jdbc.update(
                   "INSERT INTO import_sources(source_type,source_key,source_json,department_id)"
-                      + " VALUES('ORGANIZATION','总公司','[]',?)",
-                  rootId);
+                      + " VALUES('ORGANIZATION','总公司',?,?)",
+                  protection.encrypt("personnel-source", "[]"), rootId);
             });
     adminRoleId = account("t09-admin", rootId, new ArrayList<>(permissionIds.values()));
   }
@@ -315,9 +324,9 @@ public abstract class RoleManagementHttpFixture extends MongoAuditFixture {
   /** 旧目录夹具模拟已经存在的历史归属，不能借现行创建入口建立。 */
   protected long legacyDepartmentRole(String code, String name, long departmentId) {
     jdbc.update(
-        "INSERT INTO roles(code,name,enabled,role_type,owner_department_id)"
-            + " VALUES(?,?,1,'DEPARTMENT_CUSTOM',?)",
-        code, name, departmentId);
+        "INSERT INTO roles(code,name,enabled,role_type,owner_department_id,permissions_signature)"
+            + " VALUES(?,?,1,'DEPARTMENT_CUSTOM',?,?)",
+        code, name, departmentId, protection.signMembership("role-permissions", code, List.of()));
     return jdbc.queryForObject("SELECT id FROM roles WHERE code=?", Long.class, code);
   }
 

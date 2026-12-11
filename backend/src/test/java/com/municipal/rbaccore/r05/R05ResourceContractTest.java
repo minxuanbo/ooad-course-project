@@ -35,6 +35,8 @@ class R05ResourceContractTest extends ResourceContractFixture {
         "INSERT INTO role_permissions(role_id,permission_id) SELECT id,? FROM roles WHERE"
             + " code='t07-admin'",
         alternate);
+    fixtureData().rolePermissions(jdbc.queryForObject(
+        "SELECT id FROM roles WHERE code='t07-admin'", Long.class));
     String probe = token("t07-probe");
     long source = permissionIds.get("rbac.users.read");
     List<Long> original = savedApiIds(source);

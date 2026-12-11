@@ -30,19 +30,18 @@ class R15ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   @Test
   @DisplayName("TC-R15 人员授予完整子集包含课程权限，未知系统污染仍整组拒绝")
   void R15_AssignmentSubsetIncludesCourseAndRejectsUnknownSystem() {
-    jdbc.update(
-        "INSERT INTO roles(id,code,name,enabled,management_level,role_type)"
-            + " VALUES(4,'r29-course-project','课程操作项目经理',1,2,'SYSTEM_BUILTIN'),(5,'r29-poison','污染角色',1,2,'SYSTEM_BUILTIN'),(6,'r29-manager','部门经理',1,3,'SYSTEM_BUILTIN')");
+    fixtureData().role(4L, "r29-course-project", "课程操作项目经理", "SYSTEM_BUILTIN", 2, null, null);
+    fixtureData().role(5L, "r29-poison", "污染角色", "SYSTEM_BUILTIN", 2, null, null);
+    fixtureData().role(6L, "r29-manager", "部门经理", "SYSTEM_BUILTIN", 3, null, null);
     jdbc.update(
         "INSERT INTO permissions(id,system_id,code,name,type,enabled)"
             + " VALUES(200,3,'foreign','未知系统权限','BUTTON',0)");
     jdbc.update("INSERT INTO role_permissions VALUES(4,103),(5,200)");
     jdbc.update("INSERT INTO role_permissions SELECT 6,id FROM permissions WHERE system_id=1");
-    jdbc.update(
-        "INSERT INTO users(id,username,password_hash,name,department_id,enabled)"
-            + " VALUES(4,'r29-manager',?,'虚构部门经理',1,1)",
-        passwords.encode(PASSWORD));
+    fixtureData().user(4L, "r29-manager", passwords.encode(PASSWORD), "虚构部门经理", null, null, 1, true);
     jdbc.update("INSERT INTO user_roles VALUES(4,6)");
+    fixtureData().userRoles(4);
+    fixtureData().rolePermissions(4, 5, 6);
     String manager =
         request(
                 RBAC_LOGIN,
@@ -59,6 +58,7 @@ class R15ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     assertTrue(containsRole(before, 5));
     request(TARGET_ROLES, HttpMethod.PUT, manager, Map.of("ids", List.of(4)), 403);
     jdbc.update("INSERT INTO role_permissions VALUES(6,103)");
+    fixtureData().rolePermissions(6);
     JsonNode after =
         request(TARGET_CANDIDATES, HttpMethod.GET, manager, null, 200).path("data").path("items");
     assertTrue(containsRole(after, 4));

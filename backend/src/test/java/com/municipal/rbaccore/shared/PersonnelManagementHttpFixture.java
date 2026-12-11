@@ -33,6 +33,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.*;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -56,6 +57,14 @@ public abstract class PersonnelManagementHttpFixture extends MongoAuditFixture {
   ObjectMapper json;
   @Autowired
   protected JdbcTemplate jdbc;
+
+  @Autowired
+  protected PersonnelProtection protection;
+
+  /** 以当前测试上下文的技术配置准备合法的虚构数据变更。 */
+  protected ProtectedFixtureData fixtureData() {
+    return new ProtectedFixtureData(jdbc, protection);
+  }
   @Autowired
   PasswordEncoder encoder;
   @Autowired
@@ -178,8 +187,8 @@ public abstract class PersonnelManagementHttpFixture extends MongoAuditFixture {
               }
               jdbc.update(
                   "INSERT INTO import_sources(source_type,source_key,source_json,department_id)"
-                      + " VALUES('ORGANIZATION','总公司','[]',?)",
-                  rootId);
+                      + " VALUES('ORGANIZATION','总公司',?,?)",
+                  protection.encrypt("personnel-source", "[]"), rootId);
             });
     fullRoleId = role("t11-full", new ArrayList<>(permissionIds.values()), true);
     personnelRoleId =
@@ -330,7 +339,9 @@ public abstract class PersonnelManagementHttpFixture extends MongoAuditFixture {
         jdbc.queryForMap("SELECT id,username,name,department_id FROM users WHERE id=?", userId);
     assertEquals(((Number) stored.get("id")).longValue(), person.get("id").asLong());
     assertEquals(stored.get("username"), person.get("username").asText());
-    assertEquals(stored.get("name"), person.get("name").asText());
+    String storedName = (String) stored.get("name");
+    assertNotEquals(storedName, person.get("name").asText());
+    assertEquals(protection.decrypt("personnel-name", storedName), person.get("name").asText());
     assertEquals(
         ((Number) stored.get("department_id")).longValue(), person.get("departmentId").asLong());
     assertEquals(

@@ -51,6 +51,8 @@ python -B -m unittest discover -s backend/scripts/tests -v
 
 另提供共用RBAC_CORE_TEST_DB_USER/PASSWORD。URL只允许127.0.0.1或localhost及明确端口/专库，建议UTC参数；原profile/库名为兼容既有安全守卫而保留，不再决定测试源码目录。原Excel保留仓库根，可用RBAC_TEST_EXCEL_DIR明确指定原件目录。所有数据源安全守卫先于创建连接执行，不应为跑通测试放宽。
 
+在测试进程环境中设置 `RBAC_PROTECTION_VERSION`（例如 `test-v1`）、`RBAC_PROTECTION_AES_KEY` 和 `RBAC_PROTECTION_HMAC_KEY`。两把密钥各自独立随机生成，由 32 字节 Base64 编码，仅供隔离测试使用。运行 Python 部署校验回归需要 PyYAML。
+
 分别将 `APP_BACKEND_STRATEGY` 设为 `structured`、`ddd`、`functional`、`fullpower`，每种策略使用独立实例及六个同名测试专库运行相同测试。测试需要创建故障注入触发器；MySQL 8.4开启binlog时仅在私有测试实例允许`log_bin_trust_function_creators=ON`。
 
 Windows可使用[scripts/test-backend.ps1](scripts/test-backend.ps1)，其只检查前置并运行Maven，不创建/清空实例。跨平台直接运行上述Maven命令。模型测试只在其专库create-drop；HTTP/导入测试使用正式SQL及事务/清理夹具，不能在业务库执行。
@@ -58,6 +60,8 @@ Windows可使用[scripts/test-backend.ps1](scripts/test-backend.ps1)，其只检
 ## 3. 新项目本地初始化与运行
 
 先显式准备独立rbac_core及专用账号，依次执行deploy/rbac-core-schema.sql、deploy/rbac-core-runtime.sql；应用启动只validate，不建表。完整来源/五角色/幂等规则见[初始化设计](../docs/initialization.md)。通过秘密环境配置提供RBAC_CORE_DB_URL/USER/PASSWORD、RBAC_CORE_SOURCE_DIR（含三份原Excel的仓库根）、RBAC_CORE_EMPLOYEE_PASSWORD和RBAC_CORE_ADMIN_PASSWORD；可选RBAC_CORE_ADMIN_USERNAME默认admin。不在命令参数、Git或报告填写秘密。
+
+导入、首次授权、课程接入和产品启动须对同一个库使用相同的 `RBAC_PROTECTION_VERSION`、`RBAC_PROTECTION_AES_KEY` 和 `RBAC_PROTECTION_HMAC_KEY`。使用该库专属的两把独立密钥，按[首次部署指南](../deploy/README.md#3-准备发布材料本机)生成并保管。
 
 在仓库根按顺序执行。导入、首次授权和产品均使用 `APP_BACKEND_STRATEGY`。可选 `structured`、`ddd`、`functional` 和 `fullpower`，默认 `structured`，未知值使启动失败。
 
