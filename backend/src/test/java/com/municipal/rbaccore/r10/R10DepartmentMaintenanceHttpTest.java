@@ -118,6 +118,7 @@ class R10DepartmentMaintenanceHttpTest extends OrganizationManagementHttpFixture
     jdbc.update(
         "INSERT IGNORE INTO role_permissions(role_id,permission_id) SELECT 3,id FROM permissions"
             + " WHERE system_id=1");
+    fixtureData().rolePermissions(3);
     String employee = token(4);
     JsonNode tree = call(HttpMethod.GET, DEPARTMENTS, employee, null).getBody().path("data");
     assertFalse(tree.isEmpty());
@@ -137,6 +138,7 @@ class R10DepartmentMaintenanceHttpTest extends OrganizationManagementHttpFixture
             .value());
     jdbc.update("DELETE FROM user_roles WHERE user_id=2");
     jdbc.update("INSERT INTO user_roles VALUES(2,1)");
+    fixtureData().userRoles(2);
     assertEquals(
         403,
         call(HttpMethod.PATCH, DEPARTMENTS + "/2", token(2), Map.of("name", "非根管理员本人部门"))

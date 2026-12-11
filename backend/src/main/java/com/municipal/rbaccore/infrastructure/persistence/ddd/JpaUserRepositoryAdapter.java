@@ -18,7 +18,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
 
@@ -89,7 +90,6 @@ public class JpaUserRepositoryAdapter implements UserRepository {
     if (criteria.scope().departmentIds().isEmpty()) {
       return new DomainPage<>(criteria.page(), criteria.size(), 0, List.of());
     }
-    String text = JpaDomainQueries.pattern(criteria.q());
     Long adminId = adminUserId();
     Specification<UserEntity> specification =
         (root, query, builder) -> {
@@ -98,17 +98,15 @@ public class JpaUserRepositoryAdapter implements UserRepository {
           if (criteria.roleId() != null) {
             clauses.add(builder.equal(root.join("roles").get("id"), criteria.roleId()));
           }
-          clauses.add(
-              builder.or(
-                  builder.like(builder.lower(root.get("name")), text, '\\'),
-                  builder.like(builder.lower(root.get("username")), text, '\\')));
           if (criteria.enabled() != null)
             clauses.add(builder.equal(root.get("enabled"), criteria.enabled()));
           applyPersonnelOrder(query, builder, root, adminId);
           return builder.and(clauses.toArray(Predicate[]::new));
         };
-    return JpaDomainQueries.read(
-        rows, specification, criteria.page(), criteria.size(), Sort.unsorted(), this::loadPageRoles);
+    Page<UserEntity> page = rows.searchPersonnel(
+        specification, criteria.q(), PageRequest.of(criteria.page(), criteria.size()));
+    List<User> items = page.isEmpty() ? List.of() : loadPageRoles(page.getContent());
+    return new DomainPage<>(criteria.page(), criteria.size(), page.getTotalElements(), items);
   }
 
   /** 默认列表把独立初始化管理员放在数据库分页前首位，其余人员维持id稳定顺序。 */

@@ -7,7 +7,8 @@ from pathlib import Path
 import re
 
 from initialize_course_integration import operation_catalog_sql
-from ui_acceptance_fixture import fixture_sql
+from personnel_protection import PersonnelProtection
+from ui_acceptance_fixture import FixtureProtection, FixtureUser, fixture_sql
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,12 +27,15 @@ def course_catalog():
     return codes, routes
 
 
-def rbac_sql(*, r25=False):
-    """复用RBAC最小可信根，追加课程目录及明确教师准入；所有员工均为虚构。"""
-    base = fixture_sql().removesuffix('COMMIT;\n')
+def rbac_sql(*, r25=False, protection=None):
+    """复用 RBAC 虚构根夹具，追加课程目录和明确授权。"""
+    seed = FixtureProtection(protection or PersonnelProtection.from_runtime())
+    base = fixture_sql(seed)
     statements = [base, "INSERT INTO systems(id,code,name,enabled) VALUES(2,'course-project-management','课程项目管理系统',1);",
-                  "INSERT INTO roles(id,code,name,enabled,management_level,role_type,application_id) VALUES(50,'teacher','课程教师资格',1,NULL,'APPLICATION_PRESET',2),(51,'course-admin','课程管理员',1,NULL,'APPLICATION_PRESET',2),(52,'student','课程学生资格',1,NULL,'APPLICATION_PRESET',2);",
-                  'INSERT INTO user_roles VALUES(5,50),(6,50),(8,50),(8,51),(9,52),(10,52);']
+                  seed.role(50, 'teacher', '课程教师资格', None, 'APPLICATION_PRESET', 2),
+                  seed.role(51, 'course-admin', '课程管理员', None, 'APPLICATION_PRESET', 2),
+                  seed.role(52, 'student', '课程学生资格', None, 'APPLICATION_PRESET', 2),
+                  seed.link_roles((5,50),(6,50),(8,50),(8,51),(9,52),(10,52))]
     codes, routes = course_catalog()
     all_codes = codes + sorted(routes)
     ids = {code: 1000 + index for index, code in enumerate(all_codes)}
@@ -42,11 +46,11 @@ def rbac_sql(*, r25=False):
         enabled = 1
         kind = 'API' if code in routes else 'MENU' if code in {'MCO', 'MTR', 'MTE', 'MLG'} else 'BUTTON'
         statements.append(f"INSERT INTO permissions VALUES({ident},2,NULL,'{code}','{titles.get(code, '课程权限 ' + code)}','{kind}',{enabled});")
-        statements.append(f'INSERT INTO role_permissions VALUES(1,{ident});')
+        statements.append(seed.link_permissions((1, ident)))
         if code == 'LOGIN':
-            statements.append(f'INSERT INTO role_permissions VALUES(50,{ident}),(52,{ident});')
+            statements.append(seed.link_permissions((50, ident), (52, ident)))
         if code in operator:
-            statements.append(f'INSERT INTO role_permissions VALUES(51,{ident});')
+            statements.append(seed.link_permissions((51, ident)))
     next_api = 1000
     api_ids = {}
     for code, entries in sorted(routes.items()):
@@ -62,29 +66,29 @@ def rbac_sql(*, r25=False):
         system = 'course-project-management'
         operations = json.loads((ROOT / 'integrations/course/operations.json').read_text(encoding='utf-8'))
         statements.extend(operation_catalog_sql('2', system, operations['operations'], 'LOGIN'))
+        login_id = ids['LOGIN']
+        inherited_user = seed.users[18]
         statements.extend([
-            "INSERT INTO roles(id,code,name,enabled,management_level,role_type) "
-            "VALUES(53,'course-login-only','课程通用登录资格',1,NULL,'GLOBAL_CUSTOM'),"
-            "(54,'course-teacher-label','课程教师资格',1,NULL,'GLOBAL_CUSTOM'),"
-            "(55,'course-student-label','课程学生资格',1,NULL,'GLOBAL_CUSTOM'),"
-            "(56,'r25-login-source','课程登录权限来源',1,NULL,'GLOBAL_CUSTOM'),"
-            "(57,'r25-direct-login-only','仅课程登录',1,NULL,'GLOBAL_CUSTOM');",
-            f"INSERT INTO role_permissions VALUES(56,{ids['LOGIN']}),(57,{ids['LOGIN']}),"
-            f"(54,{ids['LOGIN']}),(55,{ids['LOGIN']});",
+            seed.role(53, 'course-login-only', '课程通用登录资格', None, 'GLOBAL_CUSTOM'),
+            seed.role(54, 'course-teacher-label', '课程教师资格', None, 'GLOBAL_CUSTOM'),
+            seed.role(55, 'course-student-label', '课程学生资格', None, 'GLOBAL_CUSTOM'),
+            seed.role(56, 'r25-login-source', '课程登录权限来源', None, 'GLOBAL_CUSTOM'),
+            seed.role(57, 'r25-direct-login-only', '仅课程登录', None, 'GLOBAL_CUSTOM'),
+            seed.link_permissions((56, login_id), (57, login_id), (54, login_id), (55, login_id)),
             'INSERT INTO role_inheritance(role_id,parent_role_id) VALUES(53,56);',
-            'INSERT INTO user_roles VALUES(7,51),(11,51),(12,50),(12,52),(13,50),(14,50),'
-            '(15,52),(16,52),(17,50),(18,53),(19,53),(20,52),(21,50),(22,50),(23,51),(23,53),'
-            '(24,50),(24,52),(25,50),(25,52),'
-            '(26,50),(27,52),(28,52),(29,50),(30,54),(30,55),(31,53),(32,52);',
-            "INSERT INTO users(id,username,password_hash,name,department_id,enabled)"
-            " SELECT 33,'ui-user-33',password_hash,'仅课程登录验收员工',department_id,1"
-            " FROM users WHERE id=18;",
-            'INSERT INTO user_roles VALUES(33,57);',
-            'UPDATE users SET enabled=0 WHERE id IN (26,27);',
-            "UPDATE users SET phone='13900000018' WHERE id=18;",
-            "UPDATE users SET phone='ui-user-24' WHERE id=25;",
+            seed.link_roles((7,51),(11,51),(12,50),(12,52),(13,50),(14,50),
+                            (15,52),(16,52),(17,50),(18,53),(19,53),(20,52),(21,50),(22,50),(23,51),(23,53),
+                            (24,50),(24,52),(25,50),(25,52),
+                            (26,50),(27,52),(28,52),(29,50),(30,54),(30,55),(31,53),(32,52)),
+            seed.insert_user(33, FixtureUser('ui-user-33', inherited_user.password_hash,
+                                            '仅课程登录验收员工', inherited_user.department_id, None)),
+            seed.link_roles((33,57)),
+            seed.update_user(26, enabled=0),
+            seed.update_user(27, enabled=0),
+            seed.update_user(18, phone='13900000018'),
+            seed.update_user(25, phone='ui-user-24'),
         ])
-    statements.append('COMMIT;')
+    statements.extend(seed.finish())
     return '\n'.join(statements) + '\n'
 
 

@@ -154,6 +154,7 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
               "SELECT department_id FROM users WHERE id=?", Long.class, departmentManagerId);
       assertNotEquals(rootId, managedDepartmentId);
       jdbc.update("UPDATE users SET department_id=? WHERE id=?", managedDepartmentId, userId);
+      fixtureData().person(userId);
       String bearer = token(username, PASSWORD);
       success(request("GET", ME, bearer, null));
       deny(request("GET", USERS, bearer, null), "PERMISSION_DENIED");
@@ -323,6 +324,7 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
         "INSERT INTO role_permissions(role_id,permission_id) VALUES(?,?)",
         roleId,
         permissionId(code));
+    fixtureData().rolePermissions(roleId);
   }
 
   /** 撤销单一夹具关联，用原令牌检查当前权限。 */
@@ -331,6 +333,7 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
         "DELETE FROM role_permissions WHERE role_id=? AND permission_id=?",
         roleId,
         permissionId(code));
+    fixtureData().rolePermissions(roleId);
   }
 
   /** 定位首次目录中的稳定编码。 */

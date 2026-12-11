@@ -1,6 +1,6 @@
 # RBAC 需求说明
 
-本文按使用者要完成的事情组织。需求按 R01–R43 连续编号。表内每条给出可观察结果，同时列出整份主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。[逐条覆盖核验](requirements/coverage.md)记录场景、实际入口、断言与缺口，[测试与验收](testing-acceptance.md)记录执行结果。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
+本文按使用者要完成的事情组织。需求按 R01–R44 连续编号。表内每条给出可观察结果，同时列出整份主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。[逐条覆盖核验](requirements/coverage.md)记录场景、实际入口、断言与缺口，[测试与验收](testing-acceptance.md)记录执行结果。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
 
 Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.15.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
 
@@ -91,6 +91,13 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
 | R43 | 高频读缓存 | 用可复跑的管理端与课程工作流识别高频身份读取，用同量冷暖基线比较缓存收益。使用 Spring Cache 与 Redis 缓存本人身份、本人有效权限和外部应用身份投影。每次请求仍先校验令牌、账号、应用与入口准入；缓存键含共享版本及人员、应用作用域。授权变更与缓存版本在 MySQL 同事务提交或回滚，读取使用同一快照。撤权、角色继承、应用停用和实例间变更在下一请求按当前事实判断。Redis 不可用时回退数据库，TTL 回收过期键。 | [缓存策略](cache-policy.md) | [有效权限缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java) · [应用身份缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java) · [Redis 故障回退](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheRedisUnavailableHttpTest.java) · [冷暖基线](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheBaselineHttpTest.java) · [业务调用量抽样](../frontend/e2e/r43-cache-workload.spec.mjs) |
+
+
+## 10. 人员数据与直接授权完整性
+
+| 编号 | 主题 | 可观察结果 | 用例 | 测试源码 |
+| --- | --- | --- | --- | --- |
+| R44 | 人员数据及授权关系保护 | 全新初始化和新增员工使用 BCrypt。数据库中的姓名、手机号及导入来源字段采用带认证的 AES 加密。已授权的登录和姓名查询保留原行为。人员事实、用户直接角色集、角色直接权限集的认证失败拒绝并审计。合法授权写入同时提交成员和签名，RBAC2 拒绝时同时回滚。 | [人员数据保护](requirements/personnel-protection-cases.md) | [数据库与索引](../backend/src/test/java/com/municipal/rbaccore/r44/R44PersonnelProtectionTest.java) · [签名校验](../backend/src/test/java/com/municipal/rbaccore/r44/R44FactIntegrityTest.java) · [来源保护](../backend/src/test/java/com/municipal/rbaccore/r44/R44SourceProtectionTest.java) · [密钥配置](../backend/src/test/java/com/municipal/rbaccore/r44/R44ProtectionConfigurationTest.java) · [真实 HTTP](../backend/src/test/java/com/municipal/rbaccore/r44/R44ProtectedHttpTest.java) |
 
 ## 设计边界
 

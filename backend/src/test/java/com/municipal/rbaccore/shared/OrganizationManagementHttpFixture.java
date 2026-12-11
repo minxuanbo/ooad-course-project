@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.*;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -29,6 +30,14 @@ public abstract class OrganizationManagementHttpFixture {
   protected static final String USERS = "/api/users";
   protected static final String PERMISSION_TREE = "/api/permissions/tree?systemId=1";
   private static final String PASSWORD = "isolated-stage4-fixture";
+  @Autowired
+  protected PersonnelProtection fixtureProtection;
+
+  /** 以当前测试上下文的技术配置准备合法的虚构数据变更。 */
+  protected ProtectedFixtureData fixtureData() {
+    return new ProtectedFixtureData(jdbc, fixtureProtection);
+  }
+
   @Autowired
   TestRestTemplate http;
   @Autowired
@@ -53,7 +62,7 @@ public abstract class OrganizationManagementHttpFixture {
   /** 专库内构造独立根管理员、部门经理和跨系统无API权限，不触及业务库。 */
   @BeforeEach
   protected void prepareOrganization() {
-    ManagementContractFixture.prepare(jdbc, encoder);
+    ManagementContractFixture.prepare(jdbc, encoder, fixtureProtection);
   }
 
   /** 通过真实登录取得令牌，不用绕过鉴权的测试身份。 */

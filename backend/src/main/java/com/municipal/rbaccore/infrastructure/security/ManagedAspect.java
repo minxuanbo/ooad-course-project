@@ -6,6 +6,7 @@ import com.municipal.rbaccore.service.port.audit.AuditEvent;
 import com.municipal.rbaccore.service.port.audit.AuditWriter;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.error.PersonnelDataException;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
@@ -65,14 +66,16 @@ public class ManagedAspect {
       return result;
     } catch (BusinessException exception) {
       status = exception.getStatus();
-      if (status == 401 || status == 403) {
+      if (status == 401 || status == 403 || exception instanceof PersonnelDataException) {
         allowed = false;
       }
       reason = exception.getCode();
       throw exception;
     } catch (Throwable exception) {
       status = 500;
-      reason = "INTERNAL_ERROR";
+      PersonnelDataException data = PersonnelDataException.find(exception);
+      if (data != null) allowed = false;
+      reason = data == null ? "INTERNAL_ERROR" : data.getCode();
       throw exception;
     } finally {
       RequestAuditFilter.recorded();

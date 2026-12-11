@@ -46,14 +46,16 @@ class R02ManagementLoginRejectionHttpTest extends ManagementHttpFixture {
   @DisplayName("TC-R02 工号及手机号的停用账号和错误口令均返回401")
   void R02_DisabledAndWrongPasswordAreUniform() throws Exception {
     String phone =
-        jdbc.queryForObject("SELECT phone FROM users WHERE username='SG000001'", String.class);
+        fixturePhone("SG000001");
     try {
       jdbc.update("UPDATE users SET enabled=0 WHERE username='SG000001'");
+      fixtureData().person(id("SG000001"));
       for (String account : List.of("SG000001", phone)) {
         reject(Map.of("account", account, "password", PASSWORD), 401);
       }
     } finally {
       jdbc.update("UPDATE users SET enabled=1 WHERE username='SG000001'");
+      fixtureData().person(id("SG000001"));
     }
     for (String account : List.of("SG000001", phone)) {
       reject(Map.of("account", account, "password", "wrong-password"), 401);

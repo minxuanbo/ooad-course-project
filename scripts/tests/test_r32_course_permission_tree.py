@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from initialize_course_integration import initialize, manifest, plan_initialization, rbac_initialization_sql, sql_text
+from personnel_protection import PersonnelProtection
 
 if __package__:
     from .course_initialization_fixture import CourseInitializationFixture
@@ -22,11 +23,13 @@ class R32CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
         self.configuration = json.loads((directory / 'initialization.json').read_text(encoding='utf-8'))
         self.catalog = json.loads((directory / 'catalog.json').read_text(encoding='utf-8'))
         self.operations = json.loads((directory / 'operations.json').read_text(encoding='utf-8'))['operations']
+        self.protection = PersonnelProtection('fixture', bytes(32), bytes([1]) * 32)
 
     def test_tc_r32_course_initialization_organizes_existing_permissions_without_new_grants(self):
         """新目录的登录、菜单和操作关系与当前课程导航一致。"""
         plan = plan_initialization(self.snapshot, self.configuration, self.catalog)
-        sql = rbac_initialization_sql(plan, self.configuration, self.catalog, self.operations)
+        sql = '\n'.join(rbac_initialization_sql(
+            plan, self.configuration, self.catalog, self.operations, self.protection))
         permissions = [line for line in sql.splitlines() if line.startswith('INSERT INTO permissions(')]
         groups = {
             'LOGIN': ('MCO', 'MTR', 'MTE', 'MLG', 'IDR', 'IDU'),
@@ -61,7 +64,8 @@ class R32CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
         rbac = Mock()
         rbac.rows.return_value = [{'hash': old_receipt}]
         course = Mock()
-        with patch('initialize_course_integration.read_snapshot', return_value=self.snapshot):
+        with (patch('initialize_course_integration.protected_snapshot', return_value=self.snapshot),
+              patch.object(PersonnelProtection, 'from_runtime', return_value=self.protection)):
             result = initialize(rbac, course, self.configuration, self.catalog, True, self.operations)
         self.assertTrue(result['skipped'])
         self.assertFalse(result['applied'])
@@ -76,7 +80,7 @@ class R32CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
                         {'missing': 'MCO'}, {'LOGIN': 'MCO'}):
             with self.subTest(parents=parents), self.assertRaisesRegex(ValueError, 'COURSE_PERMISSION_TREE_INVALID'):
                 config = {**self.configuration, 'permissionParents': parents}
-                rbac_initialization_sql(plan, config, self.catalog, self.operations)
+                rbac_initialization_sql(plan, config, self.catalog, self.operations, self.protection)
 
 
 if __name__ == '__main__':

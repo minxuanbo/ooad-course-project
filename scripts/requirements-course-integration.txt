@@ -1,2 +1,4 @@
-# 仅用于生成虚构账号的独立BCrypt盐；联调支撑其余部分使用Python标准库。
+# 局部联调夹具和离线首次接入使用的已固定依赖。
 bcrypt==5.0.0
+PyMySQL[rsa]==1.1.2
+cryptography==46.0.3

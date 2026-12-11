@@ -89,15 +89,16 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
     return sources;
   }
 
-  /** 路由查询使用活动的递归角色闭包，一次返回全部编号。 */
-  private Set<Long> effectiveRoleIds(Long userId) {
+  /** 只把已验证的有效权限编号交给查询，避免再次读取未验证关系。 */
+  private Set<Long> effectivePermissionIds(Long userId) {
     return users
         .findById(userId)
         .map(
             user ->
                 activeRoleSources(user).values().stream()
                     .flatMap(Set::stream)
-                    .map(RoleEntity::getId)
+                    .flatMap(role -> role.getPermissions().stream())
+                    .map(PermissionEntity::getId)
                     .collect(Collectors.toUnmodifiableSet()))
         .orElse(Set.of());
   }
@@ -129,7 +130,7 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
 
   /** 当前账号的有效API按完整同系统启用链计算。 */
   public Set<RbacCatalog.Route> routes(Long userId) {
-    return apis.effectiveApis(userId, effectiveRoleIds(userId), RbacCatalog.SYSTEM_CODE).stream()
+    return apis.effectiveApis(userId, effectivePermissionIds(userId), RbacCatalog.SYSTEM_CODE).stream()
         .map(api -> new RbacCatalog.Route(api.getHttpMethod(), api.getPathTemplate()))
         .collect(Collectors.toUnmodifiableSet());
   }
@@ -147,7 +148,7 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
   /** 导航不补入未实际授予的祖先权限。 */
   public List<PermissionEntity> permissions(Long userId) {
     return permissions.effectivePermissions(
-        userId, effectiveRoleIds(userId), RbacCatalog.SYSTEM_CODE);
+        userId, effectivePermissionIds(userId), RbacCatalog.SYSTEM_CODE);
   }
 
   /** 同一事务内返回权限并集、已授角色状态和关联应用状态。 */
@@ -256,6 +257,6 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
 
   /** 已登记目录的计划授权子集独立于API可达性，包含无API菜单、按钮和身份标记。 */
   public List<PermissionEntity> assignablePermissions(Long userId) {
-    return permissions.plannedPermissions(userId, effectiveRoleIds(userId), applications.codes());
+    return permissions.plannedPermissions(userId, effectivePermissionIds(userId), applications.codes());
   }
 }

@@ -102,6 +102,7 @@ class R15OrganizationRoleGrantHttpTest extends OrganizationManagementHttpFixture
   void R15_GrantLevelAndCustomProtection() {
     String manager = token(2);
     jdbc.update("DELETE FROM role_permissions WHERE role_id=3");
+    fixtureData().rolePermissions(3);
     assertEquals(
         403,
         call(HttpMethod.PUT, USERS + "/4/roles", manager, Map.of("ids", List.of(1)))
@@ -119,6 +120,7 @@ class R15OrganizationRoleGrantHttpTest extends OrganizationManagementHttpFixture
             .value());
     jdbc.update("DELETE FROM user_roles WHERE user_id=4");
     jdbc.update("INSERT INTO user_roles VALUES(4,4)");
+    fixtureData().userRoles(4);
     jdbc.update("UPDATE roles SET enabled=0 WHERE id=4");
     assertEquals(
         200,
@@ -138,7 +140,9 @@ class R15OrganizationRoleGrantHttpTest extends OrganizationManagementHttpFixture
   void R15_PreservedCustomRoleDoesNotBlockOtherChanges() {
     String manager = token(2);
     jdbc.update("DELETE FROM role_permissions WHERE role_id=3");
+    fixtureData().rolePermissions(3);
     jdbc.update("INSERT INTO user_roles VALUES(4,4)");
+    fixtureData().userRoles(4);
     JsonNode current =
         call(HttpMethod.GET, USERS + "/4/roles", manager, null).getBody().path("data");
     assertEquals("[4]", current.path("lockedRoleIds").toString());

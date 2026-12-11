@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from personnel_protection import PersonnelProtection
 from course_integration_fixture import rbac_sql, teacher_sql
 
 
@@ -14,7 +15,7 @@ class R25CourseIntegrationFixtureTest(unittest.TestCase):
     def test_tc_r25_generated_sql_keeps_two_systems_and_explicit_admission(self):
         """实际生成的SQL包含课程API和显式教师角色，不扩散至全部员工。"""
         with patch.dict(os.environ, {'UI_FIXTURE_PASSWORD': 'R29-synthetic-fixture-only'}):
-            sql = rbac_sql()
+            sql = rbac_sql(protection=PersonnelProtection('fixture', bytes(32), bytes([1])*32))
         self.assertIn("'course-project-management'", sql)
         self.assertIn("'GET','/auth/users/{userId}'", sql)
         self.assertNotIn('/identity/users/', sql)
@@ -26,7 +27,7 @@ class R25CourseIntegrationFixtureTest(unittest.TestCase):
     def test_tc_r25_dedicated_fixtures_separate_admission_and_profile_bindings(self):
         """专用夹具分别覆盖准入角色、本地档案及真实课程对象关系。"""
         with patch.dict(os.environ, {'UI_FIXTURE_PASSWORD': 'R25-synthetic-fixture-only'}):
-            rbac = rbac_sql(r25=True)
+            rbac = rbac_sql(r25=True, protection=PersonnelProtection('fixture', bytes(32), bytes([1])*32))
         course = teacher_sql(r25=True)
         self.assertIn("(53,'course-login-only'", rbac)
         self.assertIn("(56,'r25-login-source'", rbac)
@@ -45,8 +46,11 @@ class R25CourseIntegrationFixtureTest(unittest.TestCase):
         self.assertIn('(31,53)', rbac)
         self.assertNotIn('(31,50)', rbac)
         self.assertNotIn('(31,52)', rbac)
-        self.assertIn("UPDATE users SET phone='ui-user-24' WHERE id=25", rbac)
-        self.assertIn('UPDATE users SET enabled=0 WHERE id IN (26,27)', rbac)
+        self.assertRegex(rbac, r'UPDATE users SET phone=CONVERT\([^\n]+ WHERE id=25;')
+        self.assertNotIn("UPDATE users SET phone='ui-user-24'", rbac)
+        for user_id in (26, 27):
+            self.assertRegex(rbac, r'UPDATE users SET phone=NULL,phone_lookup=NULL,enabled=0,'
+                             rf'info_signature=CONVERT\([^\n]+ WHERE id={user_id};')
         self.assertIn("(13,'','ui-user-13'", course)
         self.assertIn("(14,'17','ui-user-14'", course)
         self.assertIn("(15,NULL,'ui-user-15'", course)

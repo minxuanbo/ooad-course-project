@@ -1,16 +1,112 @@
 #!/usr/bin/env python3
 """仅生成浏览器验收SQL；不连接数据库，不创建、删除或重置现有库。"""
+from dataclasses import dataclass, replace
 from pathlib import Path
 import argparse
 import os
 import re
 import bcrypt
 
+from initialize_course_integration import sql_text
+from personnel_protection import PersonnelProtection
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def fixture_sql():
+@dataclass(frozen=True)
+class FixtureUser:
+    username: str
+    password_hash: str
+    name: str
+    department_id: int
+    position: str | None = '虚构验收岗位'
+    phone: str | None = None
+    enabled: int = 1
+
+
+class FixtureProtection:
+    """只为虚构夹具计算最终授权集合签名，SQL 仍由一个事务执行。"""
+    def __init__(self, protection):
+        self.protection = protection
+        self.users = {}
+        self.roles = {}
+        self.user_roles = {}
+        self.role_permissions = {}
+
+    def role(self, ident, code, name, level, role_type, application=None):
+        self.roles[ident] = code
+        self.role_permissions[ident] = set()
+        sig = self.protection.sign('role-permissions', code, ())
+        return ('INSERT INTO roles(id,code,name,enabled,management_level,role_type,application_id,'
+                'permissions_signature) VALUES('
+                f"{ident},'{code}','{name}',1,{level if level is not None else 'NULL'},"
+                f"'{role_type}',{application if application is not None else 'NULL'},{sql_text(sig)});"
+                )
+
+    def insert_user(self, ident, user):
+        self.users[ident] = user
+        self.user_roles[ident] = set()
+        name = self.protection.encrypt('personnel-name', user.name)
+        signature = self.protection.sign('user-roles', user.username, ())
+        return ('INSERT INTO users(id,username,password_hash,name,position,department_id,phone,'
+                'phone_lookup,enabled,info_signature,roles_signature) VALUES('
+                + ','.join((str(ident), sql_text(user.username), sql_text(user.password_hash), sql_text(name),
+                            'NULL' if user.position is None else sql_text(user.position),
+                            str(user.department_id), *self.user_values(user),
+                            sql_text(signature))) + ');')
+
+    def update_user(self, ident, **changes):
+        user = self.users[ident] = replace(self.users[ident], **changes)
+        assignments = ','.join(key + '=' + value for key, value in zip(
+            ('phone', 'phone_lookup', 'enabled', 'info_signature'), self.user_values(user), strict=True))
+        return f'UPDATE users SET {assignments} WHERE id={ident};'
+
+    def user_values(self, user):
+        """保持可逆列、精确索引及人员签名从同一份虚构资料计算。"""
+        phone = self.protection.encrypt('personnel-phone', user.phone)
+        lookup = self.protection.phone_index(user.phone)
+        signature = self.protection.sign('user-info', user.username,
+            (user.password_hash, user.name, user.phone, lookup, user.position,
+             str(user.department_id), str(user.enabled)))
+        return ('NULL' if phone is None else sql_text(phone),
+                'NULL' if lookup is None else sql_text(lookup), str(user.enabled), sql_text(signature))
+
+    def link_roles(self, *entries):
+        for user, role in entries:
+            self.user_roles[user].add(role)
+        return self.links_sql('user_roles', entries)
+
+    def link_permissions(self, *entries):
+        for role, permission in entries:
+            self.role_permissions[role].add(permission)
+        return self.links_sql('role_permissions', entries)
+
+    @staticmethod
+    def links_sql(table, entries):
+        values = ','.join(f'({first},{second})' for first, second in entries)
+        return f'INSERT INTO {table} VALUES{values};'
+
+    def finish(self):
+        """按完整最终集合签名，让授权关系与签名一起提交。"""
+        statements = []
+        for user_id, members in self.user_roles.items():
+            if members:
+                owner = self.users[user_id].username
+                signature = self.protection.sign('user-roles', owner, tuple(map(str, sorted(members))))
+                statements.append(f'UPDATE users SET roles_signature={sql_text(signature)} WHERE id={user_id};')
+        for role_id, members in self.role_permissions.items():
+            if members:
+                owner = self.roles[role_id]
+                signature = self.protection.sign('role-permissions', owner, tuple(map(str, sorted(members))))
+                statements.append(f'UPDATE roles SET permissions_signature={sql_text(signature)} WHERE id={role_id};')
+        return statements + ['COMMIT;']
+
+
+def fixture_sql(seed=None):
     """生成固定ID虚构夹具，主键冲突使误用非空库失败，不清理已有数据。"""
+    standalone = seed is None
+    if standalone:
+        seed = FixtureProtection(PersonnelProtection.from_runtime())
     source = (ROOT/'backend/src/main/java/com/municipal/rbaccore/service/port/security/RbacCatalog.java').read_text(encoding='utf-8')
     login_code, = re.findall(r'public static final String LOGIN_CODE = "([^"]+)";', source)
     source = re.sub(r'(Map\.entry\(\s*|definitions\.put\(\s*)LOGIN_CODE\b',
@@ -18,17 +114,28 @@ def fixture_sql():
     names = dict(re.findall(r'Map.entry\(\s*"(rbac[^"]+)",\s*"([^"]+)"', source))
     entries = re.findall(r'definitions\.put\(\s*"([^"]+)",(.*?)\);', source, re.S)
     statements = ['START TRANSACTION;']
-    statements += ["INSERT INTO departments(id,code,name,parent_id,type) VALUES (1,'ui-root','验收总公司',NULL,'HEADQUARTERS'),(2,'ui-engineering','工程部',1,'DEPARTMENT'),(3,'ui-project','道路项目',2,'PROJECT'),(4,'ui-finance','财务部',1,'DEPARTMENT');", "INSERT INTO import_sources(source_type,source_key,source_json,department_id) VALUES('ORGANIZATION','总公司','[]',1);", "INSERT INTO systems(id,code,name,enabled) VALUES(1,'rbac','权限管理系统',1);", "INSERT INTO roles(id,code,name,enabled,management_level,role_type) VALUES(1,'system-admin','系统管理员',1,5,'SYSTEM_BUILTIN'),(2,'department-manager','部门经理',1,3,'SYSTEM_BUILTIN'),(3,'project-manager','项目经理',1,2,'SYSTEM_BUILTIN'),(4,'employee','普通员工',1,1,'SYSTEM_BUILTIN');"]
+    statements += [
+        "INSERT INTO departments(id,code,name,parent_id,type) VALUES "
+        "(1,'ui-root','验收总公司',NULL,'HEADQUARTERS'),(2,'ui-engineering','工程部',1,'DEPARTMENT'),"
+        "(3,'ui-project','道路项目',2,'PROJECT'),(4,'ui-finance','财务部',1,'DEPARTMENT');",
+        "INSERT INTO import_sources(source_type,source_key,source_json,department_id) "
+        "VALUES('ORGANIZATION','总公司'," + sql_text(seed.protection.encrypt('personnel-source', '[]')) + ",1);",
+        "INSERT INTO systems(id,code,name,enabled) VALUES(1,'rbac','权限管理系统',1);",
+        seed.role(1, 'system-admin', '系统管理员', 5, 'SYSTEM_BUILTIN'),
+        seed.role(2, 'department-manager', '部门经理', 3, 'SYSTEM_BUILTIN'),
+        seed.role(3, 'project-manager', '项目经理', 2, 'SYSTEM_BUILTIN'),
+        seed.role(4, 'employee', '普通员工', 1, 'SYSTEM_BUILTIN'),
+    ]
     api_id = 0
     for permission_id,(code,definition) in enumerate(entries,1):
-        statements += [f"INSERT INTO permissions VALUES({permission_id},1,NULL,'{code}','{names[code]}','BUTTON',1);", f"INSERT INTO role_permissions VALUES(1,{permission_id});"]
+        statements += [f"INSERT INTO permissions VALUES({permission_id},1,NULL,'{code}','{names[code]}','BUTTON',1);", seed.link_permissions((1, permission_id))]
         personnel_code = code.startswith(('rbac.users.', 'rbac.departments.', 'rbac.overview.'))
         personnel_read = code in {'rbac.login', 'rbac.roles.read', 'rbac.roles.permissions.read'}
         if code == 'rbac.users.permissions.read':
             # 两个有人员菜单的局部角色分别验证详情授权与缺授权。
-            statements.append(f"INSERT INTO role_permissions VALUES(2,{permission_id});")
+            statements.append(seed.link_permissions((2, permission_id)))
         elif (personnel_code or personnel_read) and code != 'rbac.users.create':
-            statements.append(f"INSERT INTO role_permissions VALUES(2,{permission_id}),(3,{permission_id});")
+            statements.append(seed.link_permissions((2, permission_id), (3, permission_id)))
         definition = definition.replace('LOGIN_ROUTE', 'route("POST", "/api/auth/login")')
         for method,path in re.findall(r'route\("([^"]+)", "([^"]+)"\)',definition):
             api_id += 1
@@ -43,10 +150,18 @@ def fixture_sql():
         name = {1:'验收管理员',2:'验收部门经理',3:'验收同级经理',4:'验收项目经理'}.get(ident,f'验收员工{ident:02}')
         department = 1 if ident==1 else 3 if ident==4 else 2
         role = 1 if ident==1 else 2 if ident in (2,3) else 3 if ident==4 else 4
-        statements += [f"INSERT INTO users VALUES({ident},'{username}','{password_hash}','{name}',NULL,'虚构验收岗位',{department},1);",f"INSERT INTO user_roles VALUES({ident},{role});"]
+        statements.append(seed.insert_user(ident, FixtureUser(username, password_hash, name, department)))
+        statements.append(seed.link_roles((ident, role)))
     for ident in range(5,36):
-        statements += [f"INSERT INTO roles(id,code,name,enabled,management_level,role_type) VALUES({ident},'ui-extra-{ident:02}','验收空角色{ident:02}',1,NULL,'GLOBAL_CUSTOM');"]
-    statements += ["INSERT INTO permissions VALUES(100,1,NULL,'ui.fixture.permission','验收独立权限','BUTTON',1);", "INSERT INTO api_resources VALUES(100,1,'GET','/api/ui-fixture',1);", "INSERT INTO permissions VALUES(101,1,NULL,'ui.fixture.parent','验收父菜单','MENU',1);", 'COMMIT;']
+        statements.append(seed.role(ident, f'ui-extra-{ident:02}', f'验收空角色{ident:02}',
+                                    None, 'GLOBAL_CUSTOM'))
+    statements += [
+        "INSERT INTO permissions VALUES(100,1,NULL,'ui.fixture.permission','验收独立权限','BUTTON',1);",
+        "INSERT INTO api_resources VALUES(100,1,'GET','/api/ui-fixture',1);",
+        "INSERT INTO permissions VALUES(101,1,NULL,'ui.fixture.parent','验收父菜单','MENU',1);",
+    ]
+    if standalone:
+        statements.extend(seed.finish())
     return '\n'.join(statements) + '\n'
 
 

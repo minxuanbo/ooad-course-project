@@ -28,6 +28,9 @@ password=$(openssl rand -hex 24)
   done
   printf 'RBAC_CORE_TEST_DB_USER=rbac_test\nRBAC_CORE_TEST_DB_PASSWORD=%s\n' "$password"
   printf 'APP_BACKEND_STRATEGY=%s\n' "${APP_BACKEND_STRATEGY:-ddd}"
+  printf 'RBAC_PROTECTION_VERSION=test-v1\n'
+  printf 'RBAC_PROTECTION_AES_KEY=%s\n' "$(openssl rand -base64 32)"
+  printf 'RBAC_PROTECTION_HMAC_KEY=%s\n' "$(openssl rand -base64 32)"
   printf 'MAVEN_OPTS=-Xmx192m\n'
 } > "$test_dir/test.env"
 unset password

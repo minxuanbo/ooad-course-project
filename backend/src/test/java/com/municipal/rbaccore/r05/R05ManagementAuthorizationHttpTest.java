@@ -35,6 +35,7 @@ class R05ManagementAuthorizationHttpTest extends ManagementHttpFixture {
     long role = createRole("t05-login-only-list", "rbac.login");
     try {
       jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", account, role);
+      fixtureData().userRoles(account);
       String noRead = token("t05-denied-list", PASSWORD);
       assertEquals(401, request("GET", invalidPage, null, null).getStatusCode().value());
       ResponseEntity<String> denied = request("GET", invalidPage, noRead, null);
@@ -69,6 +70,7 @@ class R05ManagementAuthorizationHttpTest extends ManagementHttpFixture {
       jdbc.update("UPDATE roles SET name='任意改名' WHERE id=?", roleId);
       assertEquals(200, request("GET", USERS, token, null).getStatusCode().value());
       jdbc.update("DELETE FROM user_roles WHERE user_id=?", departmentManagerId);
+      fixtureData().userRoles(departmentManagerId);
       assertEquals(403, request("GET", ME, token, null).getStatusCode().value());
       assertEquals(403, request("GET", PERMISSIONS, token, null).getStatusCode().value());
       assertEquals(403, request("GET", USERS, token, null).getStatusCode().value());
@@ -94,9 +96,11 @@ class R05ManagementAuthorizationHttpTest extends ManagementHttpFixture {
     long role = createRole("t05-chain-role", "rbac.users.read");
     jdbc.update(
         "INSERT INTO role_permissions SELECT ?,id FROM permissions WHERE code='rbac.login'", role);
+    fixtureData().rolePermissions(role);
     long alternative = 0;
     try {
       jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", account, role);
+      fixtureData().userRoles(account);
       String token = token("t05-chain", PASSWORD);
       jdbc.update(
           "INSERT INTO permissions(system_id,code,name,type,enabled) SELECT"
@@ -112,6 +116,7 @@ class R05ManagementAuthorizationHttpTest extends ManagementHttpFixture {
           "INSERT INTO permission_apis(permission_id,api_id) VALUES(?,?)", alternative, api);
       jdbc.update(
           "INSERT INTO role_permissions(role_id,permission_id) VALUES(?,?)", role, alternative);
+      fixtureData().rolePermissions(role);
       jdbc.update(
           "UPDATE permissions SET enabled=0 WHERE code IN ('rbac.users.read','rbac.workspace')");
       assertEquals(200, request("GET", USERS, token, null).getStatusCode().value());

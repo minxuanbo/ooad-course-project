@@ -17,6 +17,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -25,6 +26,14 @@ public abstract class OnboardingContractFixture {
   protected static final String LOGIN = "/api/auth/login";
   protected static final String WIZARD = "/api/systems/2/onboarding";
   protected static final String EXTERNAL_LOGIN = "/auth/login";
+  @Autowired
+  protected PersonnelProtection fixtureProtection;
+
+  /** 以当前测试上下文的技术配置准备合法的虚构数据变更。 */
+  protected ProtectedFixtureData fixtureData() {
+    return new ProtectedFixtureData(jdbc, fixtureProtection);
+  }
+
   @Autowired
   protected TestRestTemplate http;
   @Autowired
@@ -39,7 +48,7 @@ public abstract class OnboardingContractFixture {
   /** 每项重建隔离夹具，向导不得修改本人的人员角色集合。 */
   @BeforeEach
   protected void prepare() {
-    ManagementContractFixture.prepare(jdbc, encoder);
+    ManagementContractFixture.prepare(jdbc, encoder, fixtureProtection);
     jdbc.update("UPDATE systems SET enabled=0, connection_status='PENDING' WHERE id=2");
   }
 

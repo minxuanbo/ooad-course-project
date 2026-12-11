@@ -38,10 +38,10 @@ class R07ScopedOverviewHttpTest extends OrganizationManagementHttpFixture {
     jdbc.update(
         "INSERT INTO departments(id,code,name,parent_id,type)"
             + " VALUES(4,'sibling','同级部门',1,'DEPARTMENT')");
-    jdbc.update(
-        "INSERT INTO users(id,username,password_hash,name,department_id,enabled)"
-            + " SELECT 5,'stage4-outside',password_hash,'范围外人员',4,1 FROM users WHERE id=1");
+    String hash = jdbc.queryForObject("SELECT password_hash FROM users WHERE id=1", String.class);
+    fixtureData().user(5L, "stage4-outside", hash, "范围外人员", null, null, 4, true);
     jdbc.update("UPDATE users SET department_id=3, enabled=0 WHERE id=4");
+    fixtureData().person(4);
     ResponseEntity<JsonNode> response = call(HttpMethod.GET, OVERVIEW, token(2), null);
     assertEquals(200, response.getStatusCode().value());
     JsonNode summary = response.getBody().path("data");

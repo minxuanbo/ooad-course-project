@@ -1,10 +1,12 @@
 package com.municipal.rbaccore.infrastructure.persistence.repository;
 
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
-import com.municipal.rbaccore.infrastructure.persistence.identity.UserDirectoryRow;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,21 +15,31 @@ import org.springframework.data.jpa.repository.Query;
 
 /** 用户持久化；两个登录字段使用相同的二进制字符比较规则。 */
 public interface UserJpaRepository
-    extends JpaRepository<UserEntity, Long>, JpaSpecificationExecutor<UserEntity> {
+    extends JpaRepository<UserEntity, Long>, JpaSpecificationExecutor<UserEntity>, UserLoginLookup {
 
-  /** 外部目录只数指定部门直属人员，停用身份仍按原目录契约展示。 */
-  @Query(
-      "select count(u) from UserEntity u where u.department.id=:department and (lower(u.username)"
-          + " like :keyword escape '!' or lower(u.name) like :keyword escape '!')")
-  long countDirectory(Long department, String keyword);
+  /** 保持数据库顺序与范围，姓名解密后按字面搜索并对匹配结果分页。 */
+  default Page<UserEntity> searchPersonnel(
+      Specification<UserEntity> scope, String keyword, Pageable page) {
+    if (keyword == null || keyword.isEmpty()) {
+      long count = count(scope);
+      if (page.getOffset() >= count) return new PageImpl<>(List.of(), page, count);
+      return findAll(scope, page);
+    }
+    String literal = keyword.toLowerCase(Locale.ROOT);
+    List<UserEntity> matches = findAll(scope, page.getSort()).stream()
+        .filter(user -> user.getName().toLowerCase(Locale.ROOT).contains(literal)
+            || user.getUsername().toLowerCase(Locale.ROOT).contains(literal))
+        .toList();
+    if (page.getOffset() >= matches.size()) return new PageImpl<>(List.of(), page, matches.size());
+    int start = Math.toIntExact(page.getOffset());
+    int end = (int) Math.min((long) start + page.getPageSize(), matches.size());
+    return new PageImpl<>(matches.subList(start, end), page, matches.size());
+  }
 
-  /** 使用专用最小投影和数据库窗口，不读联系人及授权关系。 */
-  @Query(
-      "select new"
-          + " com.municipal.rbaccore.infrastructure.persistence.identity.UserDirectoryRow(u.id,u.username,u.name,u.department.id,u.department.name)"
-          + " from UserEntity u where u.department.id=:department and (lower(u.username) like"
-          + " :keyword escape '!' or lower(u.name) like :keyword escape '!') order by u.id")
-  java.util.List<UserDirectoryRow> directory(Long department, String keyword, Pageable pageable);
+  /** 一次加载范围内待匹配的身份及所属部门。 */
+  @Override
+  @EntityGraph(attributePaths = "department")
+  List<UserEntity> findAll(Specification<UserEntity> specification, Sort sort);
 
   /** 范围内启用人员聚合，不载入人员实体。 */
   long countByDepartmentIdInAndEnabledTrue(List<Long> ids);
@@ -65,14 +77,11 @@ public interface UserJpaRepository
   /** 最后管理员保护只核对已核实根下有效人员，仍按实际权限集合逐人计算。 */
   List<UserEntity> findByDepartmentIdAndEnabledTrue(Long departmentId);
 
-  /** 一次查询保留所有匹配用户，调用方必须拒绝跨用户歧义，不取第一条。 */
-  List<UserEntity> findByUsernameOrPhone(String username, String phone);
-
   /** JPA结构校验不覆盖排序规则，读取实际元数据防止导入判重与登录查询不一致。 */
   @Query(
       value =
           "SELECT count(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
-              + " AND table_name='users' AND column_name IN ('username','phone')"
+              + " AND table_name='users' AND column_name IN ('username','phone_lookup')"
               + " AND collation_name='utf8mb4_0900_bin'",
       nativeQuery = true)
   long countBinaryLoginColumns();

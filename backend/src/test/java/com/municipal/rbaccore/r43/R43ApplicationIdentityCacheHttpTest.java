@@ -115,6 +115,7 @@ class R43ApplicationIdentityCacheHttpTest extends ExternalIdentityContractFixtur
     jdbc.update("INSERT INTO permissions(id,system_id,code,name,type,enabled)"
         + " VALUES(430,43,'R43_ONLY','隔离应用权限','BUTTON',1)");
     jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES(2,430)");
+    fixtureData().rolePermissions(2);
     String course = courseLogin();
     String other = request(LOGIN, HttpMethod.POST, null,
         Map.of("username", "r29-employee", "password", PASSWORD,

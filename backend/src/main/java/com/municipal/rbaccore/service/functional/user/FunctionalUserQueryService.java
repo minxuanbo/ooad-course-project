@@ -20,7 +20,6 @@ import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -58,7 +57,6 @@ public class FunctionalUserQueryService implements UserQueryUseCase {
         UserQuery.DIRECT.equals(query.getDepartmentScope())
             ? List.of(query.getDepartmentId())
             : departmentIds;
-    String search = query.getQ() == null ? "" : query.getQ().toLowerCase(Locale.ROOT);
     Long adminId = adminUserId();
     Specification<UserEntity> specification =
         (root, criteria, builder) -> {
@@ -67,28 +65,18 @@ public class FunctionalUserQueryService implements UserQueryUseCase {
           if (query.getRoleId() != null) {
             predicates.add(builder.equal(root.join("roles").get("id"), query.getRoleId()));
           }
-          if (!search.isEmpty()) {
-            String escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-            predicates.add(
-                builder.or(
-                    builder.like(builder.lower(root.get("name")), "%" + escaped + "%", '\\'),
-                    builder.like(builder.lower(root.get("username")), "%" + escaped + "%", '\\')));
-          }
           if (query.getEnabled() != null) {
             predicates.add(builder.equal(root.get("enabled"), query.getEnabled()));
           }
           applyPersonnelOrder(criteria, builder, root, adminId);
           return builder.and(predicates.toArray(Predicate[]::new));
         };
-    // 先用同一受限谓词判断越末页，避免JPA将极大合法页码转换为int偏移时失败。
-    long total = users.count(specification);
-    long offset = (long) query.getPage() * query.getSize();
-    if (offset >= total) {
+    Page<UserEntity> page = users.searchPersonnel(
+        specification, query.getQ(), PageRequest.of(query.getPage(), query.getSize()));
+    long total = page.getTotalElements();
+    if (page.isEmpty()) {
       return new UserPageResult(List.of(), total, query.getPage(), query.getSize());
     }
-    // 排序写在Specification内，计数查询按结果类型跳过，分页在数据库按管理员优先顺序执行。
-    Page<UserEntity> page =
-        users.findAll(specification, PageRequest.of(query.getPage(), query.getSize()));
     java.util.Map<Long, UserEntity> pageUsers =
         users.withRoles(page.getContent().stream().map(UserEntity::getId).toList()).stream()
             .collect(

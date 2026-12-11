@@ -24,7 +24,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @Import({
   ImportStrategySelector.class,
   com.municipal.rbaccore.infrastructure.excel.SourceCellsJson.class,
-  com.municipal.rbaccore.infrastructure.security.BCryptPasswordHashing.class
+  com.municipal.rbaccore.infrastructure.security.BCryptPasswordHashing.class,
+  com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection.class
 })
 public class ImportConfiguration {
 

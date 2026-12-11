@@ -228,6 +228,7 @@ class R15PersonnelRoleGrantHttpTest extends PersonnelManagementHttpFixture {
     assertTrue(savedRoleIds(employeeUserId).isEmpty());
 
     jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES(?,?)", fullRoleId, planned);
+    fixtureData().rolePermissions(fullRoleId);
     assertEquals(1, success(request("GET", search, root, null), 200).path("total").asInt());
     success(request("PUT", userRoles(employeeUserId), root, Map.of("ids", List.of(candidate))), 200);
     assertEquals(List.of(candidate), savedRoleIds(employeeUserId));

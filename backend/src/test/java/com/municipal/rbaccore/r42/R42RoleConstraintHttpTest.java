@@ -11,6 +11,7 @@ import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase;
 import com.municipal.rbaccore.service.functional.constraint.FunctionalConstraintType;
 import com.municipal.rbaccore.service.structured.constraint.StructuredConstraintType;
 import com.municipal.rbaccore.shared.RoleManagementHttpFixture;
+import com.municipal.rbaccore.shared.ProtectedFixtureData;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -319,6 +320,7 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
         revoke.setLong(2, permissionIds.get("rbac.roles.constraints.create"));
         assertEquals(1, revoke.executeUpdate());
       }
+      new ProtectedFixtureData(jdbc, protection).rolePermissions(fence, adminRoleId);
       fence.commit();
       assertError(pending.get(20, TimeUnit.SECONDS), 403, "PERMISSION_DENIED");
       assertEquals(0, count(admin));

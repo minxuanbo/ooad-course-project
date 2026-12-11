@@ -42,13 +42,14 @@ public class StructuredApplicationViewReader {
   public Access requireAccess(Long id, String system) {
     UserEntity user = users.findById(id).orElseThrow(BusinessException::unauthorized);
     Map<RoleEntity, Set<RoleEntity>> roleSources = effective.activeRoleSources(user);
-    Set<Long> applicableRoles =
+    Set<Long> applicablePermissions =
         roleSources.values().stream()
             .flatMap(Set::stream)
-            .map(RoleEntity::getId)
+            .flatMap(role -> role.getPermissions().stream())
+            .map(PermissionEntity::getId)
             .collect(java.util.stream.Collectors.toUnmodifiableSet());
     List<PermissionEntity> direct =
-        permissions.directPermissions(id, applicableRoles, Set.of(system)).stream()
+        permissions.directPermissions(id, applicablePermissions, Set.of(system)).stream()
             .filter(this::exportable)
             .toList();
     List<String> codes =

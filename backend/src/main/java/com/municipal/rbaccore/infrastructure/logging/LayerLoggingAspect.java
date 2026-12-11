@@ -14,12 +14,14 @@ import org.springframework.stereotype.Component;
 public class LayerLoggingAspect {
   private static final Logger LOG = LoggerFactory.getLogger(LayerLoggingAspect.class);
 
-  /** 禁止打印参数、对象、响应体、令牌、SQL或原异常消息。 */
+  /** 通用日志跳过逐字段加解密，审计过滤器仍记录完整性拒绝。 */
   @Around(
       "within(com.municipal.rbaccore.api..*) || (within(com.municipal.rbaccore.service..*) &&"
           + " !within(com.municipal.rbaccore.service.port..*)) ||"
           + " (within(com.municipal.rbaccore.infrastructure..*) &&"
           + " !within(com.municipal.rbaccore.infrastructure.logging.LayerLoggingAspect) &&"
+          + " !within(com.municipal.rbaccore.infrastructure.persistence.protection..*) &&"
+          + " !within(com.municipal.rbaccore.infrastructure.persistence.entity..*) &&"
           + " !within(com.municipal.rbaccore.infrastructure.web.RequestAuditFilter))")
   public Object log(ProceedingJoinPoint point) throws Throwable {
     long start = System.nanoTime();

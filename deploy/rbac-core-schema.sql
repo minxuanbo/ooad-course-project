@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS roles (
   role_type VARCHAR(24) NOT NULL DEFAULT 'GLOBAL_CUSTOM',
   owner_department_id BIGINT,
   application_id BIGINT,
+  permissions_signature VARCHAR(81) NOT NULL,
   PRIMARY KEY (id),
   CONSTRAINT uk_role_code UNIQUE (code)
   ,CONSTRAINT ck_role_level CHECK (management_level BETWEEN 1 AND 5)
@@ -63,14 +64,17 @@ CREATE TABLE IF NOT EXISTS users (
   id BIGINT NOT NULL AUTO_INCREMENT,
   username VARCHAR(100) COLLATE utf8mb4_0900_bin NOT NULL,
   password_hash VARCHAR(100) NOT NULL,
-  name VARCHAR(100) NOT NULL,
-  phone VARCHAR(32) COLLATE utf8mb4_0900_bin,
+  name VARCHAR(512) NOT NULL,
+  phone VARCHAR(192),
+  phone_lookup CHAR(64) COLLATE utf8mb4_0900_bin,
+  info_signature VARCHAR(81) NOT NULL,
+  roles_signature VARCHAR(81) NOT NULL,
   position VARCHAR(191),
   department_id BIGINT NOT NULL,
   enabled BIT NOT NULL,
   PRIMARY KEY (id),
   CONSTRAINT uk_user_username UNIQUE (username),
-  CONSTRAINT uk_user_phone UNIQUE (phone),
+  CONSTRAINT uk_user_phone UNIQUE (phone_lookup),
   CONSTRAINT fk_user_department FOREIGN KEY (department_id) REFERENCES departments(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 

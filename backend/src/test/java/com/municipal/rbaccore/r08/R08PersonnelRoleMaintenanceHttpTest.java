@@ -51,12 +51,14 @@ class R08PersonnelRoleMaintenanceHttpTest extends PersonnelManagementHttpFixture
         role("t11-current-disabled", List.of(permissionIds.get("rbac.users.read")), false);
     jdbc.update(
         "INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", employeeUserId, disabledRole);
+    fixtureData().userRoles(employeeUserId);
     JsonNode retained = success(request("GET", userRoles(employeeUserId), dept, null), 200);
     assertEquals(2, retained.get("roles").size());
     assertFalse(retained.get("roles").get(1).get("enabled").asBoolean());
 
     jdbc.update(
         "INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", siblingUserId, disabledRole);
+    fixtureData().userRoles(siblingUserId);
     JsonNode sibling = success(request("GET", userRoles(siblingUserId), dept, null), 200);
     assertEquals(siblingUserId, sibling.path("user").path("id").asLong());
     assertEquals(List.of(disabledRole), longs(sibling.path("lockedRoleIds")));

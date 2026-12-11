@@ -41,6 +41,7 @@ class R32RolePermissionLabelsHttpTest extends ExternalIdentityContractFixture {
     jdbc.update(
         "INSERT INTO role_permissions(role_id,permission_id)"
             + " SELECT 2,id FROM permissions WHERE system_id=1 AND code='rbac.login'");
+    fixtureData().rolePermissions(2, 3);
     jdbc.update("UPDATE permissions SET name='进入管理端' WHERE code='rbac.login'");
     jdbc.update("UPDATE permissions SET code='COURSE_ACCESS',name='进入课程' WHERE id=100");
     jdbc.update("UPDATE permissions SET name='新建学期' WHERE id=103");

@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.infrastructure.persistence.entity;
 
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import com.municipal.rbaccore.service.port.role.RoleResult;
 import com.municipal.rbaccore.service.port.role.RoleType;
 import com.municipal.rbaccore.service.port.role.UpdateRoleCommand;
@@ -19,6 +20,7 @@ import org.springframework.util.Assert;
 
 /** 全局共享的角色定义，权限只通过显式关联授予，不按名称产生管理能力。 */
 @Entity
+@EntityListeners(RoleEntity.ProtectionListener.class)
 @Table(
     name = "roles",
     uniqueConstraints =
@@ -28,6 +30,8 @@ import org.springframework.util.Assert;
 @cn.edu.xmu.clonefactory.CopyTo({RoleResult.class})
 @cn.edu.xmu.clonefactory.CopyNotNullFrom(UpdateRoleCommand.class)
 public class RoleEntity {
+  public static final String PERMISSION_FACT = "role-permissions";
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
@@ -103,6 +107,47 @@ public class RoleEntity {
   @Getter(AccessLevel.NONE)
   private Set<PermissionEntity> permissions = new LinkedHashSet<>();
 
+  @Getter(AccessLevel.NONE)
+  @Column(name = "permissions_signature", nullable = false, length = 81)
+  private String permissionsSignature;
+
+  @Getter(AccessLevel.NONE)
+  @Transient
+  private PersonnelProtection protection;
+
+  @Getter(AccessLevel.NONE)
+  @Transient
+  private boolean permissionsVerified;
+
+  /** 绑定持久化集合认证，签名与写入共用角色所在事务。 */
+  public static class ProtectionListener {
+    private final PersonnelProtection protection;
+
+    /** 按当前应用配置核验或生成角色权限签名。 */
+    public ProtectionListener(PersonnelProtection protection) {
+      this.protection = protection;
+    }
+
+    /** 加载时保留懒集合，第一次使用它之前验证完整性。 */
+    @PostLoad
+    public void attach(RoleEntity role) {
+      role.protection = protection;
+    }
+
+    /** 删除前验证当前角色的直接权限。 */
+    @PreRemove
+    public void verifyBeforeRemoval(RoleEntity role) {
+      role.verifyPermissions();
+    }
+
+    /** 新建时认证完整的直接权限集合，包括零权限。 */
+    @PrePersist
+    public void initialize(RoleEntity role) {
+      attach(role);
+      role.signPermissions();
+    }
+  }
+
   /** 当前角色从这些父角色取得权限，关联自身角色的固定级别不变。 */
   @org.hibernate.annotations.BatchSize(size = 32)
   @ManyToMany
@@ -174,23 +219,46 @@ public class RoleEntity {
   /** 授予一个显式权限，菜单父子关系不隐含其他授权。 */
   public void grantPermission(PermissionEntity permission) {
     Assert.notNull(permission, "权限不能为空");
-    permissions.add(permission);
+    verifyPermissions();
+    if (permissions.add(permission) && protection != null) signPermissions();
   }
 
   /** 移除直接授权，不删除权限定义和其他角色的引用。 */
   public void revokePermission(PermissionEntity permission) {
-    permissions.remove(permission);
+    verifyPermissions();
+    if (permissions.remove(permission) && protection != null) signPermissions();
   }
 
   /** 在当前事务内整体替换直接权限，保留 Hibernate 管理的集合实例。 */
   public void replacePermissions(Collection<PermissionEntity> selected) {
     List<PermissionEntity> desired = List.copyOf(selected);
+    verifyPermissions();
     permissions.clear();
     permissions.addAll(desired);
+    if (protection != null) signPermissions();
   }
 
   /** 集合只读，修改必须经过Service及持久化数据约束入口和调用方事务。 */
   public Set<PermissionEntity> getPermissions() {
+    verifyPermissions();
     return Collections.unmodifiableSet(permissions);
+  }
+
+  /** 验证首次读取的持久化集合，后续合法变更已在本事务重签。 */
+  private void verifyPermissions() {
+    if (protection == null || permissionsVerified) return;
+    protection.verifyMembership(permissionsSignature, PERMISSION_FACT, code, permissionIds());
+    permissionsVerified = true;
+  }
+
+  /** 保留集合和签名的同事务提交，即使只更改关联表。 */
+  private void signPermissions() {
+    permissionsSignature = protection.signMembership(PERMISSION_FACT, code, permissionIds());
+    permissionsVerified = true;
+  }
+
+  /** 权限主键是直接授权关系的稳定成员标识。 */
+  private List<Long> permissionIds() {
+    return permissions.stream().map(PermissionEntity::getId).toList();
   }
 }

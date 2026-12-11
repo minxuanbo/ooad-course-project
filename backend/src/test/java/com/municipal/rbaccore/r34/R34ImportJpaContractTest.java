@@ -10,6 +10,7 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.DepartmentEntity
 import com.municipal.rbaccore.infrastructure.persistence.entity.ImportSourceEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ImportSourceJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
@@ -62,7 +63,8 @@ class R34ImportJpaContractTest {
   @EntityScan(basePackageClasses = {DepartmentEntity.class, ImportSourceEntity.class})
   @EnableJpaRepositories(
       basePackageClasses = {DepartmentJpaRepository.class, ImportSourceJpaRepository.class})
-  @Import({ImportStrategySelector.class, SourceCellsJson.class, BCryptPasswordHashing.class})
+  @Import({ImportStrategySelector.class, SourceCellsJson.class, BCryptPasswordHashing.class,
+      PersonnelProtection.class})
   static class ImportTestConfiguration {
     /** 建表脚本只允许T03专用本机测试库，先于数据源创建执行。 */
     @Bean
@@ -101,6 +103,8 @@ class R34ImportJpaContractTest {
   ImportSourceJpaRepository sources;
   @Autowired
   JdbcTemplate jdbc;
+  @Autowired
+  PersonnelProtection protection;
   @Autowired
   PlatformTransactionManager transactionManager;
   @Autowired
@@ -159,7 +163,7 @@ class R34ImportJpaContractTest {
             + " source_key='SG000001'",
         "SOURCE_CHANGED");
     assertRejectedMutation(
-        "UPDATE import_sources SET source_json='not-json' WHERE source_type='EMPLOYEE' AND"
+        "UPDATE import_sources SET source_json='" + protection.encrypt("personnel-source", "not-json") + "' WHERE source_type='EMPLOYEE' AND"
             + " source_key='SG000001'",
         "SOURCE_CHANGED");
     assertRejectedMutation(
@@ -364,7 +368,8 @@ class R34ImportJpaContractTest {
             "SELECT password_hash FROM users WHERE username='SG000211'", String.class));
     assertEquals(
         "00000000001",
-        jdbc.queryForObject("SELECT phone FROM users WHERE username='SG000211'", String.class));
+        protection.decrypt("personnel-phone",
+            jdbc.queryForObject("SELECT phone FROM users WHERE username='SG000211'", String.class)));
     assertEquals(
         false,
         jdbc.queryForObject("SELECT enabled FROM users WHERE username='SG000211'", Boolean.class));
@@ -377,7 +382,7 @@ class R34ImportJpaContractTest {
             String.class));
 
     assertRejectedMutation(
-        "UPDATE import_sources SET source_json='[]' WHERE source_type='EMPLOYEE' "
+        "UPDATE import_sources SET source_json='" + protection.encrypt("personnel-source", "[]") + "' WHERE source_type='EMPLOYEE' "
             + "AND source_key='SG000001'",
         "SOURCE_CHANGED");
     assertRejectedMutation(

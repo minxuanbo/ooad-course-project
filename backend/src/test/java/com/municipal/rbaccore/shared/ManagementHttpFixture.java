@@ -38,6 +38,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.*;
 import org.springframework.http.ResponseEntity;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -70,6 +71,14 @@ public abstract class ManagementHttpFixture {
   protected ObjectMapper json;
   @Autowired
   protected JdbcTemplate jdbc;
+
+  @Autowired
+  protected PersonnelProtection protection;
+
+  /** 以当前测试上下文的技术配置准备合法的虚构数据变更。 */
+  protected ProtectedFixtureData fixtureData() {
+    return new ProtectedFixtureData(jdbc, protection);
+  }
   @Autowired
   ImportUseCase importer;
   @Autowired
@@ -336,7 +345,8 @@ public abstract class ManagementHttpFixture {
             username);
     assertEquals(((Number) stored.get("id")).longValue(), identity.get("id").asLong());
     assertEquals(stored.get("username"), identity.get("username").asText());
-    assertEquals(stored.get("name"), identity.get("name").asText());
+    assertEquals(protection.decrypt("personnel-name", (String) stored.get("name")),
+        identity.get("name").asText());
     assertEquals(
         ((Number) stored.get("department_id")).longValue(), identity.get("departmentId").asLong());
     assertEquals(stored.get("department_name"), identity.get("departmentName").asText());
@@ -344,6 +354,12 @@ public abstract class ManagementHttpFixture {
         jdbc.queryForObject("SELECT enabled FROM users WHERE username=?", Boolean.class, username)
             .booleanValue(),
         identity.get("enabled").asBoolean());
+  }
+
+  /** 读出已知测试人员的手机号，用于拨测登录，不记入日志。 */
+  protected String fixturePhone(String username) {
+    return protection.decrypt("personnel-phone", jdbc.queryForObject(
+        "SELECT phone FROM users WHERE username=?", String.class, username));
   }
 
   /** 已知账号的内部ID查询仅用于测试夹具，不从姓名推断身份。 */

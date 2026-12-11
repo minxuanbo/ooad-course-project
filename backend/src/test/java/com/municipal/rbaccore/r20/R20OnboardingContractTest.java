@@ -418,11 +418,14 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
     jdbc.update(
         "INSERT INTO role_permissions SELECT 2,id FROM permissions WHERE code LIKE"
             + " 'rbac.systems.onboarding.%'");
+    fixtureData().rolePermissions(2);
     call(HttpMethod.GET, WIZARD, token(2), null, 403);
     call(HttpMethod.DELETE, APPLICATION, admin, null, 200);
     jdbc.update("UPDATE users SET department_id=1 WHERE id=2");
+    fixtureData().person(2);
     jdbc.update(
         "INSERT INTO role_permissions SELECT 2,id FROM permissions WHERE code='rbac.systems.write'");
+    fixtureData().rolePermissions(2);
     assertEquals("MANAGEMENT_SCOPE_DENIED",
         call(HttpMethod.PATCH, APPLICATION, token(2), Map.of("enabled", true), 403)
             .path("code").asText());
@@ -521,9 +524,11 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
             .path("configurationValid")
             .asBoolean());
     jdbc.update("UPDATE users SET department_id=1 WHERE id=2");
+    fixtureData().person(2);
     jdbc.update(
         "INSERT INTO role_permissions SELECT 2,id FROM permissions WHERE code LIKE"
             + " 'rbac.systems.onboarding.%'");
+    fixtureData().rolePermissions(2);
     call(HttpMethod.GET, WIZARD, token(2), null, 403);
   }
 
@@ -553,6 +558,7 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
         jdbc.queryForObject(
             "SELECT id FROM permissions WHERE code='rbac.roles.permissions.write'", Long.class);
     jdbc.update("DELETE FROM role_permissions WHERE role_id=1 AND permission_id=?", permission);
+    fixtureData().rolePermissions(1);
     try {
       call(
           HttpMethod.POST,
@@ -562,6 +568,7 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
           403);
     } finally {
       jdbc.update("INSERT INTO role_permissions VALUES(1,?)", permission);
+      fixtureData().rolePermissions(1);
     }
   }
 }

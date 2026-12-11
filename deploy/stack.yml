@@ -47,6 +47,7 @@ services:
     image: ${RBAC_BACKEND_IMAGE}
     environment:
       APP_BACKEND_STRATEGY: ddd
+      RBAC_PROTECTION_VERSION: ${RBAC_PROTECTION_VERSION:?}
       APP_CACHE_ENABLED: ${APP_CACHE_ENABLED:-false}
       APP_CACHE_TTL_SECONDS: ${APP_CACHE_TTL_SECONDS:-60}
       REDIS_HOST: ${REDIS_HOST:-redis}
@@ -76,6 +77,10 @@ services:
         target: spring.datasource.password
       - source: jwt_secret
         target: app.identity.jwt-secret
+      - source: rbac_protection_aes_key
+        target: RBAC_PROTECTION_AES_KEY
+      - source: rbac_protection_hmac_key
+        target: RBAC_PROTECTION_HMAC_KEY
     networks: [javaee-proxy]
     logging: *logging
     healthcheck:
@@ -328,3 +333,9 @@ secrets:
   jwt_secret:
     external: true
     name: ${SECRET_PREFIX}_jwt_secret
+  rbac_protection_aes_key:
+    external: true
+    name: ${SECRET_PREFIX}_rbac_protection_aes_key
+  rbac_protection_hmac_key:
+    external: true
+    name: ${SECRET_PREFIX}_rbac_protection_hmac_key

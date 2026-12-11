@@ -2,6 +2,7 @@ package com.municipal.rbaccore.shared;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +16,8 @@ public final class ManagementContractFixture {
   private ManagementContractFixture() {}
 
   /** 每次构造完整独立夹具，不读取或修改真实业务库。 */
-  public static void prepare(JdbcTemplate jdbc, PasswordEncoder encoder) {
+  public static void prepare(JdbcTemplate jdbc, PasswordEncoder encoder, PersonnelProtection protection) {
+    ProtectedFixtureData data = new ProtectedFixtureData(jdbc, protection);
     assertEquals("rbac_core_t11_test", jdbc.queryForObject("SELECT DATABASE()", String.class));
     jdbc.update("UPDATE permissions SET parent_id=NULL");
     for (String table :
@@ -40,18 +42,14 @@ public final class ManagementContractFixture {
     jdbc.update(
         "INSERT INTO departments(id,code,name,parent_id)"
             + " VALUES(2,'dept','工程部',1),(3,'project','项目',2)");
-    jdbc.update(
-        "INSERT INTO import_sources(source_type,source_key,source_json,department_id)"
-            + " VALUES('ORGANIZATION','总公司','[]',1)");
+    data.root(1);
     jdbc.update(
         "INSERT INTO systems(id,code,name,enabled)"
             + " VALUES(1,'rbac','RBAC',1),(2,'business','业务系统',1)");
-    jdbc.update(
-        "INSERT INTO roles(id,code,name,enabled)"
-            + " VALUES(1,'system-admin','管理员',1),(2,'department-manager','经理',1),(3,'employee','员工',1),(4,'custom','自定义',1)");
-    jdbc.update(
-        "UPDATE roles SET role_type=CASE WHEN id<=3 THEN 'SYSTEM_BUILTIN' ELSE 'GLOBAL_CUSTOM' END,"
-            + " management_level=CASE id WHEN 1 THEN 5 WHEN 2 THEN 3 WHEN 3 THEN 1 ELSE NULL END");
+    data.role(1L, "system-admin", "管理员", "SYSTEM_BUILTIN", 5, null, null);
+    data.role(2L, "department-manager", "经理", "SYSTEM_BUILTIN", 3, null, null);
+    data.role(3L, "employee", "员工", "SYSTEM_BUILTIN", 1, null, null);
+    data.role(4L, "custom", "自定义", "GLOBAL_CUSTOM", null, null, null);
     jdbc.update(
         "UPDATE departments SET type=CASE id WHEN 1 THEN 'HEADQUARTERS' WHEN 3 THEN 'PROJECT' ELSE"
             + " 'DEPARTMENT' END");
@@ -81,15 +79,12 @@ public final class ManagementContractFixture {
         "INSERT INTO permissions(id,system_id,code,name,type,enabled)"
             + " VALUES(999,2,'sensitive','业务操作','BUTTON',1)");
     jdbc.update("INSERT INTO role_permissions VALUES(3,999)");
-    for (int id : List.of(1, 2, 3, 4))
-      jdbc.update(
-          "INSERT INTO users(id,username,password_hash,name,department_id,enabled,position)"
-              + " VALUES(?,?,?,?,?,1,'只读职位')",
-          id,
-          "stage4-" + id,
-          encoder.encode(PASSWORD),
-          "人员" + id,
-          id == 1 ? 1 : 2);
+    for (long id : List.of(1L, 2L, 3L, 4L)) {
+      data.user(id, "stage4-" + id, encoder.encode(PASSWORD), "人员" + id, null,
+          "只读职位", id == 1 ? 1 : 2, true);
+    }
     jdbc.update("INSERT INTO user_roles VALUES(1,1),(2,2),(3,2),(4,3)");
+    data.userRoles(1, 2, 3, 4);
+    data.rolePermissions(1, 2, 3);
   }
 }
