@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 
 
 COUNTERS = {"INSTRUCTION", "BRANCH", "LINE", "COMPLEXITY", "METHOD", "CLASS"}
-FUNCTIONAL_PREFIX = "com/municipal/rbaccore/service/functional/"
+OPTIONAL_STRATEGIES = {"functional": "Functional", "fullpower": "FullPower"}
 
 
 def class_hashes(classes):
@@ -62,11 +62,13 @@ def merge(args):
     """官方CLI负责探针合并及报告，六项零遗漏与pom门槛一致。"""
     classes = class_hashes(args.classes)
     snapshots = {"ddd": args.ddd, "structured": args.structured}
-    functional = getattr(args, "functional", None)
-    if functional is not None:
-        snapshots["functional"] = functional
-    elif any(name.startswith(FUNCTIONAL_PREFIX) for name in classes):
-        raise ValueError("当前生产字节码包含 Functional，请提供 functional 快照")
+    for strategy, display_name in OPTIONAL_STRATEGIES.items():
+        path = getattr(args, strategy, None)
+        prefix = f"com/municipal/rbaccore/service/{strategy}/"
+        if path is not None:
+            snapshots[strategy] = path
+        elif any(name.startswith(prefix) for name in classes):
+            raise ValueError(f"当前生产字节码包含 {display_name}，请提供 {strategy} 快照")
     if any(validate_snapshot(path, strategy)["classes"] != classes
            for strategy, path in snapshots.items()):
         raise ValueError("策略快照与当前生产class字节码不一致，禁止合并")
@@ -94,12 +96,13 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     save = commands.add_parser("snapshot")
     save.add_argument("--target", type=Path, required=True)
-    save.add_argument("--strategy", choices=("ddd", "structured", "functional"), required=True)
+    save.add_argument("--strategy", choices=("ddd", "structured", *OPTIONAL_STRATEGIES), required=True)
     save.add_argument("--output", type=Path, required=True)
     combine = commands.add_parser("merge")
     for name in ("ddd", "structured", "classes", "sources", "cli", "java", "output"):
         combine.add_argument("--" + name, type=Path, required=True)
-    combine.add_argument("--functional", type=Path)
+    for strategy in OPTIONAL_STRATEGIES:
+        combine.add_argument("--" + strategy, type=Path)
     args = parser.parse_args()
     if args.command == "snapshot":
         snapshot(args.target, args.strategy, args.output)

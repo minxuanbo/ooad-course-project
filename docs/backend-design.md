@@ -2,15 +2,15 @@
 
 业务依据为[需求说明](requirements.md)，领域语义见[领域模型](domain-model.md)，存储见[数据库设计](database-design.md)，HTTP契约见[OpenAPI](../api/openapi.yaml)。本文按模块职责、依赖方向、业务不变量和交互差异说明现行后端设计。
 
-同一后端工程提供 Structured、DDD 和 Functional 三套实现，共用 HTTP 契约、Vue 和 MySQL。实际验证范围见[测试与验收](testing-acceptance.md)。
+同一后端工程提供 Structured、DDD、Functional 和 FullPower 四套实现，共用 HTTP 契约、Vue 和 MySQL。实际验证范围见[测试与验收](testing-acceptance.md)。
 
 ## 1. 设计目标
 
 单仓库、单后端应用，共用 HTTP、数据库契约、前端和初始化来源。各策略应在身份、授权、范围、错误、持久化状态、回滚和并发下保持一致。技术基线为Java21、Boot3.5.6、JPA、MySQL8.4、AOP及真实CloneFactory0.0.2。
 
-本RBAC自己保存口令并认证，不照搬课程项目的外部统一身份。课程按通用身份协议显式接入；Redis、语音、存储和其他示例集成不纳入RBAC范围。
+本RBAC自己保存口令并认证，不照搬课程项目的外部统一身份。课程按通用身份协议显式接入；授权投影可选使用 Redis，默认关闭。课程示例的语音与文件存储不属于 RBAC。
 
-默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、39项管理HTTP操作与8项可选通用应用身份操作、稳定HTTP错误、15表首次SQL、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及API仍要求CONNECTED。课程身份适配职责见[课程接入](course-integration.md)，两策略各自计算权限，不将业务实现放入共享port。
+默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、45 项管理 HTTP 操作与8项可选通用应用身份操作、稳定HTTP错误、15表首次SQL、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及 API 仍要求应用启用。课程身份适配职责见[课程接入](course-integration.md)，各策略独立计算权限，不将业务实现放入共享port。
 
 共享用例端口隔离HTTP与业务实现，领域仓储隔离领域与持久化，配置互斥装配所选策略。RBAC负责本地账号认证与通用应用授权；课程业务及Teacher/Student绑定属于独立课程系统。
 
@@ -27,7 +27,7 @@
 | infrastructure.security/web/logging/excel            | BCrypt与身份索引、MVC预检/过滤器、最小日志、游标与来源读取                                  |
 | config / bootstrap                                   | 扫描/数据源守卫/秘密装配，以及RbacApplication、ImportCommand、BootstrapAuthorizationCommand |
 
-API与Vue只依赖共享用例/HTTP契约，业务实现相互独立；持久化模型和技术支撑可以复用，业务判断不放入公共技术类。数据库不因实现策略而复制两套表。
+API与Vue只依赖共享用例/HTTP契约，业务实现相互独立；持久化模型和技术支撑可以复用，业务判断不放入公共技术类。所有策略使用同一套数据库结构。
 
 原始来源列由`infrastructure.excel.SourceCellsJson`统一编码和解码，沿用独立JSON设置，编码故障返回稳定来源错误，坏JSON交给后续一致性核验拒绝。它只承担技术转换；组织依赖排序、来源认领、首次授权及回执判断仍由各策略独立实现。
 
@@ -41,6 +41,7 @@ com.municipal.rbaccore
 ├── service.port                现有用例、Command/Query/Result及技术支撑抽象
 ├── service.structured          保留事务脚本与直接JPA访问
 ├── service.functional          纯决策 core 与执行事务及 IO 的用例外壳
+├── service.fullpower           独立应用服务、可变聚合和领域仓储
 ├── service.ddd                 独立领域实现
 │   ├── application
 │   │   ├── auth/user/role/resource/department/audit
@@ -52,6 +53,7 @@ com.municipal.rbaccore
 │       └── repository          仅领域模型输入输出的仓储接口
 ├── infrastructure
 │   ├── persistence/{entity,repository}  现有技术模型和JPA仓储
+│   ├── persistence/fullpower           FullPower 领域仓储与事实查询适配器
 │   ├── persistence/ddd                 领域仓储适配器及JpaDomainMapper
 │   └── security/web/logging/excel      共用技术支撑，通过port调用所选业务实现
 └── config/bootstrap            唯一装配根与产品/导入/授权三个启动入口
@@ -71,13 +73,13 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 ## 4. 策略选择方式
 
-配置 `app.backend-strategy=structured|ddd|functional` 选择业务实现，亦可使用环境变量 `APP_BACKEND_STRATEGY`。默认 structured，未知值在创建数据源前失败。RuntimeStrategySelector 负责产品和首次授权，ImportStrategySelector 负责离线导入。两者共用 BackendStrategy 解析规则。运行时同时切换所有用例与 ManagementAuthorization、ManagementAccessUseCase、MaintenanceProtection；命令进程只装配当前入口需要的业务。
+配置 `app.backend-strategy=structured|ddd|functional|fullpower` 选择业务实现，亦可使用环境变量 `APP_BACKEND_STRATEGY`。默认 structured，未知值在创建数据源前失败。RuntimeStrategySelector 负责产品和首次授权，ImportStrategySelector 负责离线导入。两者共用 BackendStrategy 解析规则。运行时同时切换所有用例与 ManagementAuthorization、ManagementAccessUseCase、MaintenanceProtection；命令进程只装配当前入口需要的业务。
 
 ### 4.1 Structured 与 DDD 的边界
 
 | 区域                                | 当前内容                                                                     | DDD边界                                                                                                                                   |
 | ----------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| api、frontend、OpenAPI              | HTTP DTO/VO、校验、错误/信封、Vue和47操作契约（39管理、8通用身份）                                | 复用同一接口/页面，Controller只调service.port，不写实现分支                                                                                   |
+| api、frontend、OpenAPI              | HTTP DTO/VO、校验、错误/信封、Vue 和 53 项操作契约（45 管理、8 通用身份）                                | 复用同一接口/页面，Controller只调service.port，不写实现分支                                                                                   |
 | service.port                        | 用例/支撑接口、Command/Query/Result、协议枚举、错误码、固定角色/方法路径目录 | 不导入Entity、Spring、Servlet、结构化或DDD类型；目录是协议/首次数据元信息，不执行动态权限、范围或组织层级策略                                 |
 | infrastructure.security/web/logging | BCrypt、Bearer承载的JWT、请求/游标/技术日志、MVC预检及门禁                             | 通过AuthenticationUseCase、ManagementAuthorization、ManagementAccessUseCase等端口调用当次装配实现，不能直接调用StructuredService或DDD应用服务 |
 | infrastructure.excel                | Excel解析、原件/源字段校验、LoginIdentifiers离线标识碰撞检查                 | 复用来源读取端口与技术预检；不依赖结构化服务，DDD业务仍独立保证身份不变量                                                                     |
@@ -93,7 +95,7 @@ DepartmentType只声明HEADQUARTERS/COMPANY/DEPARTMENT/PROJECT；结构化层级
 
 ### 4.2 Functional 的核心与副作用边界
 
-`APP_BACKEND_STRATEGY=functional` 互斥装配独立用例和权限门禁，覆盖产品 HTTP、原始数据导入及首次批量授权。同一标准 Maven 产物包含三套策略。Structured 与 DDD 继续从各自的应用服务执行。技术层共享 MySQL/JPA、JWT、BCrypt、OpenAPI 和审计适配器。
+`APP_BACKEND_STRATEGY=functional` 互斥装配独立用例和权限门禁，覆盖产品 HTTP、原始数据导入及首次批量授权。同一标准 Maven 产物包含四套策略。Structured 与 DDD 继续从各自的应用服务执行。技术层共享 MySQL/JPA、JWT、BCrypt、OpenAPI 和审计适配器。
 
 | 路径 | 输入和函数结果 | 边界副作用 |
 | --- | --- | --- |
@@ -109,6 +111,27 @@ DepartmentType只声明HEADQUARTERS/COMPANY/DEPARTMENT/PROJECT；结构化层级
 ![函数式角色继承写入差异](design/sequence-role-hierarchy-write-functional.svg)
 
 参考了老师课程仓库远端 `abbdf35` 的策略装配与事务边界。该版本公开的是 `fullpower` 满血实现，课程运行的既定补丁来源仍为 `990cea2`。四套设计对照由 Task 20 汇总。 [老师课程参考提交](https://gitee.com/mingqcn/course-project-mgt/commit/abbdf3544e549c81d1ccfb4e6c93b3192d87f402)
+
+### 4.3 FullPower 的聚合与领域协作
+
+`APP_BACKEND_STRATEGY=fullpower` 在产品 HTTP、数据导入及首次授权三个入口选择满血实现。use case 的事务和根锁位于 `service.fullpower.application`。其领域对象掌握类型、身份、关联及变更规则，通过窄接口取得业务所需的实时事实。人员可授角色通过查询网关先过滤再分页，实际写入仍由人员聚合复核。MySQL 读写由 `infrastructure.persistence.fullpower` 实现，使用公共 JPA 技术模型。
+
+参考老师课程实现的 `TeachingClass.replaceTeachers`。教学班实例通过 `TeachingClassDependencies` 读取任职与里程碑事实，校验操作者和已完成活动，再更新自己的教师集合；由领域仓储端口保存。RBAC 采用相同的对象职责，其申请入口保留共同根锁和锁后重鉴权，写回执行在应用事务内。 [老师课程参考提交](https://gitee.com/mingqcn/course-project-mgt/commit/abbdf3544e549c81d1ccfb4e6c93b3192d87f402)
+
+| 领域对象 | 在真实用例中的职责 |
+| --- | --- |
+| `Role` | 拥有父角色编号、权限集合和挂载状态；判断可委派性及完整权限子集；通过 `RoleCatalog` 取得候选父角色和当前父边后执行防环并更新自身父集合 |
+| `User` | 比较客户端快照和当前角色、核对实际授撤资格、原子修改角色集合；校验人员权限等级与本人保护后执行调动或停用 |
+| `Permission`、`Department` | 校验同应用 API 映射、权限树落点；维护部门父子类型、名称及退役条件 |
+| `ApplicationOnboarding`、`ConstraintRule` | 前者通过当前配置判断实际角色变更并改变应用状态；后者用锁内新读到的配置闭包判定合规，冲突使整笔写入回滚 |
+
+在同一 `PUT /api/roles/{id}/parents` 中，DDD 应用服务读取父图和候选角色，向独立的继承图提交变更。FullPower 应用服务锁后加载带直接父边的 `Role`，调用该实例的 `inheritFrom`，传入锁内可信根事实。角色实例核对操作者直属可信根且具备有效五级，再从 `RoleCatalog` 查询本次候选和全图，检查父角色存在性、自指和间接环；全部通过后修改自身父集合。应用服务保存实例的 `parentChange`，继续执行全局 RBAC2 约束、最后维护者保护及事务提交。 [FullPower 聚合测试](../backend/src/test/java/com/municipal/rbaccore/r41/R41FullPowerRoleAggregateTest.java) · [共享继承 HTTP 测试](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java)
+
+![满血模型角色继承类图](design/class-fullpower-role-hierarchy.svg)
+
+![满血模型角色继承写入差异](design/sequence-role-hierarchy-write-fullpower.svg)
+
+FullPower 当前适配同步 JPA。响应式传输与持久化对照由 [Task 18](https://github.com/minxuanbo/ooad-course-project/issues/99) 及 [Task 20](https://github.com/minxuanbo/ooad-course-project/issues/100) 跟踪。
 
 ## 5. 共享用例契约
 

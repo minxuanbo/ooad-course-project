@@ -6,7 +6,8 @@ import org.springframework.core.env.Environment;
 enum BackendStrategy {
   STRUCTURED,
   DDD,
-  FUNCTIONAL;
+  FUNCTIONAL,
+  FULLPOWER;
 
   /** 空白、拼写错误和其他取值都必须显式失败。 */
   static BackendStrategy from(Environment environment) {
@@ -15,6 +16,7 @@ enum BackendStrategy {
       case "structured" -> STRUCTURED;
       case "ddd" -> DDD;
       case "functional" -> FUNCTIONAL;
+      case "fullpower" -> FULLPOWER;
       default -> throw new IllegalArgumentException("app.backend-strategy 无效：" + value);
     };
   }

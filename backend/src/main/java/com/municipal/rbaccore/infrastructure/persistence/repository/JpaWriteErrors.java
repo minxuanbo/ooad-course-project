@@ -1,4 +1,4 @@
-package com.municipal.rbaccore.infrastructure.persistence.ddd;
+package com.municipal.rbaccore.infrastructure.persistence.repository;
 
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import java.util.function.Supplier;
@@ -7,11 +7,11 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 
 /** 在JPA写操作处翻译异常，业务层不引用数据库异常类型。 */
-final class JpaWriteErrors {
+public final class JpaWriteErrors {
   private JpaWriteErrors() {}
 
   /** 普通约束和并发冲突返回409，其他数据库故障按对应既有操作契约处理。 */
-  static <T> T persist(String operation, boolean allConflicts, Supplier<T> save) {
+  public static <T> T persist(String operation, boolean allConflicts, Supplier<T> save) {
     try {
       return save.get();
     } catch (DataIntegrityViolationException | ConcurrencyFailureException exception) {

@@ -62,6 +62,20 @@ class R36BackendStrategyTest {
         .singleElement().asString().endsWith("FunctionalImportService");
   }
 
+  /** 满血应用服务与自己的仓储适配器独立进入 Bean 容器。 */
+  @Test
+  @DisplayName("TC-R36 满血策略独立装配产品和离线导入")
+  void fullPowerUsesDedicatedUseCases() {
+    List<String> fullpower = businessDefinitions(RuntimeConfiguration.class, "fullpower");
+    assertThat(fullpower).allMatch(name -> name.contains(".service.fullpower."));
+    assertThat(fullpower.stream().map(name -> name.substring(name.lastIndexOf('.') + 1)))
+        .contains("FullPowerAuthenticationService", "FullPowerApplicationIdentityService",
+            "FullPowerRoleHierarchyService", "FullPowerUserManagementService",
+            "FullPowerConstraintService", "FullPowerInitialAuthorizationService");
+    assertThat(businessDefinitions(ImportConfiguration.class, "fullpower"))
+        .singleElement().asString().endsWith("FullPowerImportService");
+  }
+
   /** 离线导入按同一配置选择实现，保持独立于HTTP组件。 */
   @Test
   @DisplayName("TC-R36 离线导入只装配选中策略的导入服务")
@@ -119,7 +133,8 @@ class R36BackendStrategyTest {
                             name != null
                                 && (name.contains(".service.structured.")
                                     || name.contains(".service.ddd.application.")
-                                    || name.contains(".service.functional.")))
+                                    || name.contains(".service.functional.")
+                                    || name.contains(".service.fullpower.application.")))
                     .toList();
             throw new DefinitionsRecorded(definitions);
           });

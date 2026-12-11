@@ -1,6 +1,8 @@
 package com.municipal.rbaccore.config;
 
 import com.municipal.rbaccore.infrastructure.persistence.ddd.JpaInitializationRepositoryAdapter;
+import com.municipal.rbaccore.infrastructure.persistence.fullpower.FullPowerJpaInitializationRepositoryAdapter;
+import com.municipal.rbaccore.service.fullpower.application.importing.FullPowerImportService;
 import com.municipal.rbaccore.service.ddd.application.importing.DddImportService;
 import com.municipal.rbaccore.service.functional.importing.FunctionalImportService;
 import com.municipal.rbaccore.service.structured.importing.StructuredImportService;
@@ -25,6 +27,10 @@ public final class ImportStrategySelector implements ImportSelector, Environment
     return switch (BackendStrategy.from(environment)) {
       case STRUCTURED -> new String[] {StructuredImportService.class.getName()};
       case FUNCTIONAL -> new String[] {FunctionalImportService.class.getName()};
+      case FULLPOWER ->
+          new String[] {
+            FullPowerImportService.class.getName(), FullPowerJpaInitializationRepositoryAdapter.class.getName()
+          };
       case DDD ->
           new String[] {
             DddImportService.class.getName(), JpaInitializationRepositoryAdapter.class.getName()

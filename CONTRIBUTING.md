@@ -24,7 +24,7 @@ git worktree add -b codex/your-task ../ooad-your-task origin/main
 
 - 业务规则更新需求正文；字段先改api/openapi.yaml并同源导出JSON，事务/范围语义写api-contract；同步受影响实现、页面和测试。
 - 业务代码遵守指定20261117编码skill及用户确认的例外：本RBAC保留本地口令；管理分页page/size，外部目录沿老师page/pageSize；全新库首次SQL，不交付升级脚本。
-- 各策略独立实现业务，共享端口与技术适配器不依赖具体应用服务。DDD 应用通过领域仓储，领域仓储参数只用领域类型与 JDK 容器。Functional 核心只接收业务事实并返回决策，持久化和审计在外壳执行。事务在 Service，写入锁后重鉴权。
+- 各策略独立实现业务，共享端口与技术适配器不依赖具体应用服务。DDD 应用通过领域仓储，领域仓储参数只用领域类型与 JDK 容器。Functional 核心只接收业务事实并返回决策，持久化和审计在外壳执行。FullPower 的领域对象通过领域协作接口取得事实并执行自身状态变更，应用服务经独立仓储写回。事务在 Service，写入锁后重鉴权。
 - 中文Javadoc、注解独行、真实CloneFactory；record/final的直接同字段转换使用0.0.2构造器映射并接收返回值；业务组装和跨层依赖例外按AGENTS执行。业务改动先RED再GREEN，真实MySQL验证事务，配置与文档用相应工具验证。
 - UML与源码对应，按指定UML skill交付可编辑源、SVG/PNG并目检；类图并列双策略，顺序图只画差异，共同流程不重复。
 - 当前设计按职责组织，稳定需求ID保留追溯；删除无用历史时核对独有价值、引用及Git可恢复性，有用来源/实测保留。

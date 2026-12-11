@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1705" height="882" viewBox="0 0 1705 882"><defs>
+  <marker id="open" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto"><path d="M1,1 L11,6 L1,11" fill="none" stroke="#223046" stroke-width="1.5"/></marker>
+  <marker id="triangle" markerWidth="14" markerHeight="14" refX="13" refY="7" orient="auto"><path d="M1,1 L13,7 L1,13 Z" fill="white" stroke="#245a93" stroke-width="1.4"/></marker>
+  <marker id="filled" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto"><path d="M1,1 L11,6 L1,11 Z" fill="#223046"/></marker></defs>
+  <rect width="100%" height="100%" fill="white"/><g font-family="Microsoft YaHei,Noto Sans CJK SC,Arial,sans-serif"><text x="28" y="38" font-size="26" text-anchor="start" fill="#223046">FullPower · 角色继承类图</text><text x="28" y="70" font-size="16" text-anchor="start" fill="#223046">角色实例拥有父边及变更规则，仓储和应用服务左右分布。</text><polyline points="828,345 828,277" fill="none" stroke="#245a93" stroke-width="1.7" stroke-dasharray="8 5" marker-end="url(#triangle)"/><polyline points="558,429 465,429" fill="none" stroke="#223046" stroke-width="1.7"  marker-end="url(#open)"/><text x="504" y="420" font-size="16" text-anchor="middle" fill="#223046">roles</text><polyline points="1098,418 1216,418" fill="none" stroke="#223046" stroke-width="1.7" stroke-dasharray="8 5" marker-end="url(#open)"/><polyline points="1440,536 1440,660" fill="none" stroke="#223046" stroke-width="1.7" stroke-dasharray="8 5" marker-end="url(#open)"/><polyline points="1216,496 1157,496 1157,751 1055,751" fill="none" stroke="#223046" stroke-width="1.7" stroke-dasharray="8 5" marker-end="url(#open)"/><rect x="609" y="105" width="438" height="172" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <path d="M609,153H1047 M609,201H1047" stroke="#223046"/>
+  <text x="828" y="137" font-size="21.610169491525426" text-anchor="middle" fill="#223046">«interface» RoleHierarchyUseCase</text>
+  <text x="622" y="181" font-size="18" text-anchor="start" fill="#223046">—</text>
+  <text x="622" y="227" font-size="12.931575643440052" text-anchor="start" fill="#223046">+ replaceParents(header, id, ids): RoleHierarchyResult</text><rect x="558" y="345" width="540" height="174" rx="2" fill="#eef5ff" stroke="#245a93" stroke-width="2.5"/>
+  <path d="M558,393H1098 M558,441H1098" stroke="#223046"/>
+  <text x="828" y="377" font-size="23" text-anchor="middle" fill="#223046">FullPowerRoleHierarchyService</text>
+  <text x="571" y="421" font-size="18" text-anchor="start" fill="#223046">- roles: RoleRepository</text>
+  <text x="571" y="467" font-size="16.133082234777152" text-anchor="start" fill="#223046">+ replaceParents(header, id, ids): RoleHierarchyResult</text><rect x="30" y="345" width="435" height="190" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <path d="M30,393H465 M30,441H465" stroke="#223046"/>
+  <text x="247.5" y="377" font-size="23" text-anchor="middle" fill="#223046">«interface» RoleRepository</text>
+  <text x="43" y="421" font-size="18" text-anchor="start" fill="#223046">—</text>
+  <text x="43" y="467" font-size="16.90781314592807" text-anchor="start" fill="#223046">+ findForInheritance(key): Optional&lt;Role&gt;</text><text x="43" y="495" font-size="18" text-anchor="start" fill="#223046">+ saveParents(change): void</text><rect x="1216" y="297" width="455" height="239" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <path d="M1216,345H1671 M1216,421H1671" stroke="#223046"/>
+  <text x="1443.5" y="329" font-size="23" text-anchor="middle" fill="#223046">Role</text>
+  <text x="1229" y="373" font-size="18" text-anchor="start" fill="#223046">- id: Long</text><text x="1229" y="401" font-size="18" text-anchor="start" fill="#223046">- directParentIds: Set&lt;Long&gt;</text>
+  <text x="1229" y="447" font-size="15.806927044952102" text-anchor="start" fill="#223046">+ inheritFrom(actor, root, ids, catalog): Role</text><text x="1229" y="475" font-size="18" text-anchor="start" fill="#223046">+ parentChange(): ParentChange</text><rect x="560" y="660" width="495" height="171" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <path d="M560,708H1055 M560,756H1055" stroke="#223046"/>
+  <text x="807.5" y="692" font-size="23" text-anchor="middle" fill="#223046">RoleHierarchy</text>
+  <text x="573" y="736" font-size="18" text-anchor="start" fill="#223046">- links: Map&lt;Long, Set&lt;Long&gt;&gt;</text>
+  <text x="573" y="782" font-size="18" text-anchor="start" fill="#223046">~ reaches(parent, roleId): boolean</text><rect x="1216" y="660" width="455" height="190" rx="2" fill="white" stroke="#223046" stroke-width="1.5"/>
+  <path d="M1216,708H1671 M1216,756H1671" stroke="#223046"/>
+  <text x="1443.5" y="692" font-size="23" text-anchor="middle" fill="#223046">«interface» RoleCatalog</text>
+  <text x="1229" y="736" font-size="18" text-anchor="start" fill="#223046">—</text>
+  <text x="1229" y="782" font-size="18" text-anchor="start" fill="#223046">+ select(selection): Set&lt;Role&gt;</text><text x="1229" y="810" font-size="18" text-anchor="start" fill="#223046">+ hierarchy(): RoleHierarchy</text></g></svg>

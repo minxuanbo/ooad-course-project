@@ -1,0 +1,33 @@
+package com.municipal.rbaccore.service.fullpower.domain.repository;
+
+import com.municipal.rbaccore.service.fullpower.domain.collaboration.RoleCatalog;
+import com.municipal.rbaccore.service.fullpower.domain.model.Department;
+import com.municipal.rbaccore.service.fullpower.domain.model.DomainPage;
+import com.municipal.rbaccore.service.fullpower.domain.model.Role;
+import com.municipal.rbaccore.service.fullpower.domain.model.RoleHierarchy;
+import com.municipal.rbaccore.service.fullpower.domain.model.SearchCriteria;
+import java.util.Optional;
+
+/** 共享角色仓储保存定义与直接关联，不在此判断授予范围。 */
+public interface RoleRepository extends RoleCatalog {
+  /** 按ID读取一个角色及完整直接权限。 */
+  Optional<Role> find(Role.Key key);
+
+  /** 为继承写入恢复被维护角色及原有直接父边。 */
+  Optional<Role> findForInheritance(Role.Key key);
+
+  /** 列表仅装配当前页的角色摘要。 */
+  DomainPage<Role> search(SearchCriteria.Roles criteria);
+
+  /** 检查目标部门是否仍有持有人，包括停用员工。 */
+  boolean assignedInDepartment(Department.Key department, Role.Selection selection);
+
+  /** 保存已由领域验证的完整直接父关系。 */
+  void saveParents(RoleHierarchy.ParentChange change);
+
+  /** 只变更目标节点对角色的配置关系。 */
+  void saveDepartmentRule(Role.DepartmentRule rule);
+
+  /** 保存角色的全部允许字段及直接权限。 */
+  Role save(Role role);
+}

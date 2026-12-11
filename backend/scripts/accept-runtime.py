@@ -62,7 +62,8 @@ def prepare():
                 'RBAC_CORE_EMPLOYEE_PASSWORD', 'RBAC_CORE_ADMIN_PASSWORD', 'RBAC_ACCEPTANCE_DATADIR')
     require(all(ENV.get(key) for key in required), '缺少RBAC运行验收必填环境配置，见验收说明')
     strategy = ENV.get('APP_BACKEND_STRATEGY', 'structured')
-    require(strategy in ('structured', 'ddd', 'functional'), 'RBAC运行验收策略只允许 structured、ddd 或 functional')
+    require(strategy in ('structured', 'ddd', 'functional', 'fullpower'),
+            'RBAC 运行验收策略只允许 structured、ddd、functional 或 fullpower')
     # Spring环境可覆盖YAML中的RBAC占位符；JVM环境还可注入-D/agent，必须先拒绝。
     overrides = []
     for key in ENV:

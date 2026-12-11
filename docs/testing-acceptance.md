@@ -17,6 +17,14 @@ Task 1 按 R01–R38 建立需求、等价类用例和源码索引，并按现�
 
 ## 1. 当前状态与证据
 
+### Task 17 · FullPower 满血模型
+
+2026-12-11 在基线 `776684f` 验证 Task 17。JDK 21、每策略独立的本机 MySQL 8.4.8 与回环 Redis 7.0.15 下，使用 `mvn -B -ntp -o -f backend/pom.xml -Djacoco.skip=true -DfailIfNoTests=true test` 分别运行四套后端。审查修订 `d18d5ec` 的 Structured、DDD、Functional、FullPower 各通过 515 项，失败、错误和跳过均为 0。最终源码 `3cd25c2` 仅调整 FullPower 的 API 状态更新冲突转译，FullPower 重跑 515 项全部通过，其他三套不装配该适配器。
+
+最终 FullPower Maven 构建、实际运行的产品 JAR 和最终工作树核对了 971 个输入，JAR 的 701 个生产 class 与完整回归构建一致。产品 JAR 在独立 MySQL 中通过 10 项 HTTP 检查，包含循环拒绝、合法重提、授予后通过及撤权后同一 JWT 的下一请求被拒绝。后端工具通过 10 项 Python 测试。R15、R19、R41、R42 增加聚合白盒测试，R36 核对三个 Java 入口的策略装配与依赖。 [满血模型设计及差异图](backend-design.md#43-fullpower-的聚合与领域协作)
+
+独立产品 JAR 的万人初始化演练因并行打包占用同一 JAR 中断。离线装配与 MySQL 初始化事务以 Maven 回归为证据。验证限于本机，未重新部署、生成 JaCoCo 报告或联调 #94 加密、#95 MongoDB 和 #99 WebFlux/R2DBC。
+
 ### Task 11 · RBAC2 授权约束
 
 2026-12-10 在 `3836da4` 基线上对两种策略运行隔离 MySQL 8.4.8 回归。新增 HTTP 测试在基线以创建入口返回 404 复现缺口。Structured 和 DDD 各通过 479 项完整 Maven 测试，失败、错误和跳过均为 0。两次完整构建与真实浏览器使用的 JAR 的 484 个生产 class 内容一致。完整回归快照之后仅两个分页实现与 R42 对应断言更新，最终 Structured 和 DDD 各重跑 11 项 R42 Maven 测试，失败、错误和跳过均为 0。

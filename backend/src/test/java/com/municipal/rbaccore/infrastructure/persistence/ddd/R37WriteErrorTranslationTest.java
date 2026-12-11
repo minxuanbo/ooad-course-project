@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.infrastructure.persistence.ddd;
 
+import com.municipal.rbaccore.infrastructure.persistence.repository.JpaWriteErrors;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.municipal.rbaccore.service.port.error.BusinessException;
