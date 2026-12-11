@@ -9,7 +9,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from initialize_course_integration import (course_bindings_sql, manifest, plan_initialization,
-                                           protected_snapshot, publish_rbac, rbac_initialization_sql, sql_text)
+                                           protected_snapshot, publish_rbac, rbac_initialization_sql,
+                                           require_no_role_constraints, sql_text)
 from personnel_protection import PersonnelProtection
 
 
@@ -94,6 +95,7 @@ def initialize(rbac, course, configuration, catalog, apply=False, operations=Non
                           + ','.join(sql_text(code) for code in plan['role_codes'].values()) + ');')[0]['count']
     if conflicts:
         raise ValueError('COURSE_CATALOG_ALREADY_PRESENT')
+    require_no_role_constraints(rbac)
     teachers = course.rows("SELECT JSON_OBJECT('id',id,'user_id',user_id,'no',employee_no,'deleted',deleted_at IS NOT NULL) FROM teacher;")
     students = course.rows("SELECT JSON_OBJECT('id',id,'user_id',user_id,'no',student_no,'status',status) FROM student;")
     course_sql, report = reconcile_bindings(plan, teachers, students)

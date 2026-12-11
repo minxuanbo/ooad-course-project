@@ -40,6 +40,15 @@ class R38AcceptanceEnvironmentTest(AcceptanceEnvironmentFixture, unittest.TestCa
             self.assertNotIn('SERVER_PORT', PROBE.JAVA_ENV)
             self.assertNotIn('rbac_core_db_url', PROBE.JAVA_ENV)
 
+    def test_tc_r38_audit_acceptance_requires_direct_private_replica_set(self):
+        """审计验收拒绝会发现其他主机的连接，前置检查不会写入任何数据库。"""
+        uri = 'mongodb://127.0.0.1:27027/rbac_audit?replicaSet=rbac-audit'
+        with patch.object(PROBE, 'ENV', dict(self.environment(), RBAC_AUDIT_MONGO_URI=uri)), \
+                patch.object(PROBE, 'sql') as database:
+            with self.assertRaisesRegex(RuntimeError, 'MongoDB'):
+                PROBE.prepare()
+            database.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

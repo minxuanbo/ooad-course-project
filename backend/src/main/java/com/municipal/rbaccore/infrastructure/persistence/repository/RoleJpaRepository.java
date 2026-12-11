@@ -42,6 +42,18 @@ public interface RoleJpaRepository
       "select distinct r from RoleEntity r join fetch r.parents")
   java.util.List<RoleEntity> inheritanceRoots();
 
+  /** 在同一授权快照装载候选所依赖的完整直接权限集合。 */
+  @org.springframework.data.jpa.repository.Query(
+      "select distinct r from RoleEntity r left join fetch r.permissions")
+  java.util.List<RoleEntity> rolesForPermissionVerification();
+
+  /** 在筛选和计数前检查直接集合，含按关联条件被过滤的角色。 */
+  default void verifyCandidatePermissions() {
+    for (RoleEntity role : rolesForPermissionVerification()) {
+      role.getPermissions();
+    }
+  }
+
   /** 使用和唯一索引相同的列比较语义，避免Java大小写规则与MySQL分歧。 */
   boolean existsByCode(String code);
 }

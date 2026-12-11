@@ -1,6 +1,7 @@
 package com.municipal.rbaccore.infrastructure.cache;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
 import com.municipal.rbaccore.service.port.cache.CacheNames;
 import com.municipal.rbaccore.service.port.auth.IdentityResult;
@@ -28,6 +29,7 @@ public class CacheConfiguration {
       StringRedisTemplate redis,
       ObjectMapper mapper,
       MeterRegistry meters,
+      PersonnelProtection protection,
       @Value("${app.cache.ttl-seconds:60}")
           long ttlSeconds,
       @Value("${app.cache.namespace:rbac}")
@@ -44,7 +46,8 @@ public class CacheConfiguration {
             EffectivePermissionsResult.class,
             CacheNames.APPLICATION_IDENTITY,
             ApplicationIdentityResult.class),
-        meters);
+        meters,
+        protection);
   }
 
   /** 未开启缓存或测试默认配置下，注解照常存在但读写不落存储。 */

@@ -33,6 +33,8 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.NumberUtils;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -56,8 +58,9 @@ public class ManagementPreflight implements HandlerInterceptor {
   private final RoleConstraintUseCase constraints;
   private final AuditWriter audit;
 
-  /** 只处理服务端标记的管理方法，保留已识别请求恰好一条拒绝日志。 */
+  /** 入口鉴权在同一快照读取签名与成员，真实写入另开事务并在根锁后重鉴权。 */
   @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public boolean preHandle(
       HttpServletRequest request, HttpServletResponse response, Object handler) {
     if (!(handler instanceof HandlerMethod method)

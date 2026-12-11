@@ -6,7 +6,7 @@
 
 ## 1. 共用HTTP约定
 
-RBAC管理端成功/失败包含code、message、data、requestId；成功code=OK，失败data=null。各操作的成功状态见 OpenAPI。204 响应无响应体，管理端退出返回 200/data=null。可信用户ID、权限、范围由服务端读取，不接受客户端actor/admin/scope字段。请求JSON类型严格，未知字段拒绝；DTO与VO分开，人员管理目录的电话号码与职位以只读字段返回。响应保护口令哈希、JPA 关系和原始导入资料。
+RBAC管理端成功/失败包含code、message、data、requestId；成功code=OK，失败data=null。各操作的成功状态见 OpenAPI。204 响应无响应体，管理端退出返回 200/data=null。可信用户ID、权限、范围由服务端读取，不接受客户端actor/admin/scope字段。请求JSON类型严格，未知字段拒绝；DTO与VO分开，人员管理目录的电话号码与职位以只读字段返回。响应保护口令哈希、JPA 关系和原始导入资料。人员姓名按授权范围解密匹配，角色筛选在已验签的关联上计算；这两种查询在业务校验后分页，数据库内没有明文姓名索引。
 
 不存在的端点返回404 ENDPOINT_NOT_FOUND；路径存在但HTTP方法不支持返回405 METHOD_NOT_ALLOWED，与业务对象不存在的404 RESOURCE_NOT_FOUND区分。部门父子类型错误为400 DEPARTMENT_TYPE_INVALID；删除根、删除非空节点及同级重名分别为409 DEPARTMENT_ROOT_REQUIRED、DEPARTMENT_NOT_EMPTY、DEPARTMENT_NAME_CONFLICT。以上均属于OpenAPI的Error.code枚举并保留requestId；离线导入/首次授权命令的错误不冒充HTTP接口契约。
 
@@ -34,7 +34,7 @@ account/password是一个入口，工号或手机号定位唯一用户，共用�
 
 ### 2.2 实际API与部门树
 
-GET /api/users在取得该实际API权限后查询全组织。departmentId、roleId、q和enabled采用AND组合。departmentScope默认SUBTREE；DIRECT必须同时指定departmentId且仅查该节点直属人员。指定未知或已删除部门返回404。roleId按保存的人员—角色关系过滤，停用角色仍保留成员，未知角色返回200空页。数据库使用同一谓词计数、分页，单一角色关联不重复返回多角色人员。
+GET /api/users在取得该实际API权限后查询全组织。departmentId、roleId、q和enabled采用AND组合。departmentScope默认SUBTREE；DIRECT必须同时指定departmentId且仅查该节点直属人员。指定未知或已删除部门返回404。roleId按保存的人员—角色关系过滤，停用角色仍保留成员，未知角色返回200空页。常规目录由数据库按同一条件计数、分页。姓名搜索与角色筛选在授权范围内解密或验签后使用同一结果计数和分页，人员不重复。
 
 默认列表按初始化来源（import_sources 的 BOOTSTRAP 记录）识别独立管理员，不按自定义工号判断，在数据库分页前把该管理员置于首位，其余人员维持 id 稳定升序。管理员在当前筛选结果内才置顶，筛选排除时不插回，翻页不重复。
 

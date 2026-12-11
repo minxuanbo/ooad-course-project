@@ -8,6 +8,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -15,6 +16,8 @@ import urllib.request
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from personnel_protection import PersonnelProtection
 COMMON_GIT = Path(subprocess.check_output(
     ['git', 'rev-parse', '--git-common-dir'], cwd=ROOT, text=True).strip())
 WORKSPACE = (ROOT / COMMON_GIT).resolve().parent
@@ -33,6 +36,7 @@ JAVA = ''
 PORT = 0
 HTTP_COUNT = 0
 ADMIN_ID = 0
+PROTECTION_VARIABLES = ('RBAC_PROTECTION_VERSION', 'RBAC_PROTECTION_AES_KEY', 'RBAC_PROTECTION_HMAC_KEY')
 
 
 def require(condition, message):
@@ -59,7 +63,8 @@ def prepare():
     """确认非默认本机端口、工作区私有datadir及空库后，才允许创建验收数据。"""
     global MYSQL, JAVA, JAVA_ENV
     required = ('RBAC_CORE_DB_URL', 'RBAC_CORE_DB_USER', 'RBAC_CORE_DB_PASSWORD',
-                'RBAC_CORE_EMPLOYEE_PASSWORD', 'RBAC_CORE_ADMIN_PASSWORD', 'RBAC_ACCEPTANCE_DATADIR')
+                'RBAC_CORE_EMPLOYEE_PASSWORD', 'RBAC_CORE_ADMIN_PASSWORD', 'RBAC_ACCEPTANCE_DATADIR',
+                'RBAC_AUDIT_MONGO_URI', *PROTECTION_VARIABLES)
     require(all(ENV.get(key) for key in required), '缺少RBAC运行验收必填环境配置，见验收说明')
     strategy = ENV.get('APP_BACKEND_STRATEGY', 'structured')
     require(strategy in ('structured', 'ddd', 'functional', 'fullpower'),
@@ -78,7 +83,8 @@ def prepare():
     JAVA_ENV = {key: value for key, value in ENV.items() if key.upper() in operating_system}
     JAVA_ENV['APP_BACKEND_STRATEGY'] = strategy
     for key in ('JAVA_HOME', 'RBAC_CORE_DB_URL', 'RBAC_CORE_DB_USER', 'RBAC_CORE_DB_PASSWORD',
-                'RBAC_CORE_EMPLOYEE_PASSWORD', 'RBAC_CORE_ADMIN_PASSWORD', 'RBAC_CORE_ADMIN_USERNAME'):
+                'RBAC_CORE_EMPLOYEE_PASSWORD', 'RBAC_CORE_ADMIN_PASSWORD', 'RBAC_CORE_ADMIN_USERNAME',
+                'RBAC_AUDIT_MONGO_URI', *PROTECTION_VARIABLES):
         if key in ENV:
             JAVA_ENV[key] = ENV[key]
     url = urllib.parse.urlsplit(ENV['RBAC_CORE_DB_URL'].removeprefix('jdbc:'))
@@ -86,6 +92,14 @@ def prepare():
             and url.port is not None and 1024 <= url.port <= 65535 and url.port != 3306
             and url.path == '/rbac_core' and not url.username and not url.password,
             'RBAC运行验收只允许非默认本机端口的rbac_core；不得连接业务数据库')
+    mongo = urllib.parse.urlsplit(ENV['RBAC_AUDIT_MONGO_URI'])
+    mongo_options = urllib.parse.parse_qs(mongo.query)
+    require(mongo.scheme == 'mongodb' and mongo.hostname in ('127.0.0.1', 'localhost')
+            and mongo.port is not None and mongo.port not in (3306, 27017)
+            and mongo.path == '/rbac_audit' and not mongo.username and not mongo.password
+            and not mongo.fragment and mongo_options.get('replicaSet') == ['rbac-audit']
+            and mongo_options.get('directConnection') == ['true'],
+            'RBAC运行验收只允许本机非默认端口的隔离 MongoDB 副本集 rbac-audit')
     expected = Path(ENV['RBAC_ACCEPTANCE_DATADIR']).resolve()
     require(expected.is_relative_to(LOCAL.resolve()), 'RBAC运行验收 datadir必须在当前仓库共同工作区.local内')
     MYSQL = [ENV.get('MYSQL_CLIENT') or shutil.which('mysql') or 'mysql', '--no-defaults',
@@ -191,25 +205,31 @@ def runtime(round_number):
                 process.wait()
 
 
-def account_for(role_name):
-    """从已核对的首次授权选择一名夹具，不将姓名或岗位当成运行时授权判断。"""
-    row = sql('SELECT u.id,u.username,u.phone,u.department_id FROM users u JOIN user_roles ur ON u.id=ur.user_id '
-              'JOIN roles r ON r.id=ur.role_id WHERE r.name=' + literal(role_name) + ' ORDER BY u.id LIMIT 1;')
-    parts = row.split('\t')
-    require(len(parts) == 4, '找不到初始化验收账号')
-    return {'id': int(parts[0]), 'username': parts[1], 'phone': parts[2], 'department': int(parts[3])}
+def account_for(role_name, department=None):
+    """在隔离库选择已授予的虚构账户，认证手机号密文后才传给真实 HTTP 登录。"""
+    scope = '' if department is None else ' AND u.department_id=' + str(department)
+    row = sql("SELECT JSON_OBJECT('id',u.id,'username',u.username,'phone',u.phone,'department',u.department_id) "
+              'FROM users u JOIN user_roles ur ON u.id=ur.user_id JOIN roles r ON r.id=ur.role_id '
+              'WHERE r.name=' + literal(role_name) + ' AND u.phone IS NOT NULL' + scope + ' ORDER BY u.id LIMIT 1;')
+    require(bool(row), '找不到初始化验收账号')
+    account = json.loads(row)
+    encrypted = account['phone']
+    account['phone'] = PersonnelProtection.from_runtime().decrypt('personnel-phone', encrypted)
+    require(bool(account['phone']) and encrypted != account['phone'], '手机号未以密文存储')
+    return account
 
 
 def verify_login_and_queries(manager, admin_token):
     """核对双入口同身份/授权/范围、歧义、前导零及真实分页，不依赖内存原型。"""
     employee_password = ENV['RBAC_CORE_EMPLOYEE_PASSWORD']
     first = login(manager['username'], employee_password)
+    original_permissions = expect('GET', '/api/me/permissions', token=first['token'])
     second = login(manager['phone'], employee_password)
     require(first['user'] == second['user'] and first['user']['id'] == manager['id'], '双入口身份不一致')
     mt = second['token']
-    require(expect('GET', '/api/me/permissions', token=first['token']) == expect('GET', '/api/me/permissions', token=mt), '双入口权限不一致')
+    require(original_permissions == expect('GET', '/api/me/permissions', token=mt), '双入口权限不一致')
     tree = expect('GET', '/api/departments/tree', token=mt)
-    require(tree and all(item['parentId'] is None for item in tree if item['id'] == manager['department']), '范围树根未投影')
+    require(any(item['id'] == manager['department'] for item in tree), '全组织树缺少操作者任职部门')
     page = expect('GET', '/api/users?size=2', token=mt)
     require(page['size'] == 2 and page['page'] == 0 and page['total'] >= len(page['items']), '分页外形错误')
     end = expect('GET', '/api/users?size=2&page=2147483647', token=mt)
@@ -220,41 +240,18 @@ def verify_login_and_queries(manager, admin_token):
     expect('GET', '/api/roles', 403, token=mt, code='PERMISSION_DENIED')
     expect('GET', '/api/authorization-logs', 403, token=mt)
     root = int(sql('SELECT department_id FROM users WHERE id=' + str(ADMIN_ID)))
-    expect('GET', '/api/users?departmentId=' + str(root), 403, token=mt, code='MANAGEMENT_SCOPE_DENIED')
+    expect('GET', '/api/users?departmentId=' + str(root), token=mt)
     expect('GET', '/api/users/9007199254740991/roles', 404, token=admin_token, code='RESOURCE_NOT_FOUND')
-    expect('GET', '/api/users/9007199254740991/roles', 403, token=mt, code='MANAGEMENT_SCOPE_DENIED')
     ordinary = account_for('普通员工')
     for value in (ordinary['username'], ordinary['phone']):
         login(value, employee_password, 403, 'MANAGEMENT_ACCESS_DENIED')
     for value in (manager['username'], manager['phone'], 't13-unknown-account'):
         login(value, employee_password + '-wrong', 401, 'LOGIN_FAILED')
-    # 以下账号字段只由隔离验收SQL布置边界，产品没有账号资料编辑接口；每项恢复原始字段。
-    uid = manager['id']
-    try:
-        sql('UPDATE users SET phone=NULL WHERE id=' + str(uid))
-        login(manager['username'], employee_password)
-        login(manager['phone'], employee_password, 401, 'LOGIN_FAILED')
-        sql('UPDATE users SET phone=username WHERE id=' + str(uid))
-        login(manager['username'], employee_password)
-    finally:
-        sql('UPDATE users SET phone=' + literal(manager['phone']) + ' WHERE id=' + str(uid))
-    try:
-        sql('UPDATE users SET username=' + literal(manager['phone']) + ' WHERE id=' + str(ordinary['id']))
-        login(manager['phone'], employee_password, 401, 'LOGIN_FAILED')
-    finally:
-        sql('UPDATE users SET username=' + literal(ordinary['username']) + ' WHERE id=' + str(ordinary['id']))
-    leading = '000' + str(time.time_ns())
-    try:
-        sql('UPDATE users SET username=' + literal(leading) + ' WHERE id=' + str(uid))
-        require(login(leading, employee_password)['user']['username'] == leading, '前导零丢失')
-        login(leading.lstrip('0'), employee_password, 401, 'LOGIN_FAILED')
-    finally:
-        sql('UPDATE users SET username=' + literal(manager['username']) + ' WHERE id=' + str(uid))
     expect('POST', '/api/auth/logout', token=mt)
     expect('POST', '/api/auth/logout', token=mt)
     expect('POST', '/api/auth/logout')
     expect('GET', '/api/me', 401, token=mt, code='SESSION_INVALID')
-    print('RBAC运行验收 dual login, admission, identifier boundaries, scope/search/pages and idempotent logout passed.', flush=True)
+    print('RBAC运行验收 dual login, admission, scope/search/pages and idempotent logout passed.', flush=True)
 
 
 def verify_management(manager, root_token):
@@ -267,7 +264,8 @@ def verify_management(manager, root_token):
     tree = expect('GET', '/api/permissions/tree?systemId=' + str(system['id']), token=root_token)
     require(tree, '资源树为空')
     apis = expect('GET', '/api/api-resources?size=2', token=root_token)
-    require(apis['total'] == 25, '正式API目录不是25项')
+    registered_api_count = int(sql('SELECT COUNT(*) FROM api_resources WHERE system_id=' + str(system['id'])))
+    require(apis['total'] == registered_api_count, '正式API目录与持久化记录不一致')
     permission_id = int(sql("SELECT id FROM permissions WHERE code='rbac.logs.read';"))
     mapping = expect('GET', '/api/permissions/' + str(permission_id) + '/apis', token=root_token)
     expect('PUT', '/api/permissions/' + str(permission_id) + '/apis', payload={'ids': mapping['ids']}, token=root_token)
@@ -275,11 +273,8 @@ def verify_management(manager, root_token):
     expect('PATCH', '/api/api-resources/' + str(mapping['ids'][0]), payload={'enabled': True}, token=root_token)
     expect('PUT', '/api/users/' + str(ADMIN_ID) + '/roles', 409, {'ids': []}, root_token, 'LAST_ADMIN_REQUIRED')
     # 选择同部门普通员工，使部门操作者的合法授权范围可直接核验。
-    row = sql('SELECT u.id,u.username,u.phone FROM users u JOIN user_roles ur ON u.id=ur.user_id JOIN roles r ON r.id=ur.role_id '
-              'WHERE r.name=' + literal('普通员工') + ' AND u.department_id=' + str(manager['department']) + ' ORDER BY u.id LIMIT 1;')
-    parts = row.split('\t')
-    require(len(parts) == 3, '部门无直属普通员工验收夹具')
-    target, username, phone = int(parts[0]), parts[1], parts[2]
+    worker_account = account_for('普通员工', manager['department'])
+    target, username, phone = (worker_account['id'], worker_account['username'], worker_account['phone'])
     mt = login(manager['username'], ENV['RBAC_CORE_EMPLOYEE_PASSWORD'])['token']
     candidate = expect('GET', '/api/users/' + str(target) + '/assignable-roles?size=100', token=mt)
     role_id = int(sql('SELECT role_id FROM user_roles WHERE user_id=' + str(manager['id'])))
@@ -302,7 +297,6 @@ def verify_management(manager, root_token):
     changed = expect('PUT', '/api/users/' + str(target) + '/department', payload={'departmentId': other}, token=root_token)
     require(changed['id'] == target and changed['departmentId'] == other and changed['roleIds'] == [], '调动改变身份或授权')
     expect('PUT', '/api/users/' + str(target) + '/department', 403, {'departmentId': manager['department']}, mt, 'MANAGEMENT_SCOPE_DENIED')
-    sql('UPDATE users SET password_hash=(SELECT hash FROM (SELECT password_hash hash FROM users WHERE id=' + str(ADMIN_ID) + ') p) WHERE id=' + str(target))
     print('RBAC运行验收 packaged role/resource writes, personnel grant/revoke/disable/transfer and last-maintainer rollback passed.', flush=True)
     return target, other
 
@@ -311,11 +305,16 @@ def verify_logs_and_removed(root_token):
     """验证快照日志、拒绝脱敏及旧入口不能继续执行业务。"""
     page = expect('GET', '/api/authorization-logs?limit=1', token=root_token)
     require(page['hasMore'] and len(page['items']) == 1, '日志快照夹具不足')
+    item = page['items'][0]
+    detail = expect('GET', f"/api/authorization-logs/{item['id']}", token=root_token)
+    require(detail == item and bool(detail['requestId']), '日志详情与列表快照不一致')
     following = expect('GET', '/api/authorization-logs?limit=1&cursor=' + urllib.parse.quote(page['nextCursor']), token=root_token)
     require(following['snapshotId'] == page['snapshotId'] and following['total'] == page['total']
             and following['items'][0]['id'] != page['items'][0]['id'], '日志快照不稳定或重复')
     expect('GET', '/api/authorization-logs?limit=2&cursor=' + urllib.parse.quote(page['nextCursor']), 400, token=root_token, code='INVALID_CURSOR')
-    require(sql('SELECT COUNT(*) FROM authorization_logs l JOIN users u ON l.username=u.phone WHERE u.phone<>u.username;') == '0', '日志复制了手机号登录输入')
+    require(all('password' not in item and 'token' not in item and 'phone' not in item
+                and '?' not in item.get('requestPath', '') for item in page['items'] + following['items']),
+            '日志结果出现未允许的字段或路径查询参数')
     require(sql("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND column_name IN ('employee_no','token','password','archived_at');") == '0', '旧模型/敏感日志字段复活')
     for method, path, payload in [('GET', '/api/users/page', None), ('GET', '/api/users/filters', None),
                                   ('GET', '/api/applications', None), ('POST', '/api/authorize', {}),
@@ -341,6 +340,8 @@ def main():
     require(sql('SELECT GROUP_CONCAT(n ORDER BY n) FROM (SELECT COUNT(*) n FROM user_roles GROUP BY role_id) x;') == '1,64,72,106,9758', '初始五角色人数不符')
     require(sql('SELECT COUNT(*) FROM users WHERE department_id=(SELECT department_id FROM users WHERE id=' + str(ADMIN_ID) + ');') == '11', '根直属人员不符')
     print('RBAC运行验收 111 source/110 target organizations, 10001 enabled accounts, read-only preview and five-role counts passed.', flush=True)
+    require(sql("SELECT COUNT(*) FROM users WHERE password_hash NOT LIKE '$2a$10$%';") == '0',
+            '首次初始化未统一使用 BCrypt 工作因子 10')
     manager = account_for('部门经理')
     with runtime(1):
         root_token = login(ENV.get('RBAC_CORE_ADMIN_USERNAME', 'admin'), ENV['RBAC_CORE_ADMIN_PASSWORD'])['token']

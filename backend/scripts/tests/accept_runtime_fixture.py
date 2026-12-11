@@ -1,5 +1,6 @@
 """验收工具的错库配置前置保护；不连接或模拟业务数据库行为。"""
 
+import base64
 import importlib.util
 from pathlib import Path
 
@@ -17,4 +18,8 @@ class AcceptanceEnvironmentFixture:
         return {'RBAC_CORE_DB_URL': 'jdbc:mysql://127.0.0.1:3321/rbac_core',
                 'RBAC_CORE_DB_USER': 'unused', 'RBAC_CORE_DB_PASSWORD': 'unused',
                 'RBAC_CORE_EMPLOYEE_PASSWORD': 'unused', 'RBAC_CORE_ADMIN_PASSWORD': 'unused',
+                'RBAC_AUDIT_MONGO_URI': 'mongodb://127.0.0.1:27027/rbac_audit?replicaSet=rbac-audit&directConnection=true',
+                'RBAC_PROTECTION_VERSION': 'unit',
+                'RBAC_PROTECTION_AES_KEY': base64.b64encode(bytes(32)).decode('ascii'),
+                'RBAC_PROTECTION_HMAC_KEY': base64.b64encode(bytes([1]) * 32).decode('ascii'),
                 'RBAC_ACCEPTANCE_DATADIR': str(PROBE.LOCAL / 'unit-only-no-database')}

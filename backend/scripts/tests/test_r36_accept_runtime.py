@@ -20,6 +20,8 @@ class R36AcceptanceEnvironmentTest(AcceptanceEnvironmentFixture, unittest.TestCa
                 with self.assertRaisesRegex(RuntimeError, '私有实例核实入口'):
                     PROBE.prepare()
                 self.assertEqual(PROBE.JAVA_ENV.get('APP_BACKEND_STRATEGY'), strategy)
+                for name in PROBE.PROTECTION_VARIABLES:
+                    self.assertEqual(PROBE.JAVA_ENV[name], self.environment()[name])
 
     def test_tc_r36_unknown_strategy_fails_before_database_contact(self):
         """错误策略应在建表和导入之前拒绝，不能给出默认策略的成功报告。"""

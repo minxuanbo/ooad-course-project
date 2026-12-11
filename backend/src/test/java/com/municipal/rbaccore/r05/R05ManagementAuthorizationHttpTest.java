@@ -81,6 +81,7 @@ class R05ManagementAuthorizationHttpTest extends ManagementHttpFixture {
           "INSERT IGNORE INTO user_roles(user_id,role_id) VALUES(?,?)",
           departmentManagerId,
           roleId);
+      fixtureData().userRoles(departmentManagerId);
       jdbc.update("UPDATE roles SET name='部门经理' WHERE id=?", roleId);
     }
   }
