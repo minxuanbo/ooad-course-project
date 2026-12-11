@@ -2916,6 +2916,16 @@
               }
             }
           },
+          "500": {
+            "description": "人员或授权完整性校验失败等内部错误，requestId 可追踪",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "AUDIT_STORAGE_UNAVAILABLE",
             "content": {
@@ -6630,6 +6640,8 @@
               "LAST_ADMIN_REQUIRED",
               "INTERNAL_ERROR",
               "PERSONNEL_DATA_INVALID",
+              "AUDIT_LOG_NOT_FOUND",
+              "AUDIT_STORAGE_UNAVAILABLE",
               "APPLICATION_ACCESS_DENIED",
               "IDENTITY_USER_NOT_FOUND",
               "IDENTITY_DEPARTMENT_NOT_FOUND",
@@ -7154,32 +7166,6 @@
           "requestId"
         ]
       },
-      "LogEntryVOResponse": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string",
-            "const": "OK"
-          },
-          "message": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/LogEntryVO"
-          },
-          "requestId": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "data",
-          "requestId"
-        ]
-      },
       "LogPageVOResponse": {
         "type": "object",
         "additionalProperties": false,
@@ -7193,6 +7179,32 @@
           },
           "data": {
             "$ref": "#/components/schemas/LogPageVO"
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "requestId"
+        ]
+      },
+      "LogEntryVOResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "OK"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/LogEntryVO"
           },
           "requestId": {
             "type": "string",

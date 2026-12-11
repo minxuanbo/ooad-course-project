@@ -1281,7 +1281,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "RBAC_CONSTRAINT_VIOLATION" | "USER_ROLES_CHANGED" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "PERSONNEL_DATA_INVALID" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_CONFIRMATION_REQUIRED" | "ONBOARDING_INVALID";
+            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "RBAC_CONSTRAINT_VIOLATION" | "USER_ROLES_CHANGED" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "PERSONNEL_DATA_INVALID" | "AUDIT_LOG_NOT_FOUND" | "AUDIT_STORAGE_UNAVAILABLE" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_CONFIRMATION_REQUIRED" | "ONBOARDING_INVALID";
             /** @description 安全的中文业务提示，不回显内部异常或秘密 */
             message: string;
             data: null;
@@ -1420,18 +1420,18 @@ export interface components {
             data: components["schemas"]["ApiPageVO"];
             requestId: string;
         };
-        LogEntryVOResponse: {
-            /** @constant */
-            code: "OK";
-            message: string;
-            data: components["schemas"]["LogEntryVO"];
-            requestId: string;
-        };
         LogPageVOResponse: {
             /** @constant */
             code: "OK";
             message: string;
             data: components["schemas"]["LogPageVO"];
+            requestId: string;
+        };
+        LogEntryVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["LogEntryVO"];
             requestId: string;
         };
         PermissionListResponse: {
@@ -4106,6 +4106,15 @@ export interface operations {
             };
             /** @description AUDIT_LOG_NOT_FOUND */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 人员或授权完整性校验失败等内部错误，requestId 可追踪 */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

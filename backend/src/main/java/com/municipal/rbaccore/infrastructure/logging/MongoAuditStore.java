@@ -16,12 +16,14 @@ import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataRetrievalFailureException;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Direction;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.MongoOperations;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.index.IndexOperations;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Component;
 
@@ -90,10 +92,19 @@ public class MongoAuditStore {
       indexes.createIndex(new Index().on(field, Direction.ASC).on("id", Direction.DESC));
     }
     indexes.createIndex(new Index().on("requestId", Direction.ASC));
-    mongo.upsert(
-        query(where("_id").is(AUDIT_SEQUENCE)),
-        new Update().setOnInsert(LAST_ID, 0L),
-        SEQUENCES);
+    // 先读取最新事件，再查只增不减的序号，避免把并发正常提交误判成恢复故障。
+    Query tail = new Query().with(Sort.by(Direction.DESC, "id"));
+    tail.fields().include("id");
+    AuthorizationLogDocument latest = mongo.findOne(tail, AuthorizationLogDocument.class);
+    Document counter = mongo.findById(AUDIT_SEQUENCE, Document.class, SEQUENCES);
+    if (latest != null && (counter == null || sequence(counter) < latest.getId())) {
+      throw new DataRetrievalFailureException("现有审计事件缺少对应的提交序号");
+    }
+    if (counter == null) {
+      mongo.upsert(query(where("_id").is(AUDIT_SEQUENCE)), new Update().setOnInsert(LAST_ID, 0L), SEQUENCES);
+    } else {
+      sequence(counter);
+    }
     initialized = true;
   }
 

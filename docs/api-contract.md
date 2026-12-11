@@ -1,6 +1,6 @@
 # API业务约束与接口阅读说明
 
-版本 1.15.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 45 项 RBAC 操作和 8 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
+版本 1.16.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 46 项 RBAC 操作和 8 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
 
 管理协议包含授予级别、人员目标保护、部门增删改名、公司总览及只读职位/角色摘要。GET /me增加最新实际routes、managementLevel、globalScope和departmentName，前端按路由能力与范围显示入口，不额外查询日志来探测权限。
 
@@ -55,7 +55,6 @@ RBAC 首次授权为各菜单保存下列基础读取映射。
 | 部门管理 | `GET /api/departments` |
 | 角色与权限 | `GET /api/roles` |
 | 应用管理 | `GET /api/systems`、`GET /api/systems/page` |
-| 最小鉴权日志 | `GET /api/authorization-logs`、`GET /api/authorization-logs/{id}`，两项分别授权 |
 | 资源与 API | `GET /api/permissions/tree`、`GET /api/api-resources` |
 | 鉴权日志 | `GET /api/authorization-logs` |
 
@@ -125,7 +124,7 @@ LOGIN_SUCCESS/LOGIN_FAILED表示RBAC凭据及应用准入结果。课程系统�
 
 页面显示和筛选输入按北京时间处理，前端转换后仍提交上述UTC边界；接口occurredAt继续返回UTC ISO-8601，不因展示时区修改数据库时间、Instant时钟或JWT时效。实际发布与Java日志时间核对见[发布验证](history/verification/release-evidence.md#release-20261123)，本机修正过程见[时间记录](history/verification/release-evidence.md#beijing-time-and-service-cleanup)。
 
-上述最大 ID 表示已提交日志的稳定前缀。生产写入统一经 `JpaAuditWriter`：在独立事务中先锁定稳定 RBAC 系统目录行，再分配日志 ID 并提交，防止较大 ID 抢先提交、较小 ID 随后污染旧快照。新增日志写入入口也必须沿用该追加协议，不能直接调用日志仓储绕过协调。接口字段、筛选和游标形式保持不变。
+最大 ID 表示已提交日志的稳定前缀。生产写入统一经 `MongoAuditWriter`。MongoDB 事务更新提交序号并插入事件，防止较大 ID 抢先提交。若历史日志存在但序号不可用，返回存储故障，保留既有记录。
 
 clientIp沿过滤器→最小安全事件→持久化→Result/VO完整传递；登录、匿名拒绝、预检拒绝和管理AOP均记录同一经核实来源。仅接受IP字面量，单值X-Forwarded-For仅在连接方属于显式可信CIDR时采用；默认只记连接对端。Nginx必须覆盖客户端转发头，接入服务按请求上下文传递，避免并发串用。历史/后台无来源为null；服务端业务调用若没有可信最终客户端信息，只记服务来源，不推断用户公网地址。日志权限、事件语义和游标条件不变。
 
@@ -224,7 +223,8 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 资源与映射 | `PATCH /api/api-resources/{id}` | 启停API资源 | ApiPatchDTO | ApiVO |
 | 资源与映射 | `GET /api/permissions/{id}/apis` | 完整已保存API映射 | 路径/query/无body，见规范 | PermissionApisVO |
 | 资源与映射 | `PUT /api/permissions/{id}/apis` | 整体替换权限API映射 | IdsDTO | PermissionApisVO |
-| 鉴权日志 | `GET /api/authorization-logs` | 最小鉴权日志快照查询 | 路径/query/无body，见规范 | LogPageVO |
+| 鉴权日志 | `GET /api/authorization-logs` | 最小鉴权日志快照查询 | 查询条件见规范 | LogPageVO |
+| 鉴权日志 | `GET /api/authorization-logs/{id}` | 独立授权的单条事件详情 | 日志 ID | LogEntryVO |
 
 正式Vue初始展示RBAC和课程。后续可在应用管理登记第三个应用，停用时进入应用配置维护资源和授权，保存后启用。RBAC本身沿用资源与API页，课程业务界面继续使用老师原始前端。页面、状态和原型边界见[前端设计](frontend-design.md)。
 

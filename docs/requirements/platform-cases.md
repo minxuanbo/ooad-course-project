@@ -81,6 +81,6 @@
 
 ## 已有覆盖与缺口
 
-现有自动化检查覆盖初始化、审计日志、事务回滚和根锁等待后的重新鉴权。审计默认批量、1 和 500 两端、空集、组合筛选、末页、游标绑定及签名修改通过真实 HTTP 断言。并行提交时序另由 MySQL 组件测试验证。逐入口 MySQL 会话隔离仍待专项测量。 [R29 日志查询 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditSearchHttpTest.java) · [测试与验收](../testing-acceptance.md)
+现有自动化检查覆盖初始化、审计日志、事务回滚和根锁等待后的重新鉴权。审计默认批量、1 和 500 两端、空集、组合筛选、末页、游标绑定及签名修改通过真实 HTTP 断言。并行提交时序由真实 MongoDB 组件测试验证。逐入口 MySQL 会话隔离仍待专项测量。 [R29 日志查询 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditSearchHttpTest.java) · [测试与验收](../testing-acceptance.md)
 
 [R27 审计写入 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r27/R27AuditRecordingHttpTest.java) · [R34 真实 MySQL 导入](../../backend/src/test/java/com/municipal/rbaccore/r34/R34ImportJpaContractTest.java) · [R36 策略装配](../../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [R37 事务与回滚](../../backend/src/test/java/com/municipal/rbaccore/r37/R37JpaTransactionBoundaryTest.java)

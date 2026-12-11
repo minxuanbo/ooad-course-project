@@ -5,7 +5,7 @@
 | [openapi.yaml](openapi.yaml) | OpenAPI3.1主文件；53个操作、41个路径、107个Schema |
 | [openapi.json](openapi.json) | 同一规范的JSON派生文件，不独立手改 |
 | [业务约束](../docs/api-contract.md) | 共享授权、范围、错误顺序、完整K、原子性及日志快照 |
-| [页面对照](../docs/api-contract.md#api-map) | 45项管理操作及8项统一身份鉴权操作索引 |
+| [页面对照](../docs/api-contract.md#api-map) | 46 项管理操作及8项统一身份鉴权操作索引 |
 
 机器契约与业务说明分开维护；身份协议由RBAC实现，课程业务由课程系统实现。规范覆盖structured/ddd两种实现共同遵守的HTTP行为；x-initial-permission-code仅说明初始映射，不要求固定权限code才能调用API；x-maintenance-member标出17项K。
 
@@ -15,9 +15,9 @@ YAML为唯一机器规范。使用PyYAML时可在仓库根重新导出JSON：
 python -c "import json,pathlib,yaml; p=pathlib.Path('api'); d=yaml.safe_load((p/'openapi.yaml').read_text(encoding='utf-8')); (p/'openapi.json').write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')"
 ```
 
-导出后核对YAML/JSON语义相等、53项操作、17项K、所有引用可解析，使用OpenAPI3.1校验器检查。类型/长度静态约束不能替代跨字段、归一化、状态、数据库、授权或范围验证。
+导出后核对YAML/JSON语义相等、54 项操作、17项K、所有引用可解析，使用OpenAPI3.1校验器检查。类型/长度静态约束不能替代跨字段、归一化、状态、数据库、授权或范围验证。
 
-仓库契约 1.15.0 含 53 项操作、41 条路径和 107 个模型。人员管理目录按列表读取权返回电话号码。RBAC2 规则分页查看及新增、修改、移除分别授权。角色继承读写独立授权，权限来源字段区分直接与继承。权限树的 `login` 字段标记该应用登记的登录资格。全组织读取按操作的 `x-management-scope` 和实际 API 判断。初始目录为 RBAC 和课程。新应用默认停用，保存配置后可通过 PATCH 启用。旧配置接口的 `activate=true` 继续支持保存并校验启用。Apifox 项目 9042431 最近回读版本为 1.8.0。 [业务契约](../docs/api-contract.md) · [验收记录](../docs/testing-acceptance.md)
+仓库契约 1.16.0 含 54 项操作、42 条路径和 107 个模型。人员管理目录按列表读取权返回电话号码。RBAC2 规则分页查看及新增、修改、移除分别授权。角色继承读写独立授权，权限来源字段区分直接与继承。权限树的 `login` 字段标记该应用登记的登录资格。全组织读取按操作的 `x-management-scope` 和实际 API 判断。初始目录为 RBAC 和课程。新应用默认停用，保存配置后可通过 PATCH 启用。旧配置接口的 `activate=true` 继续支持保存并校验启用。Apifox 项目 9042431 最近回读版本为 1.8.0。 [业务契约](../docs/api-contract.md) · [验收记录](../docs/testing-acceptance.md)
 
 ## Apifox真实服务器调试
 
