@@ -2,7 +2,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| [openapi.yaml](openapi.yaml) | OpenAPI3.1主文件；53个操作、41个路径、107个Schema |
+| [openapi.yaml](openapi.yaml) | OpenAPI3.1主文件；54 个操作、42 条路径、107 个 Schema |
 | [openapi.json](openapi.json) | 同一规范的JSON派生文件，不独立手改 |
 | [业务约束](../docs/api-contract.md) | 共享授权、范围、错误顺序、完整K、原子性及日志快照 |
 | [页面对照](../docs/api-contract.md#api-map) | 46 项管理操作及8项统一身份鉴权操作索引 |

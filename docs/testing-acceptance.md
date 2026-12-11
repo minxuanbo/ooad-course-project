@@ -268,6 +268,14 @@ Structured、DDD、FullPower 和 Functional 都执行 R44 与生产 BCrypt 配�
 
 同一代码基线的 Structured 和 DDD 产品 JAR 均完成离线导入入口装配，并在缺少工作簿时拒绝且保持人员和来源零写入。万人导入在隔离 MySQL 的 R34 用例中执行，复审未重新执行产品 JAR 的完整万人验收，也未部署。现行口令入口包括登录验证和初始化、新增人员时的口令设置，产品没有改密 API。 [人员数据与直接授权用例](requirements/platform-cases.md) · [Redis 读投影](cache-policy.md)
 
+## Task 14 · MongoDB 审计日志
+
+2026-12-11，以 `dc71421` 的产品源码在各自隔离的 MySQL 8.4.8、MongoDB 8.0.17 单节点副本集及 Redis 5.0.14.1 上执行 Maven 全量回归。Structured 和 DDD 各通过 531 项，失败、错误及跳过均为 0。覆盖真实 MongoDB 读写、筛选与游标首尾、并发事务下的快照、按 ID 回读、权限和脱敏，以及序号缺失或落后时拒绝读取。随后两策略分别复跑 11 项 R28/R29 定向用例，确认仅有日志列表权时详情返回 403 且只记录一次拒绝。全部通过。 [审计与交付用例](requirements/platform-cases.md)
+
+两套产品 JAR 分别使用新建的测试库及 MongoDB 数据目录，测试主动停止 MongoDB 进程再用原目录重启。离线期间匿名与未授权请求仍返回 401 和 403，具备日志权限的查询返回 503，创建角色返回 201 且已实际提交到 MySQL。恢复后原 RBAC 进程能回读旧日志，新的鉴权事件可按请求 ID 找到。断连期间写入失败的事件无自动补录。旧 MySQL 日志未导入，首次建库不创建旧审计表。 [存储、故障与留存](backend-design.md#65-rbac-审计存储与故障行为)
+
+Vue 67 项单元测试、类型检查、生产构建和后端 Python 工具 13 项通过。OpenAPI 1.16.0 的 YAML 与 JSON 语义一致，含 54 项操作、42 条路径及 107 个模型。验证使用本机隔离环境，未执行 Swarm 部署或修改线上数据。 [OpenAPI](../api/openapi.yaml) · [运行配置](../backend/README.md)
+
 ## Task 15 · 高频读 Redis 缓存
 
 原 PR 在 MySQL 9.6 和 Redis 5.0.14.1 上报告两策略各 479 项测试。该结果属于并入 Task 11 及本轮授权缓存修复前的提交。旧版依赖 Redis 版本和 HTTP 完成回调，复审发现读取快照及故障恢复的失效缺口。当前口径见[缓存策略](cache-policy.md)。

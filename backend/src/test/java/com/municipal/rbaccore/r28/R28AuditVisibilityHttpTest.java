@@ -92,7 +92,13 @@ class R28AuditVisibilityHttpTest extends ManagementHttpFixture {
         jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", rootLogOnly, logRole);
         fixtureData().userRoles(rootLogOnly);
         String rootLogToken = token("t05-root-log", PASSWORD);
-        assertEquals(200, request("GET", LOGS, rootLogToken, null).getStatusCode().value());
+        ResponseEntity<String> list = request("GET", LOGS, rootLogToken, null);
+        assertEquals(200, list.getStatusCode().value());
+        long logId = body(list).path("data").path("items").get(0).path("id").asLong();
+        assertTrue(logId > 0);
+        ResponseEntity<String> detailDenied = request("GET", LOGS + "/" + logId, rootLogToken, null);
+        assertEquals(403, detailDenied.getStatusCode().value());
+        assertOneLog(detailDenied, "AUTHORIZATION", false);
         assertEquals(403, request("GET", USERS, rootLogToken, null).getStatusCode().value());
       } finally {
         removeFixture(rootLogOnly);
