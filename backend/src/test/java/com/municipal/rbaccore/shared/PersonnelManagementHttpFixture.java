@@ -339,7 +339,9 @@ public abstract class PersonnelManagementHttpFixture {
         jdbc.queryForMap("SELECT id,username,name,department_id FROM users WHERE id=?", userId);
     assertEquals(((Number) stored.get("id")).longValue(), person.get("id").asLong());
     assertEquals(stored.get("username"), person.get("username").asText());
-    assertEquals(stored.get("name"), person.get("name").asText());
+    String storedName = (String) stored.get("name");
+    assertNotEquals(storedName, person.get("name").asText());
+    assertEquals(protection.decrypt("personnel-name", storedName), person.get("name").asText());
     assertEquals(
         ((Number) stored.get("department_id")).longValue(), person.get("departmentId").asLong());
     assertEquals(

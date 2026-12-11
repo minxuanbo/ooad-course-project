@@ -7,17 +7,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
-import com.municipal.rbaccore.infrastructure.persistence.entity.ApiResourceEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationSystemEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.DepartmentEntity;
-import com.municipal.rbaccore.infrastructure.persistence.entity.ImportSourceEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
+import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
-import com.municipal.rbaccore.service.port.department.DepartmentType;
+import com.municipal.rbaccore.shared.ManagementContractFixture;
+import com.municipal.rbaccore.shared.TestProjectPaths;
 import jakarta.persistence.EntityManager;
+import java.io.IOException;
+import java.io.Reader;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -25,11 +28,17 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -38,13 +47,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 /** 通过真实 HTTP 与 MySQL 验证人员保护仍保留授权查询及拒绝审计。 */
 @SpringBootTest(
-    classes = RuntimeConfiguration.class,
+    classes = {RuntimeConfiguration.class, R44ProtectedHttpTest.SqlTiming.class},
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "spring.config.name=application-core-runtime-test")
-@ActiveProfiles("core-http-test")
+    properties = "spring.config.name=application-core-user-test")
+@ActiveProfiles("core-user-test")
 class R44ProtectedHttpTest {
   private static final String LOGIN = "/api/auth/login";
   private static final String USERS = "/api/users";
@@ -54,6 +66,7 @@ class R44ProtectedHttpTest {
   private static final String NAME = "虚构验收%人员";
   private static final String FIRST_NEW_ACCOUNT = "r44-new-one";
   private static final String SECOND_NEW_ACCOUNT = "r44-new-two";
+  private static final String EXTRA_CODE = "r44-concurrent-permission";
 
   @Autowired
   EntityManager entities;
@@ -69,6 +82,82 @@ class R44ProtectedHttpTest {
 
   @Autowired
   TestRestTemplate http;
+
+  @Autowired
+  PersonnelProtection protection;
+
+  @Autowired
+  PermissionReadGate permissionReadGate;
+
+  /** 清理并重建虚构组织，避免与其他使用同一专库的测试相互依赖。 */
+  @BeforeEach
+  void prepareOrganization() {
+    ManagementContractFixture.prepare(jdbc, passwords, protection);
+  }
+
+  /** 管理登录在授权更新前后均使用同一已提交视图。 */
+  @Test
+  @DisplayName("TC-R44 登录与合法权限更新并发时签名和关联来自同一快照")
+  void R44_ConcurrentPermissionUpdateDoesNotRejectLogin() throws Exception {
+    Fixture fixture = transactions.execute(status -> createFixture());
+    CountDownLatch reading = new CountDownLatch(1);
+    CountDownLatch committed = new CountDownLatch(1);
+    ExecutorService workers = Executors.newSingleThreadExecutor();
+    try {
+      permissionReadGate.next.set(() -> {
+        reading.countDown();
+        try {
+          if (!committed.await(15, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("并发权限写入未及时提交");
+          }
+        } catch (InterruptedException exception) {
+          Thread.currentThread().interrupt();
+          throw new IllegalStateException("等待并发写入时测试被中断", exception);
+        }
+      });
+      Future<ResponseEntity<JsonNode>> login = workers.submit(() -> login(USERNAME, PASSWORD));
+      assertTrue(reading.await(15, TimeUnit.SECONDS), "登录没有读取直接权限集合");
+      transactions.executeWithoutResult(status -> {
+        RoleEntity role = entities.find(RoleEntity.class, fixture.roleId());
+        ApplicationSystemEntity app = entities.find(ApplicationSystemEntity.class, fixture.systemId());
+        PermissionEntity extra = new PermissionEntity(app, EXTRA_CODE, "虚构并发权限", PermissionType.API);
+        entities.persist(extra);
+        role.grantPermission(extra);
+      });
+      committed.countDown();
+      ResponseEntity<JsonNode> response = login.get(20, TimeUnit.SECONDS);
+      assertEquals(200, response.getStatusCode().value(), String.valueOf(response.getBody()));
+      assertEquals(200, login(USERNAME, PASSWORD).getStatusCode().value());
+    } finally {
+      committed.countDown();
+      permissionReadGate.next.set(null);
+      workers.shutdownNow();
+      removeFixture(fixture);
+    }
+  }
+
+  /** 产品返回的完整性拒绝码属于发布的登录错误响应契约。 */
+  @Test
+  @DisplayName("TC-R44 完整性拒绝响应符合 OpenAPI 错误契约")
+  void R44_IntegrityErrorMatchesOpenApi() throws IOException {
+    Fixture fixture = transactions.execute(status -> createFixture());
+    try {
+      jdbc.update("UPDATE users SET enabled=FALSE WHERE id=?", fixture.userId());
+      ResponseEntity<JsonNode> response = login(USERNAME, PASSWORD);
+      assertRejectedAndAudited(response);
+      String errorCode = response.getBody().path("code").asText();
+      try (Reader source = Files.newBufferedReader(TestProjectPaths.repository().resolve("api/openapi.yaml"))) {
+        Map<String, Object> openApi = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+        Object contract = openApi.get("components");
+        for (String key : List.of("schemas", "Error", "properties", "code", "enum")) {
+          contract = ((Map<?, ?>) contract).get(key);
+        }
+        assertTrue(((List<?>) contract).contains(errorCode), "OpenAPI 未声明错误码 " + errorCode);
+      }
+    } finally {
+      removeFixture(fixture);
+    }
+  }
 
   /** 真正的登录、查询与请求审计均继续执行，三类不可信事实均拒绝。 */
   @Test
@@ -212,51 +301,26 @@ class R44ProtectedHttpTest {
     jdbc.update("DELETE FROM users WHERE id=?", fixture.userId());
     jdbc.update("DELETE FROM role_permissions WHERE role_id=?", fixture.roleId());
     jdbc.update("DELETE FROM roles WHERE id=?", fixture.roleId());
-    jdbc.update("DELETE pa FROM permission_apis pa JOIN permissions p ON pa.permission_id=p.id"
-        + " WHERE p.system_id=?", fixture.systemId());
-    jdbc.update("DELETE FROM permissions WHERE system_id=?", fixture.systemId());
-    jdbc.update("DELETE FROM api_resources WHERE system_id=?", fixture.systemId());
-    jdbc.update("DELETE FROM systems WHERE id=?", fixture.systemId());
-    jdbc.update("DELETE FROM import_sources WHERE department_id=?", fixture.departmentId());
-    jdbc.update("DELETE FROM departments WHERE id=?", fixture.departmentId());
+    jdbc.update("DELETE FROM permissions WHERE system_id=? AND code=?", fixture.systemId(), EXTRA_CODE);
   }
 
-  /** 使用运行 JPA 装配建立独立组织、真实端点和可读人员主体。 */
+  /** 在虚构组织中使用真实 JPA 装配独立的维护者账号和直接授权。 */
   private Fixture createFixture() {
-    DepartmentEntity department = new DepartmentEntity("r44-http-root", "虚构验收部门");
-    department.setType(DepartmentType.HEADQUARTERS);
-    entities.persist(department);
-    entities.persist(ImportSourceEntity.organization("总公司", 1, "r44", "[]", department));
-
-    ApplicationSystemEntity application = new ApplicationSystemEntity(RbacCatalog.SYSTEM_CODE, "虚构 RBAC");
-    entities.persist(application);
+    DepartmentEntity department = entities.find(DepartmentEntity.class, 1L);
+    RoleEntity administrator = entities.find(RoleEntity.class, 1L);
     RoleEntity role = new RoleEntity("r44-http-role", "虚构验收角色");
-    PermissionEntity login = grant(application, role, RbacCatalog.LOGIN_CODE, "POST", LOGIN);
+    PermissionEntity login = administrator.getPermissions().stream()
+        .filter(permission -> RbacCatalog.LOGIN_CODE.equals(permission.getCode()))
+        .findFirst().orElseThrow();
     role.setManagementLevel(5);
-    grant(application, role, "rbac.users.create", "POST", USERS);
-    int number = 0;
-    for (RbacCatalog.Route route : RbacCatalog.maintenanceRoutes()) {
-      grant(application, role, "r44-maintenance-" + ++number, route.method(), route.path());
-    }
+    administrator.getPermissions().forEach(role::grantPermission);
     entities.persist(role);
 
     UserEntity user = new UserEntity(USERNAME, passwords.encode(PASSWORD), NAME, department, true);
     user.updateProfile(PHONE, null);
     user.assignRole(role);
     entities.persist(user);
-    return new Fixture(user.getId(), role.getId(), department.getId(), application.getId(), login.getId());
-  }
-
-  /** 授权来自实际资源映射，角色名称本身没有登录权。 */
-  private PermissionEntity grant(ApplicationSystemEntity application, RoleEntity role,
-      String code, String method, String path) {
-    ApiResourceEntity route = new ApiResourceEntity(application, method, path);
-    entities.persist(route);
-    PermissionEntity permission = new PermissionEntity(application, code, code, PermissionType.API);
-    permission.mapApi(route);
-    entities.persist(permission);
-    role.grantPermission(permission);
-    return permission;
+    return new Fixture(user.getId(), role.getId(), department.getId(), login.getSystem().getId(), login.getId());
   }
 
   /** 登录直接走产品 HTTP 路由。 */
@@ -278,4 +342,37 @@ class R44ProtectedHttpTest {
 
   /** 保存夹具的内部标识，以便测试退出后仅删除自己创建的行。 */
   private record Fixture(long userId, long roleId, long departmentId, long systemId, long loginPermissionId) {}
+
+  /** 仅在专用测试上下文为真实 SQL 加同步点。 */
+  @TestConfiguration(proxyBeanMethods = false)
+  static class SqlTiming {
+    /** 注册测试专用的权限集合读取同步点。 */
+    @Bean
+    PermissionReadGate permissionReadGate() {
+      return new PermissionReadGate();
+    }
+
+    /** 让 Hibernate 在执行读取前调用同步点，SQL 原样交数据库执行。 */
+    @Bean
+    HibernatePropertiesCustomizer sqlTiming(PermissionReadGate gate) {
+      return properties -> properties.put("hibernate.session_factory.statement_inspector", gate);
+    }
+  }
+
+  /** 单次暂停权限集合查询，等待另一个事务真实提交。 */
+  static class PermissionReadGate implements StatementInspector {
+    private final AtomicReference<Runnable> next = new AtomicReference<>();
+
+    /** 等待读取时释放门闩，保留 Hibernate 生成的查询。 */
+    @Override
+    public String inspect(String sql) {
+      if (sql.contains(" from role_permissions ")) {
+        Runnable pause = next.getAndSet(null);
+        if (pause != null) {
+          pause.run();
+        }
+      }
+      return sql;
+    }
+  }
 }

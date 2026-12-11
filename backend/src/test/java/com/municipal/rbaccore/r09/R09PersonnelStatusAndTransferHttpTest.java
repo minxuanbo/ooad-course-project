@@ -98,7 +98,7 @@ class R09PersonnelStatusAndTransferHttpTest extends PersonnelManagementHttpFixtu
         "INSERT INTO user_roles(user_id,role_id) SELECT ?,id FROM roles WHERE"
             + " code='t11-dept-higher'",
         deptUserId);
-    fixtureData().userRoles(employeeUserId);
+    fixtureData().userRoles(deptUserId);
     assertEquals(grandchildId, currentDepartment(employee));
     JsonNode moved =
         success(

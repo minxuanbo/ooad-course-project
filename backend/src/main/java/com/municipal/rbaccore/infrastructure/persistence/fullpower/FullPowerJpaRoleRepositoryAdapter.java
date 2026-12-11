@@ -89,7 +89,7 @@ public class FullPowerJpaRoleRepositoryAdapter implements RoleRepository {
   /** 关系变更要保护节点内每一条持有记录。 */
   @Override
   public boolean assignedInDepartment(Department.Key department, Role.Selection selection) {
-    return users.existsByDepartmentIdAndRolesIdIn(department.value(), selection.ids());
+    return users.hasVerifiedDepartmentRoleAssignment(department.value(), selection.ids());
   }
 
   /** 一次读取直接连接后按领域角色身份建立图。 */

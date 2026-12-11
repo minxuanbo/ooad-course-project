@@ -1,8 +1,10 @@
 package com.municipal.rbaccore.infrastructure.persistence.repository;
 
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
+import jakarta.persistence.criteria.JoinType;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -20,15 +22,33 @@ public interface UserJpaRepository
   /** 保持数据库顺序与范围，姓名解密后按字面搜索并对匹配结果分页。 */
   default Page<UserEntity> searchPersonnel(
       Specification<UserEntity> scope, String keyword, Pageable page) {
-    if (keyword == null || keyword.isEmpty()) {
+    return searchPersonnel(scope, keyword, null, page);
+  }
+
+  /** 角色条件只使用已验签的集合，计数及分页在校验之后执行。 */
+  default Page<UserEntity> searchPersonnel(
+      Specification<UserEntity> scope, String keyword, Long roleId, Pageable page) {
+    String literal = keyword == null ? "" : keyword.toLowerCase(Locale.ROOT);
+    if (literal.isEmpty() && roleId == null) {
       long count = count(scope);
       if (page.getOffset() >= count) return new PageImpl<>(List.of(), page, count);
       return findAll(scope, page);
     }
-    String literal = keyword.toLowerCase(Locale.ROOT);
-    List<UserEntity> matches = findAll(scope, page.getSort()).stream()
-        .filter(user -> user.getName().toLowerCase(Locale.ROOT).contains(literal)
+    Specification<UserEntity> candidates = scope;
+    if (roleId != null) {
+      candidates = (root, query, builder) -> {
+        // 左联结保留已签名的空集合以及关系被删空的主体，一次加载候选人员与角色。
+        root.fetch("roles", JoinType.LEFT);
+        query.distinct(true);
+        return scope.toPredicate(root, query, builder);
+      };
+    }
+    List<UserEntity> matches = findAll(candidates, page.getSort()).stream()
+        .filter(user -> literal.isEmpty()
+            || user.getName().toLowerCase(Locale.ROOT).contains(literal)
             || user.getUsername().toLowerCase(Locale.ROOT).contains(literal))
+        .filter(user -> roleId == null
+            || user.getRoles().stream().anyMatch(role -> roleId.equals(role.getId())))
         .toList();
     if (page.getOffset() >= matches.size()) return new PageImpl<>(List.of(), page, matches.size());
     int start = Math.toIntExact(page.getOffset());
@@ -47,11 +67,20 @@ public interface UserJpaRepository
   /** 部门删除需要同时包含启用和停用人员。 */
   boolean existsByDepartmentId(Long departmentId);
 
-  /** 检查当前任职部门的所有现有分配，包含停用员工。 */
-  boolean existsByDepartmentIdAndRolesId(Long departmentId, Long roleId);
+  /** 校验部门全部已有分配后判断角色是否在用，包含停用人员和空角色集合。 */
+  default boolean hasVerifiedDepartmentRoleAssignment(Long departmentId, Set<Long> roleIds) {
+    boolean assigned = false;
+    for (UserEntity user : findAllByDepartmentId(departmentId)) {
+      if (user.getRoles().stream().anyMatch(role -> roleIds.contains(role.getId()))) {
+        assigned = true;
+      }
+    }
+    return assigned;
+  }
 
-  /** 包含停用员工及角色，保护可能经过父角色的已保存关联。 */
-  boolean existsByDepartmentIdAndRolesIdIn(Long departmentId, java.util.Set<Long> roleIds);
+  /** 一次加载部门的人员及完整直接角色集合。 */
+  @EntityGraph(attributePaths = "roles")
+  List<UserEntity> findAllByDepartmentId(Long departmentId);
 
   /** 范围内按部门聚合全部人员，不在浏览器或Service下载万人后统计。 */
   @Query(

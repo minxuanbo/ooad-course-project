@@ -250,3 +250,11 @@ Task 1 补验基线为 `675b7a4`。Java 测试在双策略 Maven 回归中执行
 - **TC-R43-B，回滚、并发和故障。** MySQL 同事务的版本读取覆盖并发撤权前后的读快照。暂停 Redis 连接并提交撤权，恢复原 Redis 后立即读到新权限。两个应用实例共享缓存与数据库，写入另一个实例后回读。暖缓存下的 RBAC2 违规写回滚并保留原版本及授权，解除规则后合法提交即时生效。 [有效权限缓存](../../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java) · [Redis 不可用](../../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheRedisUnavailableHttpTest.java)
 - **TC-R43-C，外部准入及冷暖基线。** 业务权限撤回、登录资格撤回及应用停用均使用真实管理写入口；覆盖旧令牌、新签发及两种策略。测量两条管理和三条外部读路径的等量冷暖 HTTP、命中、延迟及 ORM 查询。 [管理读基线](../../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheBaselineHttpTest.java) · [外部应用测试](../../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java) · [缓存策略](../cache-policy.md)
 - **TC-R43-D，业务调用量与选路。** 用真实管理端和课程端完成五类角色工作流。从 RBAC 后端的成功读请求计数识别反复调用的路径，并核对课程网关转发与直接门禁的区别。结合独立冷暖基线选择投影。 [业务工作流](../../frontend/e2e/r43-cache-workload.spec.mjs) · [抽样结果与复跑](../cache-policy.md#业务调用量抽样)
+
+### R44 · 人员数据与授权关系保护
+
+- **TC-R44-01 至 03，口令、密文、索引和配置。** 新增员工使用 BCrypt，工号和手机号登录定位同一身份，姓名按字面匹配。核对 SQL 密文、原始导入行保护和缺失、重复或错误密钥。 [真实 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r44/R44ProtectedHttpTest.java) · [保护组件](../../backend/src/test/java/com/municipal/rbaccore/r44/R44PersonnelProtectionTest.java) · [密钥配置](../../backend/src/test/java/com/municipal/rbaccore/r44/R44ProtectionConfigurationTest.java) · [导入来源](../../backend/src/test/java/com/municipal/rbaccore/r44/R44SourceProtectionTest.java)
+- **TC-R44-04 至 07，完整性、审计、回滚及并发。** 管理登录拒绝不可信人员或授权关系，按请求标识回读审计。角色筛选分页和部门角色配置也需校验关联。验证并发新增冲突、RBAC2 写入回滚及成功授权更新与登录并发。 [签名](../../backend/src/test/java/com/municipal/rbaccore/r44/R44FactIntegrityTest.java) · [真实 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r44/R44ProtectedHttpTest.java) · [关联查询与写入](../../backend/src/test/java/com/municipal/rbaccore/r44/R44RoleMembershipHttpTest.java)
+- **TC-R44-08，契约与部署。** 真实完整性错误码属于 OpenAPI，YAML 和派生 JSON 语义一致。首次部署生成独立密钥，校验并渲染保护版本。 [真实 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r44/R44ProtectedHttpTest.java) · [契约同源](../../backend/src/test/java/com/municipal/rbaccore/r36/R36OpenApiSourceContractTest.java) · [部署入口](../../backend/scripts/tests/test_r44_swarm_protection.py)
+
+[完整用例及数据边界](personnel-protection-cases.md)

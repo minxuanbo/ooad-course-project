@@ -62,9 +62,6 @@ public class StructuredUserQueryService implements UserQueryUseCase {
         (root, criteria, builder) -> {
           List<Predicate> predicates = new ArrayList<>();
           predicates.add(root.get("department").get("id").in(selectedDepartments));
-          if (query.getRoleId() != null) {
-            predicates.add(builder.equal(root.join("roles").get("id"), query.getRoleId()));
-          }
           if (query.getEnabled() != null) {
             predicates.add(builder.equal(root.get("enabled"), query.getEnabled()));
           }
@@ -72,7 +69,7 @@ public class StructuredUserQueryService implements UserQueryUseCase {
           return builder.and(predicates.toArray(Predicate[]::new));
         };
     Page<UserEntity> page = users.searchPersonnel(
-        specification, query.getQ(), PageRequest.of(query.getPage(), query.getSize()));
+        specification, query.getQ(), query.getRoleId(), PageRequest.of(query.getPage(), query.getSize()));
     long total = page.getTotalElements();
     if (page.isEmpty()) {
       return new UserPageResult(List.of(), total, query.getPage(), query.getSize());

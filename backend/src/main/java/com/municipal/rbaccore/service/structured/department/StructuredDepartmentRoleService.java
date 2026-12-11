@@ -50,7 +50,7 @@ public class StructuredDepartmentRoleService implements DepartmentRoleUseCase {
               StructuredEffectivePermissionService.departmentAvailable(role, departmentId, ancestors);
           if (current != allowed
               && (!allowed || role.getType() == RoleType.DEPARTMENT_CUSTOM)
-              && users.existsByDepartmentIdAndRolesIdIn(
+              && users.hasVerifiedDepartmentRoleAssignment(
                   departmentId, StructuredRoleGraph.dependantIds(roles, roleId))) {
             throw new BusinessException(
                 409, "ROLE_AVAILABILITY_IN_USE", "请先撤回该部门员工依赖该角色的直接分配或继承关系");

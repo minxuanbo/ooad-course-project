@@ -95,16 +95,13 @@ public class JpaUserRepositoryAdapter implements UserRepository {
         (root, query, builder) -> {
           List<Predicate> clauses = new ArrayList<>();
           clauses.add(root.get("department").get("id").in(criteria.scope().departmentIds()));
-          if (criteria.roleId() != null) {
-            clauses.add(builder.equal(root.join("roles").get("id"), criteria.roleId()));
-          }
           if (criteria.enabled() != null)
             clauses.add(builder.equal(root.get("enabled"), criteria.enabled()));
           applyPersonnelOrder(query, builder, root, adminId);
           return builder.and(clauses.toArray(Predicate[]::new));
         };
     Page<UserEntity> page = rows.searchPersonnel(
-        specification, criteria.q(), PageRequest.of(criteria.page(), criteria.size()));
+        specification, criteria.q(), criteria.roleId(), PageRequest.of(criteria.page(), criteria.size()));
     List<User> items = page.isEmpty() ? List.of() : loadPageRoles(page.getContent());
     return new DomainPage<>(criteria.page(), criteria.size(), page.getTotalElements(), items);
   }

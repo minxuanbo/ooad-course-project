@@ -28,6 +28,7 @@ public abstract class PersonnelFieldConverter implements AttributeConverter<Stri
   /** 姓名列使用专用认证用途。 */
   @Converter
   public static class Name extends PersonnelFieldConverter {
+    /** 将姓名绑定到专用字段用途，避免与其他密文互换。 */
     public Name(PersonnelProtection protection) {
       super(protection, "personnel-name");
     }
@@ -36,6 +37,7 @@ public abstract class PersonnelFieldConverter implements AttributeConverter<Stri
   /** 手机号列使用专用认证用途，定位行依赖独立索引。 */
   @Converter
   public static class Phone extends PersonnelFieldConverter {
+    /** 手机号密文独立认证，登录索引由人员保护组件维护。 */
     public Phone(PersonnelProtection protection) {
       super(protection, "personnel-phone");
     }

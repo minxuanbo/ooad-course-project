@@ -28,6 +28,7 @@ public class FullPowerAuthenticationService implements AuthenticationUseCase {
 
   /** 同一工号或手机号定位唯一启用账号，再依当前权限判断管理准入。 */
   @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
   public LoginResult login(LoginCommand command) {
     CurrentIdentity actor = verify(command);
     if (!authorization.canEnter(actor.id())) {

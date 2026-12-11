@@ -43,7 +43,9 @@ python deploy/create-secrets.py --directory .local/swarm-secrets-v1
 python deploy/check-config.py --env .local/swarm.env
 ```
 
-编辑.local/swarm.env中的SWR命名空间、固定镜像标签及RELEASE_ID，不能保留CHANGE_ME。监控更新须同时设置PROMETHEUS_IMAGE与新增NODE_EXPORTER_IMAGE，按示例固定老师镜像摘要；旧首发env不能不经补全直接用于新Stack。规则文件随deploy一并传输。没有提供或假定老师SWR仓库的写权限。生成的8项秘密分别为MySQL root、四个业务/只读账号、Base64 JWT密钥、员工初始密码、管理员初始密码；可先通过RBAC_CORE_EMPLOYEE_PASSWORD、RBAC_CORE_ADMIN_PASSWORD指定后两项。无写死默认密码，不打印值。文件留在忽略目录，安全传输后在C以Docker Secrets导入；不得放入VITE变量、镜像层、Git或普通env文件。
+编辑 `.local/swarm.env` 中的 SWR 命名空间、固定镜像标签及 `RELEASE_ID`，替换所有 `CHANGE_ME`。监控镜像按示例设置 `PROMETHEUS_IMAGE` 和 `NODE_EXPORTER_IMAGE`，规则文件随 deploy 一并传输。填写 `RBAC_PROTECTION_VERSION`，首次安装可用示例值 `v1`。将版本和保护密钥随该数据库的备份独立保管，初始化、服务启动和后续恢复使用同一组配置。
+
+生成的十份秘密包括 MySQL root 密码、四个业务或只读账号的密码、JWT 密钥、两项初始密码和两个各自随机生成的 32 字节 Base64 保护密钥。初始员工及管理员密码可通过 `RBAC_CORE_EMPLOYEE_PASSWORD` 和 `RBAC_CORE_ADMIN_PASSWORD` 提供。生成脚本只在私有忽略目录写入文件。安全传输后在 C 将文件导入 Docker Secrets。秘密文件须避开 VITE 变量、镜像层、Git 和普通 env 文件。
 
 A先归档旧实验数据和压测结果，再清理已核对的旧镜像缓存和轮转日志；不使用volume prune，不把/opt/javaee-exp4/data当缓存。原数据库、历史日志保留。拷贝源码发布材料及已生成的课程副本到A，不携带凭据。导入所需三份原Excel另外只读放到E的/opt/ooad/sources；两目录归UID/GID10001、权限700，原Excel文件600。/opt/ooad/private-preview由UID10001写入，预检CSV不得提交。
 
@@ -72,7 +74,7 @@ set -a
 . .local/swarm.env
 set +a
 # private目录来自安全传输，目录700、文件600；只输出Docker secret ID。
-for name in mysql_root_password rbac_db_password course_db_password audit_db_password course_read_password jwt_secret employee_password admin_password; do
+for name in mysql_root_password rbac_db_password course_db_password audit_db_password course_read_password jwt_secret employee_password admin_password rbac_protection_aes_key rbac_protection_hmac_key; do
   docker secret create "${SECRET_PREFIX}_$name" ".local/swarm-secrets-v1/$name"
 done
 export APP_REPLICAS=0
