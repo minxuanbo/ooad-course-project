@@ -30,7 +30,7 @@
 
 接入服务`/healthz`检查审计数据库连通性及`RBAC_HEALTH_BASE_URL`指定的内网`/actuator/health`。运维探测不调用身份接口，避免无令牌的健康检查反复产生匿名401鉴权日志；未配置探针、依赖异常或健康状态非UP均返回503。业务身份和权限请求仍逐次访问RBAC并正常留痕。
 
-课程文件实际存于file_object.content的MySQL LONGBLOB中，随数据库备份，不虚设未被代码使用的上传目录。默认不新建MongoDB、Redis或Elasticsearch。
+课程文件实际存于file_object.content的MySQL LONGBLOB中，随数据库备份，不虚设未被代码使用的上传目录。RBAC 审计连接独立的 MongoDB 副本集。课程文件及课程审计继续使用 MySQL。
 
 ## 3. 准备发布材料（本机）
 
@@ -59,13 +59,15 @@ export COURSE_SOURCE="$PWD/.local/course-release-r34"
 bash deploy/build-images.sh
 ```
 
-构建脚本串行生成两个Java、两个前端、一个接入服务镜像；不会推送或发布。镜像打包显式跳过测试，必须另有当前源码的完整回归。A可用deploy/test-backend.sh配合ooad-java-build:clonefactory-0.0.2执行隔离MySQL测试，默认DDD；该脚本执行test及JaCoCo报告。RBAC双策略的完整六项零遗漏检查按[后端复现第7节](../backend/README.md#7-双策略jacoco复现)执行，各版本是否通过以[验收记录](../docs/testing-acceptance.md)为准；不能将单策略报告或跳过测试的打包结果称为整个工程100%。不要同时构建和压测。
+构建脚本串行生成两个Java、两个前端、一个接入服务镜像；不会推送或发布。镜像打包显式跳过测试，必须另有当前源码的完整回归。A可用deploy/test-backend.sh配合ooad-java-build:clonefactory-0.0.2设置 `RBAC_TEST_MYSQL_IMAGE` 与 `RBAC_TEST_MONGO_IMAGE` 后执行隔离 MySQL/MongoDB 测试，默认 DDD；该脚本执行test及JaCoCo报告。RBAC双策略的完整六项零遗漏检查按[后端复现第7节](../backend/README.md#7-双策略jacoco复现)执行，各版本是否通过以[验收记录](../docs/testing-acceptance.md)为准；不能将单策略报告或跳过测试的打包结果称为整个工程100%。不要同时构建和压测。
 
 登录有写权限的SWR后分别推送五个镜像，将生产env改成回读得到的RepoDigest；将deploy、integrations/course/operations.json和非秘密env传到C同一发布根。数据库/监控镜像也记录实际摘要。每次变更使用新RELEASE_ID，保留上一版配置及镜像摘要用于回滚。
 
 ## 5. 离线首次安装与身份绑定
 
 以下为全新环境首发步骤，当前首发已实际执行；不要对已运行的正式库重复建库/导入。旧服务备份核对后才清退，不覆盖原有exp4数据卷。Stack统一命名ooad，新MySQL卷ooad_mysql_v1与旧卷分离，固定B节点。首次导入期间五个产品服务副本均保持0。
+
+RBAC 后端的 Stack 引用外部 Secret `${SECRET_PREFIX}_rbac_audit_mongo_uri`，挂载为 `spring.data.mongodb.uri`。在私有网络准备已认证的 MongoDB 8 副本集和专用读写账号。URI 显式指定副本集、独立数据库、多数派读取及有限超时。部署前从私密文件创建该 Secret。应用需要初始化本库索引及提交事件的权限，MongoDB 不开放公网。留存由环境管理，首次 MySQL SQL 不清理或覆盖旧日志。
 
 在C同样登录具有镜像读取权限的SWR，再加载非秘密env、安全导入秘密文件并启动数据库阶段。Stack和新建初始化任务均传递registry auth；不能假定A的登录凭据自动出现在C：
 
@@ -77,6 +79,8 @@ set +a
 for name in mysql_root_password rbac_db_password course_db_password audit_db_password course_read_password jwt_secret employee_password admin_password rbac_protection_aes_key rbac_protection_hmac_key; do
   docker secret create "${SECRET_PREFIX}_$name" ".local/swarm-secrets-v1/$name"
 done
+# URI 文件来自上一步准备的独立副本集，仅打印 Docker secret ID。
+docker secret create "${SECRET_PREFIX}_rbac_audit_mongo_uri" ".local/swarm-secrets-v1/rbac_audit_mongo_uri"
 export APP_REPLICAS=0
 docker stack deploy --with-registry-auth -c deploy/stack.yml ooad
 ```
@@ -121,7 +125,7 @@ Stack为两个Java服务显式设置LOGGING_PATTERN_DATEFORMAT，时间格式包
 
 ## 7. 备份与回滚
 
-MySQL三库统一进行受控逻辑备份（包含file_object文件内容及course_audit），归档到另一节点或本机并核对可恢复；保留原始dump、原Excel、旧库、旧实验数据及历史验收日志。镜像更新失败由stop-first/rollback恢复上个Spec；涉及数据初始化的失败不靠回滚镜像恢复数据库，使用已验证备份或另建新卷。不得用docker system prune --volumes、删除原卷或drop旧库来处理故障。恢复后重新登录，验证旧JWT失效及业务数据回读。
+MySQL三库统一进行受控逻辑备份（包含file_object文件内容及course_audit），归档到另一节点或本机并核对可恢复；保留原始dump、原Excel、旧库、旧实验数据及历史验收日志。镜像更新失败由stop-first/rollback恢复上个Spec；涉及数据初始化的失败不靠回滚镜像恢复数据库，使用已验证备份或另建新卷。不得用docker system prune --volumes、删除原卷或drop旧库来处理故障。恢复后重新登录，验证旧JWT失效及业务数据回读。MongoDB 备份在同一一致性边界保存事件及序号两个集合；恢复后先核对序号存在且不小于集合最大 ID，再启用审计写入。
 
 ## 本机依赖安装
 

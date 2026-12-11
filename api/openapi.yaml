@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: 市政公司统一权限管理系统 API
-  version: 1.15.0
-  description: Structured 与 DDD 共用45项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
+  version: 1.16.0
+  description: Structured 与 DDD 共用46项RBAC管理操作及8项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部8项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
 servers:
 - url: /
   description: 同源部署；路径已包含/api，避免重复拼接
@@ -1711,6 +1711,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '503':
+          description: AUDIT_STORAGE_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
       parameters:
       - $ref: '#/components/parameters/LogUserId'
       - $ref: '#/components/parameters/LogUsername'
@@ -1723,6 +1729,67 @@ paths:
       - $ref: '#/components/parameters/Limit'
       x-management-scope: root
       x-initial-permission-code: rbac.logs.read
+      x-maintenance-member: false
+  /api/authorization-logs/{id}:
+    get:
+      operationId: getAuthorizationLog
+      tags:
+      - 鉴权日志
+      summary: 读取审计日志详情
+      description: 可信根并具有当前详情 API 权限时，读取 MongoDB 中指定 ID 的已提交事件。
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogEntryVOResponse'
+        '400':
+          description: INVALID_ARGUMENT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 身份认证失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 实际 API 权限或可信根范围不足
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: AUDIT_LOG_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 人员或授权完整性校验失败等内部错误，requestId 可追踪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: AUDIT_STORAGE_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      x-management-scope: root
+      x-initial-permission-code: rbac.logs.detail.read
       x-maintenance-member: false
   /api/departments:
     get:
@@ -4266,6 +4333,8 @@ components:
           - LAST_ADMIN_REQUIRED
           - INTERNAL_ERROR
           - PERSONNEL_DATA_INVALID
+          - AUDIT_LOG_NOT_FOUND
+          - AUDIT_STORAGE_UNAVAILABLE
           - APPLICATION_ACCESS_DENIED
           - IDENTITY_USER_NOT_FOUND
           - IDENTITY_DEPARTMENT_NOT_FOUND
@@ -4649,25 +4718,6 @@ components:
       - message
       - data
       - requestId
-    LogEntryVOResponse:
-      type: object
-      additionalProperties: false
-      properties:
-        code:
-          type: string
-          const: OK
-        message:
-          type: string
-        data:
-          $ref: '#/components/schemas/LogEntryVO'
-        requestId:
-          type: string
-          minLength: 1
-      required:
-      - code
-      - message
-      - data
-      - requestId
     LogPageVOResponse:
       type: object
       additionalProperties: false
@@ -4679,6 +4729,25 @@ components:
           type: string
         data:
           $ref: '#/components/schemas/LogPageVO'
+        requestId:
+          type: string
+          minLength: 1
+      required:
+      - code
+      - message
+      - data
+      - requestId
+    LogEntryVOResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          const: OK
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/LogEntryVO'
         requestId:
           type: string
           minLength: 1

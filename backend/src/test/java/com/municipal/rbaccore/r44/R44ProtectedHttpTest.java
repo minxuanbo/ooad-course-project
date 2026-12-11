@@ -57,7 +57,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = "spring.config.name=application-core-user-test")
 @ActiveProfiles("core-user-test")
-class R44ProtectedHttpTest {
+class R44ProtectedHttpTest extends com.municipal.rbaccore.shared.MongoAuditFixture {
   private static final String LOGIN = "/api/auth/login";
   private static final String USERS = "/api/users";
   private static final String USERNAME = "r44-http";
@@ -295,8 +295,9 @@ class R44ProtectedHttpTest {
 
   /** 清理独立的虚构人员、角色及路由夹具。 */
   private void removeFixture(Fixture fixture) {
-    jdbc.update("DELETE FROM authorization_logs WHERE user_id=? OR username=?",
-        fixture.userId(), USERNAME);
+    auditCollection().deleteMany(com.mongodb.client.model.Filters.or(
+        com.mongodb.client.model.Filters.eq("user_id", fixture.userId()),
+        com.mongodb.client.model.Filters.eq("username", USERNAME)));
     jdbc.update("DELETE FROM user_roles WHERE user_id=?", fixture.userId());
     jdbc.update("DELETE FROM users WHERE id=?", fixture.userId());
     jdbc.update("DELETE FROM role_permissions WHERE role_id=?", fixture.roleId());
@@ -334,9 +335,8 @@ class R44ProtectedHttpTest {
     assertEquals("PERSONNEL_DATA_INVALID", response.getBody().path("code").asText());
     assertTrue(response.getBody().path("data").isNull());
     String requestId = response.getHeaders().getFirst("X-Request-Id");
-    Map<String, Object> audit = jdbc.queryForMap(
-        "SELECT allowed,reason FROM authorization_logs WHERE request_id=?", requestId);
-    assertFalse((Boolean) audit.get("allowed"));
+    org.bson.Document audit = auditOne(requestId);
+    assertFalse(audit.getBoolean("allowed"));
     assertEquals("PERSONNEL_DATA_INVALID", audit.get("reason"));
   }
 

@@ -25,7 +25,6 @@ class R38JpaSchemaContractTest extends ModelDatabaseFixture {
             "api_operations",
             "api_resources",
             "application_profiles",
-            "authorization_logs",
             "bootstrap_receipts",
             "departments",
             "import_sources",

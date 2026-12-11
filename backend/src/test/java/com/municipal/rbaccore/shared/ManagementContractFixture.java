@@ -24,7 +24,6 @@ public final class ManagementContractFixture {
         List.of(
             "api_operations",
             "application_profiles",
-            "authorization_logs",
             "bootstrap_receipts",
             "import_sources",
             "user_roles",

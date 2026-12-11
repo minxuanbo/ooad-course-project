@@ -64,7 +64,7 @@ Permission.type采用MENU/BUTTON/API。API项用于必须映射真实接口的�
 
 图中“权限层级”是Permission的自引用目录关系，落到permissions.parent_id：一个权限最多一个父节点，MENU可有多个子节点。它组织菜单、按钮和API权限的展示及选权，不表达角色上下级，也不产生授权继承。授予父菜单不自动获得子按钮；直接授予的子权限也不因父节点停用而自动失效。后端始终沿用户、适用角色、直接权限及同应用API映射检查有效链；导航补齐祖先只是展示，不把祖先写入授权集合。
 
-鉴权运行支撑表authorization_logs新增可空client_ip VARCHAR(45)，记录经服务器核实的IPv4/IPv6。该字段不改变六核心对象及核心Chen ER关系；字段传递见后端设计，首次SQL仍仅面向新库，不自动改写旧表或补造历史日志。
+RBAC 审计由 MongoDB 持久化，client_ip 可空。新建 MySQL 库不创建 RBAC 审计表，旧表和备份保留。
 
 <a id="physical-model"></a>
 
@@ -282,29 +282,9 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 
 ### 12. authorization_logs：最小鉴权日志
 
-| 字段 | SQL类型 | 可空 | 含义/生成方式 |
-| --- | --- | --- | --- |
-| id | BIGINT | 否 | 新库内部标识，不是工号；数据库自增 |
-| occurred_at | DATETIME(3) | 否 | 事件UTC时间，毫秒精度 |
-| user_id | BIGINT | 是 | 新库用户标识 |
-| username | VARCHAR(100) | 是 | 工号，按字符串保留前导零 |
-| app_code | VARCHAR(191) | 否 | 目标系统编码 |
-| permission_code | VARCHAR(191) | 是 | 已定位权限编码，可空 |
-| allowed | BIT | 否 | 实际允许/拒绝结论 |
-| request_id | VARCHAR(64) | 否 | 请求关联标识 |
-| client_ip | VARCHAR(45) | 是 | 服务端核实的请求来源IPv4/IPv6；历史未采集为空，不接收客户端自报值 |
-| reason | VARCHAR(64) | 否 | 稳定安全原因码 |
-| event_type | VARCHAR(32) | 否 | 登录或鉴权事件 |
-| http_method | VARCHAR(16) | 否 | 规范HTTP方法 |
-| request_path | VARCHAR(512) | 否 | 安全路径，不含查询串或凭据 |
-| http_status | INT | 否 | 实际HTTP状态 |
+`authorization_logs` 是 MongoDB 集合。序号集合 `audit_sequences` 的 `authorization_logs` 文档保存 BSON int64 的 `lastId`，同一事务增加序号并插入事件。该序号成为事件文档 `_id`。默认唯一索引支撑倒序分页与详情读取。常用筛选字段 `username`、`user_id`、`app_code`、`event_type`、`allowed`、`occurred_at` 各与 `_id` 组成复合索引，`request_id` 用独立索引追溯。
 
-现有约束/索引：
-
-- `PRIMARY KEY (id)`
-- `INDEX ix_authorization_log_user (user_id, id)`
-- `INDEX ix_authorization_log_time (occurred_at, id)`
-- `CONSTRAINT fk_authorization_log_user FOREIGN KEY (user_id) REFERENCES users(id)`
+事件保存 UTC 毫秒时间、工号及内部用户 ID（可空）、应用编码、判定、请求标识、原因、事件种类、HTTP 方法、路径、实际状态和可信来源 IP。协议保留可空 `permissionCode`，当前事件没有采集该字段。课程业务审计继续写独立的课程 MySQL 库。 [故障与留存](backend-design.md#65-rbac-审计存储与故障行为)
 
 <a id="physical-model-13-bootstrap_receipts：首次授权回执"></a>
 

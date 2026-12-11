@@ -10,7 +10,7 @@
 
 本RBAC自己保存口令并认证，不照搬课程项目的外部统一身份。课程按通用身份协议显式接入；授权投影可选使用 Redis，默认关闭。课程示例的语音与文件存储不属于 RBAC。
 
-默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、45 项管理 HTTP 操作与8项可选通用应用身份操作、稳定HTTP错误、15表首次SQL、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及 API 仍要求应用启用。课程身份适配职责见[课程接入](course-integration.md)，各策略独立计算权限，不将业务实现放入共享port。
+默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、46 项管理 HTTP 操作与8项可选通用应用身份操作、稳定 HTTP 错误、MySQL 首次 SQL 和独立 MongoDB 审计集合、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及 API 仍要求应用启用。课程身份适配职责见[课程接入](course-integration.md)，各策略独立计算权限，不将业务实现放入共享port。
 
 共享用例端口隔离HTTP与业务实现，领域仓储隔离领域与持久化，配置互斥装配所选策略。RBAC负责本地账号认证与通用应用授权；课程业务及Teacher/Student绑定属于独立课程系统。
 
@@ -79,7 +79,7 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 | 区域                                | 当前内容                                                                     | DDD边界                                                                                                                                   |
 | ----------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| api、frontend、OpenAPI              | HTTP DTO/VO、校验、错误/信封、Vue 和 53 项操作契约（45 管理、8 通用身份）                                | 复用同一接口/页面，Controller只调service.port，不写实现分支                                                                                   |
+| api、frontend、OpenAPI              | HTTP DTO/VO、校验、错误/信封、Vue 和 54 项操作契约（46 管理、8 通用身份）                                | 复用同一接口/页面，Controller只调service.port，不写实现分支                                                                                   |
 | service.port                        | 用例/支撑接口、Command/Query/Result、协议枚举、错误码、固定角色/方法路径目录 | 不导入Entity、Spring、Servlet、结构化或DDD类型；目录是协议/首次数据元信息，不执行动态权限、范围或组织层级策略                                 |
 | infrastructure.security/web/logging | BCrypt、Bearer承载的JWT、请求/游标/技术日志、MVC预检及门禁                             | 通过AuthenticationUseCase、ManagementAuthorization、ManagementAccessUseCase等端口调用当次装配实现，不能直接调用StructuredService或DDD应用服务 |
 | infrastructure.excel                | Excel解析、原件/源字段校验、LoginIdentifiers离线标识碰撞检查                 | 复用来源读取端口与技术预检；不依赖结构化服务，DDD业务仍独立保证身份不变量                                                                     |
@@ -150,7 +150,7 @@ Command/Query/Result与HTTP DTO/VO分离，Controller及预检/AOP注入service.
 | 新项目账号导入 / 首次五角色 | ImportUseCase / AuthorizationBootstrapUseCase   | StructuredImportService / DddImportService / StructuredInitialAuthorizationService / DddInitialAuthorizationService   |
 | 最新API集合 / 根锁及K       | ManagementAuthorization / MaintenanceProtection | StructuredEffectivePermissionService / DddAuthorizationService / StructuredMaintenanceGuard / DddMaintenanceGuard |
 | 口令 / 身份索引             | PasswordHashing / IdentityTokenStore            | BCryptPasswordHashing / JwtIdentityStore                       |
-| 请求操作与追踪 / 事件记录   | RequestContext / AuditWriter                    | HttpRequestContext / JpaAuditWriter                               |
+| 请求操作与追踪 / 事件记录   | RequestContext / AuditWriter                    | HttpRequestContext / MongoAuditWriter                               |
 | 原始资料读取                | SourceWorkbookReader                            | WorkbookImportPlanner（复用ExcelXmlReader）                       |
 
 ### 5.1 用例输入输出与约束
@@ -197,7 +197,7 @@ StructuredPersonnelAuthority集中角色级别与目标保护；StructuredDepart
 
 角色基础级别在 `Role` 中以 `public static final` 归口：`DEFAULT_LEVEL`、`PROJECT_MANAGER_LEVEL`、`DEPARTMENT_MANAGER_LEVEL`、`COMPANY_LEADER_LEVEL`、`ADMIN_LEVEL`。`FIRST_MANAGER_LEVEL` 引用项目经理级别，`InitialAuthorizationPolicy` 使用这些领域常量完成首次分类，不再单独定义级别值。
 
-共享ClientIpResolver属于HTTP技术边界，启动时解析app.audit.trusted-proxies的CIDR，默认无可信代理；禁用容器自动转发头改写。RequestAuditFilter在链入口核实IP并绑定当前请求，过滤器、ManagedAspect和ManagementPreflight把同一值装入AuditEvent.clientIp；JpaAuditWriter保存后由真实CloneFactory映射到日志VO。解析只接受IPv4/IPv6字面量，不查DNS、不信任多地址链。
+共享ClientIpResolver属于HTTP技术边界，启动时解析app.audit.trusted-proxies的CIDR，默认无可信代理；禁用容器自动转发头改写。RequestAuditFilter在链入口核实IP并绑定当前请求，过滤器、ManagedAspect和ManagementPreflight把同一值装入AuditEvent.clientIp；MongoAuditWriter 保存文档，查询时由真实 CloneFactory 映射到日志 VO。解析只接受IPv4/IPv6字面量，不查DNS、不信任多地址链。
 
 ### 6.3 领域仓储与复杂查询边界
 
@@ -224,7 +224,7 @@ AuthorizationFacts应带完整相关链及每个对象的启用/同系统事实�
 
 关联装载由JPA适配层按批读取：角色权限集合每批最多32个角色、权限API集合每批最多128个权限、应用代理每批最多32项，避免千项计划权限逐项触发SQL。批处理只改变同一持久化上下文内的取数方式，仍保留空集合、停用项及外系统关联供领域判定；除R43登记的只读投影外，不增加二级缓存或跨请求授权缓存，也不省略预检查、Service门禁及写入锁后重鉴权。回归以真实MySQL统计SQL数量，并核对完整事实和撤权重读，不能仅以功能成功证明性能。
 
-日志的技术查询由共享 AuditQueryGateway 和 JpaAuditQueryGateway 提供，封装游标、指纹、快照及 JPA 投影。两套应用独立执行实际 API 和共同根的门禁，每一批重新授权。
+日志的技术查询由共享 `AuditQueryGateway` 和 `MongoAuditQueryGateway` 提供，封装 MongoDB 快照边界、筛选和脱敏投影。四套应用各自执行实际 API 和共同根门禁，每次查询重新授权。
 
 Repository禁止导入service.port、infrastructure、jakarta.persistence、Spring Data Page/JpaRepository；返回Map<String,Object>、Entity或把应用Result改名为领域对象均不接受。映射和数据库异常翻译在基础设施适配器就地进行；领域决策在模型/策略，事务在application。
 
@@ -235,6 +235,14 @@ Repository禁止导入service.port、infrastructure、jakarta.persistence、Spri
 DddImportService负责一次整批导入事务；DddInitialAuthorizationService预览只读，initialize在根锁下整批发布五角色、关联与回执，失败全回滚。ImportManifest/BootstrapPlan为领域模型，既有ImportReport/RoleBootstrapPlan/BootstrapReport仅在应用边界装配。全部员工启用不等于管理准入，首次人数和分类沿原确认，不把原型演示系统导入正式数据。
 
 原件转换、110部门/10001账号、五角色人数与恢复规则统一见[首次初始化设计](initialization.md)，命令统一见[后端说明](../backend/README.md)。
+
+### 6.5 RBAC 审计存储与故障行为
+
+认证、鉴权和受管业务事件保留请求标识、HTTP 状态与授权判定。MySQL 业务提交或回滚后，管理切面记录事件。登录、未认证及外部权限查询由请求过滤器记录。MongoDB 写入使用独立事务，序号和事件同时提交，使后分配的序号无法越过未提交的旧序号。列表以已提交序号为快照上界，以标识倒序翻页。详情通过独立的 `rbac.logs.detail.read` 权限及可信根范围读取。
+
+MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请求授权判定和 MySQL 事务结果照常返回。已获授权的列表或详情返回 `503 AUDIT_STORAGE_UNAVAILABLE`。连接恢复后可回读旧记录，新事件继续写入。断连期间失败的事件没有自动补写。事件只保存白名单字段，路径去掉查询串和片段。
+
+新建 MySQL 库不创建 RBAC 日志表。旧 MySQL 日志原表及备份保留，产品页面读取本次 MongoDB 记录。旧记录无自动导入、删除或回填。MongoDB 当前不设 TTL，产品没有日志删除或归档 API。课程业务日志继续使用独立的课程审计存储。 [MongoDB 文档及索引](database-design.md#12-authorization_logs最小鉴权日志)
 
 ## 7. 端到端用例设计：人员角色分配
 
@@ -287,10 +295,11 @@ StructuredUserManagementService在事务内组织根锁、锁后重验、人员�
 | `ApplicationIdentityService` 的登录、本人、权限与操作鉴权、用户查询和目录 | `REQUIRED`，`REPEATABLE_READ` | 应用状态、账号、角色、权限及操作目录共同参与判定，使用同一请求的数据库快照。目录计数与条目保持一致。退出只撤销进程内会话。 |
 | `OnboardingService` 的快照、导入预览与诊断 | `REQUIRED`，`REPEATABLE_READ` | 配置、引用和指纹读取保持一致。可选探测调用独立的 HTTP 身份入口，由该入口重新读取授权。 |
 | `InitialAuthorizationService.preview` | `REQUIRED`，`REPEATABLE_READ` | 核对来源、目录和回执；预检路径只生成清单。随后单独调用的 `initialAdminUsername` 使用池默认隔离。 |
-| 管理认证、常规详情、权限与范围守卫、日志查询 | `REQUIRED`，`READ_COMMITTED` | 入口预检和业务用例各在自身边界读取已提交事实。日志分页靠稳定 ID 上界，应用筛选目录按当前数据读。 |
+| 管理登录与 MVC 入口预检 | `REQUIRED`，`REPEATABLE_READ` | 同一快照校验人员资料、成员和签名；写事务仍在根锁后重新鉴权。 |
+| 常规详情、权限与范围守卫、日志查询 | `REQUIRED`，`READ_COMMITTED` | 加入现有事务时沿用该边界。审计分页由 MongoDB 提交序号确定，应用筛选目录读 MySQL。 |
 | 人员、角色、部门、资源及应用管理写，首次角色发布 | `REQUIRED`，`READ_COMMITTED` | 取共同根锁后重读身份、API、范围和目标，写后在原事务中检查 K。根锁与维护者保护的 `MANDATORY` 加入该事务。 |
 | 首次资料导入 | `REQUIRED`，`READ_COMMITTED` | 来源、组织与账号在同一个导入事务中保存。 |
-| `JpaAuditWriter.record` | `REQUIRES_NEW`，`READ_COMMITTED` | 日志独立提交，故障以运维事件记录。 |
+| `MongoAuditWriter.record` | 独立 MongoDB 会话事务，多数派写入 | 序号和事件一起提交，故障按异常类型报告。 |
 
 Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加入既有事务时继承其连接与隔离，内部声明的隔离仅在该入口新建事务时生效。同实例调用沿用外层事务，例如 Structured 的 `removeSystem → patchSystem` 和 `rename → list` 均在已开启的写事务中执行。锁后调用的各身份、范围和权限 Bean 加入同一写事务。外部身份的 `allowed → current` 使用外部入口已经建立的快照。每次新请求重新建立自己的事务。
 
@@ -302,7 +311,7 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 移除显式标记后，应用层不再请求上述只读优化。业务写入仍由保存入口、授权、锁及事务回滚控制。连接归还时由 Spring 和连接池恢复相应连接状态。JDBC 往返、逐入口 MySQL 会话隔离和性能影响仍待专项测量。 [本次回归范围](testing-acceptance.md)
 
-日志追加统一经 `JpaAuditWriter`。每个 `REQUIRES_NEW` 事务先对 `systems` 中稳定的 `rbac` 目录行加悲观写锁，再保存日志，锁随事务提交或回滚释放。目录行仅作为技术协调点，不根据其启用状态作授权，不取得部门维护根锁。这样所有应用实例的日志取号、提交顺序一致，已提交最大 ID 之前不会再出现晚提交记录；回滚造成的 ID 空洞不影响快照。该临界区只包含短日志写入，日志查询不取此锁，也不将整份日志装入内存。协调行缺失或日志存储失败仍沿既有安全运维事件降级，不改变业务鉴权结果。
+日志追加和查询使用 MongoDB。MySQL 的系统目录行不参与审计取号。 [审计存储与故障行为](#65-rbac-审计存储与故障行为)
 
 ### 9.2 根锁、即时生效与完整维护者
 
@@ -316,13 +325,13 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 K校验必须看见本事务的待提交变更。适配器保存时同步完整关联；只有确实需要在写边界捕获约束或让后续K查询看见写入，才使用saveAndFlush，不额外裸flush。不能在未同步的JPA旧实体图上或独立事务中检查K。检索候选维护者可按页批量取事实，一人完整成立即可；不缓存“曾经有管理员”。最后保留者必须启用、直属可信根、有效基础级别5，且其一个人的有效API覆盖原17项K。
 
-读/写不把授权存入Bearer；R43只缓存准入后的只读投影，读取同一数据库快照中的授权版本以隔离已提交变更；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志继续独立REQUIRES_NEW及脱敏/去重，业务日志写失败不能改变授权结论。
+读/写不把授权存入Bearer；R43只缓存准入后的只读投影，读取同一数据库快照中的授权版本以隔离已提交变更；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志独立提交到 MongoDB，并执行脱敏和去重，业务日志写失败不能改变授权结论。
 
 可信根由来源映射及真实组织覆盖核实，不能按名称或任意null父节点挑选。两套实现跨所有相关写入口使用同一个锁点，防止两个事务各将对方视为最后维护者。
 
 ## 10. API、安全与错误
 
-OpenAPI定义53个操作（45项管理操作，含4项RBAC2约束操作，另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
+OpenAPI 定义 54 项操作（46 项管理操作，含4项RBAC2约束操作，另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
 
 账号唯一性和口令校验后还需管理端准入。Bearer索引保留在进程内，重启失效；每次管理请求重读最新状态/授权/部门，不把token内旧权限当真。用户停用后已有身份不能管理。统一{code,message,data,requestId}，401/403/404/409各按规范，500不泄露栈、SQL或输入。
 
@@ -336,13 +345,13 @@ OpenAPI定义53个操作（45项管理操作，含4项RBAC2约束操作，另有
 
 ### 10.2 请求入口、业务复核与审计
 
-管理接口以 Spring 已匹配的 HandlerMethod、HTTP 方法和路由模板为准。37 个 `@Managed` 操作在 MVC 参数解析前检查当前管理身份、登录资格和对应实际 API。提前校验的目标从路由变量或特定目录查询参数读取，业务对象与请求体引用由用例继续核对。`ManagedAspect` 复用同一请求中相同方法和模板的预检结论，缺少匹配结论时执行现场鉴权，按实际处理结果写审计。预检只作用于当次 HTTP 入口，写事务在共同根锁后重新读库。下面的接口路径以 `/api` 为前缀。
+管理接口以 Spring 已匹配的 HandlerMethod、HTTP 方法和路由模板为准。42 个 `@Managed` 操作在 MVC 参数解析前检查当前管理身份、登录资格和对应实际 API。提前校验的目标从路由变量或特定目录查询参数读取，业务对象与请求体引用由用例继续核对。`ManagedAspect` 复用同一请求中相同方法和模板的预检结论，缺少匹配结论时执行现场鉴权，按实际处理结果写审计。预检只作用于当次 HTTP 入口，写事务在共同根锁后重新读库。下面的接口路径以 `/api` 为前缀。
 
 | 管理路由 | 目标、范围及事务内检查 |
 | --- | --- |
 | `GET /users`、`GET /departments/tree` | 用实际读取 API 获准后查全组织。部门筛选和统计标记在查询快照中装配。 |
 | `GET /overview` | 用例从可信公司根聚合全组织，管理写入标记沿用操作者的范围。 |
-| `GET /authorization-logs` | 用例核实可信根资格，按独立的日志可见性和游标规则读取。 |
+| `GET /authorization-logs`、`GET /authorization-logs/{id}` | 列表和详情分别检查实际 API 权限，用例均核实可信根资格。列表按筛选和游标规则读取，详情按日志 ID 查找。 |
 | `GET /users/{id}/roles`、`GET /users/{id}/assignable-roles`、`PUT /users/{id}/roles`、`PATCH /users/{id}/status`、`PUT /users/{id}/department` | 角色详情按全组织读取。候选和写入预检目标管理范围与人员保护。写入在根锁后核对当前源部门、目标及实际增删，最后检查维护者。 |
 | `GET/POST /departments`、`PATCH/DELETE /departments/{id}` | 读取全树。写入预检部门维护资格及已知目标，根锁后重查父子关系、范围、重复和删除条件。 |
 | `GET/POST /roles`、`GET/PUT /roles/{id}/permissions`、`PATCH /roles/{id}` | 目录与选权读取按实际 API，定义与选权写需共同根资格。锁后校验当前目标、选权子集及维护者。 |
@@ -721,7 +730,7 @@ Structured 直接从 JPA 管理的角色集合读取配置。DDD 将关系和角
 
 ### 17.3 差异顺序图
 
-53 个 HTTP 操作、2 类离线入口和横切支撑涉及 31 组差异，Structured 和 DDD 各一张，共 62 张。新增员工和有效权限详情分别追溯到各自的数据读取与写入差异。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
+54 个 HTTP 操作、2 类离线入口和横切支撑涉及 31 组差异，Structured 和 DDD 各一张，共 62 张。新增员工和有效权限详情分别追溯到各自的数据读取与写入差异。重复使用同一实现模式的接口共用一组差异图，对应关系见17.4。
 
 共同HTTP绑定/校验、Controller、DTO/VO映射、JWT签发/解析、AOP、技术日志、根锁取得、锁后重鉴权、最终保护调用、保存后的提交/回滚不画。普通保存本身不再作为两套差异重复展示；ImportBatch/Publication是领域批次边界，属于真实接口差异。`maintenance`组只画完整维护者资格算法，不重复最终保护/锁的共同编排。
 
@@ -1178,6 +1187,7 @@ Structured 在事务脚本中检查每个待加入的父角色能否回到目标
 | `GET /api/permissions/{id}/apis` | `ResourceUseCase.mapping` | 共同集合读取，不画 | 读取完整映射、包含停用项并排序；不重复画与getRolePermissions相同的关联读取模式。 |
 | `PUT /api/permissions/{id}/apis` | `ResourceUseCase.replaceMapping` | permission-mapping | 差集关联对完整同系统映射领域策略。 |
 | `GET /api/authorization-logs` | `AuditLogUseCase.list` | global-scope / authorization | 日志准入复用；两套都调用同一AuditQueryGateway，游标/快照/脱敏流程相同，不画双份。 |
+| `GET /api/authorization-logs/{id}` | `AuditLogUseCase.detail` | audit（类图） | 独立操作授权和可信根检查；MongoDB 详情适配由各策略共用。 |
 | `GET /api/departments` | `DepartmentUseCase.list` | department-view | 与人员部门树采用相同全组织投影，管理操作标记继续单独计算。 |
 | `POST /api/departments` | `DepartmentUseCase.create` | department-create | 合法父子类型、同父重名及构造。 |
 | `PATCH /api/departments/{id}` | `DepartmentUseCase.rename` | department-rename / department-role-policy（类图） | 同一路由按补丁字段分派改名或配置，配置由两套 DepartmentRoleUseCase 实现。 |
@@ -1227,7 +1237,7 @@ JWT签名、issuer及时间由标准JOSE/Nimbus校验，编解码器继续核对
 
 外部目录各自检查当前应用的实际API。省略parentId时从可信组织根展开，显式指定有效父节点时查询直属下级。直属人员目录按指定部门返回5个最小字段。Structured通过StructuredDepartmentScopeService读取可信根，DDD通过OrganizationRepository读取同一来源；两个目录的IdentityDirectoryGateway在同一数据库快照按page从1、pageSize默认20最多100进行筛选、计数和分页。operationId由api_operations按应用及操作编码逐请求读取，未知或已移除操作404；独立首次脚本显式导入operations.json，产品启动不覆盖数据库配置；permissionRoles决定全局门禁适用角色，课程对象权限由课程Service判断。
 
-权限查询通过RequestContext.permissionCheck把真假结果交给共享过滤器，生成独立PERMISSION_CHECK事件；两套用例仍各自计算权限，日志技术不承载业务决策。日志Gateway在已获日志权限的事务内附带登记应用目录，Controller显式映射systems元素；不扩大GET /api/systems的资源目录准入，不新增HTTP端点或数据库表。此日志步骤为共享流程，双策略差异顺序图继续省略。
+权限查询通过RequestContext.permissionCheck把真假结果交给共享过滤器，生成独立PERMISSION_CHECK事件；两套用例仍各自计算权限，日志技术不承载业务决策。日志Gateway在已获日志权限的事务内附带登记应用目录，Controller显式映射systems元素。应用筛选目录不扩大 `GET /api/systems` 的准入，事件存储与业务 MySQL 分离。此日志步骤为共享流程，双策略差异顺序图继续省略。
 
 课程 `teacher`、`student`、`course-admin` 角色及路由保存在 `integrations/course` 配置中。独立首次脚本按总公司本部范围分配教师角色并建立本地教师档案，其余员工分配学生角色并建立学生档案。合格根直属五级 RBAC 管理员兼课程管理员。课程先提交绑定，RBAC 再在根锁事务发布通用授权和回执。匹配的历史回执保留后续授权。运行期由 RBAC 校验课程准入，课程按已认证主体读取本地档案并分流工作区。 [课程统一登录](course-integration.md#课程统一登录与工作区)
 

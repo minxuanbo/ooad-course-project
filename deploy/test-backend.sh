@@ -2,6 +2,7 @@
 # Run on build host A. No published ports or existing business databases.
 set -eu
 : "${RBAC_TEST_MYSQL_IMAGE:?Set RBAC_TEST_MYSQL_IMAGE to the verified MySQL image}"
+: "${RBAC_TEST_MONGO_IMAGE:?Set RBAC_TEST_MONGO_IMAGE to the verified MongoDB 8 image}"
 : "${RBAC_BUILD_IMAGE:?Set RBAC_BUILD_IMAGE to the Dockerfile build stage image}"
 project_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 test_name="rbac-test-$(date +%s)-$$"
@@ -10,7 +11,7 @@ report_dir="$project_dir/reports/jacoco/$(date -u +%Y%m%dT%H%M%SZ)-$$"
 mkdir -p "$report_dir"
 : "${RBAC_TEST_EXCEL_DIR:=$project_dir}"
 cleanup() {
-  docker rm -fv "$test_name" >/dev/null 2>&1 || true
+  docker rm -fv "$test_name-mongo" "$test_name" >/dev/null 2>&1 || true
   docker network rm "$test_name" >/dev/null 2>&1 || true
   rm -f "$test_dir/mysql.env" "$test_dir/test.env"
   rmdir "$test_dir"
@@ -31,6 +32,7 @@ password=$(openssl rand -hex 24)
   printf 'RBAC_PROTECTION_VERSION=test-v1\n'
   printf 'RBAC_PROTECTION_AES_KEY=%s\n' "$(openssl rand -base64 32)"
   printf 'RBAC_PROTECTION_HMAC_KEY=%s\n' "$(openssl rand -base64 32)"
+  printf '%s\n' 'RBAC_AUDIT_TEST_MONGO_URI=mongodb://127.0.0.1:27017/?replicaSet=rbac-audit&directConnection=true&serverSelectionTimeoutMS=1500&readConcernLevel=majority'
   printf 'MAVEN_OPTS=-Xmx192m\n'
 } > "$test_dir/test.env"
 unset password
@@ -51,6 +53,29 @@ if [ "$ready" != true ]; then
   docker logs --tail 30 "$test_name"
   exit 1
 fi
+# Test MongoDB shares the disposable network namespace and has no published port.
+docker run -d --name "$test_name-mongo" --network "container:$test_name" --memory 640m \
+  "$RBAC_TEST_MONGO_IMAGE" mongod --bind_ip 127.0.0.1 --replSet rbac-audit --wiredTigerCacheSizeGB 0.25 >/dev/null
+mongo_ready=false
+for attempt in $(seq 1 45); do
+  if docker exec "$test_name-mongo" mongosh --quiet --host 127.0.0.1 \
+    --eval 'const c={_id:"rbac-audit",members:[{_id:0,host:"127.0.0.1:27017"}]}; try { rs.initiate(c) } catch (e) { if(e.codeName!=="AlreadyInitialized") throw e }' >/dev/null 2>&1; then
+    mongo_ready=true
+    break
+  fi
+  sleep 2
+done
+test "$mongo_ready" = true
+mongo_primary=false
+for attempt in $(seq 1 45); do
+  if docker exec "$test_name-mongo" mongosh --quiet --host 127.0.0.1 \
+    --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)' >/dev/null 2>&1; then
+    mongo_primary=true
+    break
+  fi
+  sleep 2
+done
+test "$mongo_primary" = true
 # Only this disposable instance grants test-only schema/trigger privileges.
 docker exec "$test_name" sh -c '
   export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"

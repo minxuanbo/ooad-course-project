@@ -32,6 +32,7 @@ class R28ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     jdbc.update(
         "DELETE rp FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE"
             + " rp.role_id=1 AND p.code NOT IN ('rbac.logs.read','rbac.login')");
+    fixtureData().rolePermissions(1);
     String token = adminLogin();
     JsonNode page =
         request(

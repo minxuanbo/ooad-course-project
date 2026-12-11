@@ -41,7 +41,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 真实角色管理 HTTP 测试共用的隔离数据库、权限和锁观察夹具。 */
-public abstract class RoleManagementHttpFixture {
+public abstract class RoleManagementHttpFixture extends MongoAuditFixture {
   private static final String LOGIN = "/api/auth/login";
   protected static final String ROLES = "/api/roles";
   protected static final String USERS = "/api/users";
@@ -150,11 +150,11 @@ public abstract class RoleManagementHttpFixture {
     jdbc.execute("DROP TRIGGER IF EXISTS t09_fail_permission");
     jdbc.execute("DROP TRIGGER IF EXISTS t09_fail_role");
     jdbc.update("UPDATE permissions SET parent_id=NULL");
+    auditCollection().deleteMany(com.mongodb.client.model.Filters.empty());
     for (String table :
         List.of(
             "api_operations",
             "application_profiles",
-            "authorization_logs",
             "bootstrap_receipts",
             "import_sources",
             "user_roles",

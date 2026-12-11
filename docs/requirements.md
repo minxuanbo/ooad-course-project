@@ -2,7 +2,7 @@
 
 本文按使用者要完成的事情组织。需求按 R01–R44 连续编号。表内每条给出可观察结果，同时列出整份主题用例文档和对应测试源码。测试文件按现行需求编号命名，文件内的场景用同一 TC-R 编号标识。[逐条覆盖核验](requirements/coverage.md)记录场景、实际入口、断言与缺口，[测试与验收](testing-acceptance.md)记录执行结果。[接口契约](api-contract.md)和 [OpenAPI](../api/openapi.yaml)定义字段与错误。数据与规则依据见[资料来源](requirements/sources.md)。
 
-Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.15.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
+Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的后续 Task 描述验收目标，现有接口按仓库 1.16.0 契约解释。 [整改索引](https://github.com/minxuanbo/ooad-course-project/issues/65)
 
 ## 1. 认证与会话
 
@@ -64,8 +64,8 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | 编号 | 需求 | 可验收结果 | 用例文档 | 测试源码 |
 | --- | --- | --- | --- | --- |
 | R27 | 记录认证与鉴权结果 | 对真实登录、未认证访问、授权及外部权限查询记录对应事件；同一事件不重复；业务状态与鉴权判定分开。 | [审计与交付用例](requirements/platform-cases.md) | [审计写入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r27/R27AuditRecordingHttpTest.java) · [外部身份审计 HTTP](../backend/src/test/java/com/municipal/rbaccore/r27/R27ExternalIdentityContractTest.java) · [审计判定与业务状态](../backend/src/test/java/com/municipal/rbaccore/r27/R27ManagedAuditTest.java) |
-| R28 | 控制日志可见性并脱敏 | 仅有实际日志权限的可信根账号可读。日志保存约定的最少字段，口令、令牌和原始查询串不得落入结果或存储。 | [审计与交付用例](requirements/platform-cases.md) | [日志读取门禁 HTTP](../backend/src/test/java/com/municipal/rbaccore/r28/R28AuditVisibilityHttpTest.java) · [可信来源 IP](../backend/src/test/java/com/municipal/rbaccore/infrastructure/web/R28ClientIpTest.java) · [日志写故障脱敏](../backend/src/test/java/com/municipal/rbaccore/r28/R28AuditWriterBoundaryTest.java) |
-| R29 | 日志筛选与快照游标 | 日志按 ID 倒序，按用户、应用、事件、判定及时间组合筛选。limit 默认 100，范围 1 至 500，继续页保持快照 total。 | [审计与交付用例](requirements/platform-cases.md) | [日志筛选与快照 HTTP](../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditSearchHttpTest.java) · [游标边界](../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditCursorBoundaryTest.java) |
+| R28 | 控制日志可见性并脱敏 | 仅有实际日志权限的可信根账号可读。日志使用 MongoDB 保存约定的最少字段，口令、令牌、手机号登录输入和原始查询串不得落入结果或存储。写失败不改变业务提交或授权结果。 | [审计与交付用例](requirements/platform-cases.md) | [日志读取门禁 HTTP](../backend/src/test/java/com/municipal/rbaccore/r28/R28AuditVisibilityHttpTest.java) · [可信来源 IP](../backend/src/test/java/com/municipal/rbaccore/infrastructure/web/R28ClientIpTest.java) · [日志写故障脱敏](../backend/src/test/java/com/municipal/rbaccore/r28/R28AuditWriterBoundaryTest.java) |
+| R29 | 日志筛选与快照游标 | 日志按 ID 倒序，按用户、应用、事件、判定及时间组合筛选。limit 默认 100，范围 1 至 500，继续页保持快照 total。详情按独立权限回读相同字段，未知 ID 返回 404，存储失联时已授权日志查询返回 503。 | [审计与交付用例](requirements/platform-cases.md) | [日志筛选与快照 HTTP](../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditSearchHttpTest.java) · [游标边界](../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditCursorBoundaryTest.java) |
 
 ## 7. 后台交互
 

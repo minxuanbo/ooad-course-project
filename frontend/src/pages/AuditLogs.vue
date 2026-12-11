@@ -2,7 +2,7 @@
 import { queryPath, queryString } from '../lib/http-query.ts'
 import type { GetQuery, Schema } from '../types/contracts'
 import { ref, onMounted, onUnmounted } from 'vue'
-import { api } from '../api.ts'
+import { api, canRoute } from '../api.ts'
 import Modal from '../components/Modal.vue'
 import PageActions from '../components/PageActions.vue'
 import AppIcon from '../components/AppIcon.vue'
@@ -28,10 +28,13 @@ const rows = ref<Schema<"LogEntryVO">[]>([]),
   limit = ref(12),
   total = ref(0),
   snapshotId = ref<number | null>(null),
-  detail = ref<Schema<"LogEntryVO"> | null>(null)
+  detail = ref<Schema<"LogEntryVO"> | null>(null),
+  detailId = ref<number | null>(null),
+  detailError = ref('')
 let alive = true,
   activeQuery = '',
-  generation = 0
+  generation = 0,
+  detailVersion = 0
 const eventLabels: Record<string, string> = {
   LOGIN_SUCCESS: '身份认证成功',
   LOGIN_FAILED: '身份认证失败',
@@ -134,6 +137,27 @@ function reset() {
   }
   load()
 }
+/** 每次打开详情都按当前权限从接口读回，关闭后丢弃晚到的响应。 */
+async function openDetail(id: number) {
+  const version = ++detailVersion
+  detailId.value = id
+  detail.value = null
+  detailError.value = ''
+  try {
+    const entry = await api(`/authorization-logs/${id}`)
+    if (alive && version === detailVersion) detail.value = entry
+  } catch (error) {
+    if (alive && version === detailVersion) detailError.value = errorText(error)
+  }
+}
+
+function closeDetail() {
+  ++detailVersion
+  detailId.value = null
+  detail.value = null
+  detailError.value = ''
+}
+
 onMounted(() => load())
 onUnmounted(() => {
   alive = false
@@ -257,7 +281,15 @@ onUnmounted(() => {
               {{ row.reason }}
               <small>HTTP {{ row.httpStatus }}</small>
             </td>
-            <td><button class="text-button" @click="detail = row">查看详情</button></td>
+            <td>
+              <button
+                v-if="canRoute('GET', '/authorization-logs/{id}', true)"
+                class="text-button"
+                @click="openDetail(row.id)"
+              >
+                查看详情
+              </button>
+            </td>
           </tr>
           <tr v-if="!rows.length">
             <td colspan="7" class="empty">
@@ -275,29 +307,33 @@ onUnmounted(() => {
       ><span class="muted">刷新后才纳入新事件</span>
     </div>
   </section>
-  <Modal v-if="detail" title="日志详情" @close="detail = null">
-    <div class="audit-detail-result" :class="{ denied: !detail.allowed }">
-      <AppIcon name="shield" />
-      <div>
-        <strong>{{ authorizationResultLabel(detail) }}</strong>
-        <p>HTTP {{ detail.httpStatus }} · {{ detail.reason }}</p>
+  <Modal v-if="detailId !== null" title="日志详情" @close="closeDetail">
+    <p v-if="detailError" class="error" role="alert">{{ detailError }}</p>
+    <p v-else-if="!detail" role="status">正在读取日志详情…</p>
+    <template v-else>
+      <div class="audit-detail-result" :class="{ denied: !detail.allowed }">
+        <AppIcon name="shield" />
+        <div>
+          <strong>{{ authorizationResultLabel(detail) }}</strong>
+          <p>HTTP {{ detail.httpStatus }} · {{ detail.reason }}</p>
+        </div>
       </div>
-    </div>
-    <dl class="log-detail">
-      <template v-for="[label, key] in detailFields" :key="key">
-        <dt>{{ label }}</dt>
-        <dd :title="key === 'occurredAt' ? detail.occurredAt : undefined">
-          {{
-            key === 'occurredAt'
-              ? formatBeijingTime(detail.occurredAt)
-              : key === 'utc'
-                ? detail.occurredAt
-                : (detail[key] ?? (key === 'clientIp' ? '未采集' : '—'))
-          }}
-        </dd>
-      </template>
-    </dl>
-    <button class="secondary" @click="detail = null">关闭</button>
+      <dl class="log-detail">
+        <template v-for="[label, key] in detailFields" :key="key">
+          <dt>{{ label }}</dt>
+          <dd :title="key === 'occurredAt' ? detail.occurredAt : undefined">
+            {{
+              key === 'occurredAt'
+                ? formatBeijingTime(detail.occurredAt)
+                : key === 'utc'
+                  ? detail.occurredAt
+                  : (detail[key] ?? (key === 'clientIp' ? '未采集' : '—'))
+            }}
+          </dd>
+        </template>
+      </dl>
+    </template>
+    <button class="secondary" @click="closeDetail">关闭</button>
   </Modal>
 </template>
 <style scoped>

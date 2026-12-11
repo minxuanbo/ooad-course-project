@@ -40,6 +40,8 @@ python -B -m unittest discover -s backend/scripts/tests -v
 
 ## 2. 本地回归与隔离
 
+审计 HTTP 回归另需本机 MongoDB 8 副本集 `rbac-audit`。使用独立数据目录和端口，绑定 `127.0.0.1`。先启动 `mongod --replSet rbac-audit --bind_ip 127.0.0.1 --port 27027 --dbpath <本次新建目录>`，再用 `mongosh --host 127.0.0.1 --port 27027` 执行 `rs.initiate({_id:"rbac-audit",members:[{_id:0,host:"127.0.0.1:27027"}]})`，确认 `db.hello().isWritablePrimary`。运行测试时提供 `RBAC_AUDIT_TEST_MONGO_URI=mongodb://127.0.0.1:27027/?replicaSet=rbac-audit&directConnection=true&readConcernLevel=majority`。四个 HTTP profile 固定用 `rbac_audit_t05_test`、`rbac_audit_t07_test`、`rbac_audit_t09_test`、`rbac_audit_t11_test`，测试会清理夹具。并行比较策略时每套使用独立的 MongoDB 与 MySQL 实例。
+
 | 环境变量 | 必须匹配的本机专库 |
 | --- | --- |
 | RBAC_CORE_TEST_DB_URL | rbac_core_t02_test |
@@ -59,6 +61,8 @@ Windows可使用[scripts/test-backend.ps1](scripts/test-backend.ps1)，其只检
 
 ## 3. 新项目本地初始化与运行
 
+RBAC 产品审计独立用 MongoDB 副本集。为实际 JAR 设置 `RBAC_AUDIT_MONGO_URI`，其数据库路径为本次新建的 `rbac_audit`，URI 带 `replicaSet`、多数派读及有限超时。服务在首个审计读写时建立索引和序号。MongoDB 离线时已获授权的审计查询返回 `503 AUDIT_STORAGE_UNAVAILABLE`，RBAC 的 MySQL 业务仍运行；详情、存储与留存见[后端设计](../docs/backend-design.md#65-rbac-审计存储与故障行为)。
+
 先显式准备独立rbac_core及专用账号，依次执行deploy/rbac-core-schema.sql、deploy/rbac-core-runtime.sql；应用启动只validate，不建表。完整来源/五角色/幂等规则见[初始化设计](../docs/initialization.md)。通过秘密环境配置提供RBAC_CORE_DB_URL/USER/PASSWORD、RBAC_CORE_SOURCE_DIR（含三份原Excel的仓库根）、RBAC_CORE_EMPLOYEE_PASSWORD和RBAC_CORE_ADMIN_PASSWORD；可选RBAC_CORE_ADMIN_USERNAME默认admin。不在命令参数、Git或报告填写秘密。
 
 导入、首次授权、课程接入和产品启动须对同一个库使用相同的 `RBAC_PROTECTION_VERSION`、`RBAC_PROTECTION_AES_KEY` 和 `RBAC_PROTECTION_HMAC_KEY`。使用该库专属的两把独立密钥，按[首次部署指南](../deploy/README.md#3-准备发布材料本机)生成并保管。
@@ -77,7 +81,7 @@ java '-Dloader.main=com.municipal.rbaccore.bootstrap.BootstrapAuthorizationComma
 java -jar backend/target/rbac0-0.1.0.jar
 ```
 
-HTTP默认8081，前端代理/api不变。后端45项管理操作与8项可选通用应用身份操作的机器契约见[OpenAPI](../api/openapi.yaml)。需要新空库端到端复现时，使用[accept-runtime.py](scripts/accept-runtime.py)并按[验收说明](../docs/testing-acceptance.md)提供实际私有datadir、MySQL客户端及JDK21。每次为所选 `APP_BACKEND_STRATEGY` 提供独立空库，报告会记录策略。探针拒绝非空库和额外Spring/JVM覆盖，不提供清库开关。若 Windows 上 JDK 报本机套接字 `Invalid argument: connect`，可在当前终端将 `TEMP` 和 `TMP` 指向实际存在、可写的短路径目录，再启动验收。
+HTTP默认8081，前端代理/api不变。后端46项管理操作与8项可选通用应用身份操作的机器契约见[OpenAPI](../api/openapi.yaml)。需要新空库端到端复现时，使用[accept-runtime.py](scripts/accept-runtime.py)并按[验收说明](../docs/testing-acceptance.md)提供实际私有datadir、MySQL客户端及JDK21。每次为所选 `APP_BACKEND_STRATEGY` 提供独立空库，报告会记录策略。验收须显式传入本机非默认端口、直连的 `RBAC_AUDIT_MONGO_URI`，路径为 `rbac_audit`，使用专用空审计库。探针拒绝非空 MySQL 库和额外Spring/JVM覆盖，不提供清库开关。若 Windows 上 JDK 报本机套接字 `Invalid argument: connect`，可在当前终端将 `TEMP` 和 `TMP` 指向实际存在、可写的短路径目录，再启动验收。
 
 ## 4. 当前部署边界
 

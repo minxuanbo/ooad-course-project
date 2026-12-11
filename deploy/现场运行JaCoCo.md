@@ -38,7 +38,7 @@ mvn -B -ntp -o -f backend/pom.xml org.jacoco:jacoco-maven-plugin:0.8.14:check@co
 
 ## 构建机隔离入口
 
-现行脚本[deploy/test-backend.sh](test-backend.sh)从backend子目录准备源码，创建独立网络、临时MySQL及六个专库，不连接正式数据库。使用本项目已安装真实CloneFactory的构建镜像及明确固定的MySQL镜像运行；先检查脚本参数和资源上限，再在A工作副本记录实际main提交。原有未跟踪报告先保留，更新源码使用fetch及ff-only，不再使用旧refactor分支命令。
+现行脚本[deploy/test-backend.sh](test-backend.sh)从backend子目录准备源码，创建独立网络、临时 MySQL 的六个专库和 MongoDB 副本集，不连接正式数据库。使用本项目已安装真实CloneFactory的构建镜像及通过 `RBAC_TEST_MYSQL_IMAGE`、`RBAC_TEST_MONGO_IMAGE` 固定的镜像运行；先检查脚本参数和资源上限，再在A工作副本记录实际main提交。原有未跟踪报告先保留，更新源码使用fetch及ff-only，不再使用旧refactor分支命令。
 
 构建机复现前须安排足够内存，不能通过关闭线上服务挤出资源。容器被杀死或测试未完成不算通过；构建机运行与本机运行在证据中分别说明，最近一次资源失败及后续完整运行见发布记录。
 

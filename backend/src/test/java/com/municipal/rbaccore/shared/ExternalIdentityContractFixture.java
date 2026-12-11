@@ -18,7 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 /** 在隔离MySQL测试库准备管理端与课程身份契约的真实HTTP夹具。 */
-public abstract class ExternalIdentityContractFixture {
+public abstract class ExternalIdentityContractFixture extends MongoAuditFixture {
   protected static final String LOGIN = "/auth/login";
   protected static final String ME = "/auth/me";
   protected static final String CHECK = "/auth/permissions/MTR";
@@ -66,11 +66,11 @@ public abstract class ExternalIdentityContractFixture {
     assertEquals("rbac_core_t07_test", jdbc.queryForObject("SELECT DATABASE()", String.class));
     ProtectedFixtureData data = new ProtectedFixtureData(jdbc, fixtureProtection);
     jdbc.update("UPDATE permissions SET parent_id=NULL");
+    auditCollection().deleteMany(com.mongodb.client.model.Filters.empty());
     for (String table :
         List.of(
             "api_operations",
             "application_profiles",
-            "authorization_logs",
             "bootstrap_receipts",
             "import_sources",
             "user_roles",

@@ -3,12 +3,16 @@ package com.municipal.rbaccore.config;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.type.LogicalType;
+import com.mongodb.ConnectionString;
+import com.mongodb.ReadConcern;
+import com.mongodb.ReadPreference;
 import com.municipal.rbaccore.service.port.error.ImportException;
 import java.time.Clock;
 import java.util.Map;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.autoconfigure.mongo.MongoClientSettingsBuilderCustomizer;
 import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -63,7 +67,42 @@ public class RuntimeConfiguration {
         || !"false".equals(environment.getProperty("rbac.initialize"))) {
       throw new ImportException("IMPORT_DATABASE_UNSAFE", "只允许显式整改库及匹配的隔离配置，不加载旧初始化");
     }
+    if (isolatedTest) {
+      checkTestAuditDatabase(environment);
+    }
     return beanFactory -> {};
+  }
+
+  /** 测试夹具会清理审计记录，只允许匹配的本机 MongoDB 专库。 */
+  private static void checkTestAuditDatabase(Environment environment) {
+    String database = environment.getProperty("spring.data.mongodb.database", "");
+    String uri = environment.getProperty("spring.data.mongodb.uri", "");
+    String expected =
+        TEST_DATABASES.entrySet().stream()
+            .filter(entry -> environment.matchesProfiles(entry.getKey()))
+            .findFirst()
+            .orElseThrow()
+            .getValue()
+            .replace("rbac_core_", "rbac_audit_");
+    ConnectionString connection;
+    try {
+      connection = new ConnectionString(uri);
+    } catch (IllegalArgumentException exception) {
+      throw new ImportException("IMPORT_DATABASE_UNSAFE", "审计测试 MongoDB 配置无效");
+    }
+    if (!database.equals(expected)
+        || !Boolean.TRUE.equals(connection.isDirectConnection())
+        || !"rbac-audit".equals(connection.getRequiredReplicaSetName())
+        || connection.getHosts().size() != 1
+        || !connection.getHosts().getFirst().matches("(?:127\\.0\\.0\\.1|localhost):[0-9]{1,5}")) {
+      throw new ImportException("IMPORT_DATABASE_UNSAFE", "审计测试只允许使用匹配的本机 MongoDB 专库");
+    }
+  }
+
+  /** 审计快照稳定读取主节点的多数派提交，部署 URI 负责连接和认证。 */
+  @Bean
+  MongoClientSettingsBuilderCustomizer committedAuditReads() {
+    return settings -> settings.readConcern(ReadConcern.MAJORITY).readPreference(ReadPreference.primary());
   }
 
   /** 日志和原Bearer生命周期均使用UTC时钟。 */

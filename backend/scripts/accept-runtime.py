@@ -64,7 +64,7 @@ def prepare():
     global MYSQL, JAVA, JAVA_ENV
     required = ('RBAC_CORE_DB_URL', 'RBAC_CORE_DB_USER', 'RBAC_CORE_DB_PASSWORD',
                 'RBAC_CORE_EMPLOYEE_PASSWORD', 'RBAC_CORE_ADMIN_PASSWORD', 'RBAC_ACCEPTANCE_DATADIR',
-                *PROTECTION_VARIABLES)
+                'RBAC_AUDIT_MONGO_URI', *PROTECTION_VARIABLES)
     require(all(ENV.get(key) for key in required), '缺少RBAC运行验收必填环境配置，见验收说明')
     strategy = ENV.get('APP_BACKEND_STRATEGY', 'structured')
     require(strategy in ('structured', 'ddd', 'functional', 'fullpower'),
@@ -84,7 +84,7 @@ def prepare():
     JAVA_ENV['APP_BACKEND_STRATEGY'] = strategy
     for key in ('JAVA_HOME', 'RBAC_CORE_DB_URL', 'RBAC_CORE_DB_USER', 'RBAC_CORE_DB_PASSWORD',
                 'RBAC_CORE_EMPLOYEE_PASSWORD', 'RBAC_CORE_ADMIN_PASSWORD', 'RBAC_CORE_ADMIN_USERNAME',
-                *PROTECTION_VARIABLES):
+                'RBAC_AUDIT_MONGO_URI', *PROTECTION_VARIABLES):
         if key in ENV:
             JAVA_ENV[key] = ENV[key]
     url = urllib.parse.urlsplit(ENV['RBAC_CORE_DB_URL'].removeprefix('jdbc:'))
@@ -92,6 +92,14 @@ def prepare():
             and url.port is not None and 1024 <= url.port <= 65535 and url.port != 3306
             and url.path == '/rbac_core' and not url.username and not url.password,
             'RBAC运行验收只允许非默认本机端口的rbac_core；不得连接业务数据库')
+    mongo = urllib.parse.urlsplit(ENV['RBAC_AUDIT_MONGO_URI'])
+    mongo_options = urllib.parse.parse_qs(mongo.query)
+    require(mongo.scheme == 'mongodb' and mongo.hostname in ('127.0.0.1', 'localhost')
+            and mongo.port is not None and mongo.port not in (3306, 27017)
+            and mongo.path == '/rbac_audit' and not mongo.username and not mongo.password
+            and not mongo.fragment and mongo_options.get('replicaSet') == ['rbac-audit']
+            and mongo_options.get('directConnection') == ['true'],
+            'RBAC运行验收只允许本机非默认端口的隔离 MongoDB 副本集 rbac-audit')
     expected = Path(ENV['RBAC_ACCEPTANCE_DATADIR']).resolve()
     require(expected.is_relative_to(LOCAL.resolve()), 'RBAC运行验收 datadir必须在当前仓库共同工作区.local内')
     MYSQL = [ENV.get('MYSQL_CLIENT') or shutil.which('mysql') or 'mysql', '--no-defaults',
@@ -297,6 +305,9 @@ def verify_logs_and_removed(root_token):
     """验证快照日志、拒绝脱敏及旧入口不能继续执行业务。"""
     page = expect('GET', '/api/authorization-logs?limit=1', token=root_token)
     require(page['hasMore'] and len(page['items']) == 1, '日志快照夹具不足')
+    item = page['items'][0]
+    detail = expect('GET', f"/api/authorization-logs/{item['id']}", token=root_token)
+    require(detail == item and bool(detail['requestId']), '日志详情与列表快照不一致')
     following = expect('GET', '/api/authorization-logs?limit=1&cursor=' + urllib.parse.quote(page['nextCursor']), token=root_token)
     require(following['snapshotId'] == page['snapshotId'] and following['total'] == page['total']
             and following['items'][0]['id'] != page['items'][0]['id'], '日志快照不稳定或重复')

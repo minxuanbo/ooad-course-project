@@ -142,7 +142,7 @@ node --version
 mvn -f backend/pom.xml -DskipTests clean package
 ```
 
-这条命令不代表测试通过。完整回归必须按[后端测试配置](../backend/README.md#2-本地回归与隔离)准备对应六个可丢弃专库，再执行`mvn -f backend/pom.xml clean package`，不能把测试指向复现库或已有业务库。
+这条命令不代表测试通过。完整回归必须按[后端测试配置](../backend/README.md#2-本地回归与隔离)准备六个可丢弃 MySQL 专库及独立本机 MongoDB 测试副本集，再执行`mvn -f backend/pom.xml clean package`，不能把测试指向复现库或已有业务库。
 
 <a id="reproduction-2-准备全新数据库"></a>
 
@@ -248,7 +248,7 @@ npm run dev
 
 | 组件 | 本机示例 | 关键配置 |
 | --- | --- | --- |
-| RBAC | 8081 | APP_BACKEND_STRATEGY=structured、ddd、functional 或 fullpower；APP_IDENTITY_ENABLED=true |
+| RBAC | 8081 | APP_BACKEND_STRATEGY=structured、ddd、functional 或 fullpower；APP_IDENTITY_ENABLED=true；RBAC_AUDIT_MONGO_URI 指向本机 MongoDB 副本集和 rbac_audit 新库 |
 | 课程 | 8080 | APP_BACKEND_STRATEGY=ddd或structured；使用固定来源补丁副本 |
 | 本机支撑 | 8085 | local_identity_gateway.py，SQLite及只读MySQL凭据放.local |
 | RBAC Vue | 5173 | API_TARGET=http://127.0.0.1:8081 |

@@ -4,12 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.municipal.rbaccore.infrastructure.logging.JpaAuditWriter;
-import com.municipal.rbaccore.infrastructure.persistence.entity.AuthorizationLogEntity;
+import com.municipal.rbaccore.service.port.audit.AuditWriteFailure;
 import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
-import com.municipal.rbaccore.infrastructure.persistence.repository.AuthorizationLogJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
@@ -25,13 +23,9 @@ import com.municipal.rbaccore.service.port.security.MaintenanceProtection;
 import com.municipal.rbaccore.service.port.security.Managed;
 import java.net.URI;
 import java.util.*;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import org.aopalliance.intercept.MethodInterceptor;
+import org.bson.Document;
 import org.junit.jupiter.api.BeforeAll;
-import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.annotation.Bean;
@@ -42,14 +36,12 @@ import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelPro
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 通用管理 HTTP 契约共享的人员、资源、会话和审计夹具。 */
-public abstract class ManagementHttpFixture {
+public abstract class ManagementHttpFixture extends MongoAuditFixture {
   protected static final String LOGIN = "/api/auth/login";
   protected static final String LOGOUT = "/api/auth/logout";
   protected static final String USERS = "/api/users";
@@ -101,8 +93,6 @@ public abstract class ManagementHttpFixture {
   protected AuditWriter auditWriter;
   @Autowired
   protected AuditQueryGateway auditQueries;
-  @Autowired
-  protected AuthorizationLogJpaRepository auditRows;
 
   @Autowired
   protected ApplicationSystemJpaRepository systems;
@@ -114,40 +104,10 @@ public abstract class ManagementHttpFixture {
   /** 测试辅助入口只在本测试上下文注册，不进入产品目录。 */
   @TestConfiguration(proxyBeanMethods = false)
   public static class Fixtures {
-    public static final AuditCommitGate AUDIT_GATE = new AuditCommitGate();
-
     /** 同一 Spring 测试上下文只导入一次万人数据。 */
     @Bean
     PopulationInitialization populationInitialization() {
       return new PopulationInitialization();
-    }
-
-    /** 仅给日志仓储加提交门闩，不替换持久化或事务，精确安排晚提交场景。 */
-    @Bean
-    static BeanPostProcessor auditCommitProbe() {
-      return new BeanPostProcessor() {
-        /** 真实save分配ID后，在实际事务提交前交给门闩控制。 */
-        @Override
-        public Object postProcessAfterInitialization(Object bean, String beanName) {
-          if (!(bean instanceof AuthorizationLogJpaRepository)) {
-            return bean;
-          }
-          ProxyFactory proxy = new ProxyFactory();
-          proxy.setTarget(bean);
-          proxy.setInterfaces(AuthorizationLogJpaRepository.class);
-          proxy.addAdvice(
-              (MethodInterceptor)
-                  invocation -> {
-                    Object result = invocation.proceed();
-                    if (invocation.getMethod().getName().equals("save")
-                        && invocation.getArguments()[0] instanceof AuthorizationLogEntity row) {
-                      AUDIT_GATE.deferCommit(row);
-                    }
-                    return result;
-                  });
-          return proxy.getProxy();
-        }
-      };
     }
 
     /** 捕获安全运维事件，以真实数据库故障验证日志降级行为。 */
@@ -163,41 +123,6 @@ public abstract class ManagementHttpFixture {
     }
   }
 
-  /** 指定合成事件保存后暂停提交，其余事件及其他测试不受影响。 */
-  public static final class AuditCommitGate {
-    public volatile CountDownLatch stored = new CountDownLatch(0);
-    public volatile CountDownLatch release = new CountDownLatch(0);
-
-    /** 每个测试重新准备同步点，避免按线程运行速度猜测事务先后。 */
-    public void arm() {
-      stored = new CountDownLatch(1);
-      release = new CountDownLatch(1);
-    }
-
-    /** 在实际提交回调内暂停，保证自增ID已由真实MySQL分配。 */
-    void deferCommit(AuthorizationLogEntity row) {
-      if (!row.getRequestId().equals("r16-delayed-commit") || release.getCount() == 0) {
-        return;
-      }
-      TransactionSynchronizationManager.registerSynchronization(
-          new TransactionSynchronization() {
-            /** 放行只由测试控制；超时必须令测试失败而非留下挂起事务。 */
-            @Override
-            public void beforeCommit(boolean readOnly) {
-              stored.countDown();
-              try {
-                if (!release.await(15, TimeUnit.SECONDS)) {
-                  throw new AssertionError("日志事务提交门闩超时");
-                }
-              } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new AssertionError("日志事务提交被中断", interrupted);
-              }
-            }
-          });
-    }
-  }
-
   /** 仅测试收集异常类型，不接收或保存原始异常与身份资料。 */
   public static class FailureEvents {
     public final java.util.concurrent.atomic.AtomicInteger count =
@@ -205,7 +130,7 @@ public abstract class ManagementHttpFixture {
 
     /** 记录数据库日志写入失败通知的次数。 */
     @EventListener
-    public void onFailure(JpaAuditWriter.WriteFailure event) {
+    public void onFailure(AuditWriteFailure event) {
       assertFalse(event.exceptionType().contains("SQL"));
       count.incrementAndGet();
     }
@@ -242,11 +167,11 @@ public abstract class ManagementHttpFixture {
   private void initializePopulation() {
     assertEquals("rbac_core_t05_test", jdbc.queryForObject("SELECT DATABASE()", String.class));
     jdbc.update("UPDATE permissions SET parent_id=NULL");
+    auditCollection().deleteMany(com.mongodb.client.model.Filters.empty());
     for (String table :
         List.of(
             "api_operations",
             "application_profiles",
-            "authorization_logs",
             "bootstrap_receipts",
             "import_sources",
             "user_roles",
@@ -295,12 +220,12 @@ public abstract class ManagementHttpFixture {
     assertEquals(10001, bootstrap.initialize(TestProjectPaths.sources()).createdAssignments());
     assertEquals(5, roles.count());
     assertEquals(10001, jdbc.queryForObject("SELECT count(*) FROM user_roles", Integer.class));
-    assertEquals(42, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
+    assertEquals(43, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
     assertEquals(
         8,
         jdbc.queryForObject("SELECT count(*) FROM permissions WHERE type='MENU'", Integer.class));
     assertEquals(
-        41,
+        42,
         jdbc.queryForObject("SELECT count(*) FROM permissions WHERE type='BUTTON'", Integer.class));
     assertEquals(
         0,
@@ -318,7 +243,7 @@ public abstract class ManagementHttpFixture {
             Integer.class));
     assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM bootstrap_receipts", Integer.class));
     assertEquals(
-        20,
+        19,
         jdbc.queryForObject(
             "SELECT count(*) FROM information_schema.tables WHERE table_schema=DATABASE()",
             Integer.class));
@@ -402,9 +327,8 @@ public abstract class ManagementHttpFixture {
   protected void assertOneLog(ResponseEntity<String> response, String event, boolean allowed) {
     String requestId = response.getHeaders().getFirst("X-Request-Id");
     assertNotNull(requestId);
-    List<Map<String, Object>> records =
-        jdbc.queryForList(
-            "SELECT event_type,allowed FROM authorization_logs WHERE request_id=?", requestId);
+    List<Document> records =
+        auditForRequest(requestId);
     assertEquals(1, records.size());
     assertEquals(event, records.getFirst().get("event_type"));
     assertEquals(allowed, records.getFirst().get("allowed"));
@@ -454,7 +378,7 @@ public abstract class ManagementHttpFixture {
 
   /** 明确清理临时账号的日志引用和关联，不关闭外键或动原始人员。 */
   protected void removeFixture(long userId) {
-    jdbc.update("DELETE FROM authorization_logs WHERE user_id=?", userId);
+    auditCollection().deleteMany(com.mongodb.client.model.Filters.eq("user_id", userId));
     jdbc.update("DELETE FROM user_roles WHERE user_id=?", userId);
     jdbc.update("DELETE FROM users WHERE id=?", userId);
   }

@@ -15,6 +15,7 @@ spring:
     properties.hibernate.jdbc.time_zone: UTC
   web.resources.add-mappings: false
   jackson.deserialization.fail-on-unknown-properties: true
+  data.mongodb.uri: "${RBAC_AUDIT_MONGO_URI:mongodb://127.0.0.1:27017/rbac_audit?replicaSet=rbac-audit&serverSelectionTimeoutMS=1500&connectTimeoutMS=1000&timeoutMS=2500&readConcernLevel=majority}"
   data.redis.host: ${REDIS_HOST:127.0.0.1}
   data.redis.port: ${REDIS_PORT:6379}
   data.redis.timeout: ${REDIS_TIMEOUT:500ms}
@@ -27,6 +28,7 @@ app.cache.namespace: ${APP_CACHE_NAMESPACE:rbac}
 app.cache.enabled: ${APP_CACHE_ENABLED:false}
 app.cache.ttl-seconds: ${APP_CACHE_TTL_SECONDS:60}
 management.health.redis.enabled: false
+management.health.mongo.enabled: false
 app.identity.enabled: ${APP_IDENTITY_ENABLED:false}
 app.identity.allowed-origins: ${IDENTITY_ALLOWED_ORIGINS:}
 app.identity.issuer: ${IDENTITY_JWT_ISSUER:http://127.0.0.1:8081}

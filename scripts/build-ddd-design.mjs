@@ -479,7 +479,7 @@ for (const item of design.entries) {
       if (!method || !source.includes(method + '(')) throw Error(`图件方法已失效：${type}/${operation}`)
     }
   }
-  const jpa = {
+  const storageType = {
     UserRepository: 'UserJpaRepository',
     RoleRepository: 'RoleJpaRepository',
     ConstraintRuleRepository: 'RoleConstraintJpaRepository',
@@ -490,18 +490,11 @@ for (const item of design.entries) {
     OrganizationRepository: 'DepartmentJpaRepository',
     AuthorizationRepository: 'UserJpaRepository',
     InitializationRepository: 'ImportSourceJpaRepository',
-    AuditQueryGateway: 'AuthorizationLogJpaRepository',
+    AuditQueryGateway: 'MongoAuditStore',
     DddScope: 'DepartmentJpaRepository',
   }[item.repository]
-  if (!jpa) throw Error(`缺少适配器的技术仓储来源：${item.repository}`)
-  readFileSync(
-    resolve(
-      root,
-      'backend/src/main/java/com/municipal/rbaccore/infrastructure/persistence/repository',
-      jpa + '.java',
-    ),
-    'utf8',
-  )
+  if (!storageType) throw Error(`缺少适配器的技术存储来源：${item.repository}`)
+  requireJava(storageType)
   const boxes = [
     {
       id: 'service',
@@ -686,7 +679,9 @@ for (const scenario of design.scenarios) {
         ['findById','findAll','findAllById','save','saveAndFlush','count'].includes(method)
       const lombokSetter=method.startsWith('set')&&/@(?:lombok\.)?Setter\b/.test(java)&&
         new RegExp('\\b'+method[3].toLowerCase()+method.slice(4)+'\\s*[;=]').test(java)
-      if(!java.includes(method+'(')&&!inherited&&!lombokSetter)
+      const loginLookup=type==='UserJpaRepository' && java.includes('UserLoginLookup') &&
+        requireJava('UserLoginLookup').includes(method+'(')
+      if(!java.includes(method+'(')&&!inherited&&!lombokSetter&&!loginLookup)
         throw Error('消息方法不属于接收对象：'+type+'/'+method)
       const isStatic = new RegExp(`\\bstatic\\s+[^;={}]*\\b${method}\\(`).test(java)
       if (isStatic !== Boolean(data.meta?.includes(receiver)))

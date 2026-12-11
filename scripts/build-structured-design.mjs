@@ -7,7 +7,11 @@ import {svg, box, edge, assertGeometry, output, contactSheet} from './uml-svg.mj
 const root=resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const directory=resolve(root,'docs/design')
 const javaRoot=resolve(root,'backend/src/main/java/com/municipal/rbaccore')
-const files=readdirSync(javaRoot,{recursive:true}).filter(f=>f.endsWith('.java'))
+const files=readdirSync(javaRoot,{recursive:true}).filter(f=>{
+  const parts=f.split(/[\\/]/)
+  return f.endsWith('.java') &&
+    !(parts[0]==='service' && ['ddd','functional','fullpower'].includes(parts[1]))
+})
 const design=JSON.parse(readFileSync(resolve(directory,'ddd-diagrams.json'),'utf8'))
 function source(name) {
   const matches=files.filter(f=>f.split(/[\\/]/).at(-1)===name+'.java')
@@ -21,7 +25,9 @@ function methods(name,selected) {
       ['findById','findAll','findAllById','count','save','saveAndFlush','saveAllAndFlush'].includes(method)
     const setter=method.startsWith('set')&&/@(?:lombok\.)?Setter\b/.test(code)&&
       new RegExp('\\b'+method[3].toLowerCase()+method.slice(4)+'\\s*[;=]').test(code)
-    if(!code.includes(method+'(')&&!inherited&&!setter)throw Error('模块所选方法不存在：'+name+'/'+method)
+    const loginLookup=name==='UserJpaRepository' && code.includes('UserLoginLookup') &&
+      source('UserLoginLookup').includes(method+'(')
+    if(!code.includes(method+'(')&&!inherited&&!setter&&!loginLookup)throw Error('模块所选方法不存在：'+name+'/'+method)
     return '+ '+method+'(...)'
   })
 }
@@ -73,7 +79,7 @@ const slices={
  'department-role-policy':{repo:['findById','save'],model:['isCustom','setDepartmentRule'],support:['writeAsActor'],fields:['id','managementLevel','type','ownerDepartment','departmentRules'],
    administrator:{role:'authority',type:'StructuredPersonnelAuthority',methods:['snapshot']}},
  overview:{repo:['countByDepartmentIdInAndEnabledTrue'],model:[],support:['list'],fields:['id','parentId','directUsers','totalUsers']},
- audit:{repo:['list'],model:[],support:['isGlobal'],fields:['items','total']},
+ audit:{repo:['list','detail'],model:[],support:['isGlobal'],fields:['items','total']},
  importing:{repo:['findAll','saveAllAndFlush'],model:['updateProfile'],support:['read'],fields:['username','passwordHash','department']},
  bootstrap:{repo:['saveAndFlush'],model:['grantPermission'],support:['plan'],fields:['code','managementLevel','permissions']},
  maintenance:{repo:['findByDepartmentIdAndEnabledTrue'],model:[],support:['routes'],fields:['id','enabled','department','roles']},

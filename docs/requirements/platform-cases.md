@@ -30,6 +30,8 @@
 | TC-R29-C | 分别输入 `limit=0`、`limit=501`、非整数、整数溢出、非法判定值、非正用户 ID、非法日期、带非 UTC 时区的时间、起止相等、起点晚于终点。 | 返回 400 `INVALID_ARGUMENT`，`data=null`。 |
 | TC-R29-D | 首次查询后，用原游标合法翻页；另分别修改筛选条件、`limit` 或游标中的字符。 | 原条件下后续页不重复记录且 `total` 保持。修改绑定条件或破坏游标后返回 400 `INVALID_CURSOR`。 |
 | TC-R29-E | 首次取得快照后再追加匹配的日志，继续翻页，再清空游标刷新。另使用并行写事务控制提交时序。 | 旧快照的成员和 `total` 均不增加。新日志在重新查询中可见。并行写入不会让晚提交的较小 ID 混入旧快照。 |
+| TC-R29-F | 按 ID 回读列表记录。用仅有列表权限、匿名和未知 ID 分别查详情。 | 获授权的回读与列表一致；仅列表权限返回 403，匿名返回 401，未知 ID 返回 404。 |
+| TC-R29-G | 停止 MongoDB，分别用匿名、未获授权及已授权会话查询日志，同时通过 RBAC 提交业务变更；用原目录重启数据库。 | 分别返回 401、403、503。业务写入提交。恢复后能读旧事件和新事件；断连期间失败的事件不补写。 |
 
 ## TC-R34 · 显式导入账号及组织
 
@@ -79,6 +81,6 @@
 
 ## 已有覆盖与缺口
 
-现有自动化检查覆盖初始化、审计日志、事务回滚和根锁等待后的重新鉴权。审计默认批量、1 和 500 两端、空集、组合筛选、末页、游标绑定及签名修改通过真实 HTTP 断言。并行提交时序另由 MySQL 组件测试验证。逐入口 MySQL 会话隔离仍待专项测量。 [R29 日志查询 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditSearchHttpTest.java) · [测试与验收](../testing-acceptance.md)
+现有自动化检查覆盖初始化、审计日志、事务回滚和根锁等待后的重新鉴权。审计默认批量、1 和 500 两端、空集、组合筛选、末页、游标绑定及签名修改通过真实 HTTP 断言。并行提交时序由真实 MongoDB 组件测试验证。逐入口 MySQL 会话隔离仍待专项测量。 [R29 日志查询 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditSearchHttpTest.java) · [测试与验收](../testing-acceptance.md)
 
 [R27 审计写入 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r27/R27AuditRecordingHttpTest.java) · [R34 真实 MySQL 导入](../../backend/src/test/java/com/municipal/rbaccore/r34/R34ImportJpaContractTest.java) · [R36 策略装配](../../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [R37 事务与回滚](../../backend/src/test/java/com/municipal/rbaccore/r37/R37JpaTransactionBoundaryTest.java)

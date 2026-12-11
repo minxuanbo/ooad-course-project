@@ -1,5 +1,7 @@
 package com.municipal.rbaccore.r27;
 
+import static com.mongodb.client.model.Filters.empty;
+import static com.mongodb.client.model.Sorts.descending;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -7,6 +9,7 @@ import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.ExternalIdentityContractFixture;
 import java.util.List;
 import java.util.Map;
+import org.bson.Document;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -73,10 +76,7 @@ class R27ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   private Map<String, Object> auditEvent(ResponseEntity<?> response) {
     String requestId = response.getHeaders().getFirst("X-Request-Id");
     assertNotNull(requestId);
-    List<Map<String, Object>> rows = jdbc.queryForList(
-        "SELECT event_type,app_code,user_id,allowed,http_status,reason,request_path"
-            + " FROM authorization_logs WHERE request_id=?",
-        requestId);
+    List<Document> rows = auditForRequest(requestId);
     assertEquals(1, rows.size());
     return rows.getFirst();
   }
@@ -89,15 +89,13 @@ class R27ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     for (String path : List.of(PERMISSION_QUERY, API_AUTHORITY)) {
       for (boolean enabled : List.of(true, false)) {
         jdbc.update("UPDATE api_resources SET enabled=? WHERE id=100", enabled);
-        long before = jdbc.queryForObject("SELECT COUNT(*) FROM authorization_logs", Long.class);
+        long before = auditCount(empty());
         assertEquals(
             enabled, request(path, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
         assertEquals(
-            before + 1, jdbc.queryForObject("SELECT COUNT(*) FROM authorization_logs", Long.class));
+            before + 1, auditCount(empty()));
         Map<String, Object> log =
-            jdbc.queryForMap(
-                "SELECT event_type,app_code,user_id,allowed,http_status,reason FROM"
-                    + " authorization_logs ORDER BY id DESC LIMIT 1");
+            auditCollection().find(empty()).sort(descending("_id")).first();
         assertEquals("PERMISSION_CHECK", log.get("event_type"));
         assertEquals("course-project-management", log.get("app_code"));
         assertEquals(2L, ((Number) log.get("user_id")).longValue());

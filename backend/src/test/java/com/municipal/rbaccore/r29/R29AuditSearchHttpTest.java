@@ -1,12 +1,25 @@
 package com.municipal.rbaccore.r29;
 
+import static com.mongodb.client.model.Filters.eq;
+import static com.mongodb.client.model.Filters.in;
+import static com.mongodb.client.model.Sorts.descending;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.infrastructure.logging.AuditPageCursor;
-import com.municipal.rbaccore.infrastructure.logging.JpaAuditQueryGateway;
+import com.municipal.rbaccore.infrastructure.logging.MongoAuditQueryGateway;
+import com.municipal.rbaccore.infrastructure.logging.MongoAuditStore;
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.ClientSession;
+import com.mongodb.client.model.FindOneAndUpdateOptions;
+import com.mongodb.client.model.ReturnDocument;
+import com.mongodb.client.model.Updates;
+import java.time.Instant;
+import java.util.Date;
+import org.bson.Document;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.municipal.rbaccore.service.port.audit.AuditEvent;
 import com.municipal.rbaccore.service.port.audit.LogPageResult;
 import com.municipal.rbaccore.service.port.audit.LogQuery;
@@ -41,10 +54,33 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R29AuditSearchHttpTest extends ManagementHttpFixture {
+  @Autowired
+  private MongoAuditStore auditStore;
+  @Autowired
+  private MongoClient auditClient;
+
   private static final String BATCH_FIXTURE = "r29-batch-fixture";
   private static final String EMPTY_FILTER = "?username=r29-no-matching-logs";
   private static final String COMBINED_FILTER_FIXTURE = "r29-combined-filter";
   private static final String OTHER_USERNAME = "r29-other-username";
+
+  /** 列表中的日志可以按ID重新读取，未知记录和未登录请求得到明确响应。 */
+  @Test
+  @DisplayName("TC-R29 从审计存储重新读取列表中记录的详情")
+  void R29_ReadsAuditDetailsById() throws Exception {
+    String admin = token("admin", ADMIN_PASSWORD);
+    JsonNode page = auditPage("?username=admin&event=LOGIN_SUCCESS", admin);
+    JsonNode row = page.path("items").get(0);
+    assertNotNull(row);
+    String path = LOGS + "/" + row.path("id").asLong();
+    ResponseEntity<String> detail = request("GET", path, admin, null);
+    assertEquals(200, detail.getStatusCode().value());
+    assertEquals(row, body(detail).path("data"));
+    assertEquals(401, request("GET", path, null, null).getStatusCode().value());
+    ResponseEntity<String> missing = request("GET", LOGS + "/" + Long.MAX_VALUE, admin, null);
+    assertEquals(404, missing.getStatusCode().value());
+    assertEquals("AUDIT_LOG_NOT_FOUND", body(missing).path("code").asText());
+  }
 
   /** 用超过最大批量的数据检验默认值、合法端点及继续页边界。 */
   @Test
@@ -52,20 +88,13 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
   void R29_UsesDefaultAndInclusiveBatchLimits() throws Exception {
     String token = token("admin", ADMIN_PASSWORD);
     String filter = "?username=" + BATCH_FIXTURE;
-    List<Object[]> rows = new ArrayList<>();
-    for (int i = 0; i < 501; i++) {
-      rows.add(new Object[] {BATCH_FIXTURE, "r29-batch-" + i});
-    }
     try {
-      jdbc.batchUpdate(
-          "INSERT INTO authorization_logs(occurred_at,username,app_code,allowed,request_id,reason,"
-              + "event_type,http_method,request_path,http_status)"
-              + " VALUES('2026-01-01 00:00:00',?,'rbac',1,?,'OK','AUTHORIZATION','GET','/api/users',200)",
-          rows);
-      List<Long> descending = jdbc.queryForList(
-          "SELECT id FROM authorization_logs WHERE username=? ORDER BY id DESC",
-          Long.class,
-          BATCH_FIXTURE);
+      for (int i = 0; i < 501; i++) {
+        seedAudit("2026-01-01 00:00:00", null, BATCH_FIXTURE, "rbac", true,
+            "r29-batch-" + i, "AUTHORIZATION");
+      }
+      List<Long> descending = auditCollection().find(eq("username", BATCH_FIXTURE))
+          .sort(descending("_id")).map(row -> row.getLong("_id")).into(new ArrayList<>());
       assertEquals(501, descending.size());
 
       JsonNode defaultPage = auditPage(filter, token);
@@ -84,7 +113,7 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
       assertAuditPage(last, 501, false);
       assertEquals(maximum.get("snapshotId"), last.get("snapshotId"));
     } finally {
-      jdbc.update("DELETE FROM authorization_logs WHERE username=?", BATCH_FIXTURE);
+      auditCollection().deleteMany(eq("username", BATCH_FIXTURE));
     }
   }
 
@@ -93,13 +122,21 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
   @DisplayName("TC-R29-A 无匹配日志返回零条和快照 ID，继续游标显式为 null")
   void R29_EmptyFilterRetainsSnapshotWithoutCursor() throws Exception {
     String token = token("admin", ADMIN_PASSWORD);
-    Long snapshot = jdbc.queryForObject("SELECT MAX(id) FROM authorization_logs", Long.class);
+    Long snapshot = auditStore.snapshot();
     assertNotNull(snapshot);
     JsonNode page = auditPage(EMPTY_FILTER, token);
     assertTrue(page.get("items").isArray());
     assertTrue(page.get("items").isEmpty());
     assertEquals(snapshot.longValue(), page.get("snapshotId").asLong());
     assertAuditPage(page, 0, false);
+  }
+
+  /** 让固定时间的测试数据经过真实取号与追加事务。 */
+  private void seedAudit(String time, Long userId, String username, String app, boolean allowed,
+      String requestId, String event) {
+    auditStore.append(new AuditEvent(userId, username, event, allowed, requestId,
+        allowed ? "OK" : "PERMISSION_DENIED", "GET", "/api/users", allowed ? 200 : 403, app),
+        Instant.parse(time.replace(' ', 'T') + "Z"));
   }
 
   /** 读取分页需要通过真实 Controller 及契约响应，不直接调用查询适配器。 */
@@ -147,11 +184,10 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
         new Object[] {"2026-01-01 00:00:01.000", admin, COMBINED_FILTER_FIXTURE, "rbac", false,
             "r29-at-end", "AUTHORIZATION"});
     try {
-      jdbc.batchUpdate(
-          "INSERT INTO authorization_logs(occurred_at,user_id,username,app_code,allowed,request_id,"
-              + "reason,event_type,http_method,request_path,http_status)"
-              + " VALUES(?,?,?,?,?,?,'PERMISSION_DENIED',?,'GET','/api/users',403)",
-          rows);
+      for (Object[] row : rows) {
+        seedAudit((String) row[0], (Long) row[1], (String) row[2], (String) row[3],
+            (Boolean) row[4], (String) row[5], (String) row[6]);
+      }
       String query = "?userId=" + admin + "&username=" + COMBINED_FILTER_FIXTURE
           + "&appCode=rbac&allowed=false&event=AUTHORIZATION"
           + "&from=2026-01-01T00:00:00Z&to=2026-01-01T00:00:01Z";
@@ -163,7 +199,7 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
       assertEquals(admin, match.path("userId").asLong());
       assertFalse(match.path("allowed").asBoolean());
     } finally {
-      jdbc.update("DELETE FROM authorization_logs WHERE username IN (?,?)", COMBINED_FILTER_FIXTURE, OTHER_USERNAME);
+      auditCollection().deleteMany(in("username", COMBINED_FILTER_FIXTURE, OTHER_USERNAME));
     }
   }
 
@@ -174,8 +210,8 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
     ObjectMapper broken = org.mockito.Mockito.mock(ObjectMapper.class);
     org.mockito.Mockito.when(broken.writeValueAsBytes(org.mockito.ArgumentMatchers.any()))
         .thenThrow(new com.fasterxml.jackson.core.JsonProcessingException("serializer failure") {});
-    JpaAuditQueryGateway gateway =
-        new JpaAuditQueryGateway(auditRows, new AuditPageCursor(), broken, systems);
+    MongoAuditQueryGateway gateway =
+        new MongoAuditQueryGateway(auditStore, new AuditPageCursor(), broken, systems);
     assertEquals(
         "INTERNAL_ERROR",
         assertThrows(BusinessException.class, () -> gateway.list(new LogQuery())).getCode());
@@ -196,14 +232,10 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
   @Test
   @DisplayName("TC-R29 日志快照总数、keyset分页、UTC边界及游标完整性")
   void R29_PaginatesLogsWithStableSnapshot() throws Exception {
-    jdbc.update("DELETE FROM authorization_logs WHERE username='t05-log-fixture'");
+    auditCollection().deleteMany(eq("username", "t05-log-fixture"));
     for (int index = 0; index < 5; index++) {
-      jdbc.update(
-          "INSERT INTO"
-              + " authorization_logs(occurred_at,username,app_code,allowed,request_id,reason,event_type,http_method,request_path,http_status)"
-              + " VALUES('2026-01-01"
-              + " 00:00:00','t05-log-fixture','rbac',?,'t05-case','OK','AUTHORIZATION','GET','/api/users',200)",
-          index % 2);
+      seedAudit("2026-01-01 00:00:00", null, "t05-log-fixture", "rbac",
+          index % 2 == 1, "t05-case", "AUTHORIZATION");
     }
     String token = token("admin", ADMIN_PASSWORD);
     String filter = "?username=t05-log-fixture&limit=2";
@@ -212,11 +244,8 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
     assertTrue(first.get("hasMore").asBoolean());
     assertFalse(first.get("items").get(0).has("archivedAt"));
     String cursor = first.get("nextCursor").asText();
-    jdbc.update(
-        "INSERT INTO"
-            + " authorization_logs(occurred_at,username,app_code,allowed,request_id,reason,event_type,http_method,request_path,http_status)"
-            + " VALUES('2026-01-01"
-            + " 00:00:00','t05-log-fixture','rbac',1,'t05-new','OK','AUTHORIZATION','GET','/api/users',200)");
+    seedAudit("2026-01-01 00:00:00", null, "t05-log-fixture", "rbac", true,
+        "t05-new", "AUTHORIZATION");
     Set<Long> seen = new HashSet<>();
     first.get("items").forEach(item -> seen.add(item.get("id").asLong()));
     JsonNode next;
@@ -271,15 +300,18 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
   @DisplayName("TC-R29 低ID日志延迟提交时同一快照的记录集合与总数保持稳定")
   void R29_ConcurrentAuditCommitsPreserveSnapshotMembership() throws Exception {
     String username = "r16-concurrent-snapshot";
-    jdbc.update("DELETE FROM authorization_logs WHERE username=?", username);
+    auditCollection().deleteMany(eq("username", username));
     auditWriter.record(snapshotEvent(username, "r16-seed-one"));
     auditWriter.record(snapshotEvent(username, "r16-seed-two"));
-    Fixtures.AUDIT_GATE.arm();
-    ExecutorService workers = Executors.newFixedThreadPool(2);
-    try {
-      Future<?> delayed =
-          workers.submit(() -> auditWriter.record(snapshotEvent(username, "r16-delayed-commit")));
-      assertTrue(Fixtures.AUDIT_GATE.stored.await(5, TimeUnit.SECONDS));
+    ExecutorService workers = Executors.newSingleThreadExecutor();
+    try (ClientSession delayed = auditClient.startSession()) {
+      delayed.startTransaction();
+      Document counter = auditMongo.getCollection("audit_sequences").findOneAndUpdate(
+          delayed, eq("_id", "authorization_logs"), Updates.inc("lastId", 1L),
+          new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER));
+      auditCollection().insertOne(delayed, new Document("_id", counter.getLong("lastId"))
+          .append("username", username).append("request_id", "r16-delayed-commit")
+          .append("occurred_at", new Date()));
       CountDownLatch secondStarted = new CountDownLatch(1);
       Future<?> following =
           workers.submit(
@@ -297,8 +329,7 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
       query.setUsername(username);
       query.setLimit(1);
       LogPageResult first = auditQueries.list(query);
-      Fixtures.AUDIT_GATE.release.countDown();
-      delayed.get(5, TimeUnit.SECONDS);
+      delayed.commitTransaction();
       following.get(5, TimeUnit.SECONDS);
       assertNotNull(first.getNextCursor());
       query.setCursor(first.getNextCursor());
@@ -311,7 +342,6 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
       query.setCursor(null);
       assertEquals(4, auditQueries.list(query).getTotal(), "刷新查询后仍应能看到全部已提交日志");
     } finally {
-      Fixtures.AUDIT_GATE.release.countDown();
       workers.shutdownNow();
     }
   }
@@ -339,6 +369,6 @@ class R29AuditSearchHttpTest extends ManagementHttpFixture {
       assertEquals("INVALID_ARGUMENT", result.get("code").asText(), query);
       assertTrue(result.get("data").isNull(), query);
     }
-    assertEquals(404, request("POST", LOGS + "/archive", admin, Map.of()).getStatusCode().value());
+    assertEquals(405, request("POST", LOGS + "/archive", admin, Map.of()).getStatusCode().value());
   }
 }

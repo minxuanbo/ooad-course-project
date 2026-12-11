@@ -1,8 +1,8 @@
 package com.municipal.rbaccore.service.port.audit;
 
-/** 最小鉴权记录端口：旧过滤器复用同一调用，新链路由JPA实现。 */
+/** 过滤器与管理切面共用的审计写入端口。 */
 public interface AuditWriter {
 
-  /** 记录安全字段；调用方不得传入令牌、口令、请求体或查询串。 */
+  /** 原调用点独立提交已完成的判定或业务结果。写入失败只发布脱敏运维信号。 */
   void record(AuditEvent event);
 }

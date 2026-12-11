@@ -81,6 +81,8 @@ services:
         target: RBAC_PROTECTION_AES_KEY
       - source: rbac_protection_hmac_key
         target: RBAC_PROTECTION_HMAC_KEY
+      - source: rbac_audit_mongo_uri
+        target: spring.data.mongodb.uri
     networks: [javaee-proxy]
     logging: *logging
     healthcheck:
@@ -339,3 +341,6 @@ secrets:
   rbac_protection_hmac_key:
     external: true
     name: ${SECRET_PREFIX}_rbac_protection_hmac_key
+  rbac_audit_mongo_uri:
+    external: true
+    name: ${SECRET_PREFIX}_rbac_audit_mongo_uri

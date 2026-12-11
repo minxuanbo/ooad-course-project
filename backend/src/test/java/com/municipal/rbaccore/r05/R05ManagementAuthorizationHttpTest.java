@@ -1,5 +1,7 @@
 package com.municipal.rbaccore.r05;
 
+import static com.mongodb.client.model.Filters.eq;
+import static com.mongodb.client.model.Filters.and;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.municipal.rbaccore.config.RuntimeConfiguration;
@@ -44,12 +46,7 @@ class R05ManagementAuthorizationHttpTest extends ManagementHttpFixture {
       assertNotNull(requestId);
       assertEquals(
           1,
-          jdbc.queryForObject(
-              "SELECT count(*) FROM authorization_logs WHERE request_id=?"
-                  + " AND event_type='AUTHORIZATION' AND http_status=403 AND allowed=0"
-                  + " AND reason='PERMISSION_DENIED'",
-              Integer.class,
-              requestId));
+          auditCount(and(eq("request_id", requestId), eq("event_type", "AUTHORIZATION"), eq("http_status", 403), eq("allowed", false), eq("reason", "PERMISSION_DENIED"))));
       String admin = token("admin", ADMIN_PASSWORD);
       assertEquals(400, request("GET", invalidPage, admin, null).getStatusCode().value());
     } finally {

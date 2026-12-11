@@ -40,7 +40,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 真实人员管理 HTTP 测试共用的隔离数据库与门禁夹具。 */
-public abstract class PersonnelManagementHttpFixture {
+public abstract class PersonnelManagementHttpFixture extends MongoAuditFixture {
   private static final String LOGIN = "/api/auth/login";
   protected static final String USERS = "/api/users";
   protected static final String ROLES = "/api/roles";
@@ -135,11 +135,11 @@ public abstract class PersonnelManagementHttpFixture {
     // 先前用例可能留下带父级的权限或部门，先解除自引用再整表清理。
     jdbc.update("UPDATE permissions SET parent_id=NULL");
     jdbc.update("UPDATE departments SET parent_id=NULL");
+    auditCollection().deleteMany(com.mongodb.client.model.Filters.empty());
     for (String table :
         List.of(
             "api_operations",
             "application_profiles",
-            "authorization_logs",
             "bootstrap_receipts",
             "import_sources",
             "role_inheritance",

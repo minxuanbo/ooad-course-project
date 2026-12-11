@@ -74,6 +74,7 @@ public final class RbacCatalog {
     definitions.put(
         "rbac.roles.permissions.write", List.of(route("PUT", "/api/roles/{id}/permissions")));
     definitions.put("rbac.logs.read", List.of(route("GET", "/api/authorization-logs")));
+    definitions.put("rbac.logs.detail.read", List.of(route("GET", "/api/authorization-logs/{id}")));
     definitions.put(LOGIN_CODE, List.of(LOGIN_ROUTE));
     definitions.put("rbac.systems.create", List.of(route("POST", "/api/systems")));
     definitions.put("rbac.systems.page.read", List.of(route("GET", "/api/systems/page")));
@@ -143,7 +144,8 @@ public final class RbacCatalog {
         Map.entry("rbac.roles.constraints.create", "新增授权约束"),
         Map.entry("rbac.roles.constraints.write", "修改授权约束"),
         Map.entry("rbac.roles.constraints.remove", "移除授权约束"),
-        Map.entry("rbac.logs.read", "查询鉴权日志"));
+        Map.entry("rbac.logs.read", "查询鉴权日志"),
+        Map.entry("rbac.logs.detail.read", "查看鉴权日志详情"));
   }
 
   /** 七个页面菜单显式映射自己的读取API，不取得子按钮的写入能力。 */
@@ -229,6 +231,7 @@ public final class RbacCatalog {
                         "rbac.systems.write",
                         "rbac.systems.remove",
                         "rbac.logs.read",
+                        "rbac.logs.detail.read",
                         "rbac.users.create",
                         "rbac.users.permissions.read",
                         "rbac.roles.hierarchy.read",

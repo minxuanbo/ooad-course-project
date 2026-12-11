@@ -29,6 +29,11 @@ class R38RuntimeDatabaseBoundaryTest {
     assertUnsafe(environment("127.0.0.1", otherDatabase, profile));
     assertUnsafe(environment("db.example", database, profile));
     assertUnsafe(environment("127.0.0.1", database));
+    assertUnsafe(environment("127.0.0.1", database, profile)
+        .withProperty("spring.data.mongodb.database", "rbac_audit"));
+    assertUnsafe(environment("127.0.0.1", database, profile)
+        .withProperty("spring.data.mongodb.uri",
+            "mongodb://db.example:27017/?directConnection=true&replicaSet=rbac-audit"));
   }
 
   /** 生产配置接入明确的产品库，必须关闭自动执行 SQL 和旧初始化。 */
@@ -66,6 +71,10 @@ class R38RuntimeDatabaseBoundaryTest {
     MockEnvironment environment =
         new MockEnvironment()
             .withProperty("spring.datasource.url", "jdbc:mysql://" + host + ":3317/" + database)
+            .withProperty("spring.data.mongodb.database",
+                database.replace("rbac_core_", "rbac_audit_"))
+            .withProperty("spring.data.mongodb.uri",
+                "mongodb://127.0.0.1:27017/?directConnection=true&replicaSet=rbac-audit")
             .withProperty("spring.jpa.hibernate.ddl-auto", "validate")
             .withProperty("spring.sql.init.mode", "never")
             .withProperty("rbac.initialize", "false");

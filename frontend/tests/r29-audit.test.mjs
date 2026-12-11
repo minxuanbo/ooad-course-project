@@ -48,3 +48,41 @@ test('TC-R29 archive requests and archived filters are removed from the log page
   assert(!source.includes('/authorization-logs/archive'))
   assert(!source.includes('storage'))
 })
+
+test('TC-R29 详情按 ID 重新读取，失败显示错误，关闭后忽略迟到响应', async () => {
+  const calls = []
+  const pending = []
+  const source = loadScript(new URL('../src/pages/AuditLogs.vue', import.meta.url))
+  const context = vm.createContext({
+    ref: (value) => ({ value }), onMounted() {}, onUnmounted() {},
+    errorText: (error) => error.message,
+    api: (path) => {
+      calls.push(path)
+      return new Promise((resolve, reject) => pending.push({ resolve, reject }))
+    },
+  })
+  vm.runInContext(source, context)
+  const run = (code) => vm.runInContext(code, context)
+  const template = readFileSync(new URL('../src/pages/AuditLogs.vue', import.meta.url), 'utf8')
+  const handler = template.split("查看详情")[0].split("<button").at(-1).match(/@click="([^"]+)"/)[1]
+  const click = handler.replace("detail =", "detail.value =")
+  const open = id => run(`{ const row = { id: ${id} }; ${click} }`)
+  const first = open(17)
+  assert.deepEqual(calls, ['/authorization-logs/17'])
+  pending[0].resolve({ id: 17, reason: '从接口读回' })
+  await first
+  assert.equal(run('detail.value.reason'), '从接口读回')
+
+  const second = open(18)
+  pending[1].reject(new Error('审计日志暂不可用'))
+  await second
+  assert.equal(run('detailError.value'), '审计日志暂不可用')
+  assert.equal(run('detail.value'), null)
+
+  const closed = open(19)
+  run('closeDetail()')
+  pending[2].resolve({ id: 19 })
+  await closed
+  assert.equal(run('detailId.value'), null)
+  assert.equal(run('detail.value'), null)
+})

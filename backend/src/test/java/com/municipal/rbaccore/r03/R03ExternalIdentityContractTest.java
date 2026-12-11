@@ -1,5 +1,8 @@
 package com.municipal.rbaccore.r03;
 
+import static com.mongodb.client.model.Filters.eq;
+import static com.mongodb.client.model.Filters.and;
+import static com.mongodb.client.model.Sorts.descending;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -41,10 +44,7 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     assertTrue(identity.path("permissions").toString().contains("\"TC\""));
     assertEquals(
         "course-project-management",
-        jdbc.queryForObject(
-            "SELECT app_code FROM authorization_logs WHERE event_type='LOGIN_SUCCESS' AND"
-                + " request_path='/auth/login' ORDER BY id DESC LIMIT 1",
-            String.class));
+        auditCollection().find(and(eq("request_path", "/auth/login"), eq("event_type", "LOGIN_SUCCESS"))).sort(descending("_id")).first().getString("app_code"));
     request(
         RBAC_LOGIN,
         HttpMethod.POST,
@@ -140,10 +140,7 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     assertNotNull(requestId);
     assertEquals(requestId, body.path("requestId").asText());
     Map<String, Object> audit =
-        jdbc.queryForMap(
-            "SELECT event_type,allowed,http_status,reason,app_code"
-                + " FROM authorization_logs WHERE request_id=?",
-            requestId);
+        auditOne(requestId);
     assertEquals("LOGIN_FAILED", audit.get("event_type"));
     assertEquals(false, audit.get("allowed"));
     assertEquals(status, audit.get("http_status"));
