@@ -5,16 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
+import com.municipal.rbaccore.service.port.auth.ReactiveIdentityUseCase;
 import com.municipal.rbaccore.service.port.cache.CacheNames;
 import com.municipal.rbaccore.shared.ExternalIdentityContractFixture;
 import com.municipal.rbaccore.shared.RedisCacheTestFixture;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.Objects;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +32,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import reactor.core.Disposable;
 
 /** 使用真实HTTP及隔离库验证满血版两条身份入口的实际请求链。 */
 @SpringBootTest(
@@ -51,6 +53,9 @@ class R45ReactiveIdentityHttpTest extends ExternalIdentityContractFixture {
 
   @Autowired
   private EntityManagerFactory entityFactory;
+
+  @Autowired
+  private ReactiveIdentityUseCase reactiveIdentity;
 
   /** 缓存只在本次一次性回环 Redis 命名空间读取与写入。 */
   @DynamicPropertySource
@@ -144,12 +149,58 @@ class R45ReactiveIdentityHttpTest extends ExternalIdentityContractFixture {
         lock.execute("UNLOCK TABLES");
       }
     }
+    awaitAcquired(0);
+    request(RBAC_ME, HttpMethod.GET, admin, null, 200);
+  }
+
+  /** 主动取消同一用例的订阅，即使没有 HTTP 截止时间也归还连接。 */
+  @Test
+  @DisplayName("TC-R45 客户端取消订阅后不用等待 HTTP 超时即可清理事务")
+  void cancelledSubscriptionReleasesConnection() throws Exception {
+    String admin = adminLogin();
+    double cancellations = transactionCancellations();
+    try (Connection blocker = Objects.requireNonNull(jdbc.getDataSource()).getConnection();
+         Statement lock = blocker.createStatement()) {
+      lock.execute("LOCK TABLES users WRITE");
+      Disposable pending = reactiveIdentity.management("Bearer " + admin, new IgnoredIdentity())
+          .subscribe(value -> {}, error -> {});
+      try {
+        awaitAcquired(1);
+        pending.dispose();
+        assertEquals(1, transactionCancellations() - cancellations);
+      } finally {
+        pending.dispose();
+        lock.execute("UNLOCK TABLES");
+      }
+    }
+    awaitAcquired(0);
+    request(RBAC_ME, HttpMethod.GET, admin, null, 200);
+  }
+
+  /** 直接调用同一应用用例，不采集 HTTP 审计身份。 */
+  private static final class IgnoredIdentity implements ReactiveIdentityUseCase.RequestIdentity {
+    /** 此测试只观察事务资源。 */
+    @Override
+    public void actor(Long id, String username) {}
+
+    /** 此测试没有外部应用上下文。 */
+    @Override
+    public void application(String code) {}
+  }
+
+  /** 有界等待当前连接池达到测试所需的借出数量。 */
+  private void awaitAcquired(int expected) throws InterruptedException {
     long deadline = System.nanoTime() + Duration.ofSeconds(3).toNanos();
-    while (acquiredConnections() > 0 && System.nanoTime() < deadline) {
+    while (acquiredConnections() != expected && System.nanoTime() < deadline) {
       Thread.sleep(20);
     }
-    assertEquals(0, acquiredConnections(), "超时取消应释放 R2DBC 连接");
-    request(RBAC_ME, HttpMethod.GET, admin, null, 200);
+    assertEquals(expected, acquiredConnections(), "R2DBC 已借出连接数");
+  }
+
+  /** 取消信号必须在解除测试锁前到达 R2DBC 事务边界。 */
+  private double transactionCancellations() {
+    Counter counter = meters.find("rbac.fullpower.reactive.transaction.cancellations").counter();
+    return counter == null ? 0 : counter.count();
   }
 
   /** 量测当前测试进程已借出的 R2DBC 连接数。 */

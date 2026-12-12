@@ -99,6 +99,12 @@ Task 1 建立需求和验收用例，版本基线为 `cc44c39`。条目标出的
 | --- | --- | --- | --- | --- |
 | R44 | 人员数据及授权关系保护 | 全新初始化和新增员工使用 BCrypt。数据库中的姓名、手机号及导入来源字段采用带认证的 AES 加密。已授权的登录和姓名查询保留原行为。人员事实、用户直接角色集、角色直接权限集的认证失败拒绝并审计。合法授权写入同时提交成员和签名，RBAC2 拒绝时同时回滚。 | [人员数据保护](requirements/personnel-protection-cases.md) | [数据库与索引](../backend/src/test/java/com/municipal/rbaccore/r44/R44PersonnelProtectionTest.java) · [签名校验](../backend/src/test/java/com/municipal/rbaccore/r44/R44FactIntegrityTest.java) · [来源保护](../backend/src/test/java/com/municipal/rbaccore/r44/R44SourceProtectionTest.java) · [密钥配置](../backend/src/test/java/com/municipal/rbaccore/r44/R44ProtectionConfigurationTest.java) · [真实 HTTP](../backend/src/test/java/com/municipal/rbaccore/r44/R44ProtectedHttpTest.java) |
 
+## 11. 满血版高频身份读取
+
+| 编号 | 主题 | 可观察结果 | 用例 | 测试源码 |
+| --- | --- | --- | --- | --- |
+| R45 | 满血版响应式身份 | 满血策略的 `GET /api/me`、`GET /auth/me` 使用 WebFlux 和 R2DBC 访问当前身份及授权事实。相同状态下响应和 MVC 一致。缓存命中仍查当前准入，撤权后下一请求拒绝。数据库超时返回稳定错误，连接可复用。其余路径保留现有契约和分页行为。 | [审计与交付用例](requirements/platform-cases.md) | [真实 HTTP 和专库](../backend/src/test/java/com/municipal/rbaccore/r45/R45ReactiveIdentityHttpTest.java) · [等量负载复跑](../backend/scripts/compare-reactive-identity.py) |
+
 ## 设计边界
 
 实体、关联与物理表由[领域模型](domain-model.md)和[数据库设计](database-design.md)说明。权限模型通过共享角色、人员授撤及实际鉴权结果验收。整改前的编号、源码行追溯及执行版本分别见[原需求版本](https://github.com/minxuanbo/ooad-course-project/blob/cc44c39/docs/requirements.md)及[历史验收](testing-acceptance.md)。

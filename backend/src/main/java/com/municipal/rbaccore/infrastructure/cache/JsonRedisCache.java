@@ -27,10 +27,9 @@ public class JsonRedisCache implements Cache {
   private final String name;
   private final Class<?> valueType;
   private final StringRedisTemplate redis;
-  private final ObjectMapper mapper;
   private final Duration ttl;
   private final MeterRegistry meters;
-  private final PersonnelProtection protection;
+  private final ProtectedCacheProjection projection;
 
   /** 命名空间、目标类型和 TTL 在装配时固定，业务键只描述作用域与版本。 */
   public JsonRedisCache(
@@ -42,14 +41,13 @@ public class JsonRedisCache implements Cache {
       Duration ttl,
       MeterRegistry meters,
       PersonnelProtection protection) {
-    this.prefix = namespace + ":cache:" + name + ":protected:";
+    this.prefix = ProtectedCacheProjection.prefix(namespace, name);
     this.name = name;
     this.valueType = valueType;
     this.redis = redis;
-    this.mapper = mapper;
     this.ttl = ttl;
     this.meters = meters;
-    this.protection = protection;
+    this.projection = new ProtectedCacheProjection(mapper, protection);
   }
 
   /** 返回稳定命名空间，供缓存统计和排障识别。 */
@@ -74,8 +72,7 @@ public class JsonRedisCache implements Cache {
         record("miss");
         return null;
       }
-      String json = protection.decrypt(cachePurpose(storageKey), sealed);
-      Object value = mapper.readValue(json, valueType);
+      Object value = projection.decode(storageKey, sealed, valueType);
       if (value == null) {
         record("error");
         return null;
@@ -124,7 +121,7 @@ public class JsonRedisCache implements Cache {
     }
     try {
       String storageKey = storageKey(key);
-      String sealed = protection.encrypt(cachePurpose(storageKey), mapper.writeValueAsString(value));
+      String sealed = projection.encode(storageKey, value);
       redis.opsForValue().set(storageKey, sealed, ttl);
     } catch (Exception exception) {
       // 缓存写失败按未命中处理，下一次请求仍可回退数据库。
@@ -165,11 +162,6 @@ public class JsonRedisCache implements Cache {
   /** 稳定键包含命名空间、调用方版本与作用域，实例之间共享同一份 Redis。 */
   private String storageKey(Object key) {
     return prefix + key;
-  }
-
-  /** 将密文绑定到完整缓存键，保留用途、主体及授权版本隔离。 */
-  private String cachePurpose(String storageKey) {
-    return "redis-projection:" + storageKey;
   }
 
   /** 按命名空间记录命中、未命中与故障，供基线采集和部署监控读取。 */

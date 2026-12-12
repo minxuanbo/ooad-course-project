@@ -1,8 +1,10 @@
 package com.municipal.rbaccore.infrastructure.reactive;
 
+import com.municipal.rbaccore.infrastructure.logging.LayerLoggingAspect;
 import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import com.municipal.rbaccore.service.fullpower.read.ReactiveIdentitySource;
 import com.municipal.rbaccore.service.fullpower.domain.model.*;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.r2dbc.spi.Row;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -10,13 +12,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /** 以 R2DBC SQL 恢复满血领域事实。数据库只取事实，领域对象执行授权计算。 */
+@RequiredArgsConstructor
 public final class R2dbcIdentitySource implements ReactiveIdentitySource {
+  // 角色继承没有固定层数上限。外层查询临时扩展 MySQL CTE 深度，UNION 去重且 HTTP 截止时间仍生效。
   private static final String REACHABLE_ROLES = """
       WITH RECURSIVE reachable(role_id) AS (
         SELECT role_id FROM user_roles WHERE user_id=:id
@@ -32,19 +37,14 @@ public final class R2dbcIdentitySource implements ReactiveIdentitySource {
   private final DatabaseClient database;
   private final TransactionalOperator transactions;
   private final PersonnelProtection protection;
-
-  /** 同一个数据库客户端与事务管理器共用连接工厂。 */
-  public R2dbcIdentitySource(
-      DatabaseClient database, TransactionalOperator transactions, PersonnelProtection protection) {
-    this.database = database;
-    this.transactions = transactions;
-    this.protection = protection;
-  }
+  private final MeterRegistry meters;
 
   /** Mono 完成时才返回，取消或错误退出经事务管理器释放连接。 */
   @Override
   public <T> Mono<T> snapshot(Mono<T> read) {
-    return transactions.transactional(read);
+    return LayerLoggingAspect.observe("R2dbcIdentitySource.snapshot",
+        transactions.transactional(read).doOnCancel(() ->
+            meters.counter("rbac.fullpower.reactive.transaction.cancellations").increment()));
   }
 
   /** 主体签名与直接成员签名均核对；可达父角色沿同一事务读取。 */
@@ -135,7 +135,7 @@ public final class R2dbcIdentitySource implements ReactiveIdentitySource {
   /** 同时读取角色状态、直接父边及本部门显式规则，保留停用和无权限角色。 */
   private Flux<RoleRow> roleRows(Long id, Long departmentId) {
     return database.sql(REACHABLE_ROLES + """
-        SELECT r.id,r.code,r.name,r.management_level,r.enabled,r.role_type,r.permissions_signature,
+        SELECT /*+ SET_VAR(cte_max_recursion_depth=4294967295) */ r.id,r.code,r.name,r.management_level,r.enabled,r.role_type,r.permissions_signature,
                d.id AS owner_id,d.code AS owner_code,d.name AS owner_name,d.type AS owner_type,
                d.parent_id AS owner_parent,d.deleted AS owner_deleted, cfg.allowed,
                edge.parent_role_id, s.id AS app_id,s.code AS app_code,s.name AS app_name,
@@ -162,7 +162,7 @@ public final class R2dbcIdentitySource implements ReactiveIdentitySource {
   /** 查出每个实际成员权限和全部关联 API，即便资源停用或不在同一应用。 */
   private Flux<PermissionRow> permissions(Long id) {
     return database.sql(REACHABLE_ROLES + """
-        SELECT rp.role_id,p.id,p.code,p.name,p.parent_id,p.type,p.enabled,
+        SELECT /*+ SET_VAR(cte_max_recursion_depth=4294967295) */ rp.role_id,p.id,p.code,p.name,p.parent_id,p.type,p.enabled,
                ps.id AS perm_id,ps.code AS perm_code,ps.name AS perm_name,
                ps.enabled AS perm_enabled,ps.connection_status AS perm_status,
                api.id AS resource_id,api.http_method,api.path_template,api.enabled AS resource_enabled,

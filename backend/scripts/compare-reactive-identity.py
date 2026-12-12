@@ -74,10 +74,13 @@ def compare_origin(origin, count, workers):
         raise RuntimeError("预热出现意外 HTTP 状态")
     management = request(origin, "/api/me", admin)[1]["data"]
     external = request(origin, "/auth/me", app)[1]
-    # 当前课程脚本夹具只向教师授角色。分页正反边界另由 R24 和 R45 专库测试执行。
+    first_status, first = request(origin, "/auth/departments?page=1&pageSize=1", app)
+    end_status, end = request(origin, "/auth/departments?page=2&pageSize=1", app)
     invalid = request(origin, "/auth/departments?page=0&pageSize=0", app)[0]
-    if invalid != 400:
-        raise RuntimeError(f"目录分页参数边界状态异常：{invalid}")
+    if (first_status != 200 or end_status != 200 or invalid != 400
+            or len(first["items"]) != 1 or first["total"] != 1 or end["items"]):
+        raise RuntimeError(f"目录分页参数边界状态异常：{first_status}/{end_status}/{invalid}")
+    directory = (first, end)
     counts_before = route_counts(origin)
     peaks = {"jdbc_active": 0.0, "r2dbc_acquired": 0.0, "r2dbc_pending": 0.0}
     stop = Event()
@@ -132,10 +135,10 @@ def compare_origin(origin, count, workers):
             "p95_ms": round(times[(len(times) * 95 + 99) // 100 - 1], 2),
         }
     after = route_counts(origin)
-    return management, external, {
+    return (management, external, directory), {
         "requests": count, "concurrency": workers, "requests_per_second": round(count / elapsed, 2),
         "unexpected": sum(not row[2] for row in results), "by_route": per_route,
-        "peak_sampled_connections": peaks, "invalid_directory_page_status": invalid,
+        "peak_sampled_connections": peaks, "directory_statuses": [first_status, end_status, invalid],
         "webflux_counts": {key: after[key] - counts_before[key] for key in after},
     }
 
@@ -157,9 +160,9 @@ def main():
     args = parser.parse_args()
     if not 5 <= args.requests <= 10000 or not 1 <= args.workers <= 32:
         parser.error("请求量须为 5 至 10000，并发数为 1 至 32")
-    before_management, before_external, baseline = compare_origin(args.baseline, args.requests, args.workers)
-    after_management, after_external, reactive = compare_origin(args.reactive, args.requests, args.workers)
-    same_contract = before_management == after_management and before_external == after_external
+    expected, baseline = compare_origin(args.baseline, args.requests, args.workers)
+    actual, reactive = compare_origin(args.reactive, args.requests, args.workers)
+    same_contract = expected == actual
     result = {"same_contract": same_contract, "mvc": baseline, "webflux": reactive}
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     if (not same_contract or baseline["unexpected"] or reactive["unexpected"]

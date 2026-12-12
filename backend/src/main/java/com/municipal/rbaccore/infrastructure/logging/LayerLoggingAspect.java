@@ -4,10 +4,12 @@ import com.municipal.rbaccore.service.port.audit.AuditWriteFailure;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.aspectj.lang.reflect.MethodSignature;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
 
 /** API、Service和运行适配的集中日志，只输出方法、耗时和异常类型。 */
 @Aspect
@@ -28,6 +30,10 @@ public class LayerLoggingAspect {
     long start = System.nanoTime();
     String method =
         point.getSignature().getDeclaringTypeName() + "." + point.getSignature().getName();
+    if (point.getSignature() instanceof MethodSignature signature
+        && Mono.class.isAssignableFrom(signature.getReturnType())) {
+      return observe(method, (Mono<?>) point.proceed());
+    }
     LOG.debug("开始 {}", method);
     try {
       Object result = point.proceed();
@@ -41,6 +47,20 @@ public class LayerLoggingAspect {
           exception.getClass().getSimpleName());
       throw exception;
     }
+  }
+
+  /** 异步适配器与应用用例统一在订阅时记录开始，在终止时记录耗时和异常类型。 */
+  public static <T> Mono<T> observe(String method, Mono<T> result) {
+    if (!LOG.isDebugEnabled()) return result;
+    return Mono.defer(() -> {
+      long start = System.nanoTime();
+      LOG.debug("开始 {}", method);
+      return result
+          .doOnSuccess(value -> LOG.debug("完成 {} 耗时{}微秒", method, (System.nanoTime() - start) / 1000))
+          .doOnError(error -> LOG.debug("失败 {} 耗时{}微秒 异常类型{}",
+              method, (System.nanoTime() - start) / 1000, error.getClass().getSimpleName()))
+          .doOnCancel(() -> LOG.debug("取消 {} 耗时{}微秒", method, (System.nanoTime() - start) / 1000));
+    });
   }
 
   /** 鉴权日志存储故障由唯一集中入口报告，不包含任何业务记录内容。 */

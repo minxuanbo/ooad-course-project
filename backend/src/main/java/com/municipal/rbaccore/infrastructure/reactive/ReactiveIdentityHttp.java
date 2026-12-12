@@ -6,7 +6,9 @@ import com.municipal.rbaccore.api.auth.vo.IdentityVO;
 import com.municipal.rbaccore.api.auth.vo.MeVO;
 import com.municipal.rbaccore.api.identity.vo.ApplicationIdentityVO;
 import com.municipal.rbaccore.api.shared.ApiResponse;
+import com.municipal.rbaccore.infrastructure.logging.LayerLoggingAspect;
 import com.municipal.rbaccore.infrastructure.web.IdentityWebConfiguration;
+import com.municipal.rbaccore.infrastructure.web.RequestAuditFilter;
 import com.municipal.rbaccore.service.port.auth.ReactiveIdentityUseCase;
 import com.municipal.rbaccore.service.port.audit.AuditEvent;
 import com.municipal.rbaccore.service.port.audit.AuditWriter;
@@ -25,7 +27,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.codec.json.Jackson2JsonEncoder;
 import org.springframework.http.server.reactive.HttpHandler;
 import org.springframework.http.server.reactive.ServerHttpRequestDecorator;
-import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.DefaultCorsProcessor;
 import org.springframework.web.reactive.function.server.HandlerStrategies;
 import org.springframework.web.reactive.function.server.RouterFunction;
@@ -72,13 +73,14 @@ public final class ReactiveIdentityHttp {
         : useCase.management(token, context).map(identity ->
             ApiResponse.success(new MeVO(CloneFactory.copy(new IdentityVO(), identity)), context.requestId));
 
-    return (external ? cors(request) : Mono.just(true))
+    Mono<ServerResponse> execution = (external ? cors(request) : Mono.just(true))
         .flatMap(allowed -> allowed
             ? result.flatMap(value -> ServerResponse.ok().contentType(MediaType.APPLICATION_JSON).bodyValue(value))
             : ServerResponse.status(403).contentType(MediaType.TEXT_PLAIN).bodyValue("Invalid CORS request"))
         .timeout(timeout)
         .doOnError(TimeoutException.class, error ->
-            meters.counter("rbac.fullpower.reactive.timeouts", "path", path).increment())
+            meters.counter("rbac.fullpower.reactive.timeouts", "path", path).increment());
+    return LayerLoggingAspect.observe("ReactiveIdentityHttp." + (external ? "external" : "management"), execution)
         .onErrorResume(error -> errorResponse(error, path, context))
         .doFinally(signal -> {
           if (signal == SignalType.CANCEL) {
@@ -96,13 +98,8 @@ public final class ReactiveIdentityHttp {
     return dynamic.map(entries -> {
       List<String> allowed = new ArrayList<>(origins);
       for (String entry : entries) IdentityWebConfiguration.origin(entry).ifPresent(allowed::add);
-      CorsConfiguration configuration = new CorsConfiguration();
-      configuration.setAllowedOrigins(allowed);
-      configuration.setAllowedMethods(List.of("GET", "POST"));
-      configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-      configuration.setExposedHeaders(List.of("X-Request-Id"));
-      configuration.setMaxAge(300L);
-      return new DefaultCorsProcessor().process(configuration, request.exchange());
+      return new DefaultCorsProcessor().process(
+          IdentityWebConfiguration.corsPolicy(allowed), request.exchange());
     });
   }
 
@@ -114,8 +111,7 @@ public final class ReactiveIdentityHttp {
     String code = business == null ? "INTERNAL_ERROR" : business.getCode();
     String message = business == null ? "服务器内部错误" : business.getMessage();
     Mono<Void> auditWrite = Mono.empty();
-    String event = PersonnelDataException.CODE.equals(code) ? "DATA_INTEGRITY_REJECTED"
-        : status == 401 ? "UNAUTHENTICATED" : status == 403 ? "REQUEST_DENIED" : null;
+    String event = RequestAuditFilter.denialEvent(status, code);
     if (event != null) {
       AuditEvent rejected = new AuditEvent(context.userId, context.username, event, false,
           context.requestId, code, "GET", path, status, context.system, context.clientIp);

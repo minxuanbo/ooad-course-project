@@ -69,6 +69,9 @@ RBAC 产品审计独立用 MongoDB 副本集。为实际 JAR 设置 `RBAC_AUDIT_
 
 在仓库根按顺序执行。导入、首次授权和产品均使用 `APP_BACKEND_STRATEGY`。可选 `structured`、`ddd`、`functional` 和 `fullpower`，默认 `structured`，未知值使启动失败。
 
+选择 `fullpower` 时，`GET /api/me` 与已开放的 `GET /auth/me` 默认走同端口 WebFlux。用 `APP_FULLPOWER_REACTIVE_ENABLED=false` 可在重启后切回 MVC，对照时使用同一个 JAR 和数据库。R2DBC 使用现行 JDBC URL 的主机、端口、库名和同一账号，连接池上限由 `APP_FULLPOWER_REACTIVE_POOL_SIZE` 设置，默认 10。身份数据读取及连接获取用 `APP_FULLPOWER_REACTIVE_TIMEOUT`，默认 3 秒。需要指定 R2DBC TLS 模式时，设置 `APP_FULLPOWER_REACTIVE_SSL_MODE`，未设置时沿显式 JDBC `sslMode` 或 MySQL R2DBC 默认 `PREFERRED`。旧 JDBC 的 `useSSL=false` 和公钥检索开关保留在 JDBC。MySQL `caching_sha2_password` 的完整认证需要为 R2DBC 提供 TLS。 [响应式边界](../docs/backend-design.md#44-fullpower-高频身份读取) · [本机负载复跑](../docs/testing-acceptance.md#task18-reactive)
+
+
 ```powershell
 $env:APP_BACKEND_STRATEGY='structured'
 # 导入组织和账号，尚不授角色。

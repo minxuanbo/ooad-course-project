@@ -1,6 +1,6 @@
 # 高频读缓存（Task 15 / R43）
 
-缓存默认关闭。开启前需使用完整的首次建库 SQL 建立版本表、初始行及全部相关触发器。使用早期结构的旧库继续保持关闭。`APP_CACHE_ENABLED=true` 时，Structured、DDD、Functional 与 FullPower 通过 Spring Cache 把已通过准入的身份与权限投影使用 AES-GCM 加密后写入 Redis，密文认证绑定完整缓存键。新键段为 `protected`，旧版投影按原 TTL 自然过期。
+缓存默认关闭。开启前需使用完整的首次建库 SQL 建立版本表、初始行及全部相关触发器。使用早期结构的旧库继续保持关闭。`APP_CACHE_ENABLED=true` 时，四种策略把通过逐请求准入的身份与权限投影使用 AES-GCM 加密后写入 Redis。同步用例通过 Spring Cache，FullPower 的两个响应式身份入口使用 Reactive Redis，二者共用存储键、加密和 JSON 格式。密文认证绑定完整缓存键。新键段为 `protected`，旧版投影按原 TTL 自然过期。
 
 ## 入口与工作负载
 
@@ -105,4 +105,4 @@ JDK 21、MySQL 8.4.8 和 Redis 7.0.15。按已列入口每条独立回放 30 次
 
 两个管理入口的暖读减少数据库查询。Structured 的外部暖读各减少一条查询，DDD 仍需读取相同的领域事实以完成当次准入，查询数与冷读相同。耗时来自单机短样本，生产命中率和延迟需结合业务流量确认。
 
-验证结果见[测试与验收](testing-acceptance.md#task15-redis-cache)。网络分区、Redis Sentinel/Cluster、生产命中率和内存上限属于后续运行环境验证。
+验证结果见[测试与验收](testing-acceptance.md#task15-redis-cache)。 Hibernate 查询计数保持 MVC 基线口径。FullPower 新旧路径的同数据对照另见[响应式验收](testing-acceptance.md#task18-reactive)。网络分区、Redis Sentinel/Cluster、生产命中率和内存上限属于后续运行环境验证。

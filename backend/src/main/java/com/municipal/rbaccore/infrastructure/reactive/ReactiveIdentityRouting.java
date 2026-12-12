@@ -33,21 +33,25 @@ public final class ReactiveIdentityRouting implements Filter {
   @Override
   public void init(FilterConfig configuration) {
     adapter.init(new ServletConfig() {
+      /** 沿用现有 DispatcherServlet 注册名，解析同一个应用映射。 */
       @Override
       public String getServletName() {
         return dispatcherName;
       }
 
+      /** 读取真实容器的注册信息。 */
       @Override
       public ServletContext getServletContext() {
         return configuration.getServletContext();
       }
 
+      /** 适配器不需要额外 Servlet 参数。 */
       @Override
       public String getInitParameter(String name) {
         return null;
       }
 
+      /** 没有新增 Servlet 初始化参数。 */
       @Override
       public Enumeration<String> getInitParameterNames() {
         return Collections.emptyEnumeration();

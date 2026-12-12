@@ -48,18 +48,23 @@ public class IdentityWebConfiguration {
               if (!configured.contains(request.getHeader("Origin")))
                 for (String entry : profiles.activeEntryUrls())
                   origin(entry).ifPresent(allowed::add);
-              CorsConfiguration config = new CorsConfiguration();
-              config.setAllowedOrigins(allowed);
-              config.setAllowedMethods(List.of("GET", "POST"));
-              config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-              config.setExposedHeaders(List.of("X-Request-Id"));
-              config.setMaxAge(300L);
-              return config;
+              return corsPolicy(allowed);
             });
     FilterRegistrationBean<CorsFilter> registration = new FilterRegistrationBean<>(filter);
     registration.addUrlPatterns("/auth/*");
     registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 20);
     return registration;
+  }
+
+  /** 预检和实际响应式 GET 使用相同的跨域协议配置。 */
+  public static CorsConfiguration corsPolicy(List<String> allowed) {
+    CorsConfiguration config = new CorsConfiguration();
+    config.setAllowedOrigins(allowed);
+    config.setAllowedMethods(List.of("GET", "POST"));
+    config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+    config.setExposedHeaders(List.of("X-Request-Id"));
+    config.setMaxAge(300L);
+    return config;
   }
 
   /** 仅从合法HTTP入口提取精确Origin，不开放任意来源或通配符。 */
