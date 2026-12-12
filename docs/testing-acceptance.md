@@ -17,6 +17,29 @@ Task 1 按 R01–R38 建立需求、等价类用例和源码索引，并按现�
 
 ## 1. 当前状态与证据
 
+<a id="task18-reactive"></a>
+
+### Task 18 · FullPower 高频身份响应式读取
+
+2026-12-12 至 13 日，在本机隔离 MySQL 8.4.8、MongoDB 8.0.17 及 Redis 5.0.14.1 验证。以 `451e9c6` 运行 FullPower Maven 全量 536 项，零失败、错误或跳过。审查修订 `a5ce176` 通过 55 项定向回归，包含新增的主动取消。Structured、DDD、Functional 以 `451e9c6` 各通过 58 项身份、装配和环境边界测试，并以 `a5ce176` 各通过 14 项最终共享边界复跑。三个策略用最终产品包各自启动并通过管理端、外部端的真实登录及身份读取，WebFlux 路由计数均为零。 [R45 用例](requirements/platform-cases.md#tc-r45--满血版响应式身份)
+
+以 `a5ce176` 的同一个 JAR 和一份固定虚构数据，在本机同一 MySQL、MongoDB、Redis 服务运行两种 FullPower 配置。每组 8 并发、500 次请求，包含 300 次外部身份成功读取、100 次管理身份成功读取和 100 次预期 401。分别以关闭缓存和启用后预热测量。各组身份字段与目录首批、越界空批结果相同，非法分页均返回 400，意外错误为 0。两组 WebFlux 相位的路由计数分别为 300 次外部和 200 次管理请求，MVC 相位均为零。
+
+| Redis | FullPower 入口 | 请求/秒 | 外部身份 P50 / P95 (ms) | 管理身份 P50 / P95 (ms) | 匿名拒绝 P50 / P95 (ms) | 抽样峰值 JDBC / R2DBC / R2DBC 等待 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 关闭 | MVC | 222.63 | 30.77 / 56.08 | 38.48 / 73.17 | 26.85 / 57.33 | 6 / 0 / 0 |
+| 关闭 | WebFlux | 293.39 | 23.13 / 37.07 | 24.54 / 47.51 | 24.89 / 40.19 | 0 / 8 / 2 |
+| 预热 | MVC | 306.03 | 25.31 / 41.78 | 23.87 / 41.23 | 18.60 / 37.18 | 7 / 0 / 0 |
+| 预热 | WebFlux | 410.23 | 16.78 / 33.79 | 16.60 / 37.39 | 13.61 / 32.56 | 0 / 6 / 2 |
+
+超时和取消单独核对。在隔离 MySQL 持有人员表锁时，真实 HTTP 返回现行 500 错误模型。另主动取消同一应用用例的订阅，解除测试锁前观察到 R2DBC 事务收到取消信号，解锁后连接归还，随后 HTTP 恢复成功。Redis 故障回退、登录权限撤回、应用隔离及数据签名由真实回归验证。取消测试覆盖应用订阅，未模拟代理链路断开。短时回环数据只对应本机样本，未部署。 [脚本](../backend/scripts/compare-reactive-identity.py) · [连接与事务](backend-design.md#44-fullpower-高频身份读取)
+
+复跑时使用两个回环产品实例，一套设置 `APP_FULLPOWER_REACTIVE_ENABLED=false`，另一套保持默认。均设置 `APP_BACKEND_STRATEGY=fullpower`、`APP_IDENTITY_ENABLED=true`，仅本机暴露 Actuator 的 `metrics`，使用相同虚构账号、应用和目录事实。为两个实例设置独立 `APP_CACHE_NAMESPACE`。从当前 shell 提供 `RBAC_COMPARE_ADMIN_ACCOUNT`、`RBAC_COMPARE_EXTERNAL_ACCOUNT`、`RBAC_COMPARE_PASSWORD` 和 `RBAC_COMPARE_SYSTEM`。外部账号需拥有部门目录权限。使用 R25 虚构数据时可使用角色已分配的课程管理员。分别关闭、开启 Redis 各复跑一次。 [R25 夹具](../scripts/course_integration_fixture.py)
+
+```powershell
+python backend/scripts/compare-reactive-identity.py --baseline http://127.0.0.1:18081 --reactive http://127.0.0.1:18082 --workers 8 --requests 500 --output .local/task18-comparison.json
+```
+
 ### Task 17 · FullPower 满血模型
 
 2026-12-11 在基线 `776684f` 验证 Task 17。JDK 21、每策略独立的本机 MySQL 8.4.8 与回环 Redis 7.0.15 下，使用 `mvn -B -ntp -o -f backend/pom.xml -Djacoco.skip=true -DfailIfNoTests=true test` 分别运行四套后端。审查修订 `d18d5ec` 的 Structured、DDD、Functional、FullPower 各通过 515 项，失败、错误和跳过均为 0。最终源码 `3cd25c2` 仅调整 FullPower 的 API 状态更新冲突转译，FullPower 重跑 515 项全部通过，其他三套不装配该适配器。
