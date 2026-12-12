@@ -26,6 +26,7 @@ import org.springframework.test.context.DynamicPropertySource;
       "spring.jpa.properties.hibernate.generate_statistics=true",
       "logging.level.org.hibernate.engine.internal.StatisticalLoggingSessionEventListener=OFF",
       "app.cache.enabled=true",
+      "app.fullpower.reactive.enabled=false",
       "app.cache.ttl-seconds=120"
     })
 @ActiveProfiles("core-user-test")

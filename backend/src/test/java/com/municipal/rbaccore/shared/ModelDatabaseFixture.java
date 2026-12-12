@@ -24,6 +24,7 @@ import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.r2dbc.R2dbcAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
@@ -45,7 +46,7 @@ import org.springframework.util.Assert;
 public abstract class ModelDatabaseFixture {
   /** 仅装配真实JPA和本机模型专库守卫，不启动产品HTTP或初始化用例。 */
   @Configuration(proxyBeanMethods = false)
-  @EnableAutoConfiguration
+  @EnableAutoConfiguration(exclude = R2dbcAutoConfiguration.class)
   @EntityScan(basePackageClasses = DepartmentEntity.class)
   @Import(com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection.class)
   @EnableJpaRepositories(basePackageClasses = DepartmentJpaRepository.class)

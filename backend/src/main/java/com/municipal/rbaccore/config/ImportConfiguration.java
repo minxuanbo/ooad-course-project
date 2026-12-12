@@ -7,6 +7,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJp
 import com.municipal.rbaccore.service.port.error.ImportException;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.r2dbc.R2dbcAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,7 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 /** 离线导入使用的独立上下文，不扫描旧业务组件，不开放HTTP服务。 */
 @Configuration(proxyBeanMethods = false)
-@EnableAutoConfiguration
+@EnableAutoConfiguration(exclude = R2dbcAutoConfiguration.class)
 @EntityScan(basePackageClasses = {DepartmentEntity.class, ImportSourceEntity.class})
 @EnableJpaRepositories(basePackageClasses = DepartmentJpaRepository.class)
 @Import({

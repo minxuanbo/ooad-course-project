@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.r2dbc.R2dbcAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
@@ -60,7 +61,7 @@ import org.springframework.util.Assert;
 class R34ImportJpaContractTest {
   /** 显式选择新模型及导入支撑，不扫描旧产品初始化器、触发器或Controller。 */
   @Configuration(proxyBeanMethods = false)
-  @EnableAutoConfiguration
+  @EnableAutoConfiguration(exclude = R2dbcAutoConfiguration.class)
   @EntityScan(basePackageClasses = {DepartmentEntity.class, ImportSourceEntity.class})
   @EnableJpaRepositories(
       basePackageClasses = {DepartmentJpaRepository.class, ImportSourceJpaRepository.class})

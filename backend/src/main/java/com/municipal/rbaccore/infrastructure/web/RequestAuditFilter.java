@@ -9,12 +9,15 @@ import jakarta.servlet.http.*;
 import java.io.IOException;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.*;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** 新旧链路共享请求标识与最小事件采集，不记录口令、令牌、请求体或查询串。 */
 @Component
+@Order(Ordered.LOWEST_PRECEDENCE - 2)
 @RequiredArgsConstructor
 public class RequestAuditFilter extends OncePerRequestFilter {
   private final AuditWriter recorder;
@@ -59,6 +62,14 @@ public class RequestAuditFilter extends OncePerRequestFilter {
     if (request != null) request.setAttribute("auditRecorded", true);
   }
 
+  /** 同步与响应式身份入口共用的通用拒绝事件分类。 */
+  public static String denialEvent(int status, String code) {
+    if (PersonnelDataException.CODE.equals(code)) return "DATA_INTEGRITY_REJECTED";
+    if (status == 401) return "UNAUTHENTICATED";
+    if (status == 403) return "REQUEST_DENIED";
+    return null;
+  }
+
   /** 在最终HTTP状态产生后记录登录或未被管理切面记录的拒绝事件。 */
   @Override
   protected void doFilterInternal(
@@ -81,21 +92,22 @@ public class RequestAuditFilter extends OncePerRequestFilter {
       Boolean check = (Boolean) request.getAttribute("permissionCheckDecision");
       Boolean outcome = decision == null ? check : decision;
       boolean invalidData = PersonnelDataException.CODE.equals(request.getAttribute("errorCode"));
-      boolean rejected = status == 401 || status == 403 || invalidData;
+      String denial = denialEvent(status, (String) request.getAttribute("errorCode"));
+      boolean rejected = denial != null;
       boolean authorized = !rejected && (outcome == null ? status < 400 : outcome);
       if ((path.startsWith("/api/") || identity)
           && (login || outcome != null || rejected)
           && !Boolean.TRUE.equals(request.getAttribute("auditRecorded"))) {
         String event =
             invalidData
-                ? "DATA_INTEGRITY_REJECTED"
+                ? denial
                 : check != null
                 ? "PERMISSION_CHECK"
                 : decision != null
                 ? "AUTHORIZATION"
                 : login
                     ? (status < 400 ? "LOGIN_SUCCESS" : "LOGIN_FAILED")
-                    : (status == 401 ? "UNAUTHENTICATED" : "REQUEST_DENIED");
+                    : denial;
         recorder.record(
             new AuditEvent(
                 (Long) request.getAttribute("auditUserId"),

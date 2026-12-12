@@ -73,7 +73,9 @@ class R20OnboardingMetadataBoundaryTest {
     assertNotNull(
         new IdentityWebConfiguration(
                 mock(ApplicationProfileJpaRepository.class),
-                new String[] {"", "http://example.com"})
+                new String[] {"", "http://example.com"},
+                "structured",
+                false)
             .identityCors());
   }
 

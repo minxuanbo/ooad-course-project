@@ -131,7 +131,27 @@ DepartmentType只声明HEADQUARTERS/COMPANY/DEPARTMENT/PROJECT；结构化层级
 
 ![满血模型角色继承写入差异](design/sequence-role-hierarchy-write-fullpower.svg)
 
-FullPower 当前适配同步 JPA。响应式传输与持久化对照由 [Task 18](https://github.com/minxuanbo/ooad-course-project/issues/99) 及 [Task 20](https://github.com/minxuanbo/ooad-course-project/issues/100) 跟踪。
+### 4.4 FullPower 高频身份读取
+
+Task 15 的工作流在 44 次 RBAC 成功读取中调用 `GET /auth/me` 25 次、`GET /api/me` 8 次。FullPower 将这两个 GET 交给 Spring WebFlux 函数式路由，其余 FullPower HTTP、启动与离线入口继续用原 MVC/JPA。Structured、DDD、Functional 继续各自的运行路径。外部入口仍由 `APP_IDENTITY_ENABLED` 控制，两个 GET 均沿用原 URL 和响应模型。 [选路证据](cache-policy.md#业务调用量抽样)
+
+```mermaid
+flowchart LR
+    HTTP["同一 Tomcat 端口"] --> Route{"FullPower 的两个 GET"}
+    Route -->|是| Flux["WebFlux 函数式路由"]
+    Flux --> Service["满血身份应用用例"]
+    Service --> DB["R2DBC 专用连接池 · 关系事实"]
+    Service --> Redis["响应式 Redis · 加密投影"]
+    DB --> MySQL["同一 MySQL 业务库"]
+    Route -->|其余| MVC["原 MVC 入口"]
+    MVC --> JPA["JPA 业务事务"]
+    JPA --> MySQL
+```
+
+- 两个入口共用原进程的 JWT 会话索引。R2DBC 按完整成员关系校验人员、直接角色集及角色直接权限集的签名，恢复满血领域对象，再执行继承、有效映射及应用准入。动态 CORS 来源的 GET 查询也使用 R2DBC，OPTIONS 沿用现有预检。
+- 身份读取由 `TransactionalOperator` 在一个 R2DBC 连接的 `REPEATABLE_READ` 快照中串行发出 SQL。当前账号、权限事实、版本及缓存未命中后的 MySQL 投影均使用该快照。事务完成后才产生 HTTP 结果，错误或取消由事务管理器释放连接。
+- Redis GET/SET 使用响应式客户端，沿用 AES-GCM、TTL、现有版本及人员与应用键。命中前依当前数据鉴权。缓存连接、超时和解码失败回退当前快照。MongoDB 写审计使用现有同步适配器，拒绝事件转至有界弹性线程并异步等待结果。
+- 专用池与 JPA 池分别计量。身份数据读取超时取消仍在执行的事务并返回现行 `500 INTERNAL_ERROR` 响应。开关、超时和连接配置见后端运行说明，实测见验收记录。 [运行说明](../backend/README.md) · [R45 验收](testing-acceptance.md#task18-reactive)
 
 ## 5. 共享用例契约
 
