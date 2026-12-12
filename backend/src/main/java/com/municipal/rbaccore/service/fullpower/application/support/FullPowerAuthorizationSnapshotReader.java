@@ -2,6 +2,7 @@ package com.municipal.rbaccore.service.fullpower.application.support;
 
 import com.municipal.rbaccore.service.port.cache.CacheNames;
 import com.municipal.rbaccore.service.fullpower.domain.model.AuthorizationFacts;
+import com.municipal.rbaccore.service.fullpower.domain.model.OrganizationFacts;
 import com.municipal.rbaccore.service.fullpower.domain.model.User;
 import com.municipal.rbaccore.service.fullpower.domain.model.policy.OrganizationPolicy;
 import com.municipal.rbaccore.service.fullpower.domain.repository.AuthorizationRepository;
@@ -14,6 +15,7 @@ import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import java.util.Comparator;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
@@ -43,6 +45,13 @@ public class FullPowerAuthorizationSnapshotReader {
     User user =
         users.find(new User.Key(userId)).filter(User::enabled)
             .orElseThrow(BusinessException::unauthorized);
+    return identityProjection(user, scope.facts(), authorization.routes(user.id()).stream());
+  }
+
+  /** 保持两种读取路径的字段、全局范围与路由排序一致。 */
+  public static IdentityResult identityProjection(
+      User user, OrganizationFacts scope, Stream<RbacCatalog.Route> routes) {
+    if (scope.trustedRootId() == null) throw BusinessException.scopeDenied();
     IdentityResult identity = new IdentityResult();
     identity.setId(user.id());
     identity.setUsername(user.username());
@@ -51,9 +60,9 @@ public class FullPowerAuthorizationSnapshotReader {
     identity.setDepartmentName(user.department().name());
     identity.setDepartmentId(user.department().id());
     identity.setManagementLevel(user.level());
-    identity.setGlobalScope(OrganizationPolicy.global(scope.facts(), user.department().id()));
+    identity.setGlobalScope(OrganizationPolicy.global(scope, user.department().id()));
     identity.setRoutes(
-        authorization.routes(user.id()).stream()
+        routes
             .sorted(
                 Comparator.comparing(RbacCatalog.Route::path)
                     .thenComparing(RbacCatalog.Route::method))

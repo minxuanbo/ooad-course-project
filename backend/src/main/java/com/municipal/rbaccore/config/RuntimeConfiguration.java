@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.util.Map;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.r2dbc.R2dbcAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.autoconfigure.mongo.MongoClientSettingsBuilderCustomizer;
 import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
@@ -26,11 +27,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 /** 产品HTTP上下文，扫描共享API及选定策略，不加载旧初始化或数据库会话模型。 */
 @Configuration(proxyBeanMethods = false)
-@EnableAutoConfiguration
+@EnableAutoConfiguration(exclude = R2dbcAutoConfiguration.class)
 @EntityScan(basePackages = "com.municipal.rbaccore.infrastructure.persistence.entity")
 @EnableJpaRepositories(
     basePackages = "com.municipal.rbaccore.infrastructure.persistence.repository")
-@Import(RuntimeStrategySelector.class)
+@Import({RuntimeStrategySelector.class, FullPowerReactiveConfiguration.class})
 @ComponentScan(
     basePackages = {"com.municipal.rbaccore.api", "com.municipal.rbaccore.infrastructure"},
     excludeFilters =

@@ -12,6 +12,7 @@ import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
@@ -30,15 +31,18 @@ public class FullPowerApplicationViewReader {
   private final ApiOperationCatalog operations;
 
   /** 已校验的领域事实及有效权限，供当前读事务装配响应。 */
-  record Access(AuthorizationFacts facts, Set<Permission> direct) {}
+  public record Access(AuthorizationFacts facts, Set<Permission> direct) {}
 
   /** 逐请求核对当前应用准入，外部登录与查询使用同一规则。 */
   public Access requireAccess(Long id, String system) {
-    AuthorizationFacts facts = facts(id);
+    return check(facts(id), system, operations.loginPermission(system));
+  }
+
+  /** 同步与响应式读取使用相同的当前应用登录资格和领域授权判断。 */
+  public static Access check(AuthorizationFacts facts, String system, Optional<String> loginPermission) {
     Set<Permission> direct = facts.exportedPermissions(system);
     if (direct.isEmpty()
-        || operations
-            .loginPermission(system)
+        || loginPermission
             .filter(code -> direct.stream().noneMatch(permission -> permission.code().equals(code)))
             .isPresent())
       throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "该账号没有此应用的有效授权");
@@ -51,6 +55,11 @@ public class FullPowerApplicationViewReader {
       condition = "#a2 != null",
       key = "#a2 + ':u' + #a0 + ':s' + #a1")
   public ApplicationIdentityResult view(Long id, String system, String version, Access access) {
+    return project(id, system, access);
+  }
+
+  /** 装配外部协议身份及独立权限核验所需的当前应用事实。 */
+  public static ApplicationIdentityResult project(Long id, String system, Access access) {
     Set<Permission> direct = access.direct();
     Set<Long> ids =
         direct.stream().map(Permission::id).collect(java.util.stream.Collectors.toSet());

@@ -1,6 +1,7 @@
 package com.municipal.rbaccore.infrastructure.web;
 
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationProfileJpaRepository;
+import com.municipal.rbaccore.infrastructure.reactive.ReactiveIdentityRouting;
 import java.net.URI;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,13 +18,19 @@ import org.springframework.web.filter.CorsFilter;
 public class IdentityWebConfiguration {
   private final ApplicationProfileJpaRepository profiles;
   private final List<String> configured;
+  private final boolean reactiveMe;
 
   /** 固定部署来源仍兼容保留，新增入口从当前数据库读取。 */
   public IdentityWebConfiguration(
       ApplicationProfileJpaRepository profiles,
       @Value("${app.identity.allowed-origins:}")
-      String[] origins) {
+      String[] origins,
+      @Value("${app.backend-strategy:structured}")
+      String strategy,
+      @Value("${app.fullpower.reactive.enabled:true}")
+      boolean reactiveEnabled) {
     this.profiles = profiles;
+    this.reactiveMe = reactiveEnabled && "fullpower".equals(strategy);
     this.configured = Arrays.stream(origins).filter(value -> !value.isBlank()).toList();
   }
 
@@ -33,7 +40,10 @@ public class IdentityWebConfiguration {
     CorsFilter filter =
         new CorsFilter(
             request -> {
-              if (request.getHeader("Origin") == null) return null;
+              if (request.getHeader("Origin") == null
+                  || reactiveMe && ReactiveIdentityRouting.matches(request, ReactiveIdentityRouting.EXTERNAL)) {
+                return null;
+              }
               List<String> allowed = new ArrayList<>(configured);
               if (!configured.contains(request.getHeader("Origin")))
                 for (String entry : profiles.activeEntryUrls())

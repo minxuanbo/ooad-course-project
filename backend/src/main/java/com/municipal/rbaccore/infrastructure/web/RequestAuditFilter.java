@@ -9,12 +9,15 @@ import jakarta.servlet.http.*;
 import java.io.IOException;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.*;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** 新旧链路共享请求标识与最小事件采集，不记录口令、令牌、请求体或查询串。 */
 @Component
+@Order(Ordered.LOWEST_PRECEDENCE - 2)
 @RequiredArgsConstructor
 public class RequestAuditFilter extends OncePerRequestFilter {
   private final AuditWriter recorder;
