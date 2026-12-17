@@ -85,7 +85,7 @@ test('TC-R33 人员菜单和独立部门树读取分别显示实际来源', asyn
   await expect(menu).toContainText('人员角色')
   await expect(menu).not.toContainText('组织接口角色')
   const tree = details.getByRole('listitem').filter({ hasText: '查看部门树' })
-  await expect(tree).toContainText('接口')
+  await expect(tree).toContainText('独立查看项 · rbac.departments.tree.read')
   await expect(tree).toContainText('组织接口角色')
 })
 

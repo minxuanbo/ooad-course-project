@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  directorySystemCode,
   flattenPermissions,
   isLoginPermission,
   permissionKind,
@@ -42,7 +43,7 @@ test('TC-R32 管理端登录独立置顶，菜单与旧登录根下的菜单都�
   assert.deepEqual(rows.map(({ ancestors }) => ancestors), [[], [], [], [3]])
   assert.equal(rows[0].hasChildren, false)
   assert.equal(nodes[2].parentId, 1)
-  assert.equal(permissionKind({ type: 'BUTTON', includedInMenu: true }), '接口')
+  assert.equal(permissionKind({ type: 'BUTTON', systemCode: 'rbac', includedInMenu: true }), '菜单查看项')
   assert.equal(permissionKind({ type: 'BUTTON', code: 'rbac.users.read', systemCode: 'course' }), '按钮')
 })
 
@@ -96,8 +97,18 @@ test('TC-R32 平铺旧目录的页面读取显示菜单，辅助读取保留原�
   assert.deepEqual(flat.map(item => item.id), [2, 3, 1, 0])
   assert.deepEqual(flat.map(item => item.name), ['总览菜单', '部门管理菜单', '人员管理菜单', 'rbac.departments.tree.read'])
   assert.equal(permissionKind(flat[0]), '菜单')
+  assert.equal(permissionKind({ ...flat[3], systemCode: 'rbac' }), '独立查看项')
+  assert.equal(permissionKind({ ...flat[3], systemCode: 'course' }), '按钮')
   assert.equal(flat[0].type, 'BUTTON')
   assert.equal(flat[0].code, 'rbac.overview.read')
   assert.equal(menuReadParents(flat, 'rbac').size, 0)
   assert.deepEqual(visiblePermissionRows(permissionRows(flat), 'rbac.users.read', new Set()).map(row => row.node.id), [1])
+})
+
+test('TC-R32 无系统参数默认管理端，未知系统不套用管理端目录', () => {
+  const systems = [{ id: 2, code: 'course' }]
+  assert.equal(directorySystemCode('', systems), 'rbac')
+  assert.equal(directorySystemCode(2, systems), 'course')
+  assert.equal(directorySystemCode('2', systems), 'course')
+  assert.equal(directorySystemCode(3, systems), '')
 })

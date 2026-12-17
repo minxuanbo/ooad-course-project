@@ -7,7 +7,7 @@ import Pagination from './Pagination.vue'
 import PermissionTree from './PermissionTree.vue'
 import { api, notify, canRoute } from '../api.ts'
 import { applicationEnabled, errorText, RequestGeneration } from '../lib/presentation.ts'
-import { menuReadParents, permissionDirectory, permissionKind, permissionRows } from '../lib/permission-tree.ts'
+import { directorySystemCode, menuReadParents, permissionDirectory, permissionKind, permissionRows } from '../lib/permission-tree.ts'
 import type { ApiResource, PermissionNode, Role, Schema, System } from '../types/contracts'
 
 type Candidate = ApiResource | PermissionNode | Role
@@ -61,9 +61,7 @@ const summarizeCurrentSystem = computed(() =>
 )
 const permissionCandidates = computed(() => candidates.value.filter(item => 'parentId' in item))
 const candidateRows = computed(() => permissionRows(permissionCandidates.value))
-const currentSystemCode = computed(() => systemId.value
-  ? systems.value.find(system => String(system.id) === systemId.value)?.code ?? ''
-  : 'rbac')
+const currentSystemCode = computed(() => directorySystemCode(systemId.value, systems.value))
 /** 仍可撤销历史直接授权，菜单覆盖的基础读取不提供重复的新增入口。 */
 const hiddenCandidateIds = computed(() => {
   const reads = menuReadParents(permissionCandidates.value, currentSystemCode.value)

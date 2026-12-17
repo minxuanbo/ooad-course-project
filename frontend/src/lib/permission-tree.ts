@@ -47,7 +47,20 @@ export function rbacMenuForPermission(code: string) {
   return rbacMenus.find(menu => menu.code === code || menu.reads.includes(code))
 }
 
-/** 仅规范 RBAC 内置菜单的名称和顺序。无系统参数时，后端默认返回 RBAC。 */
+/**
+ * 省略系统参数时，后端默认返回 RBAC。若显式选择的系统未知，保留原目录。
+ */
+export function directorySystemCode(id: string | number, systems: { id?: number; code?: string }[]) {
+  if (id === '') return 'rbac'
+  return systems.find(system => String(system.id) === String(id))?.code ?? ''
+}
+
+/** 目录图标和类型标签使用同一套菜单识别规则。 */
+export function isMenuPermission(node: PermissionLabel) {
+  return !isLoginPermission(node) && (node.pageMenu || node.type === 'MENU')
+}
+
+/** 仅规范 RBAC 内置菜单的名称和顺序。 */
 export function permissionDirectory(roots: PermissionNode[], systemCode: string) {
   const nodes: DirectoryNode[] = flattenPermissions(roots)
   if (systemCode !== 'rbac') return nodes
@@ -91,11 +104,13 @@ const rbacSupportRoutes = new Set(['rbac.users.roles.candidates.read'])
 /** 登录、菜单、实际按钮和接口使用各自的展示名称。 */
 export function permissionKind(node: PermissionLabel) {
   if (isLoginPermission(node)) return '登录资格'
-  if (node.pageMenu || node.type === 'MENU') return '菜单'
-  if (node.systemCode === 'rbac' && node.includedInMenu && node.type === 'BUTTON') return '菜单查看项'
-  if (node.type === 'API' || node.includedInMenu ||
-      (node.code && node.systemCode === 'rbac' &&
-        (rbacSupportRoutes.has(node.code) || rbacMenuForPermission(node.code)))) return '接口'
+  if (isMenuPermission(node)) return '菜单'
+  if (node.type === 'API') return '接口'
+  if (node.systemCode === 'rbac') {
+    if (node.includedInMenu) return '菜单查看项'
+    if (node.code && rbacMenuForPermission(node.code)?.reads.includes(node.code)) return '独立查看项'
+    if (node.code && rbacSupportRoutes.has(node.code)) return '接口'
+  }
   return '按钮'
 }
 

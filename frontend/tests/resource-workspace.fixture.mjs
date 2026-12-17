@@ -3,7 +3,7 @@ import { errorStatus } from '../src/lib/http-error.ts'
 import { loadScript } from './helpers/script.mjs'
 import vm from 'node:vm'
 import { RequestGeneration, errorText } from '../src/lib/presentation.ts'
-import { menuReadParents, permissionDirectory, permissionRows, visiblePermissionRows } from '../src/lib/permission-tree.ts'
+import { directorySystemCode, menuReadParents, permissionDirectory, permissionRows, visiblePermissionRows } from '../src/lib/permission-tree.ts'
 
 /** 执行真实资源页面脚本，映射响应独立可控以检查切换节点和系统的晚响应。 */
 function workspace(api, canRoute = () => true) {
@@ -28,6 +28,7 @@ function workspace(api, canRoute = () => true) {
     session,
     notify() {},
     refreshSession: async () => {},
+    directorySystemCode,
     menuReadParents,
     permissionDirectory,
     permissionRows,

@@ -6,7 +6,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, notify, refreshSession, session } from '../api.ts'
 import { applicationEnabled, errorText, RequestGeneration } from '../lib/presentation.ts'
 import type { DirectoryNode } from '../lib/permission-tree.ts'
-import { isLoginPermission, menuReadParents, permissionDirectory, permissionKind, permissionRows } from '../lib/permission-tree.ts'
+import { directorySystemCode, isLoginPermission, isMenuPermission, menuReadParents, permissionDirectory, permissionKind, permissionRows } from '../lib/permission-tree.ts'
 import Modal from '../components/Modal.vue'
 import Pagination from '../components/Pagination.vue'
 import CollectionEditor from '../components/CollectionEditor.vue'
@@ -40,7 +40,7 @@ const selected = computed(() => nodes.value.find((node) => node.id === selectedI
 const selectedSystem = computed(() =>
   systems.value.find((system) => String(system.id) === systemId.value),
 )
-const systemCode = computed(() => selectedSystem.value?.code ?? (systemId.value ? '' : 'rbac'))
+const systemCode = computed(() => directorySystemCode(systemId.value, systems.value))
 const rows = computed(() => permissionRows(nodes.value))
 const readParents = computed(() => menuReadParents(nodes.value, systemCode.value))
 const hiddenReadIds = computed(() => new Set(readParents.value.keys()))
@@ -335,7 +335,7 @@ onUnmounted(() => {
             :disabled="saving || busy"
             @click="selectPermission(node)"
           >
-            <AppIcon :name="isLoginPermission(node) ? 'shield' : nodeKind(node) === '菜单' ? 'folder' : 'button'" />
+            <AppIcon :name="isLoginPermission(node) ? 'shield' : isMenuPermission(node) ? 'folder' : 'button'" />
             <span>
               {{ node.name }}
               <small>{{ nodeKind(node) }}{{ node.enabled ? '' : ' · 停用' }}</small>
