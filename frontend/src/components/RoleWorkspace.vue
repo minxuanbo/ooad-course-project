@@ -229,8 +229,6 @@ onUnmounted(() => {
   >
     <div :class="{ 'department-role-actions': department }">
       <PageActions :inline="!!department" :busy="busy || saving" @refresh="load(page)">
-        <button v-if="canReadConstraints()" class="secondary" :disabled="busy || saving"
-          @click="constraintsOpen = true">授权约束</button>
         <button
           v-if="(department) && (canConfigureDepartment())"
           class="primary"
@@ -241,7 +239,7 @@ onUnmounted(() => {
         </button>
         <button
           v-if="!department && canCreateRole()"
-          class="primary role-create"
+          class="primary icon-label"
           :disabled="busy || saving"
           :title="!canCreateRole() ? '没有新建角色的权限' : ''"
           @click="edit()"
@@ -250,6 +248,22 @@ onUnmounted(() => {
         </button>
       </PageActions>
     </div>
+    <section v-if="canReadConstraints()" class="constraint-entry" aria-label="授权规则">
+      <AppIcon name="shield" />
+      <div>
+        <h3>角色与权限分配规则</h3>
+        <p>通过互斥、共现和基数规则，限制员工可同时持有的角色和角色可同时拥有的权限。</p>
+      </div>
+      <button
+        type="button"
+        class="primary icon-label"
+        aria-haspopup="dialog"
+        :disabled="busy || saving"
+        @click="constraintsOpen = true"
+      >
+        授权约束<AppIcon name="chevron" />
+      </button>
+    </section>
     <section class="card panel" :class="{ 'department-role-catalog': department }">
       <h3 v-if="department">{{ policyAllowed ? '本部门已可用' : '待设为可用的角色' }}</h3>
       <form class="toolbar" @submit.prevent="load(0)">
@@ -540,12 +554,47 @@ td .text-button {
   height: 14px;
   margin-top: 2px;
 }
-.role-create {
-  display: inline-flex;
+.constraint-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 7px;
-  font-size: 12px;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 16px 20px;
+  border: 1px solid #ccdcff;
+  border-radius: 10px;
+  background: #eff5ff;
+}
+.constraint-entry > .ui-icon {
+  width: 26px;
+  height: 26px;
+  color: #315dcc;
+}
+.constraint-entry h3 {
+  margin: 0;
+  font-size: 15px;
+  color: #223d79;
+}
+.constraint-entry p {
+  margin: 5px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #485f85;
+}
+.constraint-entry button {
+  font-size: 13px;
   min-height: 38px;
+}
+@media (max-width: 640px) {
+  .constraint-entry {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    padding: 14px;
+    gap: 10px;
+  }
+  .constraint-entry button {
+    grid-column: 1 / -1;
+  }
 }
 .department-role-actions {
   display: flex;

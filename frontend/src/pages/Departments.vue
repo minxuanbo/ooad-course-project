@@ -553,12 +553,6 @@ onUnmounted(() => generation.cancel())
   margin: 0;
   font-size: 12px;
 }
-.icon-label {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-}
 :deep(.ui-icon) {
   width: 18px;
   height: 18px;

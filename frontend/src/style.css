@@ -76,6 +76,17 @@ code,
 .muted {
   color: #728096;
 }
+.icon-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.page-heading .icon-label {
+  min-height: 38px;
+  font-size: 12px;
+}
 .primary {
   background: #3865e8;
   color: white;
