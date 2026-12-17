@@ -21,6 +21,7 @@ async function openRoles(page) {
 test('TC-R42-H 授权约束入口遵守实际读取和管理范围', async ({ page }) => {
   const state = await fixture(page, ['GET /api/roles', 'GET ' + base], { localScope: true })
   await openRoles(page)
+  await hidden(page.getByRole('region', { name: '授权规则' }))
   await hidden(page.getByRole('button', { name: '授权约束', exact: true }))
   expect(state.calls.some(call => call.path === base)).toBe(false)
 })
@@ -52,7 +53,9 @@ test('TC-R42-I 共现选择、失败回显、保存回读和权限控制', async
   })
 
   await openRoles(page)
-  await page.getByRole('button', { name: '授权约束', exact: true }).click()
+  const entry = page.getByRole('region', { name: '授权规则' })
+  await expect(entry).toContainText('互斥、共现和基数')
+  await entry.getByRole('button', { name: '授权约束', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '授权约束', exact: true })
   await dialog.getByRole('button', { name: '新增约束', exact: true }).click()
   await dialog.getByLabel('规则名称').fill('审核必须配套录入')
@@ -111,7 +114,9 @@ test('TC-R42-O 角色权限成员跨应用保持选择', async ({ page }) => {
   })
 
   await openRoles(page)
-  await page.getByRole('button', { name: '授权约束', exact: true }).click()
+  const entry = page.getByRole('region', { name: '授权规则' })
+  await expect(entry).toContainText('互斥、共现和基数')
+  await entry.getByRole('button', { name: '授权约束', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '授权约束', exact: true })
   await dialog.getByRole('button', { name: '新增约束', exact: true }).click()
   await dialog.getByLabel('规则名称').fill('跨应用互斥')
@@ -127,4 +132,29 @@ test('TC-R42-O 角色权限成员跨应用保持选择', async ({ page }) => {
   await dialog.getByRole('button', { name: '保存约束' }).click()
   await expect(dialog.getByRole('row').filter({ hasText: '跨应用互斥' })).toContainText('角色与权限')
   expect(rule.definition.memberIds).toEqual([14, 21])
+})
+
+/** 全局管理员也须单独取得读取权限，不能仅凭管理级别显示规则区。 */
+test('TC-R42-H 无读取权限时隐藏整个授权约束区域', async ({ page }) => {
+  const state = await fixture(page, ['GET /api/roles'])
+  await openRoles(page)
+  await expect(page.getByRole('heading', { name: '角色与权限' })).toBeVisible()
+  await hidden(page.getByRole('region', { name: '授权规则' }))
+  await hidden(page.getByRole('button', { name: '授权约束', exact: true }))
+  expect(state.calls.some(call => call.path === base)).toBe(false)
+})
+
+/** 窄屏不挤压按钮，也不会提前加载约束数据。 */
+test('TC-R42-H 窄屏完整显示授权规则及入口', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const state = await fixture(page, ['GET /api/roles', 'GET ' + base])
+  await openRoles(page)
+  const entry = page.getByRole('region', { name: '授权规则' })
+  const action = entry.getByRole('button', { name: '授权约束', exact: true })
+  await expect(action).toBeVisible()
+  await expect(action).toHaveAttribute('aria-haspopup', 'dialog')
+  const box = await action.boundingBox()
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(390)
+  expect(state.calls.some(call => call.path === base)).toBe(false)
 })
