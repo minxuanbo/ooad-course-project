@@ -3,7 +3,7 @@ import { errorField, errorStatus } from '../src/lib/http-error.ts'
 import { loadScript } from './helpers/script.mjs'
 import vm from 'node:vm'
 import { RequestGeneration, errorText } from '../src/lib/presentation.ts'
-import { flattenPermissions, permissionKind, permissionRows } from '../src/lib/permission-tree.ts'
+import { menuReadParents, permissionDirectory, permissionKind, permissionRows } from '../src/lib/permission-tree.ts'
 
 function editor(api, props = {}) {
   let unmount
@@ -35,7 +35,8 @@ function editor(api, props = {}) {
     canRoute: () => true,
     notify() {},
     errorText,
-    flattenPermissions,
+    menuReadParents,
+    permissionDirectory,
     permissionKind,
     permissionRows,
     RequestGeneration,

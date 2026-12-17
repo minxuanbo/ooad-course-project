@@ -37,7 +37,7 @@ test('TC-R05 角色权限非空/空集合、启停与授权即时失效', async 
   })
   const permissions = await api(page, '/permissions/tree?systemId=1')
   const loginId = permissions.find((item) => item.code === 'rbac.login').id
-  const overviewId = permissions.find((item) => item.code === 'rbac.overview.read').id
+  const overviewId = permissions.find((item) => item.code === 'rbac.overview.menu').id
   const path = '/roles/' + overview.id + '/permissions'
   const roles = '/users/7/roles'
   const before = (await api(page, roles)).roles.map((role) => role.id)
@@ -50,7 +50,7 @@ test('TC-R05 角色权限非空/空集合、启停与授权即时失效', async 
     await search(page, '搜索角色', code)
     await page.getByRole('button', { name: '配置权限' }).click()
     const dialog = page.getByRole('dialog')
-    await dialog.getByRole('checkbox', { name: /查看总览/ }).check()
+    await dialog.getByRole('checkbox', { name: '总览菜单 菜单', exact: true }).check()
     await saveCollection(page)
     expect((await api(page, path)).ids).toEqual([overviewId])
     await login(observer, 'ui-user-07')

@@ -4,6 +4,8 @@ import {
   flattenPermissions,
   isLoginPermission,
   permissionKind,
+  permissionDirectory,
+  menuReadParents,
   permissionRows,
   visiblePermissionRows,
 } from '../src/lib/permission-tree.ts'
@@ -63,4 +65,39 @@ test('TC-R32 搜索展开匹配祖先，清除搜索恢复折叠，草稿错误�
   assert.deepEqual(visibleIds('无匹配'), [])
   assert.deepEqual(visibleIds(''), [1, 2, 4, 5, 6])
   assert.deepEqual(nodes.map(node => node.parentId), [null, null, 2, 9, 6, 5])
+})
+
+test('TC-R32 七个业务菜单按业务顺序展示，外部同码目录不被重命名', () => {
+  const codes = ['rbac.logs.menu', 'rbac.roles.menu', 'rbac.resources.menu', 'rbac.systems.menu',
+    'rbac.workspace', 'rbac.overview.menu', 'rbac.departments.menu']
+  const input = codes.map((code, id) => ({ id, code, type: 'MENU', name: '原名', enabled: true }))
+  const menu = permissionDirectory(input, 'rbac')
+  assert.deepEqual(menu.map(item => item.name), [
+    '总览菜单', '部门管理菜单', '人员管理菜单', '角色与权限菜单', '资源与API菜单', '应用管理菜单', '鉴权日志菜单',
+  ])
+  assert.deepEqual(permissionDirectory(input, 'course').map(item => item.name), codes.map(() => '原名'))
+  assert.equal(input[0].name, '原名')
+})
+
+test('TC-R32 菜单映射失效、父级缺失或外部应用时不吞掉独立读取', () => {
+  const menu = { id: 7, systemId: 1, type: 'MENU', enabled: true }
+  const read = { id: 8, systemId: 1, parentId: 7, type: 'BUTTON', includedInMenu: true }
+  assert.equal(menuReadParents([menu, read], 'rbac').get(8), menu)
+  assert.equal(menuReadParents([menu, read], 'course').size, 0)
+  assert.equal(menuReadParents([menu, { ...read, includedInMenu: false }], 'rbac').size, 0)
+  assert.equal(menuReadParents([read], 'rbac').size, 0)
+  assert.equal(menuReadParents([{ ...menu, enabled: false }, read], 'rbac').size, 0)
+})
+
+test('TC-R32 平铺旧目录的页面读取显示菜单，辅助读取保留原始编号且不冒充页面', () => {
+  const input = ['rbac.departments.tree.read', 'rbac.users.read', 'rbac.overview.read',
+    'rbac.departments.read'].map((code, id) => ({ id, code, type: 'BUTTON', enabled: true, name: code }))
+  const flat = permissionDirectory(input, 'rbac')
+  assert.deepEqual(flat.map(item => item.id), [2, 3, 1, 0])
+  assert.deepEqual(flat.map(item => item.name), ['总览菜单', '部门管理菜单', '人员管理菜单', 'rbac.departments.tree.read'])
+  assert.equal(permissionKind(flat[0]), '菜单')
+  assert.equal(flat[0].type, 'BUTTON')
+  assert.equal(flat[0].code, 'rbac.overview.read')
+  assert.equal(menuReadParents(flat, 'rbac').size, 0)
+  assert.deepEqual(visiblePermissionRows(permissionRows(flat), 'rbac.users.read', new Set()).map(row => row.node.id), [1])
 })

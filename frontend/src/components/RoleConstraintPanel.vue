@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, canRoute, notify, session } from '../api.ts'
 import { queryPath } from '../lib/http-query.ts'
-import { flattenPermissions } from '../lib/permission-tree.ts'
+import { permissionDirectory } from '../lib/permission-tree.ts'
 import { RequestGeneration } from '../lib/presentation.ts'
 import { errorMessage } from '../lib/http-error.ts'
 import type { HttpMethod, Schema, System } from '../types/contracts'
@@ -154,7 +154,8 @@ async function browse(next: number) {
           systemId: systemId.value || undefined,
         }))
         if (!searching.current(request)) return
-        permissions.value = flattenPermissions(tree)
+        const code = systemId.value ? systems.value.find(system => system.id === systemId.value)?.code : 'rbac'
+        permissions.value = permissionDirectory(tree, code ?? '')
         remember(permissions.value)
       }
     }

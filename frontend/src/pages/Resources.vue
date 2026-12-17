@@ -5,7 +5,8 @@ import { errorStatus } from '../lib/http-error.ts'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, notify, refreshSession, session } from '../api.ts'
 import { applicationEnabled, errorText, RequestGeneration } from '../lib/presentation.ts'
-import { flattenPermissions, isLoginPermission, permissionKind, permissionRows } from '../lib/permission-tree.ts'
+import type { DirectoryNode } from '../lib/permission-tree.ts'
+import { isLoginPermission, menuReadParents, permissionDirectory, permissionKind, permissionRows } from '../lib/permission-tree.ts'
 import Modal from '../components/Modal.vue'
 import Pagination from '../components/Pagination.vue'
 import CollectionEditor from '../components/CollectionEditor.vue'
@@ -14,7 +15,7 @@ import PageActions from '../components/PageActions.vue'
 import PermissionTree from '../components/PermissionTree.vue'
 const systems = ref<System[]>([]),
   systemId = ref(''),
-  nodes = ref<PermissionNode[]>([]),
+  nodes = ref<DirectoryNode[]>([]),
   apis = ref<ApiResource[]>([]),
   tab = ref<'permissions' | 'apis'>('permissions'),
   q = ref(''),
@@ -39,7 +40,18 @@ const selected = computed(() => nodes.value.find((node) => node.id === selectedI
 const selectedSystem = computed(() =>
   systems.value.find((system) => String(system.id) === systemId.value),
 )
+const systemCode = computed(() => selectedSystem.value?.code ?? (systemId.value ? '' : 'rbac'))
 const rows = computed(() => permissionRows(nodes.value))
+const readParents = computed(() => menuReadParents(nodes.value, systemCode.value))
+const hiddenReadIds = computed(() => new Set(readParents.value.keys()))
+const selectedMenu = computed(() => selected.value && readParents.value.get(selected.value.id))
+const activeRowId = computed(() => selectedMenu.value?.id ?? selectedId.value)
+const menuReads = computed(() => nodes.value.filter(node => readParents.value.get(node.id)?.id === selectedId.value))
+
+/** 目录中的菜单与对应基础查看项共用高亮，详情和编辑始终使用选中的真实编号。 */
+function nodeKind(node: PermissionNode) {
+  return permissionKind({ ...node, systemCode: systemCode.value })
+}
 const directoryReads = computed<{ permissions: boolean; apis: boolean; mappings: boolean } | undefined>((previous) => session.authorizationUnavailable ? previous : {
   permissions: canRoute('GET', '/permissions/tree', true),
   apis: canRoute('GET', '/api-resources', true),
@@ -119,7 +131,7 @@ async function load(next = 0) {
         queryPath('/permissions/tree', { systemId: systemId.value ? Number(systemId.value) : undefined }),
       )
       if (!generation.current(version) || identity !== identityKey()) return
-      nodes.value = flattenPermissions(roots)
+      nodes.value = permissionDirectory(roots, systemCode.value)
       if (!nodes.value.some((node) => node.id === selectedId.value))
         selectedId.value = rows.value[0]?.node.id ?? null
       busy.value = false
@@ -297,7 +309,7 @@ onUnmounted(() => {
     <section class="card permission-directory">
       <div class="resource-section-heading">
         <h2>权限目录</h2>
-        <span class="permission-count">{{ nodes.length }}</span>
+        <span class="permission-count">{{ nodes.length - hiddenReadIds.size }}</span>
       </div>
       <div class="permission-search">
         <AppIcon name="search" /><input
@@ -310,6 +322,7 @@ onUnmounted(() => {
       <PermissionTree
         :key="systemId"
         :rows="rows"
+        :hidden-ids="hiddenReadIds"
         :query="q"
         label="权限目录节点"
         :empty-text="busy ? '正在读取权限…' : error ? '权限读取失败' : '没有匹配权限'"
@@ -317,14 +330,16 @@ onUnmounted(() => {
         <template #default="{ node }">
           <button
             class="permission-choice"
-            :class="{ selected: selectedId === node.id }"
-            :aria-current="selectedId === node.id ? 'true' : undefined"
+            :class="{ selected: activeRowId === node.id }"
+            :aria-current="activeRowId === node.id ? 'true' : undefined"
             :disabled="saving || busy"
             @click="selectPermission(node)"
           >
-            <AppIcon :name="isLoginPermission(node) ? 'shield' : node.type === 'MENU' ? 'folder' : 'button'" />
-            <span>{{ node.name }}</span>
-            <small>{{ permissionKind({ ...node, systemCode: selectedSystem?.code }) }}{{ node.enabled ? '' : ' · 停用' }}</small>
+            <AppIcon :name="isLoginPermission(node) ? 'shield' : nodeKind(node) === '菜单' ? 'folder' : 'button'" />
+            <span>
+              {{ node.name }}
+              <small>{{ nodeKind(node) }}{{ node.enabled ? '' : ' · 停用' }}</small>
+            </span>
           </button>
         </template>
       </PermissionTree>
@@ -333,9 +348,36 @@ onUnmounted(() => {
       <template v-if="selected"
         ><div class="resource-section-heading">
           <h2>{{ selected.name }}</h2>
-          <span class="badge blue">{{ permissionKind({ ...selected, systemCode: selectedSystem?.code }) }}</span>
+          <span class="badge blue">{{ nodeKind(selected) }}</span>
         </div>
         <div class="permission-detail-body">
+          <button
+            v-if="selectedMenu"
+            type="button"
+            class="text-button menu-back"
+            :disabled="busy || saving"
+            @click="selectPermission(selectedMenu)"
+          >
+            返回{{ selectedMenu.name }}
+          </button>
+          <div v-if="menuReads.length" class="menu-reads" role="group" aria-label="菜单包含的查看权限">
+            <strong>菜单包含的查看权限</strong>
+            <p>授予此菜单即可查看以下内容，其他操作需单独授权。</p>
+            <button
+              v-for="read in menuReads"
+              :key="read.id"
+              type="button"
+              class="text-button"
+              :disabled="busy || saving"
+              @click="selectPermission(read)"
+            >
+              {{ read.name }}{{ read.enabled ? '' : '（独立项停用）' }}
+              <AppIcon name="chevron" />
+            </button>
+          </div>
+          <p v-if="selected.legacyReadName" class="resource-hint">
+            页面入口对应「{{ selected.legacyReadName }}」。此目录单独保存查看权限，授权范围以实际映射为准。
+          </p>
           <dl class="permission-fields">
             <dt>权限编码</dt>
             <dd class="mono">{{ selected.code }}</dd>
@@ -391,14 +433,16 @@ onUnmounted(() => {
               尚未关联API
             </p></template
           >
-          <p class="resource-hint">
+          <p v-if="!menuReads.length" class="resource-hint">
             {{
               selected.type === 'API'
                 ? 'API权限必须完整映射同系统的启用接口，才导出有效权限短码。'
                 : '每个操作独立授权；选择父菜单不会自动授予其子权限。'
             }}
           </p>
-          <p class="resource-hint">停用父菜单不会级联停用直接授予的子权限。</p>
+          <p v-if="selected.type === 'MENU' && !isLoginPermission(selected)" class="resource-hint">
+            停用父菜单不会级联停用直接授予的子权限。
+          </p>
         </div></template
       >
       <p v-else class="empty">{{ busy ? '正在读取权限详情…' : '请选择一个权限节点' }}</p>
@@ -623,8 +667,9 @@ onUnmounted(() => {
   gap: 8px;
   padding: 12px 10px;
   text-align: left;
-  color: #7890b2;
-  font-size: 12px;
+  color: #35496b;
+  font-size: 14px;
+  border-bottom: 1px solid #edf1f7;
   background: transparent;
   min-height: 40px;
 }
@@ -651,7 +696,37 @@ onUnmounted(() => {
   overflow-wrap: anywhere;
 }
 .permission-choice small {
-  font-size: 10px;
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: #617897;
+}
+.permission-detail-body .menu-back {
+  margin-bottom: 14px;
+}
+.menu-reads {
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  border: 1px solid #d8e4fb;
+  border-radius: 8px;
+  background: #f5f8ff;
+  font-size: 13px;
+  color: #29446e;
+}
+.menu-reads p {
+  margin: 6px 0;
+  color: #516b8c;
+  line-height: 1.6;
+}
+.menu-reads button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 16px;
+}
+.menu-reads :deep(.ui-icon) {
+  width: 14px;
+  height: 14px;
 }
 .permission-detail {
   min-width: 0;

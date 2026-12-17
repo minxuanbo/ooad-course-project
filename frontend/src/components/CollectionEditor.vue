@@ -7,7 +7,7 @@ import Pagination from './Pagination.vue'
 import PermissionTree from './PermissionTree.vue'
 import { api, notify, canRoute } from '../api.ts'
 import { applicationEnabled, errorText, RequestGeneration } from '../lib/presentation.ts'
-import { flattenPermissions, permissionKind, permissionRows } from '../lib/permission-tree.ts'
+import { menuReadParents, permissionDirectory, permissionKind, permissionRows } from '../lib/permission-tree.ts'
 import type { ApiResource, PermissionNode, Role, Schema, System } from '../types/contracts'
 
 type Candidate = ApiResource | PermissionNode | Role
@@ -61,10 +61,14 @@ const summarizeCurrentSystem = computed(() =>
 )
 const permissionCandidates = computed(() => candidates.value.filter(item => 'parentId' in item))
 const candidateRows = computed(() => permissionRows(permissionCandidates.value))
+const currentSystemCode = computed(() => systemId.value
+  ? systems.value.find(system => String(system.id) === systemId.value)?.code ?? ''
+  : 'rbac')
 /** 仍可撤销历史直接授权，菜单覆盖的基础读取不提供重复的新增入口。 */
-const hiddenCandidateIds = computed(() => new Set(permissionCandidates.value
-  .filter(item => item.includedInMenu && !selected.value.has(item.id))
-  .map(item => item.id)))
+const hiddenCandidateIds = computed(() => {
+  const reads = menuReadParents(permissionCandidates.value, currentSystemCode.value)
+  return new Set([...reads.keys()].filter(id => !selected.value.has(id)))
+})
 /** 有目录时按树序展示当前应用已选项，只读摘要按已有权限信息展示。 */
 const displayedSelected = computed(() => {
   if (!summarizeCurrentSystem.value) {
@@ -78,11 +82,19 @@ const displayedSelected = computed(() => {
 /** 只有 RBAC 目录按兼容短码识别旧读取项。 */
 function collectionPermissionKind(item: PermissionNode | SavedPermission) {
   const systemCode = systems.value.find(system => system.id === item.systemId)?.code
-  return permissionKind({ ...item, systemCode })
+  return permissionKind({
+    ...item,
+    systemCode: systemCode ?? (summarizeCurrentSystem.value ? currentSystemCode.value : undefined),
+  })
 }
 const displayedKinds = computed(() => {
   const items = summarizeCurrentSystem.value ? permissionCandidates.value : savedPermissions.value.values()
-  return new Map(Array.from(items, item => [item.id, collectionPermissionKind(item)]))
+  const kinds = new Map<number, string>()
+  for (const item of items) {
+    const kind = collectionPermissionKind(item)
+    if (!item.name.endsWith(kind)) kinds.set(item.id, kind)
+  }
+  return kinds
 })
 /** 完整已保存集合读取成功前，不展示可覆盖保存的空白编辑器。 */
 async function loadInitial() {
@@ -164,7 +176,7 @@ async function loadCandidates(next = 0) {
       const roots = await api(
         queryPath('/permissions/tree', { systemId: systemId.value ? Number(systemId.value) : undefined }),
       )
-      items = flattenPermissions(roots)
+      items = permissionDirectory(roots, currentSystemCode.value)
       count = items.length
     }
     if (!candidateGeneration.current(version) || !canBrowseCandidates.value) return
@@ -248,7 +260,7 @@ onUnmounted(() => {
           <div class="selected-chips">
             <span v-for="id in displayedSelected" :key="id" class="selection-chip">
               {{ labels.get(id) || (canBrowseCandidates ? `ID ${id}（不在当前候选）` : `ID ${id}`) }}
-              <small v-if="displayedKinds.has(id)">{{ displayedKinds.get(id) }}</small>
+              <small v-if="displayedKinds.has(id)"> · {{ displayedKinds.get(id) }}</small>
               <small v-if="locked.has(id)">（锁定，保留现有授权）</small>
               <button v-if="!readonly && !accessDenied && !locked.has(id)"
                 :disabled="saving"
@@ -297,6 +309,7 @@ onUnmounted(() => {
         <div v-else-if="canBrowseCandidates" class="candidate-list">
           <PermissionTree
             v-if="kind === 'permissions' && !candidateError"
+            :key="systemId"
             :rows="candidateRows"
             :hidden-ids="hiddenCandidateIds"
             :query="q"

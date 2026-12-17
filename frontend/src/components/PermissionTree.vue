@@ -12,15 +12,20 @@ const props = defineProps<{
   emptyText?: string
 }>()
 defineSlots<{ default(props: { node: Node }): unknown }>()
-const collapsed = ref(new Set<PermissionKey>())
+/** RBAC 页面菜单默认收起操作，外部目录保留原展开方式。搜索期间不改动用户的选择。 */
+const toggled = ref(new Set<PermissionKey>())
+const collapsed = computed(() => new Set(
+  props.rows.filter(({ node }) => Boolean(node.pageMenu) !== toggled.value.has(node.id))
+    .map(({ node }) => node.id),
+))
 const query = computed(() => props.query ?? '')
 const searching = computed(() => !!query.value.trim())
 const visible = computed(() => visiblePermissionRows(props.rows, query.value, collapsed.value, props.hiddenIds))
 
 /** 展开只影响当前目录的显示，不触发任何授权。 */
 function toggle(id: PermissionKey) {
-  if (collapsed.value.has(id)) collapsed.value.delete(id)
-  else collapsed.value.add(id)
+  if (toggled.value.has(id)) toggled.value.delete(id)
+  else toggled.value.add(id)
 }
 </script>
 
