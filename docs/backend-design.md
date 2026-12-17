@@ -229,7 +229,7 @@ StructuredPersonnelAuthority集中角色级别与目标保护；StructuredDepart
 
 ### 6.3 领域仓储与复杂查询边界
 
-人员目录默认从可信组织根查询，指定部门时选择该节点的直属或子树口径，再组合roleId、搜索和状态。Structured在查询Service组装JPA谓词。DDD应用把筛选节点与roleId放入SearchCriteria.Users，由UserRepository适配器构造同条件计数与分页。角色过滤匹配保存的关联，停用角色仍可查成员。两策略以任职部门子树和人员级别单独计算writable；写入各验具体权限。
+人员目录默认从可信组织根查询，指定部门时选择该节点的直属或子树口径，再组合roleId、搜索和状态。Structured在查询Service组装JPA谓词。DDD应用把筛选节点与roleId放入SearchCriteria.Users，由UserRepository适配器构造同条件计数与分页。角色过滤匹配保存的关联，停用角色仍可查成员。四套实现以任职部门子树和人员级别单独计算writable；写入各验具体权限。
 
 部门目录从可信根投影完整树及人数，人员筛选与部门管理各校验实际API。Structured总览复用全组织目录的装配。DDD以DddDepartmentView的根参数区分完整目录和管理子树，总览从可信公司根读取，局部写入结果仍从管理子树投影。角色详情可以读取范围外目标的实际已保存角色；候选及写入沿用管理范围、完整权限子集、人员级别和根锁等限制。
 
@@ -315,7 +315,7 @@ StructuredUserManagementService在事务内组织根锁、锁后重验、人员�
 
 ### 8.3 表分组
 
-九张核心表表达六实体及三组多对多关系，另外三张表支撑鉴权日志、来源和首次授权回执。两策略共用这些表，不新增管理员实体、DDD专属表或课程业务表。概念联系及表映射见[数据库设计](database-design.md)。
+四套实现共用 19 张 MySQL 表。九张核心表表达六个实体及三组多对多关系。十张支撑表中，三张记录约束及成员，其余七张分别记录部门可用角色、继承边、导入来源、首次授权回执、应用配置、操作目录及缓存版本。RBAC 鉴权日志和序号单独保存在 MongoDB。课程业务对象留在课程库。概念联系及表映射见[数据库设计](database-design.md)。
 
 ## 9. 事务与一致性
 
@@ -323,7 +323,9 @@ StructuredUserManagementService在事务内组织根锁、锁后重验、人员�
 
 产品和离线导入在 Hikari 配置中明确使用 `TRANSACTION_READ_COMMITTED`，六个回归专库的配置也相同。表中隔离级别适用于从对应入口新建的事务。普通 `@Transactional` 入口使用数据源默认隔离。应用配置的 `save` 和兼容入口 `complete` 明确使用 `READ_COMMITTED`，覆盖同类查询的 `REPEATABLE_READ`。其他管理写和首次导入、授权沿用池默认隔离。
 
-| 场景及两策略对应入口 | 新建事务 | 一致性要求 |
+四套实现的阻塞式事务按下表核对。Functional 在外壳管理事务，纯函数不取得连接。DDD 和 FullPower 在应用服务的事务内调用领域仓储。FullPower 的两个响应式身份查询另见[响应式读取](#44-fullpower-高频身份读取)，不使用 Hikari 连接。
+
+| 场景与事务入口 | 新建事务 | 一致性要求 |
 | --- | --- | --- |
 | `UserQueryService.list/tree`、`UserManagementService.assignableRoles`、`RoleService.list`、`ResourceService.searchSystems/apis` | `REQUIRED`，`REPEATABLE_READ` | 同一次查询中的范围、筛选、总数、条目及已装配的角色信息使用同一快照。 |
 | `DepartmentService.list`、`OverviewService.overview` | `REQUIRED`，`REPEATABLE_READ` | 范围、部门树和参与聚合的人数来自同一快照。 |

@@ -350,7 +350,7 @@ role_department_rules 使用联合主键 (role_id, department_id)，两列分别
 
 ## 接入元数据支撑表
 
-以下两表使应用接入可在界面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。两份首次建库 SQL 共定义 20 张表；核心图保留六实体，物理模型包含全部支撑关系。
+以下两表使应用接入可在界面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。[核心 SQL](../deploy/rbac-core-schema.sql) 与[运行支撑 SQL](../deploy/rbac-core-runtime.sql) 共定义 19 张 MySQL 表，MongoDB 集合单独列出；核心图保留六实体，物理模型包含全部支撑关系。
 
 ### application_profiles
 

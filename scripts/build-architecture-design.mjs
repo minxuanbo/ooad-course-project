@@ -11,6 +11,10 @@ const strategies = [
   ['Functional', 'functional', '事务外壳与纯函数', '核心返回计划，外壳执行写入'],
 ]
 
+function usesDomainRepository(strategy) {
+  return ['DDD', 'FullPower'].includes(strategy)
+}
+
 function rect(x, y, w, h, fill, stroke = 'none', radius = 12) {
   return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h +
     '" fill="' + fill + '" stroke="' + stroke + '" rx="' + radius + '"/>'
@@ -44,7 +48,7 @@ async function architecture() {
   body += '<path d="M305,517H1520" stroke="#4e617a" stroke-width="1.6"/>'
   strategies.forEach(([name, , title, summary], i) => {
     const x = 125 + i * 405
-    const rich = name === 'FullPower' || name === 'DDD'
+    const rich = usesDomainRepository(name)
     down(x + 180, 517, 550)
     node(x, 550, 360, name + ' · ' + title, summary)
     body += text(x + 180, 675, rich ? '领域仓储接口' : '直接使用 JPA 仓储', 18, 'middle')
@@ -64,7 +68,7 @@ async function architecture() {
 // 每张包图追踪同一条人员写入路径，框中列出源码类型，箭头根据实际导入和接口实现绘制。
 async function packages([name, file]) {
   const strategy = name.toLowerCase()
-  const rich = ['DDD', 'FullPower'].includes(name)
+  const rich = usesDomainRepository(name)
   const prefix = 'service.' + strategy
   const domain = prefix + '.domain'
   const persistence = 'infrastructure.persistence'
