@@ -9,7 +9,7 @@
 | 策略与页面 | [四套人员授权对照与七项原则](backend-design.md#21-同一项人员授权的四种实现)、[后端及差异 UML](backend-design.md)、[函数式调用路径](backend-design.md#42-functional-的核心与副作用边界)、[满血模型调用路径](backend-design.md#43-fullpower-的聚合与领域协作)、[Structured 与 DDD API 对照](backend-design.md#20-双策略-api-对照与演示)、[前端设计](frontend-design.md)、[可编辑图件](design/README.md) |
 | 接口与接入 | [业务契约及全部页面API对照](api-contract.md)、[OpenAPI](../api/openapi.yaml)、[课程接入边界](course-integration.md) |
 | 初始化与运行 | [首次初始化及完整本地复现](initialization.md)、[服务器部署](../deploy/README.md)、[监控](../deploy/monitoring.md) |
-| 验证与操作 | [测试方法、当前状态及自定义角色操作方案](testing-acceptance.md)、[高频读缓存策略与基线](cache-policy.md)、[最终JaCoCo](reports/jacoco/final-rbac/README.md) |
+| 验证与操作 | [现场五站检查和 Spring 核对](testing-acceptance.md#现场检查与实测边界)、 [测试方法、当前状态及自定义角色操作方案](testing-acceptance.md)、[高频读缓存策略与基线](cache-policy.md)、[最终JaCoCo](reports/jacoco/final-rbac/README.md) |
 
 仓库契约 1.17.0 含 55 项操作、43 条路径及 108 个模型，其中 46 项操作用于管理，9 项用于外部应用身份。权限树标记应用登记的登录资格，完整维护集合仍为 K17。Structured、DDD、Functional 与 FullPower 共用 HTTP 契约、SQL 和 Vue SPA。 [验收与运行版本](testing-acceptance.md)
 
