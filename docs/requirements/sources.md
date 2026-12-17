@@ -76,6 +76,6 @@ ER图应使用标准符号并只表达核心对象。User、Role、Permission及
 
 2026-12-17 核对老师的课程工程 `64ef8e8` 和 Apifox 目录。新版统一身份鉴权共九项，另有两项独立审计。课程后端登录还会请求 `GET /auth/api-permissions`，从 `operationIds` 读取全局后端授权码。现行 RBAC 与接入网关只支持单项查询，差异跟踪见 [#113](https://github.com/minxuanbo/ooad-course-project/issues/113)。本版验证不证明新版课程已接通。
 
-现行接入准备脚本固定课程提交 990cea2cc3686599ef5068945706a13e7e0afc5b；[准备脚本](../../scripts/prepare_course_source.py)导出独立副本并应用两份补丁，原目录保持不动。老师项目的文档职责、框架分层可参考，课程状态和对象范围不移入RBAC。
+现行[准备脚本](../../scripts/prepare_course_source.py)校验课程提交 `64ef8e8176729e7110f42c532095c1172f90e4ff` 并导出原版。接口以老师 [Apifox](https://s.apifox.cn/775094d6-9f5f-4b75-9600-2332c43948d3)、该提交的 OpenAPI 和实际客户端为依据。课程对象范围留在课程工程。
 
 CloneFactory使用用户提供的spring-fundamentals干净提交40583ff94764d2e758bcb13be17f5c05ea4d6352，真实版本0.0.2；本次监控参考不改变这一依赖基线。新版record/final构造器映射用于直接同字段转换，业务组装与分层边界例外按AGENTS执行。来源安装与摘要见[依赖安装](../../deploy/README.md#本机依赖安装)。

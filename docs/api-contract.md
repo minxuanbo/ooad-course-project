@@ -1,6 +1,6 @@
 # API业务约束与接口阅读说明
 
-版本 1.16.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 46 项 RBAC 操作和 8 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
+版本 1.17.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 46 项 RBAC 操作和 9 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
 
 管理协议包含授予级别、人员目标保护、部门增删改名、公司总览及只读职位/角色摘要。GET /me增加最新实际routes、managementLevel、globalScope和departmentName，前端按路由能力与范围显示入口，不额外查询日志来探测权限。
 
@@ -161,7 +161,9 @@ GET /api/overview在同一快照聚合全公司人数、启停人数、有效组
 
 ## 通用应用身份协议（R22–R24）
 
-八项可选端点为POST /auth/login、POST /auth/logout、GET /auth/me、GET /auth/permissions/{permission}、GET /auth/departments、GET /auth/departments/{departmentId}/users、GET /auth/api-permissions/{operationId}及GET /auth/users/{userId}。以APP_IDENTITY_ENABLED开启，成功响应不包装data，错误保持稳定code/message/requestId。账号本地工号/手机号规则沿用，systems只接收一个已登记外部应用；RBAC管理端仍使用原入口及准入。system响应字段为服务端受众，应用停用、账号停用或授权撤回均在下一请求生效。
+九项可选端点为POST /auth/login、POST /auth/logout、GET /auth/me、GET /auth/permissions/{permission}、GET /auth/departments、GET /auth/departments/{departmentId}/users、GET /auth/api-permissions、GET /auth/api-permissions/{operationId}及GET /auth/users/{userId}。以APP_IDENTITY_ENABLED开启，成功响应不包装data，错误保持稳定code/message/requestId。账号本地工号/手机号规则沿用，systems只接收一个已登记外部应用；RBAC管理端仍使用原入口及准入。system响应字段为服务端受众，应用停用、账号停用或授权撤回均在下一请求生效。
+
+`GET /auth/api-permissions` 返回 `{"operationIds":["CR","CV"]}`。按本次受众取 API 类型的有效短码，排除显式登录项、菜单、按钮和旧操作名。多来源去重，升序返回。仅有 LOGIN 时返回空数组。已登记的短码在 `GET /auth/api-permissions/{operationId}` 优先，响应回显原码与布尔 allowed，停用或撤销后为 false。其他名称沿用原操作目录，未知名称返回 404。课程网关再按老师的 17 个 AuthorityCodes 和必需路由收窄集合，不把 IDR、IDU 发给课程登录上下文。缺字段或依赖断连时拒绝，详见[课程接入](course-integration.md)。
 
 角色代码全局唯一，权限可跨应用。历史 DEPARTMENT_CUSTOM 优先使用任职部门显式配置，缺少显式记录时兼容既有有效历史归属子树。默认 GLOBAL_CUSTOM 的节点配置控制部门管理者的授撤资格，已授权限仍按角色和应用实际状态判断。目录包含停用应用供维护。外部应用启停时同步写入enabled和connectionStatus，外部登录、短码及API路由逐请求同时检查enabled与CONNECTED。API类型权限须非空映射且所有路由同系统启用才导出短码。菜单、按钮可以不映射API，独立控制展示和登录资格。不同应用同名短码分别计算，受众隔离。RBAC完整维护者K仍覆盖原17项管理路由。
 
@@ -185,7 +187,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 
 ## 页面与API对照
 
-> 接口字段与响应的唯一机器规范为[OpenAPI](../api/openapi.yaml)，JSON为同源派生；[业务约束](api-contract.md)解释鉴权、范围与原子性。此表索引39项RBAC管理操作；下文补充8项完整通用身份操作。
+> 接口字段与响应的唯一机器规范为[OpenAPI](../api/openapi.yaml)，JSON为同源派生；[业务约束](api-contract.md)解释鉴权、范围与原子性。此表索引管理操作与9项通用身份操作。
 
 | 页面/操作组 | 操作 | 用途 | 请求模型 | 成功data |
 | --- | --- | --- | --- | --- |
@@ -239,9 +241,10 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 退出外部身份 | `POST /auth/logout` | 204无body |
 | 逐层身份部门 | `GET /auth/departments` | ApplicationDepartmentPageVO |
 | 部门直属身份用户 | `GET /auth/departments/{departmentId}/users` | ApplicationDepartmentUserPageVO |
+| 全局API权限集合 | `GET /auth/api-permissions` | ApplicationApiAuthoritiesVO |
 | 全局API门禁查询 | `GET /auth/api-permissions/{operationId}` | ApplicationApiAuthorityVO |
 
-八项仅显式启用时提供，由 RBAC 各策略实现，不属于管理API或K；课程业务处理器仍在老师工程。
+九项仅显式启用时提供，由 RBAC 各策略实现，不属于管理API或K；课程业务处理器仍在老师工程。
 
 
 ## RBAC2 授权约束

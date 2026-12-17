@@ -22,9 +22,9 @@
 
 当前JWT会话索引在RBAC进程内，不缓存权限；重启后重新登录。APP_REPLICAS只允许0或1，更新采用stop-first。两策略共用SQL结构，部署只运行DDD；不将structured和DDD随机混入同一负载池。
 
-## 2. 来源和部署补丁
+## 2. 来源与构建
 
-老师来源固定 `990cea2cc3686599ef5068945706a13e7e0afc5b`。源码准备脚本导出独立副本，依次应用原 Structured 修复、DDD 与安全日志修复、课程统一登录补丁。各补丁的职责和测试见课程接入组件清单。老师原目录、pom、Flyway 及课程业务页面保留。 [源码准备脚本](../scripts/prepare_course_source.py) · [课程接入组件](../integrations/course/README.md)
+老师来源固定 `64ef8e8176729e7110f42c532095c1172f90e4ff`。准备脚本只导出原版，课程前后端及其依赖、迁移文件保持原样。新版课程需要独立可达的 Redis。
 
 [deployment_gateway.py](../integrations/course/deployment_gateway.py)由Waitress运行，身份八项实时访问真实RBAC、校验配置短码所需路由全集、不缓存授权。业务审计两项独立写course_audit；course_context账号只读课程归属。审计不是RBAC八项身份协议的一部分，也不写RBAC鉴权日志。读取仍要求AV全局权限，未扩展普通教师的对象日志范围。PyMySQL包含RSA依赖以支持MySQL8.4首次caching_sha2_password认证；不依赖认证缓存。
 

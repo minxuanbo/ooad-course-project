@@ -22,7 +22,7 @@ def course_catalog():
     assert all(entries and len(entries) == len(set(entries)) for entries in routes.values())
     assert all(method in {'GET', 'POST', 'PUT', 'PATCH', 'DELETE'} and path.startswith('/')
                for entries in routes.values() for method, path in entries)
-    assert 'CRS' not in routes, '老师没有reset实现，不得编造API'
+    assert set(catalog['authorities']).issubset(routes), '全局权限必须映射实际路由'
 
     return codes, routes
 

@@ -1,4 +1,4 @@
-"""R24 以真实HTTP上游stub验证本地转接保留完整八项身份协议。"""
+"""R24 以真实HTTP上游stub验证本地转接保留完整九项身份协议。"""
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,6 +30,8 @@ class R24IdentityForwardingTest(unittest.TestCase):
                         'system': 'course-project-management', 'permissions': ['LOGIN'], 'permissionApis': {}}
                 if self.path.startswith('/auth/departments'):
                     body = {'page': 2 if 'page=2' in self.path else 1, 'pageSize': 20, 'total': 0, 'items': []}
+                elif self.path == '/auth/api-permissions':
+                    body = {'operationIds': []}
                 elif self.path.startswith('/auth/api-permissions/'):
                     body = {'operationId': 'createTerm', 'allowed': False}
                 raw = json.dumps(body).encode()
@@ -65,13 +67,15 @@ class R24IdentityForwardingTest(unittest.TestCase):
                     except URLError:
                         time.sleep(0.02)
                 for path in ['/auth/departments?page=2', '/auth/departments/1/users?page=2',
-                             '/auth/api-permissions/createTerm']:
+                             '/auth/api-permissions', '/auth/api-permissions/createTerm']:
                     request = Request('http://127.0.0.1:' + str(port) + path,
                                       headers={'Authorization': 'Bearer test-identity'})
                     with urlopen(request, timeout=3) as response:
                         body = json.load(response)
                         if 'departments' in path:
                             self.assertEqual(2, body['page'])
+                        elif path == '/auth/api-permissions':
+                            self.assertEqual({'operationIds': []}, body)
                         else:
                             self.assertFalse(body['allowed'])
                 request = Request('http://127.0.0.1:' + str(port) + '/auth/logout', method='POST',

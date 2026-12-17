@@ -17,6 +17,14 @@ public class DatabaseApiOperationCatalog implements ApiOperationCatalog {
   private final ApplicationProfileJpaRepository profiles;
   private final OperationMetadataJson json;
 
+  private final PermissionJpaRepository permissions;
+
+  /** 仅列举当前受众登记的短码，是否具备权限仍由各策略按当前事实判断。 */
+  @Override
+  public Set<String> apiCodes(String system) {
+    return permissions.applicationApiCodes(system);
+  }
+
   /** 同一个操作名称只在JWT当前应用内定位。 */
   @Override
   public Optional<Operation> find(String system, String operationId) {

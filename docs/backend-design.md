@@ -10,7 +10,7 @@
 
 本RBAC自己保存口令并认证，不照搬课程项目的外部统一身份。课程按通用身份协议显式接入；授权投影可选使用 Redis，默认关闭。课程示例的语音与文件存储不属于 RBAC。
 
-默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、46 项管理 HTTP 操作与8项可选通用应用身份操作、稳定 HTTP 错误、MySQL 首次 SQL 和独立 MongoDB 审计集合、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及 API 仍要求应用启用。课程身份适配职责见[课程接入](course-integration.md)，各策略独立计算权限，不将业务实现放入共享port。
+默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、46 项管理 HTTP 操作与9项可选通用应用身份操作、稳定 HTTP 错误、MySQL 首次 SQL 和独立 MongoDB 审计集合、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及 API 仍要求应用启用。课程身份适配职责见[课程接入](course-integration.md)，各策略独立计算权限，不将业务实现放入共享port。
 
 共享用例端口隔离HTTP与业务实现，领域仓储隔离领域与持久化，配置互斥装配所选策略。RBAC负责本地账号认证与通用应用授权；课程业务及Teacher/Student绑定属于独立课程系统。
 
@@ -79,7 +79,7 @@ application→domain.model/domain.repository/service.port；domain仅依赖领�
 
 | 区域                                | 当前内容                                                                     | DDD边界                                                                                                                                   |
 | ----------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| api、frontend、OpenAPI              | HTTP DTO/VO、校验、错误/信封、Vue 和 54 项操作契约（46 管理、8 通用身份）                                | 复用同一接口/页面，Controller只调service.port，不写实现分支                                                                                   |
+| api、frontend、OpenAPI              | HTTP DTO/VO、校验、错误/信封、Vue 和 55 项操作契约（46 管理、9 通用身份）                                | 复用同一接口/页面，Controller只调service.port，不写实现分支                                                                                   |
 | service.port                        | 用例/支撑接口、Command/Query/Result、协议枚举、错误码、固定角色/方法路径目录 | 不导入Entity、Spring、Servlet、结构化或DDD类型；目录是协议/首次数据元信息，不执行动态权限、范围或组织层级策略                                 |
 | infrastructure.security/web/logging | BCrypt、Bearer承载的JWT、请求/游标/技术日志、MVC预检及门禁                             | 通过AuthenticationUseCase、ManagementAuthorization、ManagementAccessUseCase等端口调用当次装配实现，不能直接调用StructuredService或DDD应用服务 |
 | infrastructure.excel                | Excel解析、原件/源字段校验、LoginIdentifiers离线标识碰撞检查                 | 复用来源读取端口与技术预检；不依赖结构化服务，DDD业务仍独立保证身份不变量                                                                     |
@@ -110,7 +110,7 @@ DepartmentType只声明HEADQUARTERS/COMPANY/DEPARTMENT/PROJECT；结构化层级
 
 ![函数式角色继承写入差异](design/sequence-role-hierarchy-write-functional.svg)
 
-参考了老师课程仓库远端 `abbdf35` 的策略装配与事务边界。该版本公开的是 `fullpower` 满血实现，课程运行的既定补丁来源仍为 `990cea2`。四套设计对照由 Task 20 汇总。 [老师课程参考提交](https://gitee.com/mingqcn/course-project-mgt/commit/abbdf3544e549c81d1ccfb4e6c93b3192d87f402)
+参考了老师课程仓库远端 `abbdf35` 的策略装配与事务边界。该版本公开的是 `fullpower` 满血实现，课程联调改为原版 `64ef8e8`。四套设计对照由 Task 20 汇总。 [老师课程参考提交](https://gitee.com/mingqcn/course-project-mgt/commit/abbdf3544e549c81d1ccfb4e6c93b3192d87f402)
 
 ### 4.3 FullPower 的聚合与领域协作
 
@@ -351,7 +351,7 @@ K校验必须看见本事务的待提交变更。适配器保存时同步完整�
 
 ## 10. API、安全与错误
 
-OpenAPI 定义 54 项操作（46 项管理操作，含4项RBAC2约束操作，另有8项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
+OpenAPI 定义 55 项操作（46 项管理操作，含4项RBAC2约束操作，另有9项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
 
 账号唯一性和口令校验后还需管理端准入。Bearer索引保留在进程内，重启失效；每次管理请求重读最新状态/授权/部门，不把token内旧权限当真。用户停用后已有身份不能管理。统一{code,message,data,requestId}，401/403/404/409各按规范，500不泄露栈、SQL或输入。
 
@@ -380,7 +380,7 @@ OpenAPI 定义 54 项操作（46 项管理操作，含4项RBAC2约束操作，�
 | `GET /systems/{id}/onboarding`、同路径的 `POST /import`、`POST /check`、`POST /complete` | 共同根有效五级及目标应用预检。保存流程在根锁后核实当前身份、该操作、应用、角色选权写权限、指纹及维护者。 |
 | `POST /auth/login`、`POST /auth/logout`、`GET /me`、`GET /me/permissions` | 管理身份由认证用例处理。登录验证凭据及有效 LOGIN，退出保留原会话语义，本人查询复核当前有效 LOGIN。 |
 
-外部应用走独立 `/auth` 协议。登录核对应用启用与接入状态、凭据和当前应用授权。退出仅撤该令牌。本人与权限短码查询重读有效授权。`GET /auth/users/{userId}`、`GET /auth/departments`、`GET /auth/departments/{departmentId}/users` 先按固定的真实 GET 路由检查本应用的有效 API，再读目标或目录。`GET /auth/api-permissions/{operationId}` 从本应用登记的操作解析方法与模板，再按角色条件和对应映射决定放行。课程对象权限仍由课程系统判断。外部鉴权/目录用例在原 `REPEATABLE_READ` 事务中读取同一次授权投影，复用其中的同应用有效路由，全新的请求重新读取。
+外部应用走独立 `/auth` 协议。登录核对应用启用与接入状态、凭据和当前应用授权。退出仅撤该令牌。本人与权限短码查询重读有效授权。`GET /auth/users/{userId}`、`GET /auth/departments`、`GET /auth/departments/{departmentId}/users` 先按固定的真实 GET 路由检查本应用的有效 API，再读目标或目录。`GET /auth/api-permissions/{operationId}` 优先使用全局权限码，其他名称从本应用登记的操作解析方法与模板，再按角色条件和对应映射决定放行。课程对象权限仍由课程系统判断。外部鉴权/目录用例在原 `REPEATABLE_READ` 事务中读取同一次授权投影，复用其中的同应用有效路由，全新的请求重新读取。
 
 匿名 401 由过滤器记录。可识别的入口拒绝由预检记录，进入用例的最终授权结果由切面记录。已记录的请求使用同一请求标识跳过过滤器回填，避免同次拒绝写两条。已获准但在 MVC 层校验失败的 400 无拒绝鉴权事件。外部身份和目录使用过滤器记录，权限码和操作检查记录独立的权限核验结果。外部目录通过路由门禁后，若最终范围校验返回 403，审计以最终拒绝及稳定错误码为准。 [认证与会话用例](requirements/authentication-cases.md) · [外部应用用例](requirements/external-cases.md) · [验收记录](testing-acceptance.md)
 
@@ -1220,7 +1220,8 @@ Structured 在事务脚本中检查每个待加入的父角色能否回到目标
 | `POST /auth/logout` | `ApplicationIdentityUseCase.logout` | 共同流程，不画 | 受众核对及当前会话撤销完全相同，不绘制两张JWT退出图。 |
 | `GET /auth/departments` | `ApplicationIdentityUseCase.departments` | application-projection | 实际API门禁复用身份投影；可信组织根读取依赖见身份类图，目录投影和计数分页共用IdentityDirectoryGateway。 |
 | `GET /auth/departments/{departmentId}/users` | `ApplicationIdentityUseCase.departmentUsers` | application-projection | 实际API门禁复用身份投影；指定有效部门的直属人员查询与五字段投影共用IdentityDirectoryGateway。 |
-| `GET /auth/api-permissions/{operationId}` | `ApplicationIdentityUseCase.apiAllowed` | application-projection | ApiOperationCatalog定位、permissionRoles和路由匹配算法相同，仅current投影依两套实现。 |
+| `GET /auth/api-permissions` | `ApplicationIdentityUseCase.apiPermissions` | application-projection | 复用当前受众的有效投影。Structured 筛选短码，DDD 由 ApplicationAuthorities 取交集。 |
+| `GET /auth/api-permissions/{operationId}` | `ApplicationIdentityUseCase.apiAllowed` | application-projection | 先判断登记短码，其他操作由当前应用目录按角色条件和实际映射判断。 |
 | `POST /api/systems` | `ResourceUseCase.createSystem` | application-lifecycle | Entity字段修改与不可变ApplicationSystem.revise；新增构造和逻辑移除使用同一生命周期边界，公共事务不重复画。 |
 | `PATCH /api/systems/{id}` | `ResourceUseCase.patchSystem` | application-lifecycle | Structured以事务脚本校验保存的配置后更新实体；DDD以配置聚合生成启用态并保存领域值。 |
 | `DELETE /api/systems/{id}` | `ResourceUseCase.removeSystem` | application-lifecycle | Entity字段修改与不可变ApplicationSystem.revise；新增构造和逻辑移除使用同一生命周期边界，公共事务不重复画。 |
@@ -1247,11 +1248,11 @@ Structured 在事务脚本中检查每个待加入的父角色能否回到目标
 
 ## 18. 通用应用身份与课程本地接入
 
-RBAC负责通用应用、角色、权限、API资源与身份协议。`ApplicationIdentityController`适配8项外部协议；shared port不承载实现，structured直接使用JPA，DDD从领域仓储装配事实并调用ApplicationAuthorizationPolicy。第17章展示两策略的身份类图和application-projection差异。
+RBAC负责通用应用、角色、权限、API资源与身份协议。`ApplicationIdentityController`适配9项外部协议；shared port不承载实现，structured直接使用JPA，DDD从领域仓储装配事实并调用ApplicationAuthorizationPolicy。第17章展示两策略的身份类图和application-projection差异。
 
 管理端`/api/auth/login`与外部`/auth/login`统一经`JwtIdentityStore`和`JwtIdentityCodec`签发HS256 JWT，只有sub/aud/iss/iat/exp/jti，没有角色权限快照。管理aud固定rbac；外部aud为单个已登记启用应用。两种入口保持原字段token/accessToken及响应包装，均通过Authorization: Bearer携带；相同格式不能越过受众或管理准入。
 
-JWT签名、issuer及时间由标准JOSE/Nimbus校验，编解码器继续核对主体、单受众及jti/iat/exp必填声明。框架类型转换不能将原始载荷缺失的iat补成有效身份事实，缺声明的签名令牌仍须拒绝。进程内会话索引用于单会话即时退出，重启后旧会话失效；固定签名秘密也不代表已支持多实例共享会话。IDENTITY_JWT_SECRET可配置至少256位Base64密钥，未配置每进程随机；IDENTITY_JWT_ISSUER配置issuer，两者同时用于两类JWT，APP_IDENTITY_ENABLED只控制外部8项端点，不控制管理JWT。
+JWT签名、issuer及时间由标准JOSE/Nimbus校验，编解码器继续核对主体、单受众及jti/iat/exp必填声明。框架类型转换不能将原始载荷缺失的iat补成有效身份事实，缺声明的签名令牌仍须拒绝。进程内会话索引用于单会话即时退出，重启后旧会话失效；固定签名秘密也不代表已支持多实例共享会话。IDENTITY_JWT_SECRET可配置至少256位Base64密钥，未配置每进程随机；IDENTITY_JWT_ISSUER配置issuer，两者同时用于两类JWT，APP_IDENTITY_ENABLED只控制外部9项端点，不控制管理JWT。
 
 角色、账号启停、权限及部门范围逐请求读取。API类型短码须有实际映射且全部映射同应用启用；通用/auth/me返回subject、roles、permissions、system、permissionApis。角色可跨应用拥有权限，Permission与ApiResource映射必须同应用。
 
@@ -1259,9 +1260,9 @@ JWT签名、issuer及时间由标准JOSE/Nimbus校验，编解码器继续核对
 
 权限查询通过RequestContext.permissionCheck把真假结果交给共享过滤器，生成独立PERMISSION_CHECK事件；两套用例仍各自计算权限，日志技术不承载业务决策。日志Gateway在已获日志权限的事务内附带登记应用目录，Controller显式映射systems元素。应用筛选目录不扩大 `GET /api/systems` 的准入，事件存储与业务 MySQL 分离。此日志步骤为共享流程，双策略差异顺序图继续省略。
 
-课程 `teacher`、`student`、`course-admin` 角色及路由保存在 `integrations/course` 配置中。独立首次脚本按总公司本部范围分配教师角色并建立本地教师档案，其余员工分配学生角色并建立学生档案。合格根直属五级 RBAC 管理员兼课程管理员。课程先提交绑定，RBAC 再在根锁事务发布通用授权和回执。匹配的历史回执保留后续授权。运行期由 RBAC 校验课程准入，课程按已认证主体读取本地档案并分流工作区。 [课程统一登录](course-integration.md#课程统一登录与工作区)
+课程 `teacher`、`student`、`course-admin` 角色及路由保存在 `integrations/course` 配置中。独立首次脚本按总公司本部范围分配教师角色并建立本地教师档案，其余员工分配学生角色并建立学生档案。合格根直属五级 RBAC 管理员兼课程管理员。课程先提交绑定，RBAC 再在根锁事务发布通用授权和回执。匹配的历史回执保留后续授权。运行期课程先核对所选本地档案，再调用 RBAC 校验准入。 [课程统一登录](course-integration.md#课程统一登录与工作区)
 
-老师原目录保持独立；原本机联调副本保留3个structured生产补丁，固定990cea2的部署副本另有DDD对等修复、当前学期标记释放及安全日志补丁。统一身份审计另2项不在RBAC8项契约中；本机支撑继续保留，服务器采用独立Waitress/MySQL持久保存课程业务审计，老师缺少的Controller等来源限制继续保留。配置、端口及已知缺口以[课程接入](course-integration.md)为准；两个后端均DDD的正式运行边界见[部署说明](../deploy/README.md)，实际云端结果见[发布记录](history/verification/release-evidence.md#ddd-production-deployment)。外部交付材料按明确授权同步。
+课程基线为老师原版 `64ef8e8`。教师登录时调用 `GET /auth/api-permissions`，接入层校验全局码与完整路由。独立业务审计两项不在 RBAC 九项身份契约中。来源、入口和限制见[课程接入](course-integration.md)。
 
 ## 19. 应用目录和部门角色职责
 

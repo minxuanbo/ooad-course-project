@@ -159,6 +159,31 @@ def project_identity(identity, catalog):
     return {**identity, 'permissions': permissions}
 
 
+def course_authorities(path, status, result, identity, catalog):
+    """仅接受课程登记的全局权限，按完整路由复核，保留上游错误。
+
+    旧接入仍可以按已登记操作名查询，操作名不会进入课程安全上下文。
+    """
+    if status != 200 or not path.startswith('/auth/api-permissions'):
+        return status, result
+    codes = set(catalog['authorities'])
+    visible = codes.intersection(identity['permissions'])
+    failure = (503, {'code': 'IDENTITY_SERVICE_UNAVAILABLE', 'message': '无法取得当前应用权限'})
+    if not isinstance(result, dict):
+        return failure
+    if path == '/auth/api-permissions':
+        ids = result.get('operationIds')
+        if not isinstance(ids, list) or not all(isinstance(code, str) for code in ids):
+            return failure
+        return 200, {'operationIds': sorted(visible.intersection(ids))}
+    code = path.rsplit('/', 1)[-1]
+    if result.get('operationId') != code or type(result.get('allowed')) is not bool:
+        return failure
+    if code in codes:
+        return 200, {'operationId': code, 'allowed': result['allowed'] and code in visible}
+    return status, result
+
+
 def serve(options):
     """只监听loopback；课程客户端沿原HTTP协议访问，老师源码保持不变。"""
     store = AuditStore(options.database)
@@ -207,7 +232,7 @@ def serve(options):
                         if not isinstance(body, dict) or body.get('systems') != [options.system]:
                             return self.respond(403, {'code': 'APPLICATION_ACCESS_DENIED'})
                     elif not ((self.command == 'POST' and path == '/auth/logout')
-                              or (self.command == 'GET' and (path in ('/auth/me', '/auth/departments')
+                              or (self.command == 'GET' and (path in ('/auth/me', '/auth/departments', '/auth/api-permissions')
                                   or re.fullmatch(r'/auth/(permissions/[^/]+|api-permissions/[A-Za-z0-9_.-]+|users/[^/]+|departments/\d+/users)', path)))):
                         return self.respond(404, {'code': 'ENDPOINT_NOT_FOUND'})
                     if self.command == 'GET':
@@ -221,6 +246,8 @@ def serve(options):
                             code = unquote(path.rsplit('/',1)[1])
                             return self.respond(200, {'allowed': code in identity['permissions']})
                     status, result = exchange(options.rbac, self.path, self.command, token, body)
+                    if path.startswith('/auth/api-permissions'):
+                        status, result = course_authorities(path, status, result, identity, catalog)
                     return self.respond(status, result)
                 status, identity = exchange(options.rbac, '/auth/me', token=token)
                 if status != 200: return self.respond(status, identity)

@@ -23,6 +23,8 @@
 | TC-R23-D | 设置只对指定角色执行全局门禁。分别使用命中角色且没有映射、命中角色且有映射、不命中任何指定角色的会话查询。另验证无条件角色名单但要求权限、以及明确不要求权限两类操作。 | 条件门禁依次返回 `false`、`true`、`true`。要求权限且名单为空时所有调用者均按实际映射判定。明确不要求权限时返回 `true`。接入应用继续按自身对象规则决定能否执行实际操作。 |
 | TC-R23-E | 通过课程身份适配请求一个有多条必要路由的短码。先准备完整集合，再移除其中一条必要路由。 | 完整集合返回 `allowed=true`，缺任一必要路由时返回 `allowed=false`。 |
 | TC-R23-F | 已登录人员查询本应用的受控操作，在隔离 MySQL 统计本次授权的组织祖先查询。 | 正确匹配返回 `allowed=true`，组织祖先查询执行一次。 |
+| TC-R23-G | 使用外部令牌读取 `GET /auth/api-permissions`，再按码单查。依次停用一条必要路由、一个权限，撤销至只留 LOGIN，再恢复。 | 集合仅有当前受众有效的 API 短码，升序去重。每步单查回显短码且 allowed 与集合一致。仅登录时 operationIds 为空数组。 |
+| TC-R23-H | 匿名、管理端令牌、停用应用分别查集合。再让课程接入上游返回无效集合或断连。 | 依次返回 401、401、403。接入层不能以空集代替错误，返回 503。 |
 
 ## TC-R24 · 外部目录分页
 
@@ -58,6 +60,6 @@
 
 ## 已有覆盖与缺口
 
-外部身份契约测试覆盖受众、应用隔离、短码和全组织目录。课程双入口和绑定覆盖由 Task 5 补充。首次接入的实际两库提交和中断恢复仍待隔离运行验证。 [回归结果](../testing-acceptance.md)
+外部身份契约测试覆盖受众、应用隔离、短码和全组织目录。新版双入口对应 R25。首次接入的实际两库提交和中断恢复仍待隔离运行验证。 [回归结果](../testing-acceptance.md)
 
 [R22 本人身份 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r22/R22ExternalIdentityContractTest.java) · [R24 外部目录读取白盒](../../backend/src/test/java/com/municipal/rbaccore/r24/R24IdentityBoundaryTest.java) · [R26 课程初始化源码测试](../../scripts/tests/test_r26_course_initialization.py)

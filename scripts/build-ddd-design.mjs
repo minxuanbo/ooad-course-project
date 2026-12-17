@@ -12,7 +12,7 @@ const javaRoot = resolve(root, 'backend/src/main/java/com/municipal/rbaccore')
 const javaFiles = readdirSync(javaRoot, { recursive: true })
 function requireJava(type) {
   const simple = type.includes('.') ? type.slice(0, type.indexOf('.')) : type
-  const file = javaFiles.find((name) => name.split(/[\\/]/).at(-1) === `${simple}.java`)
+  const file = javaFiles.find((name) => (simple !== 'ApplicationAuthorities' || name.includes('ddd')) && name.split(/[\\/]/).at(-1) === `${simple}.java`)
   if (!file) throw Error(`缺少图件对应的Java类型：${type}`)
   return readFileSync(resolve(javaRoot, file), 'utf8')
 }
@@ -372,7 +372,7 @@ async function applicationIdentityDiagram(ddd) {
   const serviceSource = requireJava(service)
   const portSource = requireJava(port)
   if (!serviceSource.includes(`implements ${port}`)) throw Error(`身份类图实现关系失效：${service}`)
-  const names = ['login', 'current', 'allowed', 'user', 'logout', 'departments', 'departmentUsers', 'apiAllowed']
+  const names = ['login', 'current', 'allowed', 'user', 'logout', 'departments', 'departmentUsers', 'apiPermissions', 'apiAllowed']
 
   const collaborators = [
     { id: 'authentication', role: 'authentication', type: 'AuthenticationUseCase', operations: ['verify', 'requireForSystem'], x: 20, y: 105 },
@@ -383,7 +383,7 @@ async function applicationIdentityDiagram(ddd) {
     { id: 'scope', role: ddd ? 'organizations' : 'scope',
       type: ddd ? 'OrganizationRepository' : 'StructuredDepartmentScopeService',
       operations: ddd ? ['trustedRoot'] : ['trustedRootId'], x: 20, y: 670 },
-    { id: 'catalog', role: 'operations', type: 'ApiOperationCatalog', operations: ['find', 'loginPermission'], x: 1470, y: 415 },
+    { id: 'catalog', role: 'operations', type: 'ApiOperationCatalog', operations: ['find', 'loginPermission', 'apiCodes'], x: 1470, y: 415 },
     { id: 'versions', role: 'versions', type: 'AuthorizationVersion',
       operations: ['current'], x: 1470, y: 670 },
     { id: 'directory', role: 'directory', type: 'IdentityDirectoryGateway', operations: ['department', 'departments', 'users'], x: 645, y: 1030 },
@@ -401,11 +401,14 @@ async function applicationIdentityDiagram(ddd) {
     throw Error(`身份类图路由投影失效：${service}`)
 
   const boxes = [
-    { id: 'service', x: 645, y: 385, w: 700, h: 520, title: service, fields, methods: identityOperations(serviceSource, names), center: true },
+    { id: 'service', x: 645, y: 385, w: 700, h: 556, title: service, fields, methods: identityOperations(serviceSource, names), center: true },
     { id: 'port', x: 645, y: 105, w: 700, h: 185, title: `«interface» ${port}`, methods: identityOperations(portSource, names.slice(0, 2)) },
     { id: 'result', x: 20, y: 920, w: 500, h: 155, title: 'ApplicationIdentityResult',
       fields: ['- permissionApis: Map<String, List<RbacCatalog.Route>>'],
       methods: identityOperations(resultSource, ['allowsRoute']) },
+    ...(ddd ? [{ id: 'codes', x: 1470, y: 920, w: 500, h: 192,
+      title: 'ApplicationAuthorities', fields: ['- granted: List<String>'],
+      methods: identityOperations(requireJava('ApplicationAuthorities'), ['recognizes', 'allows']) }] : []),
     ...collaborators.map(({ id, type, operations, x, y }) => {
       const source = requireJava(type)
       const title = (new RegExp(`\\binterface ${type}\\b`).test(source) ? '«interface» ' : '') + type
@@ -416,9 +419,11 @@ async function applicationIdentityDiagram(ddd) {
   const edges = [
     { from: 'service', to: 'port', kind: 'realization', points: [[995, 385], [995, 290]] },
     { from: 'service', to: 'result', points: [[645, 859], [580, 859], [580, 995], [520, 995]] },
+    ...(ddd ? [{ from: 'service', to: 'codes', kind: 'dependency',
+      points: [[1345, 859], [1400, 859], [1400, 995], [1470, 995]] }] : []),
     ...collaborators.map(({ id: to, role, x, y }) => {
       if (to === 'directory') return { from: 'service', to, kind: 'association',
-        points: [[995, 905], [995, y]], role: [979, 970, role, 16, 'end'] }
+        points: [[995, 941], [995, y]], role: [979, 985, role, 16, 'end'] }
       const left = x === 20
       const serviceEdge = left ? 645 : 1345
       const collaboratorEdge = left ? 520 : 1470
@@ -434,7 +439,7 @@ async function applicationIdentityDiagram(ddd) {
   assertGeometry(boxes, edges)
   await emit(`class-${strategy.toLowerCase()}-application-identity`, svg(1990, 1280,
     `${strategy} · 通用应用身份类图`,
-    'Service实现八项身份用例。投影读取器负责准入和装配，授权版本走共享端口。',
+    'Service实现九项身份用例。投影读取器负责准入和装配，授权版本走共享端口。',
     edges.map(edge).join('') + boxes.map(box).join('')))
 }
 await applicationIdentityDiagram(false)

@@ -1,6 +1,7 @@
 package com.municipal.rbaccore.service.port.identity;
 
 import com.municipal.rbaccore.service.port.auth.LoginCommand;
+import java.util.List;
 
 /** 老师已有统一身份协议的用例边界，不承载课程业务操作。 */
 public interface ApplicationIdentityUseCase {
@@ -27,6 +28,9 @@ public interface ApplicationIdentityUseCase {
   ApplicationDirectoryPage<ApplicationDepartmentUserResult> departmentUsers(
       String header, Long departmentId, String keyword, int page, int pageSize);
 
-  /** operationId按应用接入元数据定位，返回实时全局API门禁结论。 */
+  /** 按当前受众列出可使用的后端全局 API 短码。 */
+  List<String> apiPermissions(String header);
+
+  /** 优先识别 API 权限码，其他标识按原应用操作目录判断。 */
   boolean apiAllowed(String header, String operationId);
 }

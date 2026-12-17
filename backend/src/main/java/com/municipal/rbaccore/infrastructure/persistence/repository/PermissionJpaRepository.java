@@ -8,6 +8,13 @@ import org.springframework.data.jpa.repository.Query;
 
 /** 本人有效权限只沿角色及同系统有效API计算，不补入导航祖先。 */
 public interface PermissionJpaRepository extends JpaRepository<PermissionEntity, Long> {
+  /** 全局授权目录只取 API 类型，显式登录资格即使有路由也不作为业务权限。 */
+  @Query(
+      "select p.code from PermissionEntity p where p.system.code=:system and p.type=API"
+          + " and not exists (select a.systemId from ApplicationProfileEntity a"
+          + " where a.system=p.system and a.loginPermissionCode=p.code)")
+  java.util.Set<String> applicationApiCodes(String system);
+
   /** 完整授权子集比较包含没有API映射的菜单和按钮。 */
   @Query(
       "select distinct p from PermissionEntity p where exists (select u.id from"

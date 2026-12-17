@@ -57,6 +57,10 @@ class R41InheritedExternalIdentityHttpTest extends ExternalIdentityContractFixtu
         List.of("course-inheritor"),
         identity.path("roles").valueStream().map(JsonNode::asText).toList());
     assertTrue(identity.path("permissionApis").has("TC"));
+    assertEquals(
+        List.of("TC", "TCM", "TD", "TE"),
+        request("/auth/api-permissions", HttpMethod.GET, token, null, 200)
+            .path("operationIds").valueStream().map(JsonNode::asText).toList());
     assertTrue(
         request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
     assertTrue(

@@ -660,6 +660,48 @@
       "method": "PATCH",
       "path": "/terms/{termId}",
       "requiresPermission": true
+    },
+    {
+      "system": "course-project-management",
+      "operationId": "resetCourseToApplication",
+      "method": "POST",
+      "path": "/courses/{courseId}/reset-to-application",
+      "requiresPermission": true
+    },
+    {
+      "system": "course-project-management",
+      "operationId": "listApiAuthorities",
+      "method": "GET",
+      "path": "/auth/api-permissions",
+      "requiresPermission": false
+    },
+    {
+      "system": "course-project-management",
+      "operationId": "createStudentOralRecord",
+      "method": "POST",
+      "path": "/milestones/{milestoneId}/students/{studentId}/oral-records",
+      "requiresPermission": false
+    },
+    {
+      "system": "course-project-management",
+      "operationId": "getGroup",
+      "method": "GET",
+      "path": "/groups/{groupId}",
+      "requiresPermission": false
+    },
+    {
+      "system": "course-project-management",
+      "operationId": "summarizeOralMemo",
+      "method": "POST",
+      "path": "/oral-records/{oralRecordId}/memo-summary",
+      "requiresPermission": false
+    },
+    {
+      "system": "course-project-management",
+      "operationId": "updateCourseDescription",
+      "method": "PATCH",
+      "path": "/courses/{courseId}/description",
+      "requiresPermission": false
     }
   ]
 }

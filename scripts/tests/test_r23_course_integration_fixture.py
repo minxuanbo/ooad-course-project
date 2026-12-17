@@ -12,7 +12,7 @@ class R23CourseIntegrationFixtureTest(unittest.TestCase):
         """身份查询登记必须对应老师现有Controller，拒绝先前错误模板。"""
         _, routes = course_catalog()
         self.assertEqual([('GET', '/auth/users/{userId}')], routes['UL'])
-        self.assertNotIn('CRS', routes)
+        self.assertEqual([('POST', '/courses/{courseId}/reset-to-application')], routes['CRS'])
 
 
 if __name__ == '__main__':

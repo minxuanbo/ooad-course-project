@@ -17,6 +17,12 @@
 
 ## 1. 当前状态与证据
 
+### 新版课程适配 · #113
+
+2026-12-17 使用老师原版 `64ef8e8` 的独立导出，未应用补丁。RBAC 与课程分别以 DDD、FullPower 同策略联调，每组使用独立的本机 MySQL、MongoDB、Redis 与回环网关。按[接入说明](course-integration.md)运行 R25，各 66 项真实 HTTP 检查通过。FullPower 组合使用原版课程生产前端、关闭 Mock，在 Chrome 核对 6 个选端场景。上一版本的 142 项对应旧入口。
+
+教师入口在课程日志中可追到 `listApiPermissions`、`SpringSecurityLoginContextGateway.authenticate`，RBAC 日志可追到 `ApplicationIdentityController.apiPermissions`。同一会话撤权后全局目录从 200 变为 403，恢复后为 200。未记录令牌或口令。测试验证调用路径和实际访问结果，未读取 JVM 内存。无档案账号 RBAC 准入成功，原版课程两端均为 404。
+
 <a id="task19-checks"></a>
 
 ### Task 19 · 需求与同版回归

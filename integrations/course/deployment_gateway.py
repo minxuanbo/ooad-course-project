@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, unquote
 import pymysql
 
 from integrations.course.deployment_store import AuditConflict, MysqlAuditStore
-from integrations.course.local_identity_gateway import exchange, project_identity
+from integrations.course.local_identity_gateway import course_authorities, exchange, project_identity
 
 MAX_BODY = 1048576
 LOGGER = logging.getLogger('course.integration')
@@ -65,7 +65,7 @@ class Gateway:
             return (200, {'status': 'UP'}) if healthy else (503, {'status': 'DOWN'})
         audit = path == '/auth/audit-logs'
         allowed = ((method == 'POST' and path in ('/auth/login', '/auth/logout'))
-                   or (method == 'GET' and (path in ('/auth/me', '/auth/departments')
+                   or (method == 'GET' and (path in ('/auth/me', '/auth/departments', '/auth/api-permissions')
                        or re.fullmatch(r'/auth/(permissions/[^/]+|api-permissions/[A-Za-z0-9_.-]+|users/\d+|departments/\d+/users)', path)))
                    or (audit and method in ('GET', 'POST')))
         if not allowed:
@@ -87,7 +87,8 @@ class Gateway:
         if path.startswith('/auth/permissions/'):
             return 200, {'allowed': unquote(path.rsplit('/', 1)[1]) in identity['permissions']}
         if not audit:
-            return self.upstream(path + ('?' + query if query else ''), method, token, body)
+            status, result = self.upstream(path + ('?' + query if query else ''), method, token, body)
+            return course_authorities(path, status, result, identity, self.catalog)
         required = 'AV' if method == 'GET' else 'LOGIN'
         if required not in identity.get('permissions', []):
             return 403, {'code': 'PERMISSION_DENIED'}

@@ -54,70 +54,43 @@ async function revokeInUi(adminPage, code) {
   await expect(dialog).not.toBeVisible()
 }
 
-/** 提交统一表单并核对真实 HTTP 请求只发送账号与口令字段。 */
-async function loginCourse(page, account) {
+/** 从老师原版页面选择入口，核对实际提交的档案类型和字段。 */
+async function loginCourse(page, account, role, status = 200) {
   await page.goto(`${courseWeb}/`)
+  await page.getByRole('tab', { name: role === 'student' ? '学生登录' : '教师登录' }).click()
   const form = page.locator('form')
-  await form.getByLabel('工号或手机号', { exact: true }).fill(account)
+  await form.locator('input[name="username"]').fill(account)
   await form.locator('input[name="password"]').fill(password)
   const reply = page.waitForResponse((response) => response.request().method() === 'POST' &&
     response.url() === `${courseApi}/login`)
   await form.getByRole('button', { name: '登录', exact: true }).click()
   const response = await reply
-  expect(response.status()).toBe(200)
-  expect(Object.keys(response.request().postDataJSON()).sort()).toEqual(['account', 'password'])
+  expect(response.status()).toBe(status)
+  const data = response.request().postDataJSON()
+  expect(Object.keys(data).sort()).toEqual(['account', 'password', 'role'])
+  expect(data.role).toBe(role)
+  if (status === 200) await page.waitForURL(`${courseWeb}/${role}/courses`)
+  else {
+    expect((await response.json()).code).toBe('LOGIN_ACCOUNT_NOT_FOUND')
+    await expect(page.getByRole('alert')).toBeVisible()
+  }
 }
 
-/** 读取真实登录后的网页，检查课程工作台、绑定提示及会话切换。 */
+/** 仅有课程登录资格的账号，在不同浏览器上下文分别验证双档案和无档案。 */
 async function verifyUnifiedLogin() {
-  for (const [account, workspace] of [['13900000018', 'teacher'], ['ui-user-19', 'student']]) {
+  for (const [id, role] of [[18, 'teacher'], [19, 'student'], [31, 'teacher'], [31, 'student'],
+    [33, 'teacher'], [33, 'student']]) {
     const page = await browser.newPage({ viewport })
-    await loginCourse(page, account)
-    await page.waitForURL(`${courseWeb}/${workspace}/courses`)
-    evidence.push(`TC-R25-I 单一 ${workspace} 档案直接进入工作台`)
-    await page.close()
+    try {
+      await loginCourse(page, 'ui-user-' + id, role, id === 33 ? 404 : 200)
+      evidence.push(`TC-R25-I ${id} ${role} ${id === 33 ? '无档案拒绝' : '进入对应工作台'}`)
+    } finally {
+      await page.close()
+    }
   }
-
-  const unassigned = await browser.newPage({ viewport })
-  await loginCourse(unassigned, 'ui-user-12')
-  await expect(unassigned.getByRole('heading', { name: '已登录', exact: true })).toBeVisible()
-  const unassignedNotice = unassigned.getByText('当前账号尚未绑定教师或学生身份。', { exact: false })
-  await expect(unassignedNotice).toBeVisible()
-  await expect(unassigned.getByRole('link', { name: /教师工作台|学生工作台/ })).toHaveCount(0)
-  await unassigned.reload()
-  await expect(unassignedNotice).toBeVisible()
-  await unassigned.screenshot({ path: path.join(output, 'r25-unassigned.png'), fullPage: true })
-  for (const workspace of ['teacher', 'student']) {
-    await unassigned.goto(`${courseWeb}/${workspace}/courses`)
-    await expect(unassigned.getByRole('heading', { name: '无法访问' })).toBeVisible()
-  }
-  await unassigned.goto(`${courseWeb}/`)
-  await expect(unassignedNotice).toBeVisible()
-  await unassigned.getByRole('button', { name: '退出登录', exact: true }).click()
-  await expect(unassigned.getByRole('heading', { name: '登录工作台' })).toBeVisible()
-  evidence.push('TC-R25-I 无档案账号保持登录，教学路由拒绝访问并可退出')
-  await unassigned.close()
-
-  const dual = await browser.newPage({ viewport })
-  await loginCourse(dual, 'ui-user-31')
-  const chooser = dual.getByRole('heading', { name: '选择工作台' })
-  await expect(chooser).toBeVisible()
-  await dual.screenshot({ path: path.join(output, 'r25-choose-workspace.png'), fullPage: true })
-  const originalToken = await dual.evaluate(() => localStorage.getItem('cpm.accessToken'))
-  expect(Boolean(originalToken)).toBe(true)
-  for (const [label, workspace] of [['教师工作台', 'teacher'], ['学生工作台', 'student']]) {
-    await dual.getByRole('link', { name: label, exact: true }).click()
-    await dual.waitForURL(`${courseWeb}/${workspace}/courses`)
-    await dual.getByRole('link', { name: '课程项目', exact: true }).filter({ visible: true }).click()
-    await expect(chooser).toBeVisible()
-  }
-  const sameSession = await dual.evaluate((token) => localStorage.getItem('cpm.accessToken') === token, originalToken)
-  expect(sameSession).toBe(true)
-  evidence.push('TC-R25-I 双档案账号可用同一会话选择任一工作台')
-  await dual.close()
 }
 
-/** 使用统一表单重跑现有课程业务和 RBAC 菜单授权场景。 */
+/** 使用原版课程入口重跑业务和 RBAC 菜单授权场景。 */
 async function verifyBaseline() {
   const adminPage = await browser.newPage({ viewport })
   const coursePage = await browser.newPage({ viewport })
@@ -134,7 +107,7 @@ async function verifyBaseline() {
   await expect(adminPage.getByRole('row').filter({ hasText: 'course-admin' })).toBeVisible()
   evidence.push('RBAC生产前端真实登录并读取课程角色')
 
-  await loginCourse(coursePage, 'ui-user-08')
+  await loginCourse(coursePage, 'ui-user-08', 'teacher')
   await coursePage.waitForURL('**/teacher/courses')
   await expect(coursePage.getByRole('link', { name: '日志', exact: true })).toBeVisible()
   const courseToken = await coursePage.evaluate(() => localStorage.getItem('cpm.accessToken'))
@@ -171,7 +144,7 @@ async function verifyBaseline() {
   /** 新会话使用统一登录，逐页检查对应的学生或教师工作区。 */
   async function loginAs(account, role) {
     const page = await browser.newPage({ viewport })
-    await loginCourse(page, account)
+    await loginCourse(page, account, role)
     await page.waitForURL(`${courseWeb}/${role}/courses`)
     return page
   }
