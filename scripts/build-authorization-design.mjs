@@ -137,12 +137,29 @@ for (const full of [true, false]) {
     [1, 2, 589, 625, 'plan = plan(existingIds, wanted, eligibility)'],
     [1, 4, 690, 735, 'saveAndFlush(target)'],
   ]
+  const receivers = [null, source, full ? 'fullpower/domain/model/User' : 'functional/core/RoleAssignments',
+    full ? 'fullpower/domain/repository/RoleRepository' : '../infrastructure/persistence/repository/RoleJpaRepository',
+    full ? 'fullpower/domain/repository/UserRepository' : '../infrastructure/persistence/repository/UserJpaRepository']
+  const widths = [196, 438, 280, 320, 320]
+  for (const [from, to, , , label] of calls) {
+    const method = label.match(/(?:^|= )(\w+)\(/)?.[1]
+    const receiver = receivers[to]
+    if (!method || !receiver.endsWith('/' + heads[to].split(': ')[1])) throw Error(label)
+    if (from) verify(receivers[from], [method + '('])
+    const java = readFileSync(base + receiver + '.java', 'utf8')
+    if (java.includes('extends JpaRepository<') &&
+        ['findAllById', 'saveAndFlush'].includes(method)) continue
+    const owner = java.includes('extends RoleCatalog') ? 'fullpower/domain/collaboration/RoleCatalog' : receiver
+    const declaration = readFileSync(base + owner + '.java', 'utf8').split(/\r?\n/)
+      .find(line => line.startsWith('  ') && !line.startsWith('   ') && line.includes(' ' + method + '('))
+    if (!declaration || declaration.includes(' static ') !== heads[to].startsWith(': ')) throw Error(label)
+  }
   const bars = [[0, 194, 799]]
   const lifelines = heads.map((head, i) => {
     const x = positions[i]
-    const w = [196, 438, 280, 320, 320][i]
-    if (i && x - w / 2 <= positions[i - 1] + [98, 219, 140, 160][i - 1]) throw Error(head)
-    const meta = !full && i === 2
+    const w = widths[i]
+    if (i && x - w / 2 <= positions[i - 1] + widths[i - 1] / 2) throw Error(head)
+    const meta = head.startsWith(': ')
     return '<path d="M' + x + ',166V820" stroke="#95a5bc" stroke-dasharray="6 5"/>' +
       '<rect x="' + (x - w / 2) + '" y="98" width="' + w + '" height="68" fill="#eef5ff" stroke="#223046"/>' +
       (meta ? text(x, 125, '«MetaClass»', 16, 'middle') : '') +

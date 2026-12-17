@@ -776,12 +776,12 @@
           [
             1,
             1,
-            "canRemove(added, operator, ownIds, owners, ancestors, systems)"
+            "canRemove(added, operator, ownIds, owners, ancestors, systems, departmentId)"
           ],
           [
             1,
             1,
-            "canRemove(removed, operator, ownIds, owners, ancestors, systems)"
+            "canRemove(removed, operator, ownIds, owners, ancestors, systems, departmentId)"
           ],
           [
             1,

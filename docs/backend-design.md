@@ -272,13 +272,13 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 
 ### 7.2 结构化实现
 
-StructuredUserManagementService在事务内组织根锁、锁后重验、人员范围及级别保护，经StructuredPersonnelAuthority核查全部角色的有效Permission子集，直接使用JPA仓储整体替换关联；写后检查K，不满足则回滚。
+StructuredUserManagementService在事务内组织根锁、锁后重验、人员范围及级别保护，经 StructuredPersonnelAuthority.canManage 检查人员保护，再由服务的 canRemove 及权限子集检查核验实际增删，保留未改变的关联并通过 JPA 写回；写后检查K，不满足则回滚。
 
 ### 7.3 DDD实现
 
 1. API校验目标id和不重复的 ids，转Command；操作者只来自可信身份。
 2. 应用服务开启事务、取得可信根锁，重读操作者有效API、归属及目标。
-3. 范围策略检查目标、自身/完整管理员限制；角色候选规则检查全部有效Permission ID子集。
+3. 范围策略检查目标、自身/完整管理员限制；UserRoleAssignment 只对实际授撤核查含继承的权限子集。
 4. User 行为整体替换直接角色集合，通过仓储保存，维护者策略验证同一根用户完整K仍存在。
 5. 成功提交并转Result/VO；未知关联、越界、最后管理员或数据库故障均回滚。
 
@@ -1357,6 +1357,7 @@ flowchart LR
     S --> K
     MVC --> L[请求与审计基础设施]
     I --> L
+    F -->|符合 denialEvent 的拒绝，由弹性线程写入| L
     L --> D[(MongoDB 审计)]
 ```
 
