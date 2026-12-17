@@ -776,12 +776,12 @@
           [
             1,
             1,
-            "canRemove(added, operator, ownIds, owners, ancestors, systems)"
+            "canRemove(added, operator, ownIds, owners, ancestors, systems, departmentId)"
           ],
           [
             1,
             1,
-            "canRemove(removed, operator, ownIds, owners, ancestors, systems)"
+            "canRemove(removed, operator, ownIds, owners, ancestors, systems, departmentId)"
           ],
           [
             1,
@@ -3366,7 +3366,7 @@
         "path": "/api/overview",
         "useCase": "OverviewUseCase.overview",
         "fragments": "overview / department-view",
-        "reason": "同一管理子树快照聚合人数和直接下级分布；两策略投影边界不同。"
+        "reason": "同一全组织快照聚合人数和直接下级分布；两策略投影边界不同。"
       },
       {
         "operationId": "applicationIdentityLogin",
