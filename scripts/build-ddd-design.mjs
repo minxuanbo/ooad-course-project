@@ -38,8 +38,22 @@ const backendPath=resolve(root,'docs/backend-design.md')
 const backend=readFileSync(backendPath,'utf8')
 const start='<!-- GENERATED: backend-coverage -->',end='<!-- END: backend-coverage -->'
 if(!backend.includes(start)||!backend.includes(end))throw Error('缺少覆盖表生成边界')
+// 同一标识可在类图和差异图中出现，索引优先跳转到后面的具体调用片段。
+const headings = new Map(
+  [...backend.matchAll(/^#{4,5} (.+)（([a-z-]+)）$/gm)].map(([, title, id]) => [id, title]),
+)
+function fragmentLinks(fragments) {
+  return fragments.split(' / ').map(fragment => {
+    const id = fragment.replace('（类图）', '')
+    if (!/^[a-z-]+$/.test(id)) return fragment
+    const title = headings.get(id)
+    if (!title) throw Error('覆盖表缺少对应图件标题：' + id)
+    const anchor = title.toLowerCase().replaceAll(' ', '-') + id
+    return '[' + title + '](#' + anchor + ')'
+  }).join(' / ')
+}
 const rows=['| HTTP操作 | 用例方法 | 差异图或省略理由 | 核对结论 |','| --- | --- | --- | --- |',
-  ...design.coverage.http.map(x=>`| \`${x.method} ${x.path}\` | \`${x.useCase}\` | ${x.fragments} | ${x.reason} |`)]
+  ...design.coverage.http.map(x=>`| \`${x.method} ${x.path}\` | \`${x.useCase}\` | ${fragmentLinks(x.fragments)} | ${x.reason} |`)]
 writeFileSync(backendPath,backend.slice(0,backend.indexOf(start))+start+'\n'+rows.join('\n')+'\n'+backend.slice(backend.indexOf(end)))
 async function emit(name, document) {
   await output(directory, name, document)
@@ -656,8 +670,12 @@ for (const item of design.entries) {
 // 每次调用有独立接收执行条；只画成功差异片段，共同前置/后置与异常翻译不重复。
 // 执行条宽 14，递归调用叠放半条宽度。消息只在执行条边缘落笔。
 const halfBar = 7
+function messageMethod(label) {
+  return label.match(/(?:^|=\s*)([A-Za-z_]\w*)\(/)?.[1]
+}
+
 function decisionMethods(view) {
-  return view.calls.slice(1).map(([, , label]) => label.match(/(?:^|=\s*)(\w+)\(/)?.[1])
+  return view.calls.slice(1).map(([, , label]) => messageMethod(label))
 }
 
 // 忽略类型名、变量名和参数拼写，比较调用方向、参与者复用、创建和分支范围。
@@ -694,11 +712,11 @@ for (const scenario of design.scenarios) {
         throw Error(`生命线命名错误或没有消息：${scenario.id}/${names[i]}`)
     }
     const createdAt = new Map()
-    for (let i = 1; i < data.calls.length; i++) {
+    for (let i = 0; i < data.calls.length; i++) {
       const [, receiver, label, kind] = data.calls[i]
       const type=names[receiver].split(':').at(-1).trim()
       const java=requireJava(type)
-      const method=label.match(/(?:^|=\s*)([A-Za-z_]\w*)\(/)?.[1]
+      const method = messageMethod(label)
       if(!method)throw Error('消息缺少真实方法：'+scenario.id+'/'+label)
       if (kind === 'create') {
         if (method !== type.split('.').at(-1) || !java.includes(method + '(') ||
@@ -728,8 +746,12 @@ for (const scenario of design.scenarios) {
     const width = Math.max(centers.at(-1) + 210, data.notes?.length ? centers[1] + 760 : 0)
     const y = (i) => 245 + i * 170
     const finalMessage = y(data.calls.length - 1)
-    const loopBottom = (loop) => y(loop.last) + ((data.opts || []).some((opt) =>
-      opt.first >= loop.first && opt.last === loop.last) ? 100 : 85)
+    const loops = data.loops ?? []
+    const loopBottom = loop => {
+      const nestedOpt = data.opts?.some(opt => opt.first >= loop.first && opt.last === loop.last)
+      const inner = loops.filter(other => other.first > loop.first && other.last === loop.last)
+      return Math.max(y(loop.last) + (nestedOpt ? 100 : 85), ...inner.map(child => loopBottom(child) + 12))
+    }
     const notesTop = Math.max(finalMessage + 90,
       ...(data.loops || []).map((loop) => loopBottom(loop) + 20),
       ...(data.opts || []).map((opt) => y(opt.last) + 100),
@@ -753,9 +775,11 @@ for (const scenario of design.scenarios) {
       })
     }
     let body = ''
-    for (const loop of data.loops || []) {
+    for (const loop of loops) {
+      const parents = loops.filter(other => other.first < loop.first && other.last >= loop.last)
+      const left = 25 + 10 * parents.length
       const nestedOpt = (data.opts || []).some((opt) => opt.first === loop.first && opt.last <= loop.last)
-      const top = y(loop.first) - (nestedOpt ? 95 : 65),
+      const top = y(loop.first) - (nestedOpt ? 105 : 65),
         bottom = loopBottom(loop)
       for (const b of bars.filter(
         (b) =>
@@ -766,7 +790,7 @@ for (const scenario of design.scenarios) {
       )) {
         if (b.top <= top || b.bottom >= bottom) throw Error('loop未完整包含接收执行条')
       }
-      body += `<rect x="25" y="${top}" width="${width - 50}" height="${bottom - top}" fill="#f8fafc" stroke="#91a2b7"/><path d="M25,${top + 30}h70v-30" fill="none" stroke="#91a2b7"/>${text(35, top + 22, 'loop', 16)}${text(centers[1] + 26, top + 22, loop.text, 16)}`
+      body += `<rect x="${left}" y="${top}" width="${width - 2 * left}" height="${bottom - top}" fill="#f8fafc" stroke="#91a2b7"/><path d="M${left},${top + 30}h70v-30" fill="none" stroke="#91a2b7"/>${text(left + 10, top + 22, 'loop', 16)}${text(centers[1] + 26, top + 22, loop.text, 16)}`
     }
     for (const opt of data.opts || []) {
       const top=y(opt.first)-70,bottom=y(opt.last)+80
@@ -802,7 +826,9 @@ for (const scenario of design.scenarios) {
     let callNumber = 0
     for (let i = 0; i < data.calls.length; i++) {
       const [from, to, label, kind] = data.calls[i]
-      if (design.sharedSequenceExcluded.some((word) => label.includes(word)))
+      // 维护者图仅以真实入口开始，不在其他用例重画共同的最终保护调用。
+      const guardEntry = scenario.id === 'maintenance' && i === 0 && label === 'retainOne()'
+      if (!guardEntry && design.sharedSequenceExcluded.some((word) => label.includes(word)))
         throw Error(`差异图含共同流程：${label}`)
       const receiver = bars.find((b) => b.who === to && b.top === y(i))
       const sender = bars.find(
