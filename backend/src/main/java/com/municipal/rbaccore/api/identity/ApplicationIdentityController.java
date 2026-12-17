@@ -136,6 +136,14 @@ public class ApplicationIdentityController {
         result.pageSize());
   }
 
+  /** 不接受客户端指定应用，受众由身份令牌确定。 */
+  @GetMapping("/api-permissions")
+  public ApplicationApiAuthoritiesVO apiPermissions(
+      @RequestHeader(value = "Authorization", required = false)
+      String header) {
+    return new ApplicationApiAuthoritiesVO(service.apiPermissions(header));
+  }
+
   /** 全局门禁的false是查询结果，不能冒充业务调用被HTTP拒绝。 */
   @GetMapping("/api-permissions/{operationId}")
   public ApplicationApiAuthorityVO apiPermission(

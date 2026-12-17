@@ -8,6 +8,9 @@ import com.municipal.rbaccore.service.port.cache.AuthorizationVersion;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.*;
 import com.municipal.rbaccore.service.port.security.*;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -111,21 +114,40 @@ public class FullPowerApplicationIdentityService implements ApplicationIdentityU
     return directory.users(departmentId, keyword, page, pageSize);
   }
 
-  /** 操作元数据与领域授权事实分开，未知操作不可猜测放行。 */
+  /** 从已核验准入的投影中筛选当前受众的全局权限码。 */
+  @Override
+  public List<String> apiPermissions(String header) {
+    return authorities(current(header)).granted();
+  }
+
+  /** 目录与授权均限定在当前令牌的应用内。 */
+  private ApplicationAuthorities authorities(ApplicationIdentityResult identity) {
+    return new ApplicationAuthorities(
+        identity.system(), identity.permissions(), identity.operationRoleCodes(),
+        new ApplicationAuthorities.Directory() {
+          /** 读取当前受众的权限目录。 */
+          @Override
+          public Set<String> registered(String system) {
+            return operations.apiCodes(system);
+          }
+
+          /** 用本次投影补齐实际路由，是否适用角色条件由领域对象判断。 */
+          @Override
+          public Optional<ApplicationAuthorities.Operation> find(String system, String name) {
+            return operations.find(system, name).map(operation ->
+                new ApplicationAuthorities.Operation(
+                    operation.requiresPermission(), operation.permissionRoles(),
+                    identity.allowsRoute(operation.method(), operation.path())));
+          }
+        });
+  }
+
+  /** 单项查询使用同一授权对象，未知操作翻译成稳定的 HTTP 业务错误。 */
   @Override
   public boolean apiAllowed(String header, String operationId) {
-    ApplicationIdentityResult identity = current(header);
-    ApiOperationCatalog.Operation operation =
-        operations
-            .find(identity.system(), operationId)
-            .orElseThrow(
-                () -> new BusinessException(404, "API_OPERATION_NOT_FOUND", "没有找到对应的API操作"));
-    boolean gated =
-        operation.requiresPermission()
-            && (operation.permissionRoles().isEmpty()
-                || identity.operationRoleCodes().stream()
-                    .anyMatch(operation.permissionRoles()::contains));
-    boolean allowed = !gated || identity.allowsRoute(operation.method(), operation.path());
+    boolean allowed =
+        authorities(current(header)).check(operationId).orElseThrow(
+            () -> new BusinessException(404, "API_OPERATION_NOT_FOUND", "没有找到对应的API操作"));
     requests.permissionCheck(allowed);
     return allowed;
   }

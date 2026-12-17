@@ -7,6 +7,7 @@ import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.ExternalIdentityContractFixture;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
@@ -34,6 +35,46 @@ class R23ExternalIdentityContractTest extends ExternalIdentityContractFixture {
 
   @Autowired
   private EntityManagerFactory entityManagerFactory;
+
+  private static final String AUTHORITIES = "/auth/api-permissions";
+
+  /** 只返回后端短码，排除菜单、角色、登录资格和旧操作名。 */
+  @Test
+  @DisplayName("TC-R23 全局 API 短码按受众和当前授权返回，支持空集合与原令牌撤权")
+  void R23_AuthoritiesFollowCurrentGrants() {
+    request(AUTHORITIES, HttpMethod.GET, null, null, 401);
+    String admin = adminLogin();
+    request(AUTHORITIES, HttpMethod.GET, admin, null, 401);
+    String token = courseLogin();
+    assertAuthorities(token, List.of("TC", "TCM", "TD", "TE"));
+    jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=104");
+    assertAuthorities(token, List.of("TC", "TD", "TE"));
+    jdbc.update(
+        "UPDATE api_operations SET operation_id='TE',requires_permission=0"
+            + " WHERE system_id=2 AND operation_id='createTerm'");
+    jdbc.update("UPDATE permissions SET enabled=0 WHERE id=104");
+    assertAuthorities(token, List.of("TC", "TD"));
+    request(ROLE_PERMISSIONS, HttpMethod.PUT, admin, Map.of("ids", List.of(100L)), 200);
+    assertAuthorities(token, List.of());
+    request(ROLE_PERMISSIONS, HttpMethod.PUT, admin, Map.of("ids", List.of(100L, 103L)), 200);
+    assertAuthorities(token, List.of("TC"));
+    jdbc.update("UPDATE systems SET enabled=0 WHERE id=2");
+    request(AUTHORITIES, HttpMethod.GET, token, null, 403);
+  }
+
+  /** 单项查询对已登记但当前无授权的短码返回否，并保留课程客户端要求的回显。 */
+  private void assertAuthorities(String token, List<String> expected) {
+    JsonNode result = request(AUTHORITIES, HttpMethod.GET, token, null, 200);
+    assertEquals(1, result.size());
+    assertTrue(result.path("operationIds").isArray());
+    assertEquals(expected, result.path("operationIds").valueStream().map(JsonNode::asText).toList());
+    for (String code : List.of("TC", "TCM", "TD", "TE")) {
+      JsonNode check = request(AUTHORITIES + "/" + code, HttpMethod.GET, token, null, 200);
+      assertEquals(code, check.path("operationId").asText());
+      assertTrue(check.path("allowed").isBoolean());
+      assertEquals(expected.contains(code), check.path("allowed").asBoolean());
+    }
+  }
 
   /** 同一个操作判定应复用本次取得的组织授权事实。 */
   @Test

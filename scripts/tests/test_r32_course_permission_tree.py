@@ -33,7 +33,7 @@ class R32CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
         permissions = [line for line in sql.splitlines() if line.startswith('INSERT INTO permissions(')]
         groups = {
             'LOGIN': ('MCO', 'MTR', 'MTE', 'MLG', 'IDR', 'IDU'),
-            'MCO': ('MCOR', 'MCOE', 'MCOD', 'MCOT', 'CV', 'CR', 'CE', 'CD', 'CC', 'CTM'),
+            'MCO': ('MCOR', 'MCOE', 'MCOD', 'MCOT', 'CV', 'CR', 'CRS', 'CE', 'CD', 'CC', 'CTM'),
             'MTR': ('MTRC', 'MTRE', 'MTRD', 'MTRM', 'TC', 'TE', 'TD', 'TCM'),
             'MTE': ('MTEC', 'MTEE', 'MTED', 'MTEL', 'TV', 'TEC', 'TEE', 'TED', 'UL'),
             'MLG': ('AV',),

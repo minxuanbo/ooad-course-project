@@ -12,9 +12,9 @@ class R19CourseIntegrationFixtureTest(unittest.TestCase):
         """直接读取当前登记目录，保留多路由短码并包含新增组织查询。"""
         display, routes = course_catalog()
         self.assertEqual(17, len(display))
-        self.assertEqual(18, len(routes))
-        self.assertEqual(25, sum(map(len, routes.values())))
-        self.assertEqual(23, len({route for entries in routes.values() for route in entries}))
+        self.assertEqual(19, len(routes))
+        self.assertEqual(26, sum(map(len, routes.values())))
+        self.assertEqual(24, len({route for entries in routes.values() for route in entries}))
         for code in ('TCM', 'CV', 'CTM', 'TEC'):
             self.assertEqual({'CV': 3, 'CTM': 4}.get(code, 2), len(routes[code]), code)
 

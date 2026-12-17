@@ -155,6 +155,12 @@
         "GET",
         "/auth/departments/{departmentId}/users"
       ]
+    ],
+    "CRS": [
+      [
+        "POST",
+        "/courses/{courseId}/reset-to-application"
+      ]
     ]
   },
   "names": {
@@ -192,6 +198,26 @@
     "AV": "查看课程日志接口",
     "UL": "查询用户身份接口",
     "IDR": "查询统一身份部门接口",
-    "IDU": "查询统一身份部门人员接口"
-  }
+    "IDU": "查询统一身份部门人员接口",
+    "CRS": "课程退回申请状态接口"
+  },
+  "authorities": [
+    "AV",
+    "CC",
+    "CD",
+    "CE",
+    "CR",
+    "CRS",
+    "CTM",
+    "CV",
+    "TC",
+    "TCM",
+    "TD",
+    "TE",
+    "TEC",
+    "TED",
+    "TEE",
+    "TV",
+    "UL"
+  ]
 }

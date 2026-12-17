@@ -9,6 +9,11 @@ public interface ApiOperationCatalog {
   /** 在单个应用内定位操作，未知操作不猜测为公共接口。 */
   Optional<Operation> find(String system, String operationId);
 
+  /** 返回当前应用登记的 API 短码，包含停用项以防同名旧操作绕过拒绝。 */
+  default Set<String> apiCodes(String system) {
+    return Set.of();
+  }
+
   /** 未显式配置登录项时保留原接入语义。 */
   default Optional<String> loginPermission(String system) {
     return Optional.empty();

@@ -21,8 +21,8 @@ class R25CourseIntegrationFixtureTest(unittest.TestCase):
         self.assertNotIn('/identity/users/', sql)
         self.assertIn('INSERT INTO user_roles VALUES(5,50),(6,50),(8,50),(8,51),(9,52),(10,52);', sql)
         apis = re.findall(r"INSERT INTO api_resources VALUES\(\d+,2,'([^']+)','([^']+)'", sql)
-        self.assertEqual(23, len(apis))
-        self.assertEqual(23, len(set(apis)))
+        self.assertEqual(24, len(apis))
+        self.assertEqual(24, len(set(apis)))
 
     def test_tc_r25_dedicated_fixtures_separate_admission_and_profile_bindings(self):
         """专用夹具分别覆盖准入角色、本地档案及真实课程对象关系。"""

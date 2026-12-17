@@ -249,7 +249,7 @@ npm run dev
 | 组件 | 本机示例 | 关键配置 |
 | --- | --- | --- |
 | RBAC | 8081 | APP_BACKEND_STRATEGY=structured、ddd、functional 或 fullpower；APP_IDENTITY_ENABLED=true；RBAC_AUDIT_MONGO_URI 指向本机 MongoDB 副本集和 rbac_audit 新库 |
-| 课程 | 8080 | APP_BACKEND_STRATEGY=ddd或structured；使用固定来源补丁副本 |
+| 课程 | 8080 | APP_BACKEND_STRATEGY=ddd、structured 或 fullpower，使用原版独立副本并配置 Redis |
 | 本机支撑 | 8085 | local_identity_gateway.py，SQLite及只读MySQL凭据放.local |
 | RBAC Vue | 5173 | API_TARGET=http://127.0.0.1:8081 |
 | 课程 Vue | 5174 | VITE_API_BASE_URL=http://127.0.0.1:8080；VITE_IDENTITY_BASE_URL=http://127.0.0.1:8085；VITE_MOCK_ENABLED=false |
@@ -267,7 +267,7 @@ $env:IDENTITY_ALLOWED_ORIGINS='http://127.0.0.1:5174,http://localhost:5174'
 python integrations/course/local_identity_gateway.py --database .local/your-run/audit.sqlite3 --port 8085 --origin http://127.0.0.1:5174 --origin http://localhost:5174 --mysql-config <课程只读客户端配置绝对路径>
 ```
 
-两个本机 Origin 还须在课程 `CORS_ALLOWED_ORIGINS` 显式允许。课程管理员通过统一账号表单登录，课程根据本地教师档案进入教师工作区，再按课程权限显示管理入口。初始 `admin` 在员工后创建，通常 ID 为 10001，可在 RBAC 人员页搜索。 [课程浏览器跨域配置](course-integration.md#本机浏览器入口与跨域配置)
+两个本机 Origin 还须在课程 `CORS_ALLOWED_ORIGINS` 显式允许。课程管理员使用教师入口登录，课程根据本地教师档案进入教师工作区，再按课程权限显示管理入口。初始 `admin` 在员工后创建，通常 ID 为 10001，可在 RBAC 人员页搜索。 [课程浏览器跨域配置](course-integration.md#本机浏览器入口与跨域配置)
 
 两种登录都采用HS256身份JWT，管理aud=rbac、外部aud为登记应用，权限逐请求读取。IDENTITY_JWT_SECRET为至少256位Base64秘密，未配置则本进程随机；IDENTITY_JWT_ISSUER同时用于两类JWT，会话索引在内存，重启重新登录。勿把秘密写入参数、日志或Git。
 

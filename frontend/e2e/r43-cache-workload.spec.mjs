@@ -31,13 +31,13 @@ for (const account of ['ui-admin', 'ui-manager']) {
 
 for (const [account, profile, profileId, reads] of [
   ['ui-user-05', 'teacherId', 5, ['/teacher/courses', '/courses/1', '/courses/1/classes']],
-  ['ui-user-09', 'studentId', 9, ['/me/courses', '/courses/1', '/courses/1/milestones']],
+  ['ui-user-09', 'studentId', 9, ['/me/courses', '/me/courses?termId=1', '/me/courses/1/grades']],
   ['ui-user-08', 'teacherId', 8, ['/admin/courses', '/terms', '/audit-logs?page=1&pageSize=20']],
 ]) {
   test(`TC-R43 抽样课程工作流 ${account}`, async ({ request }) => {
     const origin = loopbackOrigin(courseUrl)
     const loginResponse = await request.post(origin + '/login', {
-      data: { account, password },
+      data: { account, password, role: profile === 'teacherId' ? 'teacher' : 'student' },
       maxRedirects: 0,
     })
     expect(loginResponse.status(), '课程统一登录').toBe(200)

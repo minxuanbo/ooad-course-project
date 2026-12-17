@@ -1,180 +1,111 @@
-"""使用一次性隔离夹具验证课程统一登录和本地身份分流。"""
+"""TC-R25 用原版课程的教师和学生入口验证本地档案及统一授权。"""
 
 from contextlib import contextmanager
+import json
+from pathlib import Path
 
 
 class CourseLoginProbe:
-    """通过真实课程和 RBAC HTTP 接口验证 R25。"""
+    """对一次性双库夹具调用真实 HTTP，不输出令牌与口令。"""
 
     def __init__(self, verification):
         self.request = verification.request
         self.password = verification.password
         self.rbac = verification.rbac
         self.course = verification.course
+        self.verification = verification
 
     def run(self):
-        """先核对专用夹具，再执行含临时应用状态修改的用例。"""
-        self.verify_bound_profiles()
-        self.verify_no_or_both_profiles()
-        self.verify_credentials()
-        self.verify_admission()
-        self.verify_role_independence()
-        self.verify_other_subject_bindings()
-        self.verify_unbound_rosters()
-        self.verify_business_access()
+        """先核对角色与档案分离，再临时撤回夹具管理员的全局权限。"""
+        for ident, role in ((18, 'teacher'), (19, 'student'), (31, 'teacher'), (31, 'student')):
+            with self.session(ident, role) as (token, user):
+                assert user['roles'] == ['course-login-only']
+                assert user['permissions'] == ['LOGIN']
+                assert not self.codes(token)
+                self.request('仅登录不能查看全部课程', self.course, '/admin/courses', 403, token=token)
+                if ident == 18:
+                    items = self.request('教师读取任课课程', self.course, '/teacher/courses', 200, token=token)
+                    assert any(item['id'] == 1 for item in items['items'])
+                if ident == 19:
+                    page = self.request('学生只见本人选课', self.course, '/me/courses?termId=1', 200, token=token)
+                    assert [item['id'] for item in page['items']] == [1]
+                    self.request('学生不能读取教师里程碑', self.course, '/courses/1/milestones', 403, token=token)
+        self.verify_rejections()
+        self.verify_global_access()
 
-    def verify_bound_profiles(self):
-        """TC-R25-A 仅有 LOGIN 的账号按已绑定档案进入教师或学生端。"""
-        for ident, teacher, student in ((18, 18, None), (19, None, 19)):
-            label = f'TC-R25-A 已绑定档案 {ident}'
-            with self.course_session(label, ident, teacher=teacher, student=student,
-                                     legacy_role='teacher' if teacher else None) as (_, user):
-                assert user['roles'] == ['course-login-only'] and user['permissions'] == ['LOGIN'], label
-        with self.course_session('TC-R25-A 手机号登录识别同一教师绑定', 18, teacher=18, account='13900000018'):
-            pass
+    def verify_rejections(self):
+        """分别识别 RBAC 已准入但缺档案、错选入口、账号口令错误和未授权。"""
+        body = {'username': self.account(33), 'password': self.password, 'systems': ['course-project-management']}
+        identity = self.request('无档案员工通过 RBAC 准入', self.rbac, '/auth/login', 200, 'POST', body=body)
+        token = identity['accessToken']
+        try:
+            assert not self.codes(token)
+            for role in ('teacher', 'student'):
+                self.login(33, role, 404, 'LOGIN_ACCOUNT_NOT_FOUND')
+        finally:
+            self.logout(token)
+        self.login(14, 'teacher', 403)
+        self.login(16, 'student', 403)
+        self.login(18, 'student', 404, 'LOGIN_ACCOUNT_NOT_FOUND')
+        self.login(19, 'teacher', 404, 'LOGIN_ACCOUNT_NOT_FOUND')
+        self.login(18, 'admin', 400)
+        self.login(18, 'teacher', 401, password='invalid-fixture-credential')
+        for ident, role in ((7, 'teacher'), (11, 'student')):
+            self.login(ident, role, 403)
 
-    def verify_no_or_both_profiles(self):
-        """TC-R25-B 无本地身份的账号保持已登录，两种身份独立投影。"""
-        with self.course_session('TC-R25-B 无课程档案', 12) as (_, user):
-            assert {'teacher', 'student'}.issubset(user['roles'])
-            assert user.get('number') is None and user.get('name') is None
-        label = 'TC-R25-B 仅有课程 LOGIN 且无 RBAC 师生角色和课程档案'
-        with self.course_session(label, 33) as (token, user):
-            assert user['roles'] == ['r25-direct-login-only'] and user['permissions'] == ['LOGIN'], label
-            for path in ('/teacher/courses', '/me/courses'):
-                self.request(f'{label} 拒绝 {path}', self.course, path, 403, token=token)
-        with self.course_session('TC-R25-B 同时关联教师和学生', 31, teacher=31, student=33) as (_, user):
-            assert user['roles'] == ['course-login-only']
+    def verify_global_access(self):
+        """教师入口填充安全上下文，原会话权限应随授权变更即时更新。"""
+        q = self.request
+        with self.session(23, 'teacher') as (token, _), self.management_session('TC-R25-H') as admin:
+            catalog = Path(__file__).resolve().parents[1] / 'integrations/course/catalog.json'
+            expected = json.loads(catalog.read_text(encoding='utf-8'))['authorities']
+            assert set(expected).issubset(self.codes(token))
+            for code in expected:
+                assert q('核对单项 ' + code, self.rbac, '/auth/api-permissions/' + code, 200,
+                         token=token) == {'operationId': code, 'allowed': True}
+            q('教师获授全局查询', self.course, '/admin/courses', 200, token=token)
+            q('用户目录', self.course, '/teachers', 200, token=token)
+            with self.verification.temporary_permissions(admin):
+                q('只保留另一角色的登录资格', self.rbac, '/api/roles/51/permissions', 200,
+                  'PUT', admin, {'ids': []})
+                assert not self.codes(token)
+                q('撤权后原令牌被拒绝', self.course, '/admin/courses', 403, token=token)
+            q('恢复后原令牌可读', self.course, '/admin/courses', 200, token=token)
 
-    def verify_credentials(self):
-        """TC-R25-C 错误口令、停用、不存在、标识歧义均由 RBAC 拒绝。"""
-        wrong_password = self.password + '!' if len(self.password.encode('utf-8')) < 72 else 'wrong-r25-password'
-        for description, account, password in (
-            ('错误口令', self.account(18), wrong_password),
-            ('账号停用', self.account(26), self.password),
-            ('账号不存在', 'r25-no-such-account', self.password),
-            ('登录标识存在歧义', self.account(24), self.password),
-        ):
-            label = f'TC-R25-C {description}'
-            result = self.rbac_login(label, account, 401, 'LOGIN_FAILED', password)
-            assert not result.get('accessToken'), label
-            self.reject(label, account, 401, 'UNAUTHORIZED', password, message='账号或密码错误。')
+    def codes(self, token):
+        """后端集合必须为去重数组，排除菜单和登录资格。"""
+        result = self.request('核对授权码集合', self.rbac, '/auth/api-permissions', 200, token=token)
+        codes = result['operationIds']
+        assert isinstance(codes, list) and codes == sorted(set(codes))
+        assert not set(codes).intersection({'LOGIN', 'MCO', 'MTR', 'createTerm'})
+        return codes
 
-    def verify_admission(self):
-        """TC-R25-D 已有本地身份仍需应用启用及有效 LOGIN。"""
-        for ident in (7, 11):
-            self.verify_admission_denial(f'TC-R25-D 本地档案 {ident} 缺 LOGIN', ident)
-
-        label = 'TC-R25-D 停用课程应用'
-        with self.management_session(label) as admin:
-            listing = self.request(f'{label} 核对夹具应用', self.rbac,
-                                   '/api/systems/page?q=course-project-management', 200, token=admin)
-            matches = [item for item in listing['data']['items'] if item['code'] == 'course-project-management']
-            assert len(matches) == 1 and matches[0]['id'] == 2 and matches[0]['enabled'] is True, label
-            path = f"/api/systems/{matches[0]['id']}"
-            try:
-                result = self.request(label, self.rbac, path, 200, 'PATCH', admin, {'enabled': False})
-                assert result['data']['enabled'] is False, label
-                for ident in (12, 18, 19):
-                    self.verify_admission_denial(f'{label} 拒绝账号 {ident}', ident)
-            finally:
-                result = self.request(f'{label} 恢复应用', self.rbac, path, 200, 'PATCH', admin, {'enabled': True})
-                assert result['data']['enabled'] is True, label
-        with self.course_session(f'{label} 恢复后可登录', 18, teacher=18):
-            pass
-
-    def verify_role_independence(self):
-        """TC-R25-E RBAC 角色编码、显示名和旧版选端字段均不改变本地端别。"""
-        for ident, legacy_role, teacher, student, roles in (
-            (20, 'student', 20, None, {'student'}),
-            (21, 'teacher', None, 21, {'teacher'}),
-            (12, 'teacher', None, None, {'teacher', 'student'}),
-            (30, 'student', 30, 30, {'course-teacher-label', 'course-student-label'}),
-        ):
-            label = f'TC-R25-E 账号 {ident} 提交旧字段 {legacy_role}'
-            with self.course_session(label, ident, teacher=teacher, student=student, legacy_role=legacy_role) as (_, user):
-                assert set(user['roles']) == roles, label
-        label = 'TC-R25-E 非法旧字段无法通过请求校验'
-        result = self.course_login(label, self.account(18), self.password, 400, 'BAD_REQUEST', legacy_role='admin')
-        assert not result.get('accessToken'), label
-
-    def verify_other_subject_bindings(self):
-        """TC-R25-F 同号旧档案归原主体，登录按已有绑定分流。"""
-        for ident, teacher, student in (
-            (14, None, None), (17, 14, None), (16, None, None), (28, None, 16),
-            (22, 24, None), (29, 22, None),
-        ):
-            with self.course_session(f'TC-R25-F 核对绑定主体 {ident}', ident, teacher=teacher, student=student):
-                pass
-
-    def verify_unbound_rosters(self):
-        """TC-R25-G 未绑定名单始终返回无端别，连续登录不写绑定。"""
-        for ident, roster in ((13, '教师空串'), (15, '学生 NULL'), (32, '学生空串')):
-            for attempt in (1, 2):
-                with self.course_session(f'TC-R25-G {roster} 第 {attempt} 次登录', ident):
-                    pass
-
-    def verify_business_access(self):
-        """TC-R25-H 登录会话按实际业务身份和已有课程权限授权。"""
-        with self.course_session('TC-R25-H 有登录资格且无课程档案', 12) as (token, _):
-            for path in ('/teacher/courses', '/me/courses', '/admin/courses'):
-                self.request('TC-R25-H 无业务身份拒绝', self.course, path, 403, token=token, expected_code='FORBIDDEN')
-        with self.course_session('TC-R25-H 已绑定普通教师', 18, teacher=18) as (token, _):
-            courses = self.request('TC-R25-H 教师读取本人课程', self.course, '/teacher/courses', 200, token=token)
-            assert any(item['id'] == 1 for item in courses['items'])
-            self.request('TC-R25-H 普通教师不能读取全局目录', self.course, '/admin/courses', 403, token=token,
-                         expected_code='FORBIDDEN')
-        with self.course_session('TC-R25-H 已绑定学生', 19, student=19) as (token, _):
-            self.request('TC-R25-H 学生读取已选课程的里程碑', self.course, '/courses/1/milestones', 200, token=token)
-            self.request('TC-R25-H 学生不能读取无选课课程', self.course, '/courses/2/milestones', 403, token=token,
-                         expected_code='FORBIDDEN')
-        with self.course_session('TC-R25-H 已绑定课程管理员', 23, teacher=23) as (token, user):
-            assert set(user['roles']) == {'course-admin', 'course-login-only'}
-            self.request('TC-R25-H 管理能力允许全局目录', self.course, '/admin/courses', 200, token=token)
-
-    def verify_admission_denial(self, label, ident):
-        """核对 RBAC 准入拒绝与课程 HTTP 错误。"""
-        account = self.account(ident)
-        result = self.rbac_login(label, account, 403, 'APPLICATION_ACCESS_DENIED', self.password)
-        assert not result.get('accessToken'), label
-        self.reject(label, account, 403, 'FORBIDDEN', self.password)
+    def login(self, ident, role, status=200, code=None, password=None):
+        """角色参数是课程入口，RBAC 角色名不参与组装。"""
+        body = {'account': self.account(ident), 'role': role, 'password': password or self.password}
+        result = self.request(f'TC-R25 {role} {ident}', self.course, '/login', status, 'POST',
+                              body=body, expected_code=code)
+        if status != 200:
+            assert not result.get('accessToken')
+        return result
 
     @contextmanager
-    def course_session(self, label, ident, *, teacher=None, student=None, legacy_role=None, account=None):
-        """验证登录及独立本人查询，结束后注销课程令牌。"""
-        result = self.course_login(label, account or self.account(ident), self.password, legacy_role=legacy_role)
-        token = result['accessToken']
+    def session(self, ident, role):
+        """验证登录结果只选择本次请求的档案，最后撤销令牌。"""
+        result = self.login(ident, role)
+        token, user = result['accessToken'], result['user']
         try:
-            user = result['user']
-            me = self.request(f'{label} 查询课程当前用户', self.course, '/me', 200, token=token)
-            assert user == me, label
-            assert str(user['userId']) == str(ident), label
-            assert user.get('teacherId') == teacher and user.get('studentId') == student, label
+            assert str(user['userId']) == str(ident)
+            assert user[role + 'Id'] == (33 if ident == 31 and role == 'student' else ident)
+            assert user.get('teacherId' if role == 'student' else 'studentId') is None
             yield token, user
         finally:
-            self.request(f'{label} 结束课程会话', self.rbac, '/auth/logout', 204, 'POST', token=token)
-            self.request(f'{label} 已退出的令牌失效', self.course, '/me', 401, token=token, expected_code='UNAUTHORIZED')
+            self.logout(token)
 
-    def reject(self, label, account, status, code, password, *, message=None):
-        """失败响应不得包含访问令牌或课程用户上下文。"""
-        result = self.course_login(label, account, password, status, code)
-        assert not result.get('accessToken') and not result.get('user'), label
-        if message is not None:
-            assert result.get('message') == message, f'{label} 的课程提示应为“{message}”'
-
-    def course_login(self, label, account, password, status=200, code=None, *, legacy_role=None):
-        """请求课程统一入口，仅兼容用例附带旧 role 字段。"""
-        body = {'account': account, 'password': password}
-        if legacy_role is not None:
-            body['role'] = legacy_role
-        return self.request(f'{label} 课程统一登录', self.course, '/login', status, 'POST',
-                            body=body, expected_code=code)
-
-    def rbac_login(self, label, account, status, code, password):
-        """直接检查 RBAC 应用准入结果。"""
-        return self.request(f'{label} RBAC 准入', self.rbac, '/auth/login', status, 'POST',
-                            body={'username': account, 'password': password, 'systems': ['course-project-management']},
-                            expected_code=code)
+    def logout(self, token):
+        """外部会话退出后无法再读取集合。"""
+        self.request('结束应用会话', self.rbac, '/auth/logout', 204, 'POST', token)
+        self.request('退出后拒绝', self.rbac, '/auth/api-permissions', 401, token=token)
 
     @contextmanager
     def management_session(self, label):

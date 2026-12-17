@@ -159,6 +159,70 @@ def project_identity(identity, catalog):
     return {**identity, 'permissions': permissions}
 
 
+def guard_course_login(upstream, body, check_binding):
+    """按当前令牌主体核对课程既有绑定，冲突或依赖失效时不把令牌交给课程。"""
+    status, result = upstream('/auth/login', 'POST', None, body)
+    if status != 200:
+        return status, result
+    access = result.get('accessToken') if isinstance(result, dict) else None
+    if not isinstance(access, str) or not access.strip():
+        return 503, {'code': 'IDENTITY_SERVICE_UNAVAILABLE'}
+    bearer = 'Bearer ' + access
+    accepted = False
+    try:
+        check, identity = upstream('/auth/me', token=bearer)
+        if check != 200:
+            return check, identity
+        subject = identity.get('subject') if isinstance(identity, dict) else None
+        if not subject or identity.get('system') != body['systems'][0]:
+            return 503, {'code': 'IDENTITY_SERVICE_UNAVAILABLE'}
+        if not check_binding(body['username'].strip(), str(subject)):
+            return 403, {'code': 'COURSE_BINDING_CONFLICT', 'message': '课程档案绑定与当前身份不一致'}
+        accepted = True
+        return status, result
+    finally:
+        if not accepted:
+            upstream('/auth/logout', 'POST', bearer)
+
+
+def local_binding_matches(options, account, subject):
+    """仅在回环环境通过只读查询核对非空绑定，不将口令、令牌或工号放入命令行。"""
+    if not options.mysql_config:
+        raise OSError('课程绑定核对需要本机数据库配置')
+    number = 'CONVERT(0x' + account.encode('utf-8').hex() + ' USING utf8mb4)'
+    query = ('SELECT user_id FROM teacher WHERE deleted_at IS NULL AND employee_no=' + number
+             + ' UNION ALL SELECT user_id FROM student WHERE student_no=' + number)
+    result = subprocess.run([options.mysql, '--defaults-extra-file=' + str(options.mysql_config),
+                             '--batch', '--skip-column-names', 'course_project'],
+                            input=query.encode('utf-8'), capture_output=True, check=True, timeout=10)
+    return all(value in ('', 'NULL', subject) for value in result.stdout.decode().splitlines())
+
+
+def course_authorities(path, status, result, identity, catalog):
+    """仅接受课程登记的全局权限，按完整路由复核，保留上游错误。
+
+    旧操作名只在通用 RBAC 端点可查，课程网关仅向客户端提供登记短码。
+    """
+    if path.startswith('/auth/api-permissions/') and path.rsplit('/', 1)[1] not in catalog['authorities']:
+        return 404, {'code': 'API_OPERATION_NOT_FOUND', 'message': '没有找到对应的 API 权限码'}
+    if status != 200 or not path.startswith('/auth/api-permissions'):
+        return status, result
+    codes = set(catalog['authorities'])
+    visible = codes.intersection(identity['permissions'])
+    failure = (503, {'code': 'IDENTITY_SERVICE_UNAVAILABLE', 'message': '无法取得当前应用权限'})
+    if not isinstance(result, dict):
+        return failure
+    if path == '/auth/api-permissions':
+        ids = result.get('operationIds')
+        if not isinstance(ids, list) or not all(isinstance(code, str) for code in ids):
+            return failure
+        return 200, {'operationIds': sorted(visible.intersection(ids))}
+    code = path.rsplit('/', 1)[-1]
+    if result.get('operationId') != code or type(result.get('allowed')) is not bool:
+        return failure
+    return 200, {'operationId': code, 'allowed': result['allowed'] and code in visible}
+
+
 def serve(options):
     """只监听loopback；课程客户端沿原HTTP协议访问，老师源码保持不变。"""
     store = AuditStore(options.database)
@@ -206,8 +270,11 @@ def serve(options):
                     if self.command == 'POST' and path == '/auth/login':
                         if not isinstance(body, dict) or body.get('systems') != [options.system]:
                             return self.respond(403, {'code': 'APPLICATION_ACCESS_DENIED'})
+                        return self.respond(*guard_course_login(
+                            lambda *args, **kwargs: exchange(options.rbac, *args, **kwargs), body,
+                            lambda account, subject: local_binding_matches(options, account, subject)))
                     elif not ((self.command == 'POST' and path == '/auth/logout')
-                              or (self.command == 'GET' and (path in ('/auth/me', '/auth/departments')
+                              or (self.command == 'GET' and (path in ('/auth/me', '/auth/departments', '/auth/api-permissions')
                                   or re.fullmatch(r'/auth/(permissions/[^/]+|api-permissions/[A-Za-z0-9_.-]+|users/[^/]+|departments/\d+/users)', path)))):
                         return self.respond(404, {'code': 'ENDPOINT_NOT_FOUND'})
                     if self.command == 'GET':
@@ -221,6 +288,8 @@ def serve(options):
                             code = unquote(path.rsplit('/',1)[1])
                             return self.respond(200, {'allowed': code in identity['permissions']})
                     status, result = exchange(options.rbac, self.path, self.command, token, body)
+                    if path.startswith('/auth/api-permissions'):
+                        status, result = course_authorities(path, status, result, identity, catalog)
                     return self.respond(status, result)
                 status, identity = exchange(options.rbac, '/auth/me', token=token)
                 if status != 200: return self.respond(status, identity)

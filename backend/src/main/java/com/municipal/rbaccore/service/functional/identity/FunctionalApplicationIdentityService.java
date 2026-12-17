@@ -12,6 +12,8 @@ import com.municipal.rbaccore.service.port.identity.*;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.security.*;
 import com.municipal.rbaccore.service.functional.security.FunctionalDepartmentScopeService;
+import java.util.List;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -114,10 +116,24 @@ public class FunctionalApplicationIdentityService implements ApplicationIdentity
     return directory.users(departmentId, keyword, page, pageSize);
   }
 
+  /** 从已核验准入的投影中筛选当前受众的全局权限码。 */
+  @Override
+  public List<String> apiPermissions(String header) {
+    ApplicationIdentityResult identity = current(header);
+    Set<String> codes = operations.apiCodes(identity.system());
+    return ApplicationPermissions.apiCodes(identity.permissions(), codes);
+  }
+
   /** 读取操作元数据后用当前直接映射判断，全局放行不代替课程对象级授权。 */
   @Override
   public boolean apiAllowed(String header, String operationId) {
     ApplicationIdentityResult identity = current(header);
+    Set<String> codes = operations.apiCodes(identity.system());
+    if (codes.contains(operationId)) {
+      boolean granted = ApplicationPermissions.apiCodes(identity.permissions(), codes).contains(operationId);
+      requests.permissionCheck(granted);
+      return granted;
+    }
     ApiOperationCatalog.Operation operation =
         operations
             .find(identity.system(), operationId)

@@ -8,6 +8,7 @@ import com.municipal.rbaccore.service.port.cache.AuthorizationVersion;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.*;
 import com.municipal.rbaccore.service.port.security.*;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -111,10 +112,28 @@ public class DddApplicationIdentityService implements ApplicationIdentityUseCase
     return directory.users(departmentId, keyword, page, pageSize);
   }
 
+  /** 从已核验准入的投影中筛选当前受众的全局权限码。 */
+  @Override
+  public List<String> apiPermissions(String header) {
+    return authorities(current(header)).granted();
+  }
+
+  /** 目录与授权均限定在当前令牌的应用内。 */
+  private ApplicationAuthorities authorities(ApplicationIdentityResult identity) {
+    return new ApplicationAuthorities(
+        operations.apiCodes(identity.system()), identity.permissions());
+  }
+
   /** 操作元数据与领域授权事实分开，未知操作不可猜测放行。 */
   @Override
   public boolean apiAllowed(String header, String operationId) {
     ApplicationIdentityResult identity = current(header);
+    ApplicationAuthorities codes = authorities(identity);
+    if (codes.recognizes(operationId)) {
+      boolean granted = codes.allows(operationId);
+      requests.permissionCheck(granted);
+      return granted;
+    }
     ApiOperationCatalog.Operation operation =
         operations
             .find(identity.system(), operationId)

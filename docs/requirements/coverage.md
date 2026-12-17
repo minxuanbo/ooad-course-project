@@ -210,6 +210,8 @@
 
 ### R23 · 按实际 API 和操作标识鉴权
 
+- **TC-R23-G、H 全局权限集合。** [真实 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r23/R23ExternalIdentityContractTest.java)逐项比对集合、登录资格、受众、停用路由和撤权。[继承投影](../../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java)验证父角色贡献。[接入网关](../../scripts/tests/test_r23_deployment_gateway.py)核对上游缺字段、停用映射、依赖失效和精确路由。
+
 - **TC-R23-A～D 正常和异常。** `GET /auth/api-permissions/{operationId}` 返回登记标识和精确方法、路径匹配结果。停用 API、撤映射、同路径错方法、另一应用同一路由均 `allowed=false`；未知及只登记在他应用返回 404，标识含空格返回 400 `INVALID_ARGUMENT`。条件角色门禁只限制配置中的角色，不受条件约束的对象操作仍允许接到业务鉴权。 [R23ExternalIdentityContractTest 的 ApiAuthorityUsesCurrentMapping、OnlyMatchesApplicationMethodAndTemplate、MixedOperationKeepsObjectBoundary](../../backend/src/test/java/com/municipal/rbaccore/r23/R23ExternalIdentityContractTest.java)
 - **TC-R23-E、F 边界。** 一项必要 API 停用后多路由短码不再导出。MySQL 统计一次操作判定只查一次组织祖先。离线目录解析坏字段/坏 JSON 失败关闭，使用文件入口而无 HTTP。课程对象许可另见 TC-R25-H。 [R23ExternalIdentityContractTest 的 CoarseAuthorityFailsClosed、TeacherCreateCoversItsLookupPrerequisite、OperationReadsAuthorizationFactsOnce](../../backend/src/test/java/com/municipal/rbaccore/r23/R23ExternalIdentityContractTest.java) · [R23OperationCatalogBoundaryTest](../../backend/src/test/java/com/municipal/rbaccore/r23/R23OperationCatalogBoundaryTest.java)
 
@@ -223,13 +225,10 @@
 
 - 脚本补充用例　[test_r24_course_identity_routes](../../scripts/tests/test_r24_course_identity_routes.py) · [test_r24_course_integration_fixture](../../scripts/tests/test_r24_course_integration_fixture.py)
 
-### R25 · 统一登录课程并按本地身份进入工作区
+### R25 · 使用课程本地档案登录
 
-- **TC-R25-A、B、E～G 正常及档案边界。** 课程探针对真实 `POST /login`、`GET /me` 比对工号/手机号、只教师/只学生/没有档案/双档案、旧选端输入、冲突和空绑定。返回基于已认证主体的具体本地 ID，登录前后比对绑定状态。RBAC HTTP 单独验证只授 LOGIN 时角色投影不产生教师或学生，实际授予后下一请求才出现对应编码。 [课程 HTTP 探针各 TC-R25 场景](../../scripts/r25_course_login_probe.py) · [R25ExternalIdentityContractTest.R25_AdmissionDoesNotInventTeacherOrStudentRoles](../../backend/src/test/java/com/municipal/rbaccore/r25/R25ExternalIdentityContractTest.java)
-- **TC-R25-C、D、H 拒绝及对象边界。** 课程探针分别查错误口令、未知、停用及歧义账号的 401，停用应用与缺 LOGIN 的 403，拒绝无 token。普通教师、学生、管理员和无档案账号按真实课程资源验证 200/403，登录授权不替代课程对象许可。 [TC-R25-C、D、H 课程探针](../../scripts/r25_course_login_probe.py)
-- **TC-R25-I 浏览器和源码。** 真实浏览器直接验证单档案分流、无档案保持登录和双档案切换，构建渲染核对 RBAC 提示。教师/学生工作区依赖独立课程服务、补丁及本地绑定数据库。RBAC Maven 结果仅涵盖其应用登录投影，课程运行采信同一来源的独立联调证据。 [课程浏览器](../../scripts/verify_course_browser.mjs) · [课程契约与路由补丁](../../integrations/course/course-unified-login.patch) · [RBAC 提示渲染](../../frontend/render-tests/r25-application-login.spec.mjs) · [课程联调记录](../testing-acceptance.md)
-
-- 脚本补充用例　[test_r25_prepare_course_source](../../scripts/tests/test_r25_prepare_course_source.py)
+- **TC-R25-A 至 H。** [HTTP 探针](../../scripts/r25_course_login_probe.py)分别核对单档案、双档案、无档案、错选入口、错密、无准入、越权和原令牌撤权。[RBAC 身份测试](../../backend/src/test/java/com/municipal/rbaccore/r25/R25ExternalIdentityContractTest.java)核对通用登录资格不产生师生角色。[隔离夹具](../../scripts/tests/test_r25_course_integration_fixture.py)分开设置准入和本地档案。
+- **TC-R25-I。** [课程浏览器](../../scripts/verify_course_browser.mjs)在两个原版入口分别验证跳转和拒绝。[导出测试](../../scripts/tests/test_r25_prepare_course_source.py)确认旧补丁不生效。[RBAC 配置提示](../../frontend/render-tests/r25-application-login.spec.mjs)检查本地身份与准入的说明。
 
 ### R26 · 首次课程身份分配
 

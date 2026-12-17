@@ -75,6 +75,11 @@ public final class ApplicationPermissions {
         visible.stream().map(Permission::code).distinct().sorted().toList(), system, routes, operationRoles);
   }
 
+  /** 取目标目录和已验证投影的交集，不读取仓储或请求上下文。 */
+  public static List<String> apiCodes(List<String> visible, Set<String> registered) {
+    return visible.stream().filter(registered::contains).distinct().sorted().toList();
+  }
+
   /** 全局门禁不替代课程业务系统的对象级授权。 */
   public static boolean allowsOperation(ApplicationIdentityResult identity, Operation operation) {
     boolean gated = operation.requiresPermission() && (operation.permissionRoles().isEmpty()

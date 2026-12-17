@@ -2430,11 +2430,31 @@
           "permissions: PermissionJpaRepository"
         ],
         "calls": [
-          [0, 1, "access = requireAccess(id, system)"],
-          [1, 2, "user = findById(id)"],
-          [1, 3, "roleSources = activeRoleSources(user)"],
-          [1, 4, "direct = directPermissions(id, applicableRoles, systems)"],
-          [1, 1, "exportable(permission)"]
+          [
+            0,
+            1,
+            "access = requireAccess(id, system)"
+          ],
+          [
+            1,
+            2,
+            "user = findById(id)"
+          ],
+          [
+            1,
+            3,
+            "roleSources = activeRoleSources(user)"
+          ],
+          [
+            1,
+            4,
+            "direct = directPermissions(id, applicableRoles, systems)"
+          ],
+          [
+            1,
+            1,
+            "exportable(permission)"
+          ]
         ],
         "loops": [
           {
@@ -2451,11 +2471,25 @@
           "ApplicationAuthorizationPolicy"
         ],
         "calls": [
-          [0, 1, "access = requireAccess(id, system)"],
-          [1, 2, "facts = facts(User.Key(id))"],
-          [1, 3, "direct = exported(facts, system)"]
+          [
+            0,
+            1,
+            "access = requireAccess(id, system)"
+          ],
+          [
+            1,
+            2,
+            "facts = facts(User.Key(id))"
+          ],
+          [
+            1,
+            3,
+            "direct = exported(facts, system)"
+          ]
         ],
-        "meta": [3]
+        "meta": [
+          3
+        ]
       }
     },
     {
@@ -3391,12 +3425,20 @@
         "reason": "实际API门禁复用身份投影；指定有效部门的直属人员查询与五字段投影共用IdentityDirectoryGateway。"
       },
       {
+        "operationId": "listApiAuthorities",
+        "method": "GET",
+        "path": "/auth/api-permissions",
+        "useCase": "ApplicationIdentityUseCase.apiPermissions",
+        "fragments": "application-projection",
+        "reason": "复用当前受众的有效投影。Structured 筛选短码，DDD 由 ApplicationAuthorities 取交集。"
+      },
+      {
         "operationId": "checkApplicationApiAuthority",
         "method": "GET",
         "path": "/auth/api-permissions/{operationId}",
         "useCase": "ApplicationIdentityUseCase.apiAllowed",
         "fragments": "application-projection",
-        "reason": "ApiOperationCatalog定位、permissionRoles和路由匹配算法相同，仅current投影依两套实现。"
+        "reason": "先判断登记短码，其他操作由当前应用目录按角色条件和实际映射判断。"
       },
       {
         "operationId": "createApplication",

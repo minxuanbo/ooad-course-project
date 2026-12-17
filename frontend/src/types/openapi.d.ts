@@ -745,6 +745,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/api-permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 查询当前应用全部有效的全局 API 权限码
+         * @description 按 Bearer 令牌受众和当前授权返回去重升序短码。排除登录资格、菜单、按钮和旧操作名。仅有登录资格时返回空数组。业务对象另行鉴权。
+         */
+        get: operations["listApiAuthorities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     [path: `/auth/api-permissions/${string}`]: {
         parameters: {
             query?: never;
@@ -754,7 +774,7 @@ export interface paths {
         };
         /**
          * 查询当前用户的全局API门禁
-         * @description operationId按当前应用的显式接入元数据定位；有全局权限要求时核当前有效API映射。显式声明仅对象授权的操作返回全局门禁允许，业务系统仍需校验课程、班级、小组或本人关系。未知操作404 API_OPERATION_NOT_FOUND；allowed=false仍返回200，不代表执行过业务API。
+         * @description operationId 优先匹配当前应用 API 权限码，按授权集合判断并回显原码。已登记但停用的码返回 false。其他标识按当前应用的显式接入元数据定位；有全局权限要求时核当前有效API映射。显式声明仅对象授权的操作返回全局门禁允许，业务系统仍需校验课程、班级、小组或本人关系。未知操作404 API_OPERATION_NOT_FOUND；allowed=false仍返回200，不代表执行过业务API。
          */
         get: operations["checkApplicationApiAuthority"];
         put?: never;
@@ -1576,6 +1596,16 @@ export interface components {
             name: string;
             departmentId: number;
             departmentName: string;
+        };
+        ApplicationApiAuthoritiesVO: {
+            /**
+             * @example [
+             *       "CR",
+             *       "CV"
+             *     ]
+             * @example []
+             */
+            operationIds: string[];
         };
         ApplicationApiAuthorityVO: {
             operationId: string;
@@ -4933,6 +4963,53 @@ export interface operations {
                 };
             };
             /** @description 端点未启用或目标身份、部门、API操作不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listApiAuthorities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 当前应用的后端权限码 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationApiAuthoritiesVO"];
+                };
+            };
+            /** @description 令牌无效或管理端受众 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 应用停用或准入资格失效 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 统一身份协议未开启 */
             404: {
                 headers: {
                     [name: string]: unknown;

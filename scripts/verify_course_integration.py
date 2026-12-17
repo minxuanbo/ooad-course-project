@@ -81,7 +81,8 @@ class Verification:
         admin=q('RBAC管理员登录',r,'/api/auth/login',200,'POST',body={'account':'ui-admin','password':self.password})['data']['token']
         def login(account, profile_field, profile_id):
             result = q(f'课程统一登录 {account}', c, '/login', 200, 'POST',
-                       body={'account': account, 'password': self.password})
+                       body={'account': account, 'password': self.password,
+                             'role': 'teacher' if profile_field == 'teacherId' else 'student'})
             assert result['user'].get(profile_field) == profile_id, f'{account} 的课程档案不符'
             return result['accessToken']
 
@@ -90,8 +91,8 @@ class Verification:
         student = login('ui-user-09', 'studentId', 9)
         second = login('ui-user-10', 'studentId', 10)
         q('普通员工不能登录RBAC',r,'/api/auth/login',403,'POST',body={'account':'ui-user-09','password':self.password})
-        q('课程本地教师无RBAC资格拒绝',c,'/login',403,'POST',body={'account':'ui-user-07','password':self.password})
-        q('课程本地学生无RBAC资格拒绝',c,'/login',403,'POST',body={'account':'ui-user-11','password':self.password})
+        q('课程本地教师无RBAC资格拒绝',c,'/login',403,'POST',body={'account':'ui-user-07','role':'teacher','password':self.password})
+        q('课程本地学生无RBAC资格拒绝',c,'/login',403,'POST',body={'account':'ui-user-11','role':'student','password':self.password})
         q('匿名请求拒绝',c,'/me',401)
         q('课程令牌不能访问管理身份',r,'/api/me',401,token=student)
         q('管理令牌不能访问课程身份',c,'/me',401,token=admin)
