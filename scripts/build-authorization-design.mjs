@@ -182,3 +182,60 @@ for (const full of [true, false]) {
       : '外壳准备资格事实。纯函数返回差集计划，外壳应用计划并写回。省略共同的锁、保护与事务结束。',
     lifelines + activations + messages))
 }
+
+// 人员授权切面。以实际 import 校验箭头方向，避免将装配关系当成包依赖。
+function packageNode(id, x, y, name, type) {
+  const qualified = 'com.municipal.rbaccore.' + name
+  const file = resolve('backend/src/main/java', qualified.replaceAll('.', '/'), type + '.java')
+  return { id, x, y, name, type, qualified, java: readFileSync(file, 'utf8'), w: 420, h: 135 }
+}
+
+async function packageView(kind, name, boxes, connections) {
+  const byId = new Map(boxes.map(item => [item.id, item]))
+  const edges = connections.map(([from, to, points]) => {
+    const target = byId.get(to)
+    const source = byId.get(from)
+    if (![target.type, '*'].some(type => source.java.includes('import ' + target.qualified + '.' + type + ';')))
+      throw Error('缺少包依赖 ' + from + ' → ' + to)
+    return { from, to, points, kind: 'dependency' }
+  })
+  assertGeometry(boxes, edges)
+  const folders = boxes.map(({x, y, name, type, id}) =>
+    '<path d="M' + x + ',' + (y + 42) + 'v-42h154v42h266v93h-420Z" stroke="#223046" fill="' +
+      (id === 'service' ? '#eef5ff' : 'white') + '"/>' + text(x + 15, y + 28, '«package»', 18) +
+      text(x + 15, y + 78, name, 19, 'start', 390) + text(x + 15, y + 111, type, 16, 'start', 390)).join('')
+  await output(directory, 'package-' + kind, svg(1530, 810, name + ' · 人员授权包依赖',
+    '从人员角色替换用例选取代表类。虚线箭头从使用方指向其导入的包，仅展示此路径的依赖。',
+    folders + edges.map(edge).join('')))
+}
+
+const port = packageNode('port', 555, 110, 'service.port.user', 'UserManagementUseCase')
+await packageView('functional', 'Functional', [
+  port,
+  packageNode('service', 555, 355, 'service.functional.user', 'FunctionalUserManagementService'),
+  packageNode('core', 555, 615, 'service.functional.core', 'RoleAssignments'),
+  packageNode('entity', 30, 355, 'infrastructure.persistence.entity', 'UserEntity'),
+  packageNode('repository', 1080, 355, 'infrastructure.persistence.repository', 'RoleJpaRepository'),
+], [
+  ['service', 'port', [[630, 355], [630, 245]]],
+  ['service', 'entity', [[555, 442], [450, 442]]],
+  ['service', 'repository', [[975, 442], [1080, 442]]],
+  ['service', 'core', [[630, 490], [630, 615]]],
+])
+await packageView('fullpower', 'FullPower', [
+  port,
+  packageNode('service', 555, 355, 'service.fullpower.application.user', 'FullPowerUserManagementService'),
+  packageNode('model', 1080, 355, 'service.fullpower.domain.model', 'User'),
+  packageNode('collaboration', 1080, 615, 'service.fullpower.domain.collaboration', 'RoleCatalog'),
+  packageNode('repository', 555, 615, 'service.fullpower.domain.repository', 'RoleRepository'),
+  packageNode('adapter', 30, 615, 'infrastructure.persistence.fullpower', 'FullPowerJpaRoleRepositoryAdapter'),
+  packageNode('entity', 30, 355, 'infrastructure.persistence.entity', 'RoleEntity'),
+], [
+  ['service', 'port', [[630, 355], [630, 245]]],
+  ['service', 'model', [[975, 442], [1080, 442]]],
+  ['service', 'repository', [[630, 490], [630, 615]]],
+  ['repository', 'collaboration', [[975, 708], [1080, 708]]],
+  ['model', 'collaboration', [[1140, 490], [1140, 615]]],
+  ['adapter', 'repository', [[450, 708], [555, 708]]],
+  ['adapter', 'entity', [[100, 615], [100, 490]]],
+])

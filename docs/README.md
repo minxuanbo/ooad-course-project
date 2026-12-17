@@ -6,7 +6,7 @@
 | --- | --- |
 | 业务要求与来源 | [需求、用例及测试源码](requirements.md)、[资料来源](requirements/sources.md) |
 | 领域与数据库 | [领域模型](domain-model.md)、[概念模型及完整物理字典](database-design.md) |
-| 策略与页面 | [四套人员授权对照与七项原则](backend-design.md#21-同一项人员授权的四种实现)、[后端及差异 UML](backend-design.md)、[函数式调用路径](backend-design.md#42-functional-的核心与副作用边界)、[满血模型调用路径](backend-design.md#43-fullpower-的聚合与领域协作)、[Structured 与 DDD API 对照](backend-design.md#20-双策略-api-对照与演示)、[前端设计](frontend-design.md)、[可编辑图件](design/README.md) |
+| 策略与页面 | [后端架构与包图](backend-design.md#171-运行架构与包图)、[人员授权与角色继承的四套实现](backend-design.md#173-同一-api-的四种实现)、[七项设计原则](backend-design.md#174-七项设计原则)、[其他模块的类图与差异](backend-design.md#175-其他模块的类图与差异)、[函数式调用路径](backend-design.md#42-functional-的核心与副作用边界)、[满血模型调用路径](backend-design.md#43-fullpower-的聚合与领域协作)、[Structured 与 DDD API 对照](backend-design.md#20-双策略-api-对照与演示)、[前端设计](frontend-design.md)、[可编辑图件](design/README.md) |
 | 接口与接入 | [业务契约及全部页面API对照](api-contract.md)、[OpenAPI](../api/openapi.yaml)、[课程接入边界](course-integration.md) |
 | 初始化与运行 | [首次初始化及完整本地复现](initialization.md)、[服务器部署](../deploy/README.md)、[监控](../deploy/monitoring.md) |
 | 验证与操作 | [现场五站检查和 Spring 核对](testing-acceptance.md#现场检查与实测边界)、 [测试方法、当前状态及自定义角色操作方案](testing-acceptance.md)、[高频读缓存策略与基线](cache-policy.md)、[最终JaCoCo](reports/jacoco/final-rbac/README.md) |
