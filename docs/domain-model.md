@@ -139,3 +139,33 @@ R01–R05 对应认证和有效授权，R06–R12 对应组织与人员，R13–
 ## 接入配置聚合
 
 ApplicationOnboarding是外部应用接入用例的领域配置快照，组合ApplicationSystem、API、权限、操作元数据及角色定义。`problems(desired, activating)`校验本应用树、映射、目录保留、角色子集与独立登录配置。启用时校验有效独立登录项及启用受控操作的有效映射。角色可在启用后获授。`configure(desired, activate)`通过校验后返回新配置值，普通保存保持应用状态，兼容启用请求同时写入enabled=true、CONNECTED。跨对象身份资格、实际API、锁和维护者保护由应用用例编排。领域仓储接收领域Key和聚合，技术JSON、OpenAPI及真实HTTP探测通过共享端口。
+
+## 人员授权的两个领域模型
+
+图中每个 Aggregate Root 有自己的身份和写入入口。人员只维护所属部门引用和直接持有的角色集合。部门、角色、权限、应用和 API 资源各自独立变更，移除人员角色关系不会删除角色。每个用户属于一个部门，可持有零到多个角色。同一角色可被多人引用。角色与权限、权限与 API 均可多对多。每个权限和 API 各属一个应用，允许建立的映射要求两端同应用。图仅标出当前读取方向及目标端数量。
+
+### DDD
+
+![DDD 人员授权领域模型](design/domain-ddd.png)
+
+[矢量图](design/domain-ddd.svg) · [委派判断](../backend/src/main/java/com/municipal/rbaccore/service/ddd/domain/model/UserRoleAssignment.java)。AuthorizationFacts 是一次读取组合出的授权事实。RoleHierarchy 是按值使用的不可变图。UserRoleAssignment 保存本次委派上下文并判断差集，成功才返回新的人员对象。
+
+### FullPower
+
+![FullPower 人员授权领域模型](design/domain-fullpower.png)
+
+[矢量图](design/domain-fullpower.svg) · [人员聚合](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/User.java)。人员依赖本次委派判断，通过 RoleCatalog 获取候选和父图，成功才改变本实例。领域图保留相同业务角色，目录接口与仓储的关系见[用例类图](design/class-fullpower-personnel.svg)。两图都省略无关字段、反向导航和历史异常映射。该用例没有单独发布的领域事件。
+
+## 接入状态与实际迁移
+
+[ConnectionStatus](../backend/src/main/java/com/municipal/rbaccore/service/port/resource/ConnectionStatus.java) 的两个名称由 [ApplicationSystemEntity](../backend/src/main/java/com/municipal/rbaccore/infrastructure/persistence/entity/ApplicationSystemEntity.java) 按字符串保存。领域 Connection 也按名称转换。人员和角色启停、部门软删除用布尔字段，管理级别 1 至 5 表示授权级别。上述对象没有符合整数常量规则的生命周期状态，故不画带虚构编号的状态机。外部应用可反复启停，没有终止状态。
+
+| 外部应用操作 | 前置事实 | 提交后 |
+| --- | --- | --- |
+| createSystem 登记 | 新编码、写权限及输入合法 | PENDING，停用 |
+| save 仅保存 | 计划校验通过，activate=false | 原状态，原启停值 |
+| patchSystem 启用或 save 同时启用 | 操作者有权，独立登录项有效，已启用的受控操作映射完整，其他配置检查通过 | CONNECTED，启用。无需预先授给角色 |
+| patchSystem 停用 | 已获相应写权限且保护检查通过 | PENDING，停用，保留配置 |
+| 任一校验失败 | 如保留项丢失、越权或最后维护者不足 | 事务回滚，不产生状态迁移 |
+
+[目录写入](../backend/src/main/java/com/municipal/rbaccore/service/structured/resource/StructuredResourceService.java) · [配置校验与保存](../backend/src/main/java/com/municipal/rbaccore/service/structured/onboarding/StructuredOnboardingService.java) · [应用用例](requirements/applications-cases.md)。RBAC 自身走专用分支，不套用外部接入表。课程登录另需本地档案及用户的有效准入资格。
