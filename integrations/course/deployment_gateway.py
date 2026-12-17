@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, unquote
 import pymysql
 
 from integrations.course.deployment_store import AuditConflict, MysqlAuditStore
-from integrations.course.local_identity_gateway import course_authorities, exchange, project_identity
+from integrations.course.local_identity_gateway import course_authorities, exchange, guard_course_login, project_identity
 
 MAX_BODY = 1048576
 LOGGER = logging.getLogger('course.integration')
@@ -73,7 +73,7 @@ class Gateway:
         if path == '/auth/login':
             if not isinstance(body, dict) or body.get('systems') != [self.system]:
                 return 403, {'code': 'APPLICATION_ACCESS_DENIED'}
-            return self.upstream(path, method, token, body)
+            return guard_course_login(self.upstream, body, self.store.binding_matches)
         if path == '/auth/logout':
             return self.upstream(path, method, token, body)
         status, identity = self.upstream('/auth/me', token=token)

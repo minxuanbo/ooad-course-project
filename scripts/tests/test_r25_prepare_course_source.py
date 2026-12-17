@@ -14,6 +14,31 @@ import prepare_course_source
 
 
 class R25PrepareCourseSourceTest(unittest.TestCase):
+    def test_tc_r25_gateway_revokes_token_on_mismatched_subject(self):
+        """拒绝分支回收本次新令牌，核对成功时才交给调用方。"""
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+        from integrations.course.local_identity_gateway import guard_course_login
+
+        revoked = []
+
+        def upstream(path, method='GET', token=None, body=None):
+            if path == '/auth/login':
+                return 200, {'accessToken': 'fixture'}
+            if path == '/auth/logout':
+                revoked.append(token)
+                return 204, None
+            return 200, {'subject': '18', 'system': 'course'}
+
+        request = {'username': 'staff', 'systems': ['course']}
+        status, result = guard_course_login(upstream, request, lambda account, subject: subject == '17')
+        self.assertEqual(403, status)
+        self.assertNotIn('accessToken', result)
+        self.assertEqual(['Bearer fixture'], revoked)
+        status, result = guard_course_login(upstream, request, lambda account, subject: subject == '18')
+        self.assertEqual(200, status)
+        self.assertEqual('fixture', result['accessToken'])
+        self.assertEqual(['Bearer fixture'], revoked)
+
     def test_tc_r25_ignores_legacy_patches_inside_linked_worktree(self):
         """交付仓库即使保留旧补丁，导出的源码也必须与老师提交相同。"""
         with tempfile.TemporaryDirectory(prefix='r25-prepare-') as temporary, ExitStack() as cleanup:

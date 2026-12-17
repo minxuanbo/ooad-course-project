@@ -28,6 +28,7 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-resource-test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R41InheritedExternalIdentityHttpTest extends ExternalIdentityContractFixture {
+  private static final String AUTHORITIES = "/auth/api-permissions";
   /** 命令只在 RBAC 配置权限层次，课程身份号和业务档案接口仍由应用使用。 */
   @Test
   @DisplayName("TC-R41 继承课程 LOGIN 和 API，仅导出直接持有的角色身份")
@@ -59,7 +60,7 @@ class R41InheritedExternalIdentityHttpTest extends ExternalIdentityContractFixtu
     assertTrue(identity.path("permissionApis").has("TC"));
     assertEquals(
         List.of("TC", "TCM", "TD", "TE"),
-        request("/auth/api-permissions", HttpMethod.GET, token, null, 200)
+        request(AUTHORITIES, HttpMethod.GET, token, null, 200)
             .path("operationIds").valueStream().map(JsonNode::asText).toList());
     assertTrue(
         request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());

@@ -44,6 +44,8 @@ class CourseLoginProbe:
                 self.login(33, role, 404, 'LOGIN_ACCOUNT_NOT_FOUND')
         finally:
             self.logout(token)
+        self.login(14, 'teacher', 403)
+        self.login(16, 'student', 403)
         self.login(18, 'student', 404, 'LOGIN_ACCOUNT_NOT_FOUND')
         self.login(19, 'teacher', 404, 'LOGIN_ACCOUNT_NOT_FOUND')
         self.login(18, 'admin', 400)

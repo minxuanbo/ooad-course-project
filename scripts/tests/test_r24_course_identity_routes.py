@@ -33,7 +33,7 @@ class R24IdentityForwardingTest(unittest.TestCase):
                 elif self.path == '/auth/api-permissions':
                     body = {'operationIds': []}
                 elif self.path.startswith('/auth/api-permissions/'):
-                    body = {'operationId': 'createTerm', 'allowed': False}
+                    body = {'operationId': 'TC', 'allowed': False}
                 raw = json.dumps(body).encode()
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
@@ -67,7 +67,7 @@ class R24IdentityForwardingTest(unittest.TestCase):
                     except URLError:
                         time.sleep(0.02)
                 for path in ['/auth/departments?page=2', '/auth/departments/1/users?page=2',
-                             '/auth/api-permissions', '/auth/api-permissions/createTerm']:
+                             '/auth/api-permissions', '/auth/api-permissions/TC']:
                     request = Request('http://127.0.0.1:' + str(port) + path,
                                       headers={'Authorization': 'Bearer test-identity'})
                     with urlopen(request, timeout=3) as response:

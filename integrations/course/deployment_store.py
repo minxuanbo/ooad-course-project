@@ -17,6 +17,14 @@ class MysqlAuditStore:
         self.audit_connection = audit_connection
         self.course_connection = course_connection
 
+    def binding_matches(self, account, subject):
+        """同一快照查找工号和学号，阻止将已有非空档案改绑给其他主体。"""
+        with closing(self.course_connection()) as connection, connection.cursor() as cursor:
+            cursor.execute(
+                'SELECT user_id FROM teacher WHERE deleted_at IS NULL AND employee_no=%s '
+                'UNION ALL SELECT user_id FROM student WHERE student_no=%s', (account, account))
+            return all(row['user_id'] in (None, '', subject) for row in cursor.fetchall())
+
     def ping(self):
         """检查持久审计表已按首次SQL准备，不在产品启动时自动建表。"""
         with closing(self.audit_connection()) as connection, connection.cursor() as cursor:

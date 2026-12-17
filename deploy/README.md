@@ -26,7 +26,7 @@
 
 老师来源固定 `64ef8e8176729e7110f42c532095c1172f90e4ff`。准备脚本只导出原版，课程前后端及其依赖、迁移文件保持原样。新版课程需要独立可达的 Redis。
 
-[deployment_gateway.py](../integrations/course/deployment_gateway.py)由Waitress运行，身份八项实时访问真实RBAC、校验配置短码所需路由全集、不缓存授权。业务审计两项独立写course_audit；course_context账号只读课程归属。审计不是RBAC八项身份协议的一部分，也不写RBAC鉴权日志。读取仍要求AV全局权限，未扩展普通教师的对象日志范围。PyMySQL包含RSA依赖以支持MySQL8.4首次caching_sha2_password认证；不依赖认证缓存。
+[deployment_gateway.py](../integrations/course/deployment_gateway.py)由Waitress运行，身份九项实时访问真实RBAC、校验配置短码所需路由全集、不缓存授权。业务审计两项独立写course_audit；course_context账号只读课程归属。审计不是RBAC九项身份协议的一部分，也不写RBAC鉴权日志。读取仍要求AV全局权限，未扩展普通教师的对象日志范围。PyMySQL包含RSA依赖以支持MySQL8.4首次caching_sha2_password认证；不依赖认证缓存。
 
 接入服务`/healthz`检查审计数据库连通性及`RBAC_HEALTH_BASE_URL`指定的内网`/actuator/health`。运维探测不调用身份接口，避免无令牌的健康检查反复产生匿名401鉴权日志；未配置探针、依赖异常或健康状态非UP均返回503。业务身份和权限请求仍逐次访问RBAC并正常留痕。
 

@@ -36,7 +36,7 @@ ER图应使用标准符号并只表达核心对象。User、Role、Permission及
 
 课堂补充图片进一步要求人员调动、部门范围授权、菜单/按钮与API关联、REST路径、分页搜索，以及声明式事务、JPA、AOP和真实CloneFactory。“针对用户的权限”采用选人后授撤角色与验证实际访问变化实现，不增加直接用户授权模型。
 
-当前接入副本采用八项身份操作，参考[Apifox共享文档](https://s.apifox.cn/775094d6-9f5f-4b75-9600-2332c43948d3)，业务审计另属独立分组。课程对象权限以老师生产实现为界，文档声明但未实现的Controller列入[接入限制](../course-integration.md#6-老师业务的已知限制)。
+当前接入副本采用九项身份操作，参考[Apifox共享文档](https://s.apifox.cn/775094d6-9f5f-4b75-9600-2332c43948d3)，业务审计另属独立分组。课程对象权限以老师生产实现为界，本次核对边界见[验证范围](../course-integration.md#6-验证范围)。
 
 服务器部署参考老师course-project-mgt/deploy；CPU监控参考用户指定的spring-fundamentals/4. SpringAOP/conf/prometheus及conf/docker。具体来源快照、2秒公式与配置覆盖关系见[监控设计](../../deploy/monitoring.md)。
 

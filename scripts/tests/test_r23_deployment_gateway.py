@@ -35,6 +35,8 @@ class R23GatewayTest(GatewayFixture, unittest.TestCase):
         self.assertTrue(self.request(path + '/TCM')['body']['allowed'])
         self.assertEqual(404, self.request(path + '/')['status'])
         self.assertEqual(404, self.request(path, 'POST')['status'])
+        self.assertEqual(404, self.request(path + '/createTerm')['status'])
+        self.assertEqual(404, self.request(path + '/IDR')['status'])
         payload['operationIds'] = None
         self.assertEqual(503, self.request(path)['status'])
         self.failure = True

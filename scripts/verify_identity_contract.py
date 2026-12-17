@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""R32本地真实HTTP验收：八项身份协议、JWT、当前映射与转接，报告不保存秘密。"""
+"""R32本地真实HTTP验收：九项身份协议、JWT、当前映射与转接，报告不保存秘密。"""
 import argparse
 import base64
 import json
@@ -55,13 +55,15 @@ def run(args):
         q('管理受众不能冒充外部身份', args.rbac, '/auth/me', 401, token=management)
 
         for path in ['/auth/me', '/auth/permissions/IDR', '/auth/departments',
-                     f'/auth/departments/{root_id}/users', '/auth/api-permissions/createTerm',
+                     f'/auth/departments/{root_id}/users', '/auth/api-permissions', '/auth/api-permissions/TC',
                      f'/auth/users/{admin_id}']:
             q('匿名身份接口拒绝', args.rbac, path, 401)
         q('匿名退出拒绝', args.rbac, '/auth/logout', 401, 'POST')
         q('管理令牌不能从外部退出', args.rbac, '/auth/logout', 401, 'POST', management)
         q('错误受众退出不影响管理会话', args.rbac, '/api/me', 200, token=management)
 
+        catalog = json.loads((Path(__file__).resolve().parents[1] / 'integrations/course/catalog.json')
+                             .read_text(encoding='utf-8'))
         for base in [args.rbac, args.gateway]:
             token = admin if base == args.rbac else login('admin', base)
             current = q('当前应用身份', base, '/auth/me', 200, token=token)
@@ -77,10 +79,15 @@ def run(args):
             assert all(set(row) == {'userId', 'no', 'name', 'departmentId', 'departmentName'} for row in people['items'])
             person = q('字符串身份最小查询', base, f'/auth/users/{admin_id}', 200, token=token)
             assert set(person) == {'userId', 'no', 'name'}
-            assert q('API全局权限允许', base, '/auth/api-permissions/createTerm', 200, token=token) == {
-                'operationId': 'createTerm', 'allowed': True}
-            assert q('身份目录operationId可查询', base, '/auth/api-permissions/listIdentityDepartments', 200,
-                     token=token)['allowed']
+            codes = q('全局权限集合', base, '/auth/api-permissions', 200, token=token)['operationIds']
+            assert 'TC' in codes and 'MTR' not in codes and 'LOGIN' not in codes
+            assert q('API全局权限允许', base, '/auth/api-permissions/TC', 200, token=token) == {
+                'operationId': 'TC', 'allowed': True}
+            if base == args.gateway:
+                assert set(codes) == set(catalog['authorities'])
+                q('课程端拒绝旧操作名', base, '/auth/api-permissions/createTerm', 404, token=token)
+            else:
+                assert q('旧操作仍可查询', base, '/auth/api-permissions/createTerm', 200, token=token)['allowed']
             assert q('未知操作拒绝', base, '/auth/api-permissions/noSuchOperation', 404,
                      token=token)['code'] == 'API_OPERATION_NOT_FOUND'
             assert q('未知字符串身份404', base, '/auth/users/sso-not-present', 404,

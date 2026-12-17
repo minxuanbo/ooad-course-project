@@ -49,6 +49,9 @@ class R23ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     assertAuthorities(token, List.of("TC", "TCM", "TD", "TE"));
     jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=104");
     assertAuthorities(token, List.of("TC", "TD", "TE"));
+    jdbc.update(
+        "UPDATE api_operations SET operation_id='TE',requires_permission=0"
+            + " WHERE system_id=2 AND operation_id='createTerm'");
     jdbc.update("UPDATE permissions SET enabled=0 WHERE id=104");
     assertAuthorities(token, List.of("TC", "TD"));
     request(ROLE_PERMISSIONS, HttpMethod.PUT, admin, Map.of("ids", List.of(100L)), 200);

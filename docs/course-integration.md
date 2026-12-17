@@ -35,14 +35,14 @@ RBAC实现9项统一身份鉴权，清单和字段见[OpenAPI](../api/openapi.ya
 
 ### 课程统一登录与工作区
 
-教师和学生在课程页面选端。课程 `POST /login` 按工号或学号先查本地档案，缺档案返回 404。随后以凭据和单个应用编码调用 RBAC，按统一主体核实本地绑定。登录资格来自任意有效角色或其父链。课程登录参数 `role` 表示入口，RBAC 不校验是否持有同名角色。两类档案都存在时分别登录，缺档案不影响 RBAC 自身对该应用的准入判断。
+教师和学生在课程页面选端。课程 `POST /login` 按工号或学号先查本地档案，缺档案返回 404。随后以凭据和单个应用编码调用 RBAC。课程接入网关在返回令牌前按相同工号或学号只读核对已有非空主体。与认证主体不一致时撤销新令牌并返回 403，避免原版课程在后续步骤覆盖既有绑定。统一认证请求不含入口类型，故同号师生档案必须属于同一主体。该检查与课程自身写入分属独立事务，不能防止核对后发生的并发改绑。本机网关需配置 --mysql-config 指向课程只读账号。登录资格来自任意有效角色或其父链。课程登录参数 `role` 表示入口，RBAC 不校验是否持有同名角色。两类档案都存在时分别登录，缺档案不影响 RBAC 自身对该应用的准入判断。
 
 | 课程调用 | 接入处理与结果 |
 | --- | --- |
 | POST /auth/login、POST /auth/logout | 校验唯一课程受众后签发身份令牌。退出 204，旧令牌后续查询 401。 |
 | GET /auth/me、GET /auth/permissions/{permission} | 返回 subject、roles、permissions，按配置核对必要路由。页面使用 4 个菜单和 12 个按钮码。 |
 | GET /auth/api-permissions | 教师登录读取 `operationIds`。接入层按 AuthorityCodes 的 17 个全局码和完整路由取交集，排除 LOGIN、组织目录 IDR/IDU 和 UI 码。无授权返回空数组。格式错误或连接失败时拒绝，不能据此签发全局权限。 |
-| GET /auth/api-permissions/{operationId} | 参数为权限码，例如 CV。回显 operationId 与布尔 allowed。课程客户端核对回显值。原操作目录仍可按操作名查询，但不进入集合。 |
+| GET /auth/api-permissions/{operationId} | 参数为权限码，例如 CV。回显 operationId 与布尔 allowed。课程客户端核对回显值。课程网关对目录外名称返回 404。通用 RBAC 保留旧操作查询。 |
 | GET /auth/departments、GET /auth/departments/{departmentId}/users、GET /auth/users/{userId} | 分别核对目录、直属员工和最小身份的实际路由。分页从 1 开始。无权 403，授权后目标不存在 404。 |
 | POST /auth/audit-logs、GET /auth/audit-logs | 由独立网关按已认证主体写入和按 AV 查询课程审计，课程对象过滤归课程系统。 |
 
