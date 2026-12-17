@@ -1,11 +1,26 @@
 #!/usr/bin/env python3
 """发布前校验非秘密配置、资源入口和文件引用；不连接Docker或服务器。"""
 import argparse
+from ipaddress import IPv4Address, IPv4Network
 import os
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
 import yaml
+
+
+def valid_redis_host(host):
+    """字面 IPv4 限于私网。DNS 的解析与可达性留给发布网络核查。"""
+    if re.fullmatch(r'[0-9.]+', host):
+        try:
+            address = IPv4Address(host)
+        except ValueError:
+            return False
+        return any(address in IPv4Network(block) for block in
+                   ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
+    return (host != 'localhost' and len(host) <= 253 and
+            all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label)
+                for label in host.split('.')))
 
 
 def validate_runtime(settings):
@@ -15,17 +30,21 @@ def validate_runtime(settings):
                          ('COURSE_BACKEND_STRATEGY', common)]:
         if settings.get(key, 'ddd') not in choices:
             raise ValueError('INVALID_' + key)
+    endpoints = set()
     for prefix, default in [('REDIS_', 'redis'), ('COURSE_REDIS_', 'course-redis')]:
-        host = settings.get(prefix + 'HOST', default)
-        if (not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]*', host)
-                or host.lower().rstrip('.') in {'localhost', '0.0.0.0'} or host.startswith('127.')):
+        host = settings.get(prefix + 'HOST', default).lower().removesuffix('.')
+        if not valid_redis_host(host):
             raise ValueError('INVALID_' + prefix + 'HOST')
         port = settings.get(prefix + 'PORT', '6379')
         if not re.fullmatch(r'[0-9]{1,5}', port) or not 1 <= int(port) <= 65535:
             raise ValueError('INVALID_' + prefix + 'PORT')
+        endpoints.add((host, int(port)))
+    if len(endpoints) != 2:
+        raise ValueError('SHARED_REDIS_ENDPOINT')
     if settings.get('APP_CACHE_ENABLED', 'false') not in ('true', 'false'):
         raise ValueError('INVALID_APP_CACHE_ENABLED')
-    if not re.fullmatch(r'[1-9][0-9]*', settings.get('APP_CACHE_TTL_SECONDS', '60')):
+    ttl = settings.get('APP_CACHE_TTL_SECONDS', '60')
+    if not re.fullmatch(r'[1-9][0-9]{0,18}', ttl) or int(ttl) > (2**63 - 1) // 1000:
         raise ValueError('INVALID_APP_CACHE_TTL_SECONDS')
     if not re.fullmatch(r'[A-Za-z0-9_-]+', settings.get('APP_CACHE_NAMESPACE', 'rbac')):
         raise ValueError('INVALID_APP_CACHE_NAMESPACE')

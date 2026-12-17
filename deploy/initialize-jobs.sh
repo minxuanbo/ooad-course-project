@@ -39,7 +39,7 @@ else
   docker service create "${common[@]}" "${protection[@]}" \
     --env "APP_BACKEND_STRATEGY=${RBAC_BACKEND_STRATEGY:-ddd}" \
     --env 'RBAC_CORE_DB_URL=jdbc:mysql://tasks.mysql:3306/rbac_core?connectionTimeZone=UTC&allowPublicKeyRetrieval=true&useSSL=false' \
-    --env RBAC_CORE_DB_USER=rbac --env RBAC_CORE_SOURCE_DIR=/sources \
+    --env APP_FULLPOWER_REACTIVE_ENABLED=false --env RBAC_CORE_DB_USER=rbac --env RBAC_CORE_SOURCE_DIR=/sources \
     --env SPRING_CONFIG_IMPORT=configtree:/run/secrets/ \
     --env 'JAVA_TOOL_OPTIONS=-Xms64m -Xmx384m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -Xss512k -XX:+ExitOnOutOfMemoryError' \
     --secret "source=${SECRET_PREFIX}_rbac_db_password,target=spring.datasource.password" \

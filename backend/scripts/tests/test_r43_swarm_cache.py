@@ -42,6 +42,7 @@ class R43SwarmCacheTest(unittest.TestCase):
             with self.subTest(strategy=strategy):
                 services = self.render(RBAC_BACKEND_STRATEGY=strategy, COURSE_BACKEND_STRATEGY='fullpower',
                                        REDIS_HOST='rbac-cache', COURSE_REDIS_HOST='course-cache',
+                                       REDIS_PORT='6380', COURSE_REDIS_PORT='6381',
                                        APP_CACHE_ENABLED='true')
                 self.assertIsInstance(services, dict)
                 for name, expected, host in (('rbac', strategy, 'rbac-cache'),
@@ -50,6 +51,7 @@ class R43SwarmCacheTest(unittest.TestCase):
                     env = backend['environment']
                     self.assertEqual(expected, env['APP_BACKEND_STRATEGY'])
                     self.assertEqual(host, env['REDIS_HOST'])
+                    self.assertEqual('6380' if name == 'rbac' else '6381', env['REDIS_PORT'])
                     self.assertNotIn('REDIS_PASSWORD', env)
                     secrets = {s['target']: s['source'] for s in backend['secrets']}
                     self.assertEqual(name + '_redis_password', secrets['spring.data.redis.password'])
@@ -59,9 +61,17 @@ class R43SwarmCacheTest(unittest.TestCase):
         """非法策略、地址、端口和过期时间必须在渲染前拒绝。"""
         for key, value in (('COURSE_BACKEND_STRATEGY', 'functional'), ('RBAC_BACKEND_STRATEGY', 'mixed'),
                            ('REDIS_HOST', '127.0.0.1'), ('COURSE_REDIS_PORT', '65536'),
+                           ('REDIS_HOST', 'bad..name'), ('REDIS_HOST', '8.8.8.8'),
+                           ('APP_CACHE_TTL_SECONDS', '9223372036854775808'),
                            ('REDIS_PORT', '0'), ('APP_CACHE_ENABLED', 'yes'),
                            ('APP_CACHE_TTL_SECONDS', '0'), ('APP_CACHE_NAMESPACE', 'bad*')):
             with self.subTest(key=key):
                 result = self.render(**{key: value})
                 self.assertIsInstance(result, str)
                 self.assertIn('INVALID_' + key, result)
+
+    def test_r43_rejects_shared_endpoint(self):
+        """大小写及 DNS 尾点不应掩盖同一实例。"""
+        self.assertIn('SHARED_REDIS_ENDPOINT', self.render(REDIS_HOST='COURSE-REDIS.'))
+        services = self.render(REDIS_HOST='course-redis', REDIS_PORT='6380')
+        self.assertIsInstance(services, dict)
