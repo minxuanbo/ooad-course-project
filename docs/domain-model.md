@@ -1,6 +1,6 @@
 # 领域模型与业务规则
 
-本文表达RBAC统一业务概念及DDD领域边界。structured与DDD在同一工程内独立实现业务规则；装配、仓储及用例切片见[后端设计](backend-design.md)。领域仓储仅使用领域模型输入输出，不复用公共Command/Result。需求依据为[需求说明](requirements.md)，既有Chen ER见[数据库设计](database-design.md)。
+本文说明 RBAC 的业务概念及 DDD 和 FullPower 的领域边界。Structured、DDD、FullPower 和 Functional 在同一工程内独立实现业务规则；装配、仓储及用例切片见[后端设计](backend-design.md)。领域仓储仅使用领域模型输入输出，不复用公共Command/Result。需求依据为[需求说明](requirements.md)，既有Chen ER见[数据库设计](database-design.md)。
 
 ## 1. 统一业务模型
 

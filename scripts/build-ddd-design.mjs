@@ -7,12 +7,18 @@ import { svg, text, box, edge, assertGeometry, output, contactSheet } from './um
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const directory = resolve(root, 'docs/design')
 const design = JSON.parse(readFileSync(resolve(directory, 'ddd-diagrams.json'), 'utf8'))
+if (design.coverage.scenarioCount !== design.scenarios.length ||
+    design.coverage.classDiagramPairs !== design.entries.length + 1) {
+  throw Error('图集计数与场景或模块不一致')
+}
 if (design.status !== 'IMPLEMENTED') throw Error('图件必须与当前双策略源码同步')
 const javaRoot = resolve(root, 'backend/src/main/java/com/municipal/rbaccore')
+// 仅核对本脚本绘制的两套实现，避免同名满血模型或函数式类型掩盖缺失的源码。
 const javaFiles = readdirSync(javaRoot, { recursive: true })
+  .filter(name => !name.split(/[\\/]/).some(part => ['functional', 'fullpower'].includes(part)))
 function requireJava(type) {
   const simple = type.includes('.') ? type.slice(0, type.indexOf('.')) : type
-  const file = javaFiles.find((name) => (simple !== 'ApplicationAuthorities' || name.includes('ddd')) && name.split(/[\\/]/).at(-1) === `${simple}.java`)
+  const file = javaFiles.find((name) => name.split(/[\\/]/).at(-1) === `${simple}.java`)
   if (!file) throw Error(`缺少图件对应的Java类型：${type}`)
   return readFileSync(resolve(javaRoot, file), 'utf8')
 }
@@ -32,8 +38,22 @@ const backendPath=resolve(root,'docs/backend-design.md')
 const backend=readFileSync(backendPath,'utf8')
 const start='<!-- GENERATED: backend-coverage -->',end='<!-- END: backend-coverage -->'
 if(!backend.includes(start)||!backend.includes(end))throw Error('缺少覆盖表生成边界')
+// 同一标识可在类图和差异图中出现，索引优先跳转到后面的具体调用片段。
+const headings = new Map(
+  [...backend.matchAll(/^#{4,5} (.+)（([a-z-]+)）$/gm)].map(([, title, id]) => [id, title]),
+)
+function fragmentLinks(fragments) {
+  return fragments.split(' / ').map(fragment => {
+    const id = fragment.replace('（类图）', '')
+    if (!/^[a-z-]+$/.test(id)) return fragment
+    const title = headings.get(id)
+    if (!title) throw Error('覆盖表缺少对应图件标题：' + id)
+    const anchor = title.toLowerCase().replaceAll(' ', '-') + id
+    return '[' + title + '](#' + anchor + ')'
+  }).join(' / ')
+}
 const rows=['| HTTP操作 | 用例方法 | 差异图或省略理由 | 核对结论 |','| --- | --- | --- | --- |',
-  ...design.coverage.http.map(x=>`| \`${x.method} ${x.path}\` | \`${x.useCase}\` | ${x.fragments} | ${x.reason} |`)]
+  ...design.coverage.http.map(x=>`| \`${x.method} ${x.path}\` | \`${x.useCase}\` | ${fragmentLinks(x.fragments)} | ${x.reason} |`)]
 writeFileSync(backendPath,backend.slice(0,backend.indexOf(start))+start+'\n'+rows.join('\n')+'\n'+backend.slice(backend.indexOf(end)))
 async function emit(name, document) {
   await output(directory, name, document)
@@ -648,7 +668,32 @@ for (const item of design.entries) {
 }
 
 // 每次调用有独立接收执行条；只画成功差异片段，共同前置/后置与异常翻译不重复。
+// 执行条宽 14，递归调用叠放半条宽度。消息只在执行条边缘落笔。
+const halfBar = 7
+function messageMethod(label) {
+  return label.match(/(?:^|=\s*)([A-Za-z_]\w*)\(/)?.[1]
+}
+
+function decisionMethods(view) {
+  return view.calls.slice(1).map(([, , label]) => messageMethod(label))
+}
+
+// 忽略类型名、变量名和参数拼写，比较调用方向、参与者复用、创建和分支范围。
+function interactionShape(view) {
+  const order = new Map([[1, 0]])
+  function index(id) {
+    if (!order.has(id)) order.set(id, order.size)
+    return order.get(id)
+  }
+  const calls = view.calls.slice(1).map(([from, to, , kind]) => [index(from), index(to), kind])
+  const frames = ['loops', 'opts', 'alts'].map(key =>
+    (view[key] ?? []).map(({first, last, elseFirst, elseLast}) => [first, last, elseFirst, elseLast]))
+  return JSON.stringify([calls, frames])
+}
+
 for (const scenario of design.scenarios) {
+  if (interactionShape(scenario.structured) === interactionShape(scenario.ddd))
+    throw Error('协作次序相同，应改用文字比较：' + scenario.id)
   const source = readFileSync(
     resolve(root, 'backend/src/main/java/com/municipal/rbaccore', scenario.source),
     'utf8',
@@ -667,11 +712,11 @@ for (const scenario of design.scenarios) {
         throw Error(`生命线命名错误或没有消息：${scenario.id}/${names[i]}`)
     }
     const createdAt = new Map()
-    for (let i = 1; i < data.calls.length; i++) {
+    for (let i = 0; i < data.calls.length; i++) {
       const [, receiver, label, kind] = data.calls[i]
       const type=names[receiver].split(':').at(-1).trim()
       const java=requireJava(type)
-      const method=label.match(/(?:^|=\s*)([A-Za-z_]\w*)\(/)?.[1]
+      const method = messageMethod(label)
       if(!method)throw Error('消息缺少真实方法：'+scenario.id+'/'+label)
       if (kind === 'create') {
         if (method !== type.split('.').at(-1) || !java.includes(method + '(') ||
@@ -692,17 +737,21 @@ for (const scenario of design.scenarios) {
       if (isStatic !== Boolean(data.meta?.includes(receiver)))
         throw Error(`静态调用与MetaClass不一致：${scenario.id}/${type}.${method}`)
     }
-    const other=scenario[variant==='ddd'?'structured':'ddd']
-    const messages=data.calls.slice(1).map(c=>c[2].replace(/^.*?=\s*/,''))
-    const otherMessages=new Set(other.calls.slice(1).map(c=>c[2].replace(/^.*?=\s*/,'')))
-    if(messages.length&&messages.every(x=>otherMessages.has(x)))
-      throw Error('两套图只有改名而无实际调用差异：'+scenario.id)
+    const other = scenario[variant === 'ddd' ? 'structured' : 'ddd']
+    if (!data.focus || data.focus === other.focus || !decisionMethods(data).includes(data.decision)
+        || decisionMethods(other).includes(data.decision)) {
+      throw Error('缺少可定位的独有决策或协作：' + scenario.id + '/' + variant)
+    }
     const centers = names.map((_, i) => 110 + i * 480)
     const width = Math.max(centers.at(-1) + 210, data.notes?.length ? centers[1] + 760 : 0)
     const y = (i) => 245 + i * 170
     const finalMessage = y(data.calls.length - 1)
-    const loopBottom = (loop) => y(loop.last) + ((data.opts || []).some((opt) =>
-      opt.first >= loop.first && opt.last === loop.last) ? 100 : 85)
+    const loops = data.loops ?? []
+    const loopBottom = loop => {
+      const nestedOpt = data.opts?.some(opt => opt.first >= loop.first && opt.last === loop.last)
+      const inner = loops.filter(other => other.first > loop.first && other.last === loop.last)
+      return Math.max(y(loop.last) + (nestedOpt ? 100 : 85), ...inner.map(child => loopBottom(child) + 12))
+    }
     const notesTop = Math.max(finalMessage + 90,
       ...(data.loops || []).map((loop) => loopBottom(loop) + 20),
       ...(data.opts || []).map((opt) => y(opt.last) + 100),
@@ -719,16 +768,18 @@ for (const scenario of design.scenarios) {
       const createsObject = next?.[0] === to && next?.[3] === 'create'
       bars.push({
         who: to,
-        x: centers[to] + (from === to ? 19 : 0),
+        x: centers[to] + (from === to ? halfBar : 0),
         top: y(i),
         bottom: y(createsObject ? i + 1 : i) + 60,
         nested: from === to,
       })
     }
     let body = ''
-    for (const loop of data.loops || []) {
+    for (const loop of loops) {
+      const parents = loops.filter(other => other.first < loop.first && other.last >= loop.last)
+      const left = 25 + 10 * parents.length
       const nestedOpt = (data.opts || []).some((opt) => opt.first === loop.first && opt.last <= loop.last)
-      const top = y(loop.first) - (nestedOpt ? 95 : 65),
+      const top = y(loop.first) - (nestedOpt ? 105 : 65),
         bottom = loopBottom(loop)
       for (const b of bars.filter(
         (b) =>
@@ -739,7 +790,7 @@ for (const scenario of design.scenarios) {
       )) {
         if (b.top <= top || b.bottom >= bottom) throw Error('loop未完整包含接收执行条')
       }
-      body += `<rect x="25" y="${top}" width="${width - 50}" height="${bottom - top}" fill="#f8fafc" stroke="#91a2b7"/><path d="M25,${top + 30}h70v-30" fill="none" stroke="#91a2b7"/>${text(35, top + 22, 'loop', 16)}${text(centers[1] + 26, top + 22, loop.text, 16)}`
+      body += `<rect x="${left}" y="${top}" width="${width - 2 * left}" height="${bottom - top}" fill="#f8fafc" stroke="#91a2b7"/><path d="M${left},${top + 30}h70v-30" fill="none" stroke="#91a2b7"/>${text(left + 10, top + 22, 'loop', 16)}${text(centers[1] + 26, top + 22, loop.text, 16)}`
     }
     for (const opt of data.opts || []) {
       const top=y(opt.first)-70,bottom=y(opt.last)+80
@@ -762,7 +813,7 @@ for (const scenario of design.scenarios) {
     body += bars
       .map(
         (b) =>
-          `<rect x="${b.x - 7}" y="${b.top}" width="14" height="${b.bottom - b.top}" fill="white" stroke="#223046"/>`,
+          `<rect x="${b.x - halfBar}" y="${b.top}" width="${2 * halfBar}" height="${b.bottom - b.top}" fill="white" stroke="#223046"/>`,
       )
       .join('')
     for(const note of data.notes || []) {
@@ -775,7 +826,9 @@ for (const scenario of design.scenarios) {
     let callNumber = 0
     for (let i = 0; i < data.calls.length; i++) {
       const [from, to, label, kind] = data.calls[i]
-      if (design.sharedSequenceExcluded.some((word) => label.includes(word)))
+      // 维护者图仅以真实入口开始，不在其他用例重画共同的最终保护调用。
+      const guardEntry = scenario.id === 'maintenance' && i === 0 && label === 'retainOne()'
+      if (!guardEntry && design.sharedSequenceExcluded.some((word) => label.includes(word)))
         throw Error(`差异图含共同流程：${label}`)
       const receiver = bars.find((b) => b.who === to && b.top === y(i))
       const sender = bars.find(
@@ -783,20 +836,23 @@ for (const scenario of design.scenarios) {
       )
       if (kind === 'create' && sender) {
         const right = to > from
-        const x1 = sender.x + (right ? 7 : -7), x2 = centers[to] + (right ? -170 : 170)
+        const x1 = sender.x + (right ? halfBar : -halfBar), x2 = centers[to] + (right ? -170 : 170)
         body += `<path d="M${x1},${y(i)}H${x2}" stroke="#223046" stroke-dasharray="8 5" marker-end="url(#open)"/>${text(Math.min(x1, x2) + 12, y(i) - 14, '«create» ' + label, 18, 'start', Math.abs(x2 - x1) - 24)}`
         continue
       }
       if (!receiver || !sender) throw Error(`调用未吸附执行条：${scenario.id}/${label}`)
       callNumber++
       if (from === to) {
-        const left = receiver.x + 7,
-          start = sender.x + 7
-        body += `<path d="M${start},${y(i) - 22}h65V${y(i)}H${left}" fill="none" stroke="#223046" marker-end="url(#filled)"/>${text(start + 78, y(i) - 8, callNumber + ' ' + label, 17, 'start', width - start - 110)}`
+        const start = sender.x + halfBar
+        const tip = receiver.x + halfBar
+        if (receiver.x - halfBar !== sender.x || receiver.top - 22 <= sender.top ||
+            receiver.bottom >= sender.bottom || !receiver.nested)
+          throw Error('自调用须叠放在主执行条上，且完全位于调用期间：' + scenario.id)
+        body += `<path d="M${start},${y(i) - 22}h65V${receiver.top}H${tip}" fill="none" stroke="#223046" marker-end="url(#filled)"/>${text(start + 78, y(i) - 8, callNumber + ' ' + label, 17, 'start', width - start - 110)}`
       } else {
         const right = to > from
-        const x1 = sender.x + (right ? 7 : -7),
-          x2 = receiver.x + (right ? -7 : 7)
+        const x1 = sender.x + (right ? halfBar : -halfBar),
+          x2 = receiver.x + (right ? -halfBar : halfBar)
         body += `<path d="M${x1},${y(i)}H${x2}" stroke="#223046" marker-end="url(#filled)"/>${text(Math.min(x1, x2) + 12, y(i) - 14, callNumber + ' ' + label, 18, 'start', Math.abs(x2 - x1) - 24)}`
       }
     }
@@ -806,7 +862,7 @@ for (const scenario of design.scenarios) {
         width,
         end + 70,
         scenario.title + ' · ' + (variant === 'ddd' ? 'DDD差异' : 'Structured差异'),
-        '仅成功差异片段；共同HTTP/身份/日志/锁后鉴权/K/提交均省略，不表示取消。赋值调用不重复画回复；异常约定见正文。',
+        data.focus + '。',
         body,
       ),
     )
