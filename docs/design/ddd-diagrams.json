@@ -1,6 +1,6 @@
 {
   "status": "IMPLEMENTED",
-  "baseline": "Structured 与 DDD 的包、类和差异协作。四策略对照见后端设计。",
+  "baseline": "Structured 与 DDD 的类图和差异协作。架构与四策略包图由 build-architecture-design.mjs 维护。",
   "entries": [
     {
       "id": "identity",
@@ -2232,62 +2232,67 @@
       "structured": {
         "lifelines": [
           "validator: StructuredConstraintValidator",
-          "rules: RoleConstraintJpaRepository",
-          "queries: ConstraintRelationQueries",
           "type: StructuredConstraintType"
         ],
         "calls": [
           [
             0,
             1,
-            "validateCurrent(…)"
+            "validateCurrent()"
+          ],
+          [
+            1,
+            1,
+            "subjects = readMemberships(relation, parents, closures)"
           ],
           [
             1,
             2,
-            "current = findAllByOrderByIdAsc()"
-          ],
-          [
-            1,
-            3,
-            "parents = roleParents()"
-          ],
-          [
-            1,
-            4,
             "permits(rule, memberIds)"
           ]
         ],
         "loops": [
           {
-            "first": 3,
-            "last": 3,
-            "text": "[各条规则及适用关系的主体]"
+            "first": 1,
+            "last": 2,
+            "text": "[每条规则]"
+          },
+          {
+            "first": 2,
+            "last": 2,
+            "text": "[该关系中的每个主体]"
           }
         ],
-        "decision": "roleParents",
-        "focus": "查询父边并逐个主体执行约束处理器"
+        "decision": "readMemberships",
+        "focus": "首次遇到一种关系时建立成员表，服务逐个主体调用规则处理器",
+        "opts": [
+          {
+            "first": 1,
+            "last": 1,
+            "text": "[首次检查该关系类型]"
+          }
+        ]
       },
       "ddd": {
         "lifelines": [
           "validator: DddConstraintValidator",
-          "rules: ConstraintRuleRepository",
           "facts: ConstraintMemberships"
         ],
         "calls": [
           [
             0,
             1,
-            "validateCurrent(…)"
+            "validateCurrent()"
           ],
           [
             1,
             2,
-            "configured = all()"
+            "ConstraintMemberships(…)",
+            "create"
           ],
           [
             1,
-            3,
+            2,
             "violation(rule, type)"
           ]
         ],
@@ -2299,7 +2304,7 @@
           }
         ],
         "decision": "violation",
-        "focus": "成员关系对象根据配置闭包查找违规主体"
+        "focus": "在规则循环前一次构造所需闭包，成员对象返回首个违规主体"
       }
     }
   ],

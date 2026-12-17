@@ -1,8 +1,6 @@
 {
   "status": "IMPLEMENTED",
   "generated": [
-    "package-structured-current",
-    "package-ddd-design",
     "class-structured-application-identity",
     "class-ddd-application-identity",
     "class-ddd-identity",

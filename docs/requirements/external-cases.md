@@ -15,6 +15,8 @@
 
 ## TC-R23 · 按实际 API 和操作标识鉴权
 
+对照[应用投影](../backend-design.md#通用应用角色与短码投影application-projection)检查多来源去重。RBAC 通用集合与课程网关过滤后的集合分开记录，课程的全局码清单见[接入说明](../course-integration.md)。
+
 | 用例 | 数据与操作 | 可核对结果 |
 | --- | --- | --- |
 | TC-R23-A | A 应用登记受控操作，账号拥有匹配方法和路径模板的有效映射。查询 `GET /auth/api-permissions/{operationId}`。 | 返回 200，带原 `operationId` 及 `allowed=true`。 |

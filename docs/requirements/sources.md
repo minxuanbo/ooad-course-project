@@ -74,7 +74,7 @@ ER图应使用标准符号并只表达核心对象。User、Role、Permission及
 
 ## 4. 参考源码
 
-2026-12-17 核对老师的课程工程 `64ef8e8` 和 Apifox 目录。新版统一身份鉴权共九项，另有两项独立审计。课程后端登录还会请求 `GET /auth/api-permissions`，从 `operationIds` 读取全局后端授权码。现行 RBAC 与接入网关只支持单项查询，差异跟踪见 [#113](https://github.com/minxuanbo/ooad-course-project/issues/113)。本版验证不证明新版课程已接通。
+2026-12-17 核对老师的课程工程 `64ef8e8` 和 Apifox 目录。新版统一身份鉴权共九项，另有两项独立审计。课程后端登录还会请求 `GET /auth/api-permissions`，从 `operationIds` 读取全局后端授权码。[接入适配 #113](https://github.com/minxuanbo/ooad-course-project/issues/113) 已补齐集合读取并保留单项查询。网关按课程全局码和完整路由过滤。适配范围见[课程接入](../course-integration.md)，实测版本见[验收记录](../testing-acceptance.md)。
 
 现行[准备脚本](../../scripts/prepare_course_source.py)校验课程提交 `64ef8e8176729e7110f42c532095c1172f90e4ff` 并导出原版。接口以老师 [Apifox](https://s.apifox.cn/775094d6-9f5f-4b75-9600-2332c43948d3)、该提交的 OpenAPI 和实际客户端为依据。课程对象范围留在课程工程。
 

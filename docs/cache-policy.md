@@ -1,14 +1,16 @@
 # 高频读缓存（Task 15 / R43）
 
+[总体结构图](backend-design.md#2-总体结构)中的 Redis 是可选的授权投影缓存。Functional 在副作用外壳访问缓存，纯决策不读 Redis。FullPower 的两个响应式身份 GET 另走响应式客户端。下文保留各次采样的实际策略，未采样的实现不套用同一收益。
+
 缓存默认关闭。开启前需使用完整的首次建库 SQL 建立版本表、初始行及全部相关触发器。使用早期结构的旧库继续保持关闭。`APP_CACHE_ENABLED=true` 时，四种策略把通过逐请求准入的身份与权限投影使用 AES-GCM 加密后写入 Redis。同步用例通过 Spring Cache，FullPower 的两个响应式身份入口使用 Reactive Redis，二者共用存储键、加密和 JSON 格式。密文认证绑定完整缓存键。新键段为 `protected`，旧版投影按原 TTL 自然过期。
 
 ## 入口与工作负载
 
 ### 业务调用量抽样
 
-在独立回环环境关闭 Redis 缓存，以当前 Vue、RBAC、课程后端和本机课程接入网关运行同一组虚构用户工作流。浏览器用系统管理员、部门经理各登录一次，依次查看总览、人员管理、部门管理和「我的权限」。课程端用教师、学生、课程管理员分别登录，读取本人档案，并分别打开任课列表与教学班、选课列表与里程碑、全局课程与鉴权日志等业务入口。采样脚本驱动真实管理页面和课程 HTTP 接口。 [R43 工作流](../frontend/e2e/r43-cache-workload.spec.mjs)
+在独立回环环境关闭 Redis 缓存，以采样版本的 Vue、RBAC、课程后端和本机课程接入网关运行同一组虚构用户工作流。浏览器用系统管理员、部门经理各登录一次，依次查看总览、人员管理、部门管理和「我的权限」。课程端用教师、学生、课程管理员分别登录，读取本人档案，并分别打开任课列表与教学班、选课列表与里程碑、全局课程与鉴权日志等业务入口。采样脚本驱动真实管理页面和课程 HTTP 接口。 [R43 工作流](../frontend/e2e/r43-cache-workload.spec.mjs)
 
-在 RBAC 后端记录成功的 GET，匿名探活、登录写请求及静态文件不入表。统计在 RBAC 侧完成。课程短码请求由接入网关读取 `/auth/me` 后判断，其流量记在 `/auth/me`。 [网关转发逻辑](../integrations/course/local_identity_gateway.py) · [正式网关对应逻辑](../integrations/course/deployment_gateway.py)
+在 RBAC 后端记录成功的 GET，匿名探活、登录写请求及静态文件不入表。统计在 RBAC 侧完成。采样版本的课程短码判断计入 `/auth/me`。新版课程登录还读取 `/auth/api-permissions` 集合，下表不包含该版本的重新采样。 [网关转发逻辑](../integrations/course/local_identity_gateway.py) · [正式网关对应逻辑](../integrations/course/deployment_gateway.py)
 
 | RBAC 实际收到的读路径 | Structured | DDD |
 | --- | ---: | ---: |
@@ -24,13 +26,13 @@
 | `/auth/api-permissions/{operationId}` | 0 | 0 |
 | **成功读取合计** | **44** | **44** |
 
-两套策略中，`/auth/me` 和 `/api/me` 合计占 75%。这是本机工作流的调用分布，生产流量、角色比例与操作密度可能不同。
+本次抽样的 Structured 和 DDD 中，`/auth/me` 和 `/api/me` 合计占 75%。这是本机工作流的调用分布，生产流量、角色比例与操作密度可能不同。
 
 ### 缓存选路与复用
 
 | 路径 | 选用依据及使用方式 | 缓存命名空间 |
 | --- | --- | --- |
-| `GET /api/me` | 管理端每次导航重复读取，暖读减少两策略的 SQL | `rbac-identity` |
+| `GET /api/me` | 管理端每次导航重复读取，暖读减少抽样两种实现的 SQL | `rbac-identity` |
 | `GET /auth/me` | 课程身份，以及课程业务请求经网关触发的逐次准入，均集中读取该投影 | `rbac-application-identity` |
 | `GET /api/me/permissions` | 两类管理工作流均读取的权限详情，冷读成本较高，暖读每次减少 6 至 8 条 SQL，作为补充优化 | `rbac-permissions` |
 | `GET /auth/permissions/{permission}` | 直接调用时复用已有外部身份投影，依据其中短码当次判断 | `rbac-application-identity` |
@@ -40,7 +42,7 @@
 
 ### 复跑调用量抽样
 
-1. 参照[课程本地联调](initialization.md#reproduction-6-课程系统本地联调)的补丁副本、组件端口和服务配置，启动独立回环服务。各策略分别准备两个空库，RBAC 执行完整首次建库 SQL，课程后端完成自身建表。跳过万人导入与正式课程接入，直接使用下面的虚构数据。设置 `UI_FIXTURE_PASSWORD` 为本次虚构账号的口令，从仓库根运行 `python scripts/course_integration_fixture.py --r25 --output-dir .local/r43-fixtures`，输出目录每次使用新路径，或者两套策略复用同一份已生成的夹具和口令。分别将两份 SQL 导入对应数据库。
+1. 参照[课程本地联调](initialization.md#reproduction-6-课程系统本地联调)的原版独立副本、组件端口和服务配置，启动独立回环服务。各策略分别准备两个空库，RBAC 执行完整首次建库 SQL，课程后端完成自身建表。跳过万人导入与正式课程接入，直接使用下面的虚构数据。设置 `UI_FIXTURE_PASSWORD` 为本次虚构账号的口令，从仓库根运行 `python scripts/course_integration_fixture.py --r25 --output-dir .local/r43-fixtures`，输出目录每次使用新路径，或者两套策略复用同一份已生成的夹具和口令。分别将两份 SQL 导入对应数据库。
 2. RBAC 进程设置 `APP_IDENTITY_ENABLED=true`、`APP_CACHE_ENABLED=false`，添加 Tomcat 参数 `--server.tomcat.accesslog.enabled=true`、`--server.tomcat.accesslog.rotate=false`、`--server.tomcat.accesslog.buffered=false`、`--server.tomcat.accesslog.pattern="%m %U %s"`。用 `server.tomcat.accesslog.directory` 指向本次独立日志目录。服务就绪后仅运行下面的工作流，切换策略时更换日志目录。
 3. 检查所有目标均指向本次回环服务。管理 Vue 的 API_TARGET 和课程接入网关的上游均指向本次 RBAC，课程后端的 IDENTITY_BASE_URL 指向本次接入网关。首次运行时在 `frontend` 目录安装 Playwright Chromium（`npx playwright install chromium`），再设置 `UI_ACCEPTANCE=1`、`UI_BASE_URL` 和 `R43_COURSE_BASE_URL` 为相应的 `http://127.0.0.1:<端口>`（管理 Vue 和课程后端），保留同一 `UI_FIXTURE_PASSWORD`，运行 `npm run test:e2e -- r43-cache-workload.spec.mjs`。该工作流只执行登录与读取，每套策略应有 5 项通过。
 4. 将 `$rbacAccessLog` 设为 RBAC 本次 access log 的路径后汇总。下例把外部门禁参数归为同一路径模板。

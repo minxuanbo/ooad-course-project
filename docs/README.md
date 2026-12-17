@@ -1,5 +1,7 @@
 # 项目文档
 
+先看[四层总体结构图](backend-design.md#2-总体结构)，再按[包依赖](backend-design.md#171-运行架构与包图)、[领域模型](backend-design.md#172-领域模型)和[同一 API 的四种实现](backend-design.md#173-同一-api-的四种实现)阅读。课程项目提供三种设计参照。RBAC 还实现了[函数式核心与事务外壳](backend-design.md#42-functional-的核心与副作用边界)。
+
 现行文档按职责维护，字段与报文以OpenAPI为准；版本、环境、成绩及限制集中在验收证据，历史成绩只对应当时源码。
 
 | 阅读目的 | 入口 |

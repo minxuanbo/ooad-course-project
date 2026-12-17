@@ -1,5 +1,7 @@
 # 市政公司统一权限管理系统
 
+[总体结构图](docs/backend-design.md#2-总体结构) · [四套实现对照](docs/backend-design.md#173-同一-api-的四种实现) · [授权约束入口](docs/frontend-design.md#授权约束) · [全部现行文档](docs/README.md)
+
 以组织树限定人员管理范围，统一管理用户、角色、菜单、按钮及 API 的授权。工号和手机号定位同一账号；实际有效授权决定操作能力，基础角色级别约束人员管理与授予范围。
 
 同一 Java 21 / Spring Boot / JPA 工程提供 Structured、DDD、Functional 和 FullPower 四套独立业务实现，共享 Vue 3 前端、HTTP 契约和 MySQL 结构。通过 `APP_BACKEND_STRATEGY=structured|ddd|functional|fullpower` 互斥选择，默认 structured；服务器两系统均运行 DDD。管理端与外部应用统一使用通过 Bearer 携带的 HS256 JWT，权限逐请求从数据库重算。

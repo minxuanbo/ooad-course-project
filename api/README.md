@@ -1,5 +1,7 @@
 # RBAC API文档
 
+四套实现共用本目录的 HTTP 契约。按方法和路径在[接口索引](../docs/backend-design.md#176-覆盖与省略矩阵)定位用例，再查看[页面与 API 对照](../docs/api-contract.md#api-map)。页面入口样式变化不改变 HTTP 契约。
+
 | 文件 | 职责 |
 | --- | --- |
 | [openapi.yaml](openapi.yaml) | OpenAPI3.1主文件；55 个操作、43 条路径、108 个 Schema |
