@@ -1,5 +1,7 @@
 # R25 课程登录与本地档案
 
+分开记录 RBAC 策略和课程策略。RBAC 可选 Functional，老师原版课程端没有该选项。用同一账号核对应用准入及本地档案匹配，不能从登录成功推断可以访问具体课程。
+
 使用[独立夹具](../../scripts/course_integration_fixture.py)和老师原版 `64ef8e8`。课程入口 `POST /login` 接收 `role`、`account`、`password`。校验顺序与 [RBAC 自身应用准入](authentication-cases.md)分开。
 
 | 编号 | 前置和操作 | 可观察结果 |

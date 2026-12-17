@@ -1,12 +1,12 @@
 # JaCoCo回归与报告
 
-报告记录测试JVM实际执行的代码，不是线上进程的运行覆盖率。测试使用独立可丢弃MySQL，不能把测试URL指向正式业务库；不重新初始化线上、不重启产品服务。最近双策略各331项及六项100%实测见[构造器映射验证](../docs/history/verification/release-evidence.md#login-prototype-constructor-mapping-20261124)，[最终报告](../docs/reports/jacoco/final-rbac/README.md)提供脱敏HTML、XML及摘要；历史报告副本按用户要求清理，原版本可由Git读取。
+报告记录测试JVM实际执行的代码，不是线上进程的运行覆盖率。测试使用独立可丢弃MySQL，不能把测试URL指向正式业务库；不重新初始化线上、不重启产品服务。历史版本双策略各331项及六项100%实测见[构造器映射验证](../docs/history/verification/release-evidence.md#login-prototype-constructor-mapping-20261124)，[最终报告](../docs/reports/jacoco/final-rbac/README.md)提供脱敏HTML、XML及摘要；历史报告副本按用户要求清理，原版本可由Git读取。
 
 ## 本机执行
 
 使用JDK21、Maven、真实CloneFactory0.0.2及MySQL8.4。按[后端回归与隔离](../backend/README.md#2-本地回归与隔离)配置六个专用数据库URL和测试账号，口令只放本机环境。保留三份原Excel；不要复制他人的.local或运行凭据。
 
-分别设置APP_BACKEND_STRATEGY为ddd和structured，执行：
+分别设置 `APP_BACKEND_STRATEGY` 为 `ddd`、`structured`、`functional` 和 `fullpower`，每次准备独立的数据库及 MongoDB 副本集。按[四策略复现](../backend/README.md#7-jacoco-跨策略复现)保留四份原始结果。以下以 DDD 为例。
 
 ```powershell
 $env:APP_BACKEND_STRATEGY='ddd'
@@ -15,14 +15,14 @@ mvn -B -ntp -f backend/pom.xml clean test jacoco:report
 
 每次成功后先将backend/target/site/jacoco整个目录、backend/target/jacoco.exec、测试计数以及编译class摘要复制到不同的私有输出目录，再清理构建并运行另一策略。不要只复制index.html，也不要让第二次clean覆盖唯一一份报告。测试失败或被杀死时保留诊断日志，不能将部分exec算作完整回归。
 
-单策略报告包含整个生产代码分母，也就包含未启用的另一策略。因此可在确认两次源码、工具链及全部class文件逐一SHA-256一致后，使用官方同版JaCoCo CLI0.8.14合并；不同时期或不同字节码不能合并。
+单策略报告包含整个生产代码分母，也就包含未启用的其他策略。因此可在确认四次源码、工具链及全部class文件逐一SHA-256一致后，使用官方同版JaCoCo CLI0.8.14合并；不同时期或不同字节码不能合并。
 
 ```powershell
-java -jar <jacoco-cli.jar> merge <ddd.exec> <structured.exec> --destfile <combined.exec>
+java -jar <jacoco-cli.jar> merge <ddd.exec> <structured.exec> <functional.exec> <fullpower.exec> --destfile <combined.exec>
 java -jar <jacoco-cli.jar> report <combined.exec> --classfiles backend/target/classes --sourcefiles backend/src/main/java --html <combined-html> --xml <combined.xml> --csv <combined.csv>
 ```
 
-占位路径须替换为自己的完整私有输出路径。原始两策略报告继续保留，合并不删除未覆盖的生产类，也不等于只测了已部署DDD。
+占位路径须替换为自己的完整私有输出路径。原始四策略报告继续保留，合并不删除未覆盖的生产类，也不等于只测了已部署DDD。
 
 ## 覆盖率门槛
 

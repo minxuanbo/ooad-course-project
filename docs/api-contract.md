@@ -1,5 +1,7 @@
 # API业务约束与接口阅读说明
 
+同一接口在四套实现中的字段和错误保持一致。由[接口索引](backend-design.md#176-覆盖与省略矩阵)进入差异图或省略理由。角色页的授权约束区域沿用 `GET /api/role-constraints` 的读取条件，打开弹窗才加载规则，新增、替换和删除分别检查对应操作。
+
 版本 1.17.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 46 项 RBAC 操作和 9 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
 
 管理协议包含授予级别、人员目标保护、部门增删改名、公司总览及只读职位/角色摘要。GET /me增加最新实际routes、managementLevel、globalScope和departmentName，前端按路由能力与范围显示入口，不额外查询日志来探测权限。
@@ -112,7 +114,7 @@ PATCH /api/systems/{id}至少提供name、enabled、connectionStatus之一。外
 
 ### 日志快照
 
-日志记录的信息类别、隐私及查询统计要求见[日志需求](requirements.md#32-鉴权日志记录与查询统计r16r20)；LogEntryVO沿OpenAPI返回事件时间、用户ID/工号、系统/权限、允许结果/原因、requestId、事件类型、HTTP方法/安全路径/状态。未知主体及未定位权限允许相应字段为空，鉴权允许与后续业务成功分别理解，不增加汇总统计接口。
+日志记录的信息类别、隐私及查询统计要求见[日志需求](requirements.md#6-审计与统计)；LogEntryVO沿OpenAPI返回事件时间、用户ID/工号、系统/权限、允许结果/原因、requestId、事件类型、HTTP方法/安全路径/状态。未知主体及未定位权限允许相应字段为空，鉴权允许与后续业务成功分别理解，不增加汇总统计接口。
 
 LogPageVO.systems提供日志筛选所需全部已登记应用（id/code/name/enabled），包含停用项；目录不随本次日志筛选缩小，读取沿日志API及可信根资格，不要求资源目录API。页面使用名称下拉并提交稳定appCode，旧日志仍可按编码定位。
 

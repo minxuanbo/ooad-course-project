@@ -154,13 +154,13 @@
 - **FullPower 领域测试。** 规则实例从当前闭包判定冲突并保留违规主体标识。 [满血规则判定](../../backend/src/test/java/com/municipal/rbaccore/r42/R42FullPowerConstraintAggregateTest.java)
 
 - **TC-R42-A–G、K–N。** 两类关系各三种规则，覆盖配置与读回、阈值边界、既有冲突、父链、批量原子性、锁内并发、拒绝后重试和新类型注册。 [用例](roles-cases.md) · [HTTP 回归](../../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) · [接入事务](../../backend/src/test/java/com/municipal/rbaccore/r42/R42ConstraintOnboardingHttpTest.java)
-- **TC-R42-H–J、O。** 渲染核对读取权限、草稿和跨应用候选，真实浏览器核对人员授予失败、规则移除后重试和服务器回读。 [渲染](../../frontend/render-tests/r42-role-constraints.spec.mjs) · [浏览器](../../frontend/e2e/r42-role-constraints.spec.mjs)
+- **TC-R42-H–J、O。** 渲染核对局部范围、缺少读取权、390 像素窄屏、草稿和跨应用候选，真实浏览器核对人员授予失败、规则移除后重试和服务器回读。 [渲染](../../frontend/render-tests/r42-role-constraints.spec.mjs) · [浏览器](../../frontend/e2e/r42-role-constraints.spec.mjs)
 
 ### R17 · 登记、改名和启停应用
 
 - **TC-R17 正常及边界。** `POST /api/systems` 从两应用登记第三个，返回 201、有效 ID、停用和 PENDING。`PATCH/DELETE /api/systems/{id}` 改名、停用后用数据库读同一行，名称 191、编码 100 能保存，分页筛选把旧混合状态列为停用。 [R17ApplicationManagementContractTest 的 CreateReviseRemoveAndRestore、ValidBoundariesAndCurrentState](../../backend/src/test/java/com/municipal/rbaccore/r17/R17ApplicationManagementContractTest.java)
 - **TC-R17 异常。** 无凭据、无权限及未知应用返回 401 或 403，重复编码 409，超限、空白、非法状态及矛盾更新返回 400。未配置启用条件返回 `ONBOARDING_INVALID`，数据库名称、启停和目录保留原值。已有配置的停启、原令牌和保留关系对应 TC-R20。 [R17ApplicationManagementContractTest 的 RejectUnauthorizedAndUnknown、AccessPrecedesInvalidInput、RejectConflictAndInvalidFields](../../backend/src/test/java/com/municipal/rbaccore/r17/R17ApplicationManagementContractTest.java)
-- **TC-R17 浏览器和离线边界。** 构建渲染检查单一启停列、按状态筛选、登记后进入配置及启用失败。首次目录只登记 RBAC、课程独立接入另由 TC-R35、TC-R26 验证。 [R17 应用管理页面](../../frontend/render-tests/r17-applications.spec.mjs)
+- **TC-R17 浏览器和离线边界。** 构建渲染检查新增应用按钮的加号居中和文字间距、单一启停列、按状态筛选、登记后进入配置及启用失败。首次目录只登记 RBAC、课程独立接入另由 TC-R35、TC-R26 验证。 [R17 应用管理页面](../../frontend/render-tests/r17-applications.spec.mjs)
 
 - 后端补充用例　[R17ApplicationPersistenceBoundaryTest](../../backend/src/test/java/com/municipal/rbaccore/r17/R17ApplicationPersistenceBoundaryTest.java) · [R17ExternalIdentityContractTest](../../backend/src/test/java/com/municipal/rbaccore/r17/R17ExternalIdentityContractTest.java) · [R17ResourceContractTest](../../backend/src/test/java/com/municipal/rbaccore/r17/R17ResourceContractTest.java)
 - 脚本补充用例　[test_r17_deployment_bindings](../../scripts/tests/test_r17_deployment_bindings.py)
