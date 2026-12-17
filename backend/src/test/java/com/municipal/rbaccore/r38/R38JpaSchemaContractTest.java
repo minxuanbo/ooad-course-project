@@ -11,10 +11,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** 在 Hibernate 模型专库核对映射表及约束；首次建库的授权版本表由 R43 核对。 */
 class R38JpaSchemaContractTest extends ModelDatabaseFixture {
-  /** 核对十九张精确表名、核心十三外键及关联联合主键，拒绝旧模型混入。 */
+  /** 核对十八张映射表、核心十三外键及关联联合主键，拒绝旧模型混入。 */
   @Test
-  @org.junit.jupiter.api.DisplayName("TC-R38 核对十九张精确表名、核心十三外键及关联联合主键，拒绝旧模型混入。")
-  void mysqlHasNineCoreAndTenSupportTablesWithConstraints() throws Exception {
+  @org.junit.jupiter.api.DisplayName("TC-R38 核对十八张映射表、核心十三外键及关联联合主键，拒绝旧模型混入。")
+  void R38_MappedTablesAndConstraints() throws Exception {
     try (java.sql.Connection connection = dataSource.getConnection()) {
       assertEquals("MySQL", connection.getMetaData().getDatabaseProductName());
       assertTrue(connection.getMetaData().getDatabaseMajorVersion() >= 8);

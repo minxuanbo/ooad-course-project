@@ -33,7 +33,7 @@ import org.springframework.test.context.ActiveProfiles;
 class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   private static final String COURSE = "course-project-management";
 
-  /** 工号认证与教师准入独立于RBAC管理准入，两个令牌受众不能混用。 */
+  /** 工号认证与课程应用准入独立于RBAC管理准入，两个令牌受众不能混用。 */
   @Test
   @DisplayName("TC-R03 课程应用准入独立于RBAC管理准入，身份令牌按系统隔离")
   void R03_CourseLoginDoesNotBypassManagement() {
@@ -55,9 +55,9 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     request(ME, HttpMethod.GET, adminLogin(), null, 401);
   }
 
-  /** 无教师标记和系统停用不能通过普通员工的账号凭据绕过准入。 */
+  /** 无课程登录授权和系统停用不能通过普通员工的账号凭据绕过准入。 */
   @Test
-  @DisplayName("TC-R03 教师准入、系统启用和未知短码均失败关闭")
+  @DisplayName("TC-R03 应用准入、系统启用和未知短码均失败关闭")
   void R03_ApplicationEligibilityAndUnknownPermission() {
     assertEquals(
         "APPLICATION_ACCESS_DENIED",
@@ -146,5 +146,47 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     assertEquals(status, audit.get("http_status"));
     assertEquals(reason, audit.get("reason"));
     assertEquals("rbac", audit.get("app_code"));
+  }
+
+  /** 应用可用且凭据正确时，分别隔离角色与登录权限的启停。 */
+  @Test
+  @DisplayName("TC-R03 停用唯一角色或登录权限均拒绝首次准入，恢复后可登录")
+  void R03_RequiresEnabledLoginChain() {
+    Map<String, Object> input =
+        Map.of("username", "r29-employee", "password", PASSWORD, "systems", List.of(COURSE));
+    jdbc.update("INSERT INTO application_profiles(system_id,login_permission_code) VALUES(2,'LOGIN')");
+    jdbc.update("UPDATE roles SET enabled=0 WHERE id=2");
+    assertAdmissionDenied(input);
+    jdbc.update("UPDATE roles SET enabled=1 WHERE id=2");
+    jdbc.update("UPDATE permissions SET enabled=0 WHERE id=100");
+    assertAdmissionDenied(input);
+    jdbc.update("UPDATE permissions SET enabled=1 WHERE id=100");
+    assertFalse(courseLogin().isBlank());
+  }
+
+  /** 没有发布过登录项的旧接入按该应用的有效授权准入，不从短码名称推断。 */
+  @Test
+  @DisplayName("TC-R03 未登记登录短码时仍核对目标应用的实际有效权限")
+  void R03_LegacyAdmissionRequiresSomePermission() {
+    jdbc.update("UPDATE permissions SET enabled=0 WHERE id=100");
+    assertFalse(courseLogin().isBlank());
+    jdbc.update("UPDATE permissions SET enabled=0 WHERE system_id=2");
+    assertAdmissionDenied(
+        Map.of("username", "r29-employee", "password", PASSWORD, "systems", List.of(COURSE)));
+  }
+
+  /** 通过响应标识核对同一次失败只记一条审计且没有签发令牌。 */
+  private void assertAdmissionDenied(Map<String, Object> input) {
+    ResponseEntity<JsonNode> response = http.postForEntity(LOGIN, input, JsonNode.class);
+    assertEquals(403, response.getStatusCode().value());
+    JsonNode body = response.getBody();
+    assertEquals("APPLICATION_ACCESS_DENIED", body.path("code").asText());
+    assertTrue(body.path("data").isNull());
+    assertFalse(body.has("accessToken"));
+    var event = auditOne(response.getHeaders().getFirst("X-Request-Id"));
+    assertEquals(COURSE, event.getString("app_code"));
+    assertEquals("LOGIN_FAILED", event.getString("event_type"));
+    assertEquals(false, event.getBoolean("allowed"));
+    assertEquals("APPLICATION_ACCESS_DENIED", event.getString("reason"));
   }
 }

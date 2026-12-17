@@ -36,7 +36,7 @@ ER图应使用标准符号并只表达核心对象。User、Role、Permission及
 
 课堂补充图片进一步要求人员调动、部门范围授权、菜单/按钮与API关联、REST路径、分页搜索，以及声明式事务、JPA、AOP和真实CloneFactory。“针对用户的权限”采用选人后授撤角色与验证实际访问变化实现，不增加直接用户授权模型。
 
-老师统一身份八项契约来源为[Apifox共享文档](https://s.apifox.cn/775094d6-9f5f-4b75-9600-2332c43948d3)，业务审计另属独立分组。课程对象权限以老师生产实现为界，文档声明但未实现的Controller列入[接入限制](../course-integration.md#6-老师业务的已知限制)。
+当前接入副本采用八项身份操作，参考[Apifox共享文档](https://s.apifox.cn/775094d6-9f5f-4b75-9600-2332c43948d3)，业务审计另属独立分组。课程对象权限以老师生产实现为界，文档声明但未实现的Controller列入[接入限制](../course-integration.md#6-老师业务的已知限制)。
 
 服务器部署参考老师course-project-mgt/deploy；CPU监控参考用户指定的spring-fundamentals/4. SpringAOP/conf/prometheus及conf/docker。具体来源快照、2秒公式与配置覆盖关系见[监控设计](../../deploy/monitoring.md)。
 
@@ -74,6 +74,8 @@ ER图应使用标准符号并只表达核心对象。User、Role、Permission及
 
 ## 4. 参考源码
 
-课程工程固定990cea2cc3686599ef5068945706a13e7e0afc5b；[准备脚本](../../scripts/prepare_course_source.py)导出独立副本并应用两份补丁，原目录保持不动。老师项目的文档职责、框架分层可参考，课程状态和对象范围不移入RBAC。
+2026-12-17 核对老师的课程工程 `64ef8e8` 和 Apifox 目录。新版统一身份鉴权共九项，另有两项独立审计。课程后端登录还会请求 `GET /auth/api-permissions`，从 `operationIds` 读取全局后端授权码。现行 RBAC 与接入网关只支持单项查询，差异跟踪见 [#113](https://github.com/minxuanbo/ooad-course-project/issues/113)。本版验证不证明新版课程已接通。
+
+现行接入准备脚本固定课程提交 990cea2cc3686599ef5068945706a13e7e0afc5b；[准备脚本](../../scripts/prepare_course_source.py)导出独立副本并应用两份补丁，原目录保持不动。老师项目的文档职责、框架分层可参考，课程状态和对象范围不移入RBAC。
 
 CloneFactory使用用户提供的spring-fundamentals干净提交40583ff94764d2e758bcb13be17f5c05ea4d6352，真实版本0.0.2；本次监控参考不改变这一依赖基线。新版record/final构造器映射用于直接同字段转换，业务组装与分层边界例外按AGENTS执行。来源安装与摘要见[依赖安装](../../deploy/README.md#本机依赖安装)。

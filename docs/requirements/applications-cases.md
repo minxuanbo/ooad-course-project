@@ -88,7 +88,7 @@
 | TC-R33-C | 分别以缺详情读取权的账号、获授读取权的局部领导和共同根账号查看人员。选择同部门、下级部门、范围外及未知目标，再模拟读取故障。 | 有独立读取权即可查看全组织员工，未知目标返回 404。授权撤回后原会话下一请求返回 403。前端仅在获授时显示有效权限按钮，读取失败与空结果分别显示。 |
 | TC-R33-D | 仅授予 RBAC 登录资格，从侧栏进入「我的权限」。随后直接刷新页面，分别模拟会话失效后导航及详情读取时登录资格撤回。 | 侧栏最后一组为「个人中心」，其中「我的权限」打开本人有效权限页面。有效会话可刷新进入，确认失去登录资格后回到登录页并卸载旧详情。 |
 
-以上场景由 Task 8 交付；双策略 HTTP 与前端渲染覆盖见[有效权限 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionHttpTest.java)及[权限渲染](../../frontend/render-tests/r33-effective-permissions.spec.mjs)。有效权限、关联应用和已授角色分别返回。停用或待接入应用以及停用角色保留状态，无有效权限时返回空并集。人员详情需要独立读取权，具备时全组织可查。
+HTTP 与前端渲染覆盖见[有效权限 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionHttpTest.java)及[权限渲染](../../frontend/render-tests/r33-effective-permissions.spec.mjs)。有效权限、关联应用和已授角色分别返回。停用或待接入应用以及停用角色保留状态，无有效权限时返回空并集。人员详情需要独立读取权，具备时全组织可查。
 
 ## 已有覆盖与缺口
 

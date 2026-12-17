@@ -279,4 +279,28 @@ class R10DepartmentMaintenanceHttpTest extends OrganizationManagementHttpFixture
             .getStatusCode()
             .value());
   }
+
+  /** 在同一父节点执行合法上下界和上界外输入，检查失败没有部分写入。 */
+  @Test
+  @DisplayName("TC-R10 部门名称允许一至一百字符，超限时新增与改名均不写入")
+  void R10_DepartmentNameLength() {
+    String admin = token(1);
+    for (int length : List.of(1, 100, 101)) {
+      String name = "界".repeat(length);
+      ResponseEntity<JsonNode> response = call(HttpMethod.POST, DEPARTMENTS, admin,
+          Map.of("parentId", 2, "name", name, "type", "PROJECT"));
+      assertEquals(length <= 100 ? 200 : 400, response.getStatusCode().value());
+      assertEquals(length <= 100 ? 1 : 0, jdbc.queryForObject(
+          "SELECT COUNT(*) FROM departments WHERE parent_id=2 AND name=?", Integer.class, name));
+      if (length > 100) {
+        assertEquals("INVALID_ARGUMENT", response.getBody().path("code").asText());
+      }
+    }
+    String previous = jdbc.queryForObject("SELECT name FROM departments WHERE id=2", String.class);
+    ResponseEntity<JsonNode> denied = call(HttpMethod.PATCH, DEPARTMENTS + "/2", admin,
+        Map.of("name", "改".repeat(101)));
+    assertEquals(400, denied.getStatusCode().value());
+    assertEquals(previous,
+        jdbc.queryForObject("SELECT name FROM departments WHERE id=2", String.class));
+  }
 }

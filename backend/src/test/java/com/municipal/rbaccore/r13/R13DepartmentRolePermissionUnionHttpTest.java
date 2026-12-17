@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.ExternalIdentityContractFixture;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -110,5 +112,45 @@ class R13DepartmentRolePermissionUnionHttpTest extends ExternalIdentityContractF
   private long permissionId(String code) {
     return jdbc.queryForObject(
         "SELECT id FROM permissions WHERE system_id=1 AND code=?", Long.class, code);
+  }
+
+  /** 两人共享同一来源，分别撤销时只影响被修改的人员关联。 */
+  @Test
+  @DisplayName("TC-R13 两人共享角色时撤销其中一人的来源不改变另一人的权限")
+  void R13_RevokeOnlyOneMembership() {
+    String admin = adminLogin();
+    jdbc.update("INSERT INTO application_profiles(system_id,login_permission_code) VALUES(2,'LOGIN')");
+    long shared = configureRole(admin, "shared-r13", List.of(100L, 101L, 103L));
+    long extra = configureRole(admin, "extra-r13", List.of(100L, 102L, 103L));
+    request(USER_ROLES, HttpMethod.PUT, admin, Map.of("ids", List.of(shared, extra)), 200);
+    request(TARGET_ROLES, HttpMethod.PUT, admin, Map.of("ids", List.of(shared)), 200);
+    String first = courseLogin();
+    String second = courseLogin("r29-unassigned");
+    assertCourseSources(first, "shared-r13", "extra-r13");
+    assertCourseSources(second, "shared-r13");
+    request(USER_ROLES, HttpMethod.PUT, admin, Map.of("ids", List.of(extra)), 200);
+    assertCourseSources(first, "extra-r13");
+    assertCourseSources(second, "shared-r13");
+    request(ROLES + "/" + shared + "/permissions", HttpMethod.PUT, admin,
+        Map.of("ids", List.of(100L)), 200);
+    assertFalse(request(API_AUTHORITY, HttpMethod.GET, second, null, 200).path("allowed").asBoolean());
+    assertCourseSources(first, "extra-r13");
+    request(TARGET_ROLES, HttpMethod.PUT, admin, Map.of("ids", List.of()), 200);
+    request(ME, HttpMethod.GET, second, null, 403);
+    assertCourseSources(first, "extra-r13");
+  }
+
+  /** 不依赖返回顺序，逐人核对有效来源与同一权限只出现一次。 */
+  private void assertCourseSources(String token, String... expected) {
+    JsonNode identity = request(ME, HttpMethod.GET, token, null, 200);
+    Set<String> codes = new HashSet<>();
+    identity.path("roles").forEach(role -> codes.add(role.asText()));
+    assertEquals(expected.length, identity.path("roles").size());
+    assertEquals(Set.of(expected), codes);
+    List<String> permissions = new java.util.ArrayList<>();
+    identity.path("permissions").forEach(permission -> permissions.add(permission.asText()));
+    assertEquals(codes.contains("shared-r13"), permissions.contains("MTR"));
+    assertEquals(codes.contains("extra-r13"), permissions.contains("MTRC"));
+    assertEquals(1, java.util.Collections.frequency(permissions, "TC"));
   }
 }
