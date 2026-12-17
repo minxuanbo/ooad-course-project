@@ -56,12 +56,19 @@ const editable = computed(() => mayEdit.value && !stale.value && !pendingRole.va
 const canWriteRoles = computed(() => editable.value && canRoute('PUT', '/roles/{id}/permissions', true))
 const canCreateRole = computed(() => canWriteRoles.value && canRoute('POST', '/roles', true) && !busy.value)
 const permission = computed(() => draft.value?.permissions[selectedPermission.value])
-// 已登记的旧登录项允许继续使用。切换资格时只允许选没有上下级的独立权限。
+/** 允许切回已保存的登录资格，但不允许借切换建立新的上下级关系。 */
 const loginOptions = computed(() => {
   const items = draft.value?.permissions ?? []
+  const saved = snapshot.value?.plan
+  const original = saved?.loginPermissionCode
+  const savedParents = new Map(saved?.permissions.map(item => [item.code, item.parentCode]))
   const parents = new Set(items.map(item => item.parentCode))
-  return items.filter(item => item.enabled && item.type !== 'API' && !item.apiKeys.length &&
-    (item.code === draft.value?.loginPermissionCode || (!item.parentCode && !parents.has(item.code))))
+  return items.filter(item => {
+    if (!item.enabled || item.type === 'API' || item.apiKeys.length) return false
+    if (!item.parentCode && !parents.has(item.code)) return true
+    if (item.code !== original || (item.parentCode && item.parentCode !== savedParents.get(item.code))) return false
+    return items.every(child => child.parentCode !== original || savedParents.get(child.code) === original)
+  })
 })
 const grant = computed(() =>
   draft.value?.roleGrants.find((item) => item.roleId === Number(selectedRole.value)),

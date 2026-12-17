@@ -39,6 +39,11 @@ async function setup(page, mode = 'admin') {
     operations: [],
     roleGrants: [{ roleId: 3, permissionCodes: mode === 'new' ? [] : ['LOGIN', 'DOC_MENU', 'DOC_READ'] }],
   }
+  if (mode === 'legacy-login') {
+    plan.permissions[0].type = 'MENU'
+    plan.permissions[1].parentCode = 'LOGIN'
+    plan.permissions.push({ code: 'OTHER', name: '备用入口', type: 'BUTTON', parentCode: null, enabled: true, apiKeys: [] })
+  }
   if (mode === 'tree') {
     plan.permissions.push({
       ...plan.permissions.shift(),

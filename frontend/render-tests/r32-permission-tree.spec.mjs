@@ -200,7 +200,7 @@ test('TC-R32 资源目录与角色授权按页面展示菜单，基础读取可�
 })
 
 /** 已有课程的原始父级不影响选权展示、搜索、保存和资源目录。 */
-test('TC-R32 课程登录与菜单同级，展开课程操作不会收起其他菜单', async ({ page }) => {
+test('TC-R32 课程登录与菜单同级，折叠课程管理菜单后学期管理菜单仍可见', async ({ page }) => {
   const tree = [{ id: 7, name: '应用登录资格', code: 'LOGIN', login: true, enabled: true, type: 'MENU', children: [
     { id: 8, name: '课程管理菜单', code: 'MCO', type: 'MENU', enabled: true, children: [
       { id: 9, name: '审核课程', code: 'MCOR', type: 'BUTTON', enabled: true },
@@ -224,4 +224,19 @@ test('TC-R32 课程登录与菜单同级，展开课程操作不会收起其他�
   await page.getByRole('navigation').getByRole('link', { name: '资源与API' }).click()
   await page.getByRole('button', { name: '课程管理菜单 菜单', exact: true }).click()
   await expect(page.locator('.permission-fields')).toContainText('无上级')
+})
+
+test('TC-R32 旧登录项临时切换后可以恢复，保存不改写原业务关联', async ({ page }) => {
+  const state = await openConfiguration(page, 'legacy-login')
+  await page.getByRole('button', { name: '菜单与权限', exact: true }).click()
+  const login = page.getByRole('combobox', { name: '独立登录资格', exact: true })
+  await login.selectOption('OTHER')
+  await expect(login.locator('option[value="LOGIN"]')).toHaveCount(1)
+  await login.selectOption('LOGIN')
+  await page.getByRole('button', { name: '新增权限', exact: true }).click()
+  await page.getByRole('button', { name: '保存配置', exact: true }).click()
+  await expect.poll(() => state.writes.length).toBe(1)
+  const { plan } = state.writes[0]
+  expect(plan.loginPermissionCode).toBe('LOGIN')
+  expect(plan.permissions.find(item => item.code === 'DOC_MENU').parentCode).toBe('LOGIN')
 })
