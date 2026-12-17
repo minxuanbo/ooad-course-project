@@ -56,6 +56,13 @@ const editable = computed(() => mayEdit.value && !stale.value && !pendingRole.va
 const canWriteRoles = computed(() => editable.value && canRoute('PUT', '/roles/{id}/permissions', true))
 const canCreateRole = computed(() => canWriteRoles.value && canRoute('POST', '/roles', true) && !busy.value)
 const permission = computed(() => draft.value?.permissions[selectedPermission.value])
+// 已登记的旧登录项允许继续使用。切换资格时只允许选没有上下级的独立权限。
+const loginOptions = computed(() => {
+  const items = draft.value?.permissions ?? []
+  const parents = new Set(items.map(item => item.parentCode))
+  return items.filter(item => item.enabled && item.type !== 'API' && !item.apiKeys.length &&
+    (item.code === draft.value?.loginPermissionCode || (!item.parentCode && !parents.has(item.code))))
+})
 const grant = computed(() =>
   draft.value?.roleGrants.find((item) => item.roleId === Number(selectedRole.value)),
 )
@@ -723,10 +730,13 @@ onUnmounted(() => {
                 <option>MENU</option><option>BUTTON</option><option>API</option>
               </select>
             </label>
-            <label>上级菜单
+            <label v-if="permission.code !== draft.loginPermissionCode">上级菜单
               <select v-model="permission.parentCode" :disabled="!editable || busy">
+                <option v-if="permission.parentCode && permission.parentCode === draft.loginPermissionCode"
+                  :value="permission.parentCode" disabled>无上级（保留旧关联）</option>
                 <option :value="null">无上级</option>
-                <option v-for="item in draft.permissions.filter(item => item.type === 'MENU' && item.code !== permission?.code)"
+                <option v-for="item in draft.permissions.filter(item => item.type === 'MENU' &&
+                  item.code !== permission?.code && item.code !== draft?.loginPermissionCode)"
                   :key="item.code" :value="item.code">{{ item.name }} · {{ item.code }}</option>
               </select>
             </label>
@@ -750,7 +760,7 @@ onUnmounted(() => {
       </div>
       <label>独立登录资格
         <select v-model="draft.loginPermissionCode" :disabled="!editable || busy" aria-describedby="application-login-help">
-          <option v-for="item in draft.permissions.filter(item => item.enabled && item.type !== 'API' && !item.apiKeys.length)"
+          <option v-for="item in loginOptions"
             :key="item.code" :value="item.code">{{ item.name }} · {{ item.code }}</option>
         </select>
       </label>

@@ -315,19 +315,19 @@ def operation_catalog_sql(system_variable, system, operations, login_code):
 
 
 def permission_parents(configuration, codes, routes):
-    """验证首次目录的每条分支都通过已登记菜单连到登录根。"""
+    """登录资格独立置顶，只有显式登记的业务菜单关系写入首次目录。"""
     login = configuration['admissionPermission']
-    menus = set(configuration['menuCodes']) | {login}
+    menus = set(configuration['menuCodes'])
     configured = configuration.get('permissionParents', {})
     if (not isinstance(configured, dict) or not menus.issubset(codes)
-            or menus.intersection(routes) or login in configured
+            or menus.intersection(routes) or login in menus or login in routes or login in configured
             or any(child not in codes or not isinstance(parent, str) or parent not in menus
                    for child, parent in configured.items())):
         raise ValueError('COURSE_PERMISSION_TREE_INVALID')
-    parents = {code: configured.get(code, login) for code in codes if code != login}
-    for menu in menus - {login}:
+    parents = {code: configured[code] for code in codes if code in configured}
+    for menu in menus:
         visited = set()
-        while menu != login:
+        while menu in parents:
             if menu in visited:
                 raise ValueError('COURSE_PERMISSION_TREE_INVALID')
             visited.add(menu)

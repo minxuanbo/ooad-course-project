@@ -11,6 +11,8 @@ test('TC-R32 角色授权先显示登录，搜索保留祖先且勾选父级不�
   const read = grants.getByRole('checkbox', { name: '查询文档（DOC_READ）', exact: true })
   await expect(grants.getByRole('checkbox').first()).toHaveAccessibleName('登录应用（ENTER_DOC）')
   await expect(grants).not.toContainText('GET /documents')
+  await expect(grants.getByRole('button', { name: '折叠登录应用' })).toHaveCount(0)
+  expect((await login.boundingBox()).x).toBe((await menu.boundingBox()).x)
   await login.check()
   await expect(menu).not.toBeChecked()
   await expect(read).not.toBeChecked()
@@ -18,7 +20,7 @@ test('TC-R32 角色授权先显示登录，搜索保留祖先且勾选父级不�
   await expect(read).toBeHidden()
   const search = grants.getByRole('textbox', { name: '搜索角色授权', exact: true })
   await search.fill('查询文档')
-  await expect(login).toBeVisible()
+  await expect(login).toHaveCount(0)
   await expect(menu).toBeVisible()
   await expect(read).toBeVisible()
   await search.clear()
@@ -131,20 +133,20 @@ test('TC-R32 菜单基础读取不重复列为候选，撤销旧授权不勾选�
   await expect(page.getByRole('group', { name: '菜单包含的查看权限' })).toContainText('查询人员')
 })
 
-/** 新应用能从编辑表单将菜单保存到登录资格下。 */
-test('TC-R32 新应用生成的登录资格可作为菜单的上级', async ({ page }) => {
+/** 独立登录资格不承担业务菜单的父级。 */
+test('TC-R32 新应用登录资格不能作为菜单的上级', async ({ page }) => {
   const state = await openConfiguration(page, 'new')
   await page.getByRole('button', { name: '菜单与权限', exact: true }).click()
   await page.getByRole('button', { name: '新增权限', exact: true }).click()
   await page.getByRole('combobox', { name: '权限类型', exact: true }).selectOption('MENU')
   const parent = page.getByRole('combobox', { name: '上级菜单', exact: true })
-  await expect(parent.getByRole('option', { name: '登录应用 · LOGIN', exact: true })).toBeAttached()
-  await parent.selectOption('LOGIN')
+  await expect(parent.getByRole('option', { name: '登录应用 · LOGIN', exact: true })).toHaveCount(0)
+  await expect(parent.getByRole('option', { name: '无上级' })).toBeAttached()
   await page.getByRole('button', { name: '保存配置', exact: true }).click()
   await expect.poll(() => state.writes.length).toBe(1)
   expect(state.writes[0].plan.permissions).toMatchObject([
     { code: 'LOGIN', type: 'MENU', parentCode: null },
-    { code: 'permission-1', type: 'MENU', parentCode: 'LOGIN' },
+    { code: 'permission-1', type: 'MENU', parentCode: null },
   ])
 })
 
@@ -195,4 +197,31 @@ test('TC-R32 资源目录与角色授权按页面展示菜单，基础读取可�
   await expect(page.locator('.permission-fields')).toContainText('rbac.departments.tree.read')
   await page.getByRole('button', { name: '返回人员管理菜单' }).click()
   await expect(page.locator('.permission-fields')).toContainText('rbac.workspace')
+})
+
+/** 已有课程的原始父级不影响选权展示、搜索、保存和资源目录。 */
+test('TC-R32 课程登录与菜单同级，展开课程操作不会收起其他菜单', async ({ page }) => {
+  const tree = [{ id: 7, name: '应用登录资格', code: 'LOGIN', login: true, enabled: true, type: 'MENU', children: [
+    { id: 8, name: '课程管理菜单', code: 'MCO', type: 'MENU', enabled: true, children: [
+      { id: 9, name: '审核课程', code: 'MCOR', type: 'BUTTON', enabled: true },
+    ] },
+    { id: 10, name: '学期管理菜单', code: 'MTR', type: 'MENU', enabled: true },
+  ] }]
+  const { dialog, writes } = await openRoleEditor(page, { ids: [7] }, tree)
+  const candidates = dialog.getByRole('list', { name: '候选权限树' })
+  const login = candidates.getByRole('checkbox', { name: '应用登录资格 登录资格' })
+  const menu = candidates.getByRole('checkbox', { name: '课程管理菜单 菜单' })
+  await expect(login).toBeChecked()
+  await expect(candidates.getByRole('button', { name: /应用登录资格/ })).toHaveCount(0)
+  expect((await login.boundingBox()).x).toBe((await menu.boundingBox()).x)
+  await candidates.getByRole('button', { name: '折叠课程管理菜单' }).click()
+  await expect(candidates.getByRole('checkbox', { name: /学期管理菜单/ })).toBeVisible()
+  await menu.check()
+  await dialog.getByRole('button', { name: '保存完整集合', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toEqual([[7, 8]])
+  await page.getByRole('navigation').getByRole('link', { name: '资源与API' }).click()
+  await page.getByRole('button', { name: '课程管理菜单 菜单', exact: true }).click()
+  await expect(page.locator('.permission-fields')).toContainText('无上级')
 })

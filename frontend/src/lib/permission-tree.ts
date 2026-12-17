@@ -114,18 +114,14 @@ export function permissionKind(node: PermissionLabel) {
   return '按钮'
 }
 
-/** 登录资格优先显示。旧 RBAC 登录根下的节点移到显示顶层，保留原父级和选择状态。 */
+/** 所有应用的登录资格与业务菜单同级。旧登录子项只调整展示，不改写已存关系和选择状态。 */
 export function permissionRows<Node extends PermissionTreeItem>(nodes: Node[]): PermissionRow<Node>[] {
   const login = nodes.find(isLoginPermission)
-  const managementLogin = login?.code === 'rbac.login'
-  const fallbackParent = managementLogin ? null : login?.id ?? null
   const ids = new Set(nodes.map(node => node.id))
   const children = new Map<PermissionKey | null, Node[]>()
   for (const node of nodes) {
-    const independent = node === login || (managementLogin && node.parentId === login?.id)
-    const parent = independent
-      ? null
-      : node.parentId !== null && ids.has(node.parentId) ? node.parentId : fallbackParent
+    const parent = node !== login && node.parentId !== null &&
+      node.parentId !== login?.id && ids.has(node.parentId) ? node.parentId : null
     const siblings = children.get(parent)
     if (siblings) siblings.push(node)
     else children.set(parent, [node])
@@ -146,7 +142,7 @@ export function permissionRows<Node extends PermissionTreeItem>(nodes: Node[]): 
   if (login) append(login, [])
   for (const root of children.get(null) || []) append(root, [])
   // 未保存的环仍可定位和改正，展示分支不写回草稿。
-  for (const node of nodes) append(node, fallbackParent === null ? [] : [fallbackParent])
+  for (const node of nodes) append(node, [])
   return result.map(row => ({ ...row, hasChildren: branches.has(row.node.id) }))
 }
 

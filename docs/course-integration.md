@@ -21,7 +21,7 @@ RBAC与老师课程工程是两个独立业务系统。RBAC提供通用授权目
 | --- | --- |
 | [catalog.json](../integrations/course/catalog.json) | 应用、角色、中文权限名、短码与全部必要路由 |
 | [operations.json](../integrations/course/operations.json) | operationId、方法/模板及全局门禁适用角色；由独立首次脚本导入api_operations，后续在应用配置中维护 |
-| [initialization.json](../integrations/course/initialization.json) | `roles` 定义首次接入使用的 `teacher`、`student`、`course-admin` 稳定角色编码，`admissionPermission` 定义课程应用准入短码 `LOGIN`。`permissionParents` 定义首次接入时 RBAC 权限目录中的菜单与下级。 |
+| [initialization.json](../integrations/course/initialization.json) | `roles` 定义首次接入使用的 `teacher`、`student`、`course-admin` 稳定角色编码，`admissionPermission` 定义课程应用准入短码 `LOGIN`。`permissionParents` 仅登记业务菜单与下级操作。首次接入时 LOGIN 与课程、学期、教师、日志四个菜单及 IDR、IDU 同级。旧回执不触发重写。 |
 
 ## 2. 身份与授权链
 

@@ -20,7 +20,7 @@ test('TC-R32 仅已登记的登录权限置顶，目录父级与业务类型各�
   const rows = permissionRows(nodes)
 
   assert.deepEqual(rows.map(({ node }) => node.id), [4, 1, 2, 3])
-  assert.deepEqual(rows.map(({ ancestors }) => ancestors), [[], [4], [4], [4, 2]])
+  assert.deepEqual(rows.map(({ ancestors }) => ancestors), [[], [], [], [2]])
   assert.deepEqual(nodes.map(node => node.parentId), [null, null, 2, null])
   assert.equal(permissionKind(nodes[0]), '按钮')
   assert.equal(permissionKind(nodes[2]), '接口')
@@ -61,8 +61,8 @@ test('TC-R32 搜索展开匹配祖先，清除搜索恢复折叠，草稿错误�
   const visibleIds = query => visiblePermissionRows(rows, query, collapsed).map(({ node }) => node.id)
 
   assert.deepEqual(visibleIds(''), [1, 2, 4, 5, 6])
-  assert.deepEqual(visibleIds(' download '), [1, 2, 3])
-  assert.deepEqual(visibleIds('环尾'), [1, 5, 6])
+  assert.deepEqual(visibleIds(' download '), [2, 3])
+  assert.deepEqual(visibleIds('环尾'), [5, 6])
   assert.deepEqual(visibleIds('无匹配'), [])
   assert.deepEqual(visibleIds(''), [1, 2, 4, 5, 6])
   assert.deepEqual(nodes.map(node => node.parentId), [null, null, 2, 9, 6, 5])
@@ -111,4 +111,19 @@ test('TC-R32 无系统参数默认管理端，未知系统不套用管理端目�
   assert.equal(directorySystemCode(2, systems), 'course')
   assert.equal(directorySystemCode('2', systems), 'course')
   assert.equal(directorySystemCode(3, systems), '')
+})
+
+test('TC-R32 旧课程目录的登录资格与业务菜单平级，保留业务层级和原始关系', () => {
+  const nodes = flattenPermissions([
+    { id: 1, code: 'LOGIN', type: 'MENU', login: true, children: [
+      { id: 2, code: 'MCO', name: '课程管理菜单', type: 'MENU', children: [
+        { id: 3, code: 'MCOR', name: '审核课程', type: 'BUTTON' },
+      ] },
+      { id: 4, code: 'MTR', name: '学期管理菜单', type: 'MENU' },
+    ] },
+  ])
+  const rows = permissionRows(nodes)
+  assert.equal(rows[0].hasChildren, false)
+  assert.deepEqual(rows.map(row => row.ancestors), [[], [], [2], []])
+  assert.deepEqual(nodes.map(node => node.parentId), [null, 1, 2, 1])
 })

@@ -42,6 +42,11 @@ const selectedSystem = computed(() =>
 )
 const systemCode = computed(() => directorySystemCode(systemId.value, systems.value))
 const rows = computed(() => permissionRows(nodes.value))
+/** 旧登录关联不参与业务层级，编辑其他属性时仍保留原数据。 */
+const businessParent = computed(() => {
+  if (!selected.value || isLoginPermission(selected.value)) return null
+  return nodes.value.find(node => node.id === selected.value?.parentId && !isLoginPermission(node))
+})
 const readParents = computed(() => menuReadParents(nodes.value, systemCode.value))
 const hiddenReadIds = computed(() => new Set(readParents.value.keys()))
 const selectedMenu = computed(() => selected.value && readParents.value.get(selected.value.id))
@@ -384,7 +389,7 @@ onUnmounted(() => {
             <dt>所属系统</dt>
             <dd>{{ selectedSystem?.name || '当前RBAC系统' }}</dd>
             <dt>上级权限</dt>
-            <dd>{{ nodes.find((node) => node.id === selected?.parentId)?.name || '无上级' }}</dd>
+            <dd>{{ businessParent?.name || '无上级' }}</dd>
             <dt>启用状态</dt>
             <dd>
               <span class="resource-status" :class="{ off: !selected.enabled }">{{
@@ -504,12 +509,14 @@ onUnmounted(() => {
     <form @submit.prevent="save" @input="confirmChange = false" @change="confirmChange = false">
       <p>{{ editing.api ? editing.method + ' ' + editing.path : editing.name }}</p>
       <template v-if="!editing.api">
-        <label>
+        <label v-if="!isLoginPermission(editing)">
           父权限
           <select v-model="form.parentId">
+            <option v-if="form.parentId && nodes.some(item => String(item.id) === form.parentId && isLoginPermission(item))"
+              :value="form.parentId" disabled>无父级（保留旧关联）</option>
             <option value="">无父级</option>
             <option
-              v-for="item in nodes.filter((item) => item.id !== editing?.id && item.type === 'MENU')"
+              v-for="item in nodes.filter(item => item.id !== editing?.id && item.type === 'MENU' && !isLoginPermission(item))"
               :key="item.id"
               :value="String(item.id)"
             >

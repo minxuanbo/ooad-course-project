@@ -1,4 +1,4 @@
-"""R32 覆盖课程首次发布的登录根、业务分组和旧回执。"""
+"""R32 覆盖课程首次发布的独立登录资格、业务分组和旧回执。"""
 import json
 from pathlib import Path
 import sys
@@ -32,7 +32,6 @@ class R32CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
             plan, self.configuration, self.catalog, self.operations, self.protection))
         permissions = [line for line in sql.splitlines() if line.startswith('INSERT INTO permissions(')]
         groups = {
-            'LOGIN': ('MCO', 'MTR', 'MTE', 'MLG', 'IDR', 'IDU'),
             'MCO': ('MCOR', 'MCOE', 'MCOD', 'MCOT', 'CV', 'CR', 'CRS', 'CE', 'CD', 'CC', 'CTM'),
             'MTR': ('MTRC', 'MTRE', 'MTRD', 'MTRM', 'TC', 'TE', 'TD', 'TCM'),
             'MTE': ('MTEC', 'MTEE', 'MTED', 'MTEL', 'TV', 'TEC', 'TEE', 'TED', 'UL'),
@@ -43,7 +42,11 @@ class R32CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
         self.assertTrue(any(','.join(map(sql_text, ('MCO', '课程管理', 'MENU'))) in line for line in permissions))
         self.assertTrue(any(','.join(map(sql_text, ('MCOR', '审核课程按钮', 'BUTTON'))) in line for line in permissions))
         self.assertTrue(any(','.join(map(sql_text, ('CR', '审核课程', 'API'))) in line for line in permissions))
-        self.assertEqual(len(permissions) - 1, sql.count('UPDATE permissions child'))
+        self.assertEqual(sum(map(len, groups.values())), sql.count('UPDATE permissions child'))
+        self.assertNotIn('AND parent.code=' + sql_text('LOGIN'), sql)
+        for root in ('LOGIN', 'MCO', 'MTR', 'MTE', 'MLG', 'IDR', 'IDU'):
+            with self.subTest(root=root):
+                self.assertNotIn('AND child.code=' + sql_text(root), sql)
         for parent, children in groups.items():
             for child in children:
                 with self.subTest(parent=parent, child=child):
@@ -77,7 +80,7 @@ class R32CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
         """任何目录环、错误父级或外部节点都不能进入首次 SQL。"""
         plan = plan_initialization(self.snapshot, self.configuration, self.catalog)
         for parents in ({'MCO': 'MCO'}, {'MCO': 'MTR', 'MTR': 'MCO'}, {'TC': 'TE'},
-                        {'missing': 'MCO'}, {'LOGIN': 'MCO'}):
+                        {'missing': 'MCO'}, {'LOGIN': 'MCO'}, {'MCO': 'LOGIN'}, {'IDR': 'LOGIN'}):
             with self.subTest(parents=parents), self.assertRaisesRegex(ValueError, 'COURSE_PERMISSION_TREE_INVALID'):
                 config = {**self.configuration, 'permissionParents': parents}
                 rbac_initialization_sql(plan, config, self.catalog, self.operations, self.protection)
