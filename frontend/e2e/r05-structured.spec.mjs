@@ -1,70 +1,73 @@
 import { test, expect } from '@playwright/test'
-import { login, api, nav, search, saveCollection } from './structured.fixture.mjs'
+import { login, api, nav, run, search, saveCollection } from './structured.fixture.mjs'
 
 test.skip(process.env.UI_ACCEPTANCE !== '1', '仅在独立的虚构验收库显式执行')
 
+/** 保留原会话，分别核对菜单提示和服务端实际准入。 */
+async function expectOverviewDenied(observer) {
+  await observer.reload()
+  await expect(observer.getByText('当前账号没有公司总览权限。', { exact: false })).toBeVisible()
+  const status = await observer.evaluate(async () => {
+    const response = await fetch('/api/overview', {
+      headers: { Authorization: 'Bearer ' + sessionStorage.getItem('rbacToken') },
+    })
+    return response.status
+  })
+  expect(status).toBe(403)
+}
+
+/** 通过编辑弹窗切换角色状态，等待二次确认提交完成。 */
+async function changeStatus(page, enabled) {
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  await dialog.getByLabel('启用角色').setChecked(enabled)
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存共享配置' }).click()
+  await expect(dialog).toBeHidden()
+}
+
 test('TC-R05 角色权限非空/空集合、启停与授权即时失效', async ({ page, context }) => {
   await login(page)
-  await api(page, '/roles/5', 'PATCH', { name: '验收空角色05', enabled: true })
-  await api(page, '/roles/5/permissions', 'PUT', { ids: [] })
+  // 独立角色避免失败中断时污染其他用例所依赖的共享角色。
+  const code = 'ui-overview-' + run
+  const overview = await api(page, '/roles', 'POST', { code, name: code })
+  const entry = await api(page, '/roles', 'POST', {
+    code: 'ui-entry-' + run,
+    name: '验收登录-' + run,
+  })
   const permissions = await api(page, '/permissions/tree?systemId=1')
-  const loginPermission = permissions.find((item) => item.code === 'rbac.login')
-  expect(loginPermission).toBeDefined()
-  // 验收账号通过单独角色保留登录资格，角色 5 只贡献被测的总览权限。
-  await api(page, '/roles/6/permissions', 'PUT', { ids: [loginPermission.id] })
-  await api(page, '/users/7/roles', 'PUT', { ids: [4, 5, 6] })
-  await nav(page, '角色与权限')
-  await search(page, '搜索角色', 'ui-extra-05')
-  await page.getByRole('button', { name: '配置权限' }).click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('checkbox', { name: /查看总览/ }).check()
-  await saveCollection(page)
-  expect((await api(page, '/roles/5/permissions')).ids).toEqual([1])
+  const loginId = permissions.find((item) => item.code === 'rbac.login').id
+  const overviewId = permissions.find((item) => item.code === 'rbac.overview.read').id
+  const path = '/roles/' + overview.id + '/permissions'
+  const roles = '/users/7/roles'
+  const before = (await api(page, roles)).roles.map((role) => role.id)
+  const assigned = [...before, overview.id, entry.id]
+  await api(page, '/roles/' + entry.id + '/permissions', 'PUT', { ids: [loginId] })
   const observer = await context.newPage()
-  await login(observer, 'ui-user-07')
-  await page.getByRole('button', { name: '编辑' }).click()
-  await dialog.getByLabel('启用角色').uncheck()
-  await dialog.getByRole('button', { name: '保存', exact: true }).click()
-  await dialog.getByRole('button', { name: '确认保存共享配置' }).click()
-  await expect(dialog).toBeHidden()
-  await observer.reload()
-  await expect(observer.getByText('当前账号没有范围总览权限。', { exact: false })).toBeVisible()
-  expect(
-    await observer.evaluate(
-      async () =>
-        (
-          await fetch('/api/overview', {
-            headers: {
-              Authorization: 'Bearer ' + sessionStorage.getItem('rbacToken'),
-            },
-          })
-        ).status,
-    ),
-  ).toBe(403)
-  expect((await api(page, '/users/7/roles')).roles.map((item) => item.id)).toEqual([4, 5, 6])
-  await page.getByRole('button', { name: '编辑' }).click()
-  await dialog.getByLabel('启用角色').check()
-  await dialog.getByRole('button', { name: '保存', exact: true }).click()
-  await dialog.getByRole('button', { name: '确认保存共享配置' }).click()
-  await expect(dialog).toBeHidden()
-  await login(observer, 'ui-user-07')
-  await page.getByRole('button', { name: '配置权限' }).click()
-  await dialog.getByRole('button', { name: '移除ID 1', exact: true }).click()
-  await saveCollection(page, true)
-  expect((await api(page, '/roles/5/permissions')).ids).toEqual([])
-  await observer.reload()
-  await expect(observer.getByText('当前账号没有范围总览权限。', { exact: false })).toBeVisible()
-  expect(
-    await observer.evaluate(
-      async () =>
-        (
-          await fetch('/api/overview', {
-            headers: {
-              Authorization: 'Bearer ' + sessionStorage.getItem('rbacToken'),
-            },
-          })
-        ).status,
-    ),
-  ).toBe(403)
-  await observer.close()
+  try {
+    await api(page, roles, 'PUT', { ids: assigned })
+    await nav(page, '角色与权限')
+    await search(page, '搜索角色', code)
+    await page.getByRole('button', { name: '配置权限' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('checkbox', { name: /查看总览/ }).check()
+    await saveCollection(page)
+    expect((await api(page, path)).ids).toEqual([overviewId])
+    await login(observer, 'ui-user-07')
+    await api(observer, '/overview')
+    await changeStatus(page, false)
+    await expectOverviewDenied(observer)
+    expect(new Set((await api(page, roles)).roles.map((role) => role.id))).toEqual(new Set(assigned))
+
+    await changeStatus(page, true)
+    await api(observer, '/overview')
+    await page.getByRole('button', { name: '配置权限' }).click()
+    await dialog.getByRole('button', { name: '移除ID ' + overviewId, exact: true }).click()
+    await saveCollection(page, true)
+    expect((await api(page, path)).ids).toEqual([])
+    await expectOverviewDenied(observer)
+  } finally {
+    await observer.close()
+    await api(page, roles, 'PUT', { ids: before })
+  }
 })

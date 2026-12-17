@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test'
 
 const systems = [{ id: 1, name: 'RBAC权限管理系统' }, { id: 2, name: '课程项目管理系统' }]
 const trees = {
-  1: [{ id: 10, systemId: 1, name: 'RBAC菜单', code: 'rbac.menu', type: 'MENU', enabled: true, children: [] }],
-  2: [{ id: 21, systemId: 2, name: '课程菜单', code: 'course.menu', type: 'MENU', enabled: true, children: [
+  1: [{ id: 10, systemId: 1, name: 'RBAC菜单', code: 'shared.menu', type: 'MENU', enabled: true, children: [] }],
+  2: [{ id: 21, systemId: 2, name: '课程菜单', code: 'shared.menu', type: 'MENU', enabled: true, children: [
     { id: 22, systemId: 2, name: '已停用课程按钮', code: 'course.disabled', type: 'BUTTON', enabled: false, children: [] },
     { id: 23, systemId: 2, name: '编辑课程', code: 'course.edit', type: 'BUTTON', enabled: true, children: [] },
   ] }],
@@ -75,6 +75,33 @@ test('TC-R31 已选权限只显示当前系统，搜索不隐藏已选，保存�
   await expect(dialog).toHaveCount(0)
   expect(state.writes).toHaveLength(1)
   expect(state.writes[0].sort((a, b) => a - b)).toEqual([10, 22, 23])
+  expect(state.errors).toEqual([])
+})
+
+/** 两应用菜单编码相同，搜索没有结果和清空全部授权都不能改变另一项的身份。 */
+test('TC-R31 同码菜单按应用区分，空搜索保留草稿，撤销确认后重新打开为空', async ({ page }) => {
+  const state = await setup(page, { selected: [10, 21] })
+  const dialog = page.getByRole('dialog')
+  const summary = dialog.locator('.selected-summary')
+  await expect(summary).toContainText('RBAC菜单')
+  await dialog.getByLabel('搜索候选', { exact: true }).fill('不存在的菜单')
+  await expect(dialog.locator('.candidate-list')).toContainText('没有匹配权限')
+  await expect(summary).toContainText('当前系统已选 1 项')
+  await dialog.getByRole('button', { name: '移除ID 10', exact: true }).click()
+  await expect(summary).toContainText('当前系统已选 0 项')
+  await dialog.getByRole('combobox', { name: '所属系统', exact: true }).selectOption('2')
+  await expect(summary).toContainText('课程菜单')
+  await dialog.getByRole('button', { name: '移除ID 21', exact: true }).click()
+  await dialog.getByRole('button', { name: '保存完整集合', exact: true }).click()
+  await expect(dialog).toContainText('将撤销全部关联')
+  expect(state.writes).toEqual([])
+  await dialog.getByRole('button', { name: '确认撤销全部关联', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(state.writes).toEqual([[]])
+  await page.getByRole('button', { name: '配置权限', exact: true }).click()
+  await expect(summary).toContainText('当前系统已选 0 项')
+  await dialog.getByRole('combobox', { name: '所属系统', exact: true }).selectOption('2')
+  await expect(summary).toContainText('当前系统已选 0 项')
   expect(state.errors).toEqual([])
 })
 

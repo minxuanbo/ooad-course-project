@@ -13,6 +13,7 @@ async function preview(page, allowed = null, eventOverride = null) {
   const model = createDemoModel()
   model.login('admin', DEMO_PASSWORD)
   const requests = []
+  const logDetails = new Map()
   const types = { 公司: 'HEADQUARTERS', 分公司: 'COMPANY', 部门: 'DEPARTMENT', 项目: 'PROJECT' }
   const inverse = Object.fromEntries(Object.entries(types).map(([name, code]) => [code, name]))
   const role = (item) => ({ ...item, managementLevel: item.authorityLevel })
@@ -45,7 +46,8 @@ async function preview(page, allowed = null, eventOverride = null) {
             managementLevel: 5,
             routes: model
               .apis({ size: 100 })
-              .items.filter((item) => !allowed || allowed.includes(item.method + ' ' + item.path))
+              .items.concat({ method: 'GET', path: '/api/authorization-logs/{id}' })
+              .filter((item) => !allowed || allowed.includes(item.method + ' ' + item.path))
               .map((item) => ({ method: item.method, path: item.path })),
           },
         }
@@ -140,6 +142,10 @@ async function preview(page, allowed = null, eventOverride = null) {
             })),
           systems: [{ id: 1, code: 'rbac', name: 'RBAC权限管理系统', enabled: true }],
         }
+        for (const entry of data.items) logDetails.set(String(entry.id), entry)
+      } else if (method === 'GET' && /^\/authorization-logs\/\d+$/.test(path)) {
+        data = logDetails.get(path.split('/').at(-1))
+        if (!data) throw Error('日志详情应来自已返回的列表')
       } else throw Error('未定义的界面夹具：' + method + ' ' + path)
       await route.fulfill({
         status: method === 'POST' ? 201 : 200,

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.OrganizationManagementHttpFixture;
+import org.bson.Document;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -58,5 +59,25 @@ class R07ScopedOverviewHttpTest extends OrganizationManagementHttpFixture {
     assertEquals(4, distribution.get(1).path("id").asInt());
     assertEquals(1, distribution.get(1).path("totalUsers").asInt());
     assertFalse(distribution.get(1).path("canEdit").asBoolean());
+  }
+
+  /** 保留登录权，去掉角色中所有能到达总览的映射，避免多来源干扰。 */
+  @Test
+  @DisplayName("TC-R07 可登录但缺少总览读取权时拒绝统计并记录一次审计")
+  void R07_DeniesOverviewWithoutRoute() {
+    int removed = jdbc.update(
+        "DELETE rp FROM role_permissions rp JOIN permission_apis pa"
+            + " ON pa.permission_id=rp.permission_id JOIN api_resources a ON a.id=pa.api_id"
+            + " WHERE rp.role_id=2 AND a.http_method='GET' AND a.path_template=?", OVERVIEW);
+    assertTrue(removed > 0);
+    fixtureData().rolePermissions(2);
+    ResponseEntity<JsonNode> denied = call(HttpMethod.GET, OVERVIEW, token(2), null);
+    assertEquals(403, denied.getStatusCode().value());
+    assertEquals("PERMISSION_DENIED", denied.getBody().path("code").asText());
+    assertTrue(denied.getBody().path("data").isNull());
+    Document audit = auditOne(denied.getHeaders().getFirst("X-Request-Id"));
+    assertEquals(OVERVIEW, audit.getString("request_path"));
+    assertEquals(false, audit.getBoolean("allowed"));
+    assertEquals(403, audit.getInteger("http_status"));
   }
 }

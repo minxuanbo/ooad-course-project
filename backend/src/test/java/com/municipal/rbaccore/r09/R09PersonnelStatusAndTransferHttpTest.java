@@ -181,4 +181,23 @@ class R09PersonnelStatusAndTransferHttpTest extends PersonnelManagementHttpFixtu
     success(request("PUT", userRoles(rootUserId), root, Map.of("ids", List.of())), 200);
     assertEquals(1, completeAdministrators());
   }
+
+  /** 已删除目标的拒绝不能改变原部门、角色或当前身份。 */
+  @Test
+  @DisplayName("TC-R09 已删除的调入部门按范围外处理并保留原授权")
+  void R09_RejectsDeletedDestination() throws Exception {
+    String admin = token(ROOT);
+    success(request("PUT", userRoles(employeeUserId), admin,
+        Map.of("ids", List.of(personnelRoleId))), 200);
+    String employee = token(EMPLOYEE);
+    jdbc.update("INSERT INTO departments(code,name,parent_id,type,deleted)"
+        + " VALUES('r09-removed','已删除目标',?,'PROJECT',1)", childId);
+    long removed = jdbc.queryForObject(
+        "SELECT id FROM departments WHERE code='r09-removed'", Long.class);
+    assertError(
+        request("PUT", department(employeeUserId), admin, Map.of("departmentId", removed)),
+        403, "MANAGEMENT_SCOPE_DENIED");
+    assertEquals(grandchildId, currentDepartment(employee));
+    assertEquals(List.of(personnelRoleId), savedRoleIds(employeeUserId));
+  }
 }

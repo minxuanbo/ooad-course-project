@@ -124,4 +124,29 @@ class R28AuditVisibilityHttpTest extends ManagementHttpFixture {
         USERS,
         auditOne(allowed.getHeaders().getFirst("X-Request-Id")).getString("request_path"));
   }
+
+  /** 根范围与登录资格均不能替代日志读取授权。 */
+  @Test
+  @DisplayName("TC-R28 根账号仅可登录和匿名访问日志时分别返回403和401")
+  void R28_RejectsRootWithoutLogGrantAndAnonymous() throws Exception {
+    long role = createRole("r28-login-only", "rbac.login");
+    try {
+      long user = fixture("r28-root", null, "r28-login-only", PASSWORD);
+      try {
+        fixtureData().userRoles(user);
+        String login = token("r28-root", PASSWORD);
+        ResponseEntity<String> denied = request("GET", LOGS, login, null);
+        assertEquals(403, denied.getStatusCode().value());
+        assertEquals("PERMISSION_DENIED", body(denied).path("code").asText());
+        assertOneLog(denied, "AUTHORIZATION", false);
+      } finally {
+        removeFixture(user);
+      }
+    } finally {
+      removeRole(role);
+    }
+    ResponseEntity<String> anonymous = request("GET", LOGS, null, null);
+    assertEquals(401, anonymous.getStatusCode().value());
+    assertOneLog(anonymous, "UNAUTHENTICATED", false);
+  }
 }

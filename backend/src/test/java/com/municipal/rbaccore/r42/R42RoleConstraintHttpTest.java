@@ -142,6 +142,7 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
     grant(admin, child, List.of(first));
     assertError(request("PUT", role(child) + "/parents", admin, Map.of("ids", List.of())),
         409, "RBAC_CONSTRAINT_VIOLATION");
+    assertEquals(List.of(first), savedIds(child));
     assertEquals(parent, success(request("GET", role(child) + "/parents", admin, null), 200)
         .path("parents").get(0).path("id").asLong());
     grant(admin, child, List.of());
@@ -491,8 +492,10 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
 
   /** 失败返回通用规则冲突且不改变已有关系。 */
   private void rejectedAssignments(String admin, long employee, List<Long> ids) throws Exception {
+    List<Long> before = assigned(employee);
     assertError(request("PUT", userRoles(employee), admin, Map.of("ids", ids)),
         409, "RBAC_CONSTRAINT_VIOLATION");
+    assertEquals(before, assigned(employee));
   }
 
   /** 检查角色权限替换使用实际 HTTP 事务。 */

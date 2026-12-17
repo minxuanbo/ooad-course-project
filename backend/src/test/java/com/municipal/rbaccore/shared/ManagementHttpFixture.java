@@ -195,28 +195,13 @@ public abstract class ManagementHttpFixture extends MongoAuditFixture {
     assertEquals(10000, preview.assignments().size());
     assertEquals(0, roles.count());
     long failingUser = id("SG000005");
-    jdbc.execute("DROP TRIGGER IF EXISTS t05_fail_seed");
-    jdbc.execute(
-        "CREATE TRIGGER t05_fail_seed BEFORE INSERT ON user_roles FOR EACH ROW BEGIN IF"
-            + " NEW.user_id="
-            + failingUser
-            + " THEN SIGNAL SQLSTATE '23000' SET MYSQL_ERRNO=1062,MESSAGE_TEXT='T05 forced"
-            + " failure'; END IF; END");
-    try {
-      assertEquals(
-          "DATA_CONFLICT",
-          assertThrows(
-                  BusinessException.class, () -> bootstrap.initialize(TestProjectPaths.sources()))
-              .getCode());
-      assertEquals(0, roles.count());
-      assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM systems", Integer.class));
-      assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM permissions", Integer.class));
-      assertEquals(
-          0, jdbc.queryForObject("SELECT count(*) FROM bootstrap_receipts", Integer.class));
-      assertEquals(10001, users.count());
-    } finally {
-      jdbc.execute("DROP TRIGGER t05_fail_seed");
-    }
+    assertSeedRollback(
+        "BEFORE INSERT ON user_roles FOR EACH ROW BEGIN IF NEW.user_id=" + failingUser
+            + " THEN SIGNAL SQLSTATE '23000' SET MYSQL_ERRNO=1062,"
+            + " MESSAGE_TEXT='forced assignment failure'; END IF; END");
+    assertSeedRollback(
+        "BEFORE INSERT ON bootstrap_receipts FOR EACH ROW SIGNAL SQLSTATE '23000'"
+            + " SET MYSQL_ERRNO=1062,MESSAGE_TEXT='forced receipt failure'");
     assertEquals(10001, bootstrap.initialize(TestProjectPaths.sources()).createdAssignments());
     assertEquals(5, roles.count());
     assertEquals(10001, jdbc.queryForObject("SELECT count(*) FROM user_roles", Integer.class));
@@ -253,6 +238,30 @@ public abstract class ManagementHttpFixture extends MongoAuditFixture {
             "SELECT count(*) FROM information_schema.tables WHERE table_schema=DATABASE() "
                 + "AND table_name IN ('sessions','login_identifiers','companies')",
             Integer.class));
+  }
+
+  /** 分别在写人员角色和插入最终回执时强制失败，确认首次授权整体回滚。 */
+  private void assertSeedRollback(String triggerBody) {
+    jdbc.execute("DROP TRIGGER IF EXISTS t05_fail_seed");
+    jdbc.execute("CREATE TRIGGER t05_fail_seed " + triggerBody);
+    try {
+      assertEquals(
+          "DATA_CONFLICT",
+          assertThrows(
+                  BusinessException.class, () -> bootstrap.initialize(TestProjectPaths.sources()))
+              .getCode());
+      assertEquals(0, roles.count());
+      assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM user_roles", Integer.class));
+      assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM role_permissions", Integer.class));
+      assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
+      assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM systems", Integer.class));
+      assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM permissions", Integer.class));
+      assertEquals(
+          0, jdbc.queryForObject("SELECT count(*) FROM bootstrap_receipts", Integer.class));
+      assertEquals(10001, users.count());
+    } finally {
+      jdbc.execute("DROP TRIGGER t05_fail_seed");
+    }
   }
 
   /** 使用不含真实人员和秘密的合法安全事件调用生产日志入口。 */

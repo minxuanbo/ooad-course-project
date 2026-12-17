@@ -12,6 +12,7 @@ import com.municipal.rbaccore.infrastructure.logging.MongoAuditWriter;
 import com.municipal.rbaccore.service.port.audit.AuditEvent;
 import com.municipal.rbaccore.service.port.audit.AuditWriteFailure;
 import java.time.Clock;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -21,7 +22,8 @@ import org.springframework.dao.DataRetrievalFailureException;
 class R28AuditWriterBoundaryTest {
   /** 故障不传播到原业务请求，异常内容也不会随运维信号发送。 */
   @Test
-  void publishesOnlyTheFailureType() {
+  @DisplayName("TC-R28 写入故障只通知异常类型，不传播敏感内容")
+  void R28_PublishesOnlyTheFailureType() {
     MongoAuditStore store = mock(MongoAuditStore.class);
     doThrow(new DataRetrievalFailureException("sensitive detail")).when(store).append(any(), any());
     ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
