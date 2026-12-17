@@ -17,6 +17,7 @@ const paths: Record<string, string[] | undefined> = {
   resource: ['m12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5'],
   history: ['M3 4v5h5M3.5 9A9 9 0 1 1 3 16M12 7v5l3 2'],
   chevron: ['m9 5 7 7-7 7'],
+  check: ['m5 12 4 4L19 6'],
   plus: ['M12 5v14M5 12h14'],
   refresh: ['M20 4v5h-5M4 20v-5h5M4.8 8A8 8 0 0 1 18 5l2 4M4 15l2 4a8 8 0 0 0 13.2-3'],
   search: ['M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z'],

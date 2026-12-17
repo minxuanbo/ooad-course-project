@@ -157,8 +157,13 @@ onUnmounted(() => {
 </script>
 <template>
   <PageActions :busy="busy || saving" @refresh="load(page)">
-    <button v-if="may('POST', '/systems')" class="primary icon-label" :disabled="busy || saving"
-      :title="!may('POST', '/systems') ? '没有新增应用的权限' : ''" @click="edit()">
+    <button
+      v-if="may('POST', '/systems')"
+      type="button"
+      class="primary icon-label"
+      :disabled="busy || saving"
+      @click="edit()"
+    >
       <AppIcon name="plus" />新增应用
     </button>
   </PageActions>

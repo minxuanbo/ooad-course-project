@@ -105,3 +105,23 @@ test('TC-R17 登记后直接进入新应用的配置页', async ({ page }) => {
   expect(state.calls).toContain('GET /api/systems/2/onboarding')
   expect(state.errors).toEqual([])
 })
+
+/** 图标和文字居中排列，不受行内 SVG 的文字基线影响。 */
+test('TC-R17 新增应用的加号与文字间距及垂直居中', async ({ page }) => {
+  await setup(page)
+  await page.getByRole('navigation').getByRole('link', { name: '应用管理' }).click()
+  const create = page.getByRole('button', { name: '新增应用', exact: true })
+  await expect(create).toBeVisible()
+  const metrics = await create.evaluate(button => {
+    const icon = button.querySelector('svg').getBoundingClientRect()
+    const rect = button.getBoundingClientRect()
+    const range = document.createRange()
+    range.selectNodeContents(button.lastChild)
+    return {
+      offset: Math.abs(icon.top + icon.height / 2 - rect.top - rect.height / 2),
+      gap: range.getBoundingClientRect().left - icon.right,
+    }
+  })
+  expect(metrics.offset).toBeLessThanOrEqual(1)
+  expect(metrics.gap).toBeGreaterThanOrEqual(6)
+})
