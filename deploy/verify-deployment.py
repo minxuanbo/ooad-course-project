@@ -17,6 +17,9 @@ def main():
               (args.rbac, '/api/me', 401), (args.rbac, '/auth/me', 401),
               (args.rbac, '/course-identity/auth/me', 401),
               (args.course, '/api/me', 401)]
+    for prefix in ('', '/course-identity'):
+        for suffix in ('', '/CV'):
+            checks.append((args.rbac, prefix + '/auth/api-permissions' + suffix, 401))
     result = []
     for base, path, expected in checks:
         try:

@@ -1,11 +1,53 @@
 #!/usr/bin/env python3
 """发布前校验非秘密配置、资源入口和文件引用；不连接Docker或服务器。"""
 import argparse
+from ipaddress import IPv4Address, IPv4Network
 import os
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
 import yaml
+
+
+def valid_redis_host(host):
+    """字面 IPv4 限于私网。DNS 的解析与可达性留给发布网络核查。"""
+    if re.fullmatch(r'[0-9.]+', host):
+        try:
+            address = IPv4Address(host)
+        except ValueError:
+            return False
+        return any(address in IPv4Network(block) for block in
+                   ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
+    return (host != 'localhost' and len(host) <= 253 and
+            all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', label)
+                for label in host.split('.')))
+
+
+def validate_runtime(settings):
+    """部署前区分两端支持的策略，校验内网连接参数和授权缓存配置。"""
+    common = {'structured', 'ddd', 'fullpower'}
+    for key, choices in [('RBAC_BACKEND_STRATEGY', common | {'functional'}),
+                         ('COURSE_BACKEND_STRATEGY', common)]:
+        if settings.get(key, 'ddd') not in choices:
+            raise ValueError('INVALID_' + key)
+    endpoints = set()
+    for prefix, default in [('REDIS_', 'redis'), ('COURSE_REDIS_', 'course-redis')]:
+        host = settings.get(prefix + 'HOST', default).lower().removesuffix('.')
+        if not valid_redis_host(host):
+            raise ValueError('INVALID_' + prefix + 'HOST')
+        port = settings.get(prefix + 'PORT', '6379')
+        if not re.fullmatch(r'[0-9]{1,5}', port) or not 1 <= int(port) <= 65535:
+            raise ValueError('INVALID_' + prefix + 'PORT')
+        endpoints.add((host, int(port)))
+    if len(endpoints) != 2:
+        raise ValueError('SHARED_REDIS_ENDPOINT')
+    if settings.get('APP_CACHE_ENABLED', 'false') not in ('true', 'false'):
+        raise ValueError('INVALID_APP_CACHE_ENABLED')
+    ttl = settings.get('APP_CACHE_TTL_SECONDS', '60')
+    if not re.fullmatch(r'[1-9][0-9]{0,18}', ttl) or int(ttl) > (2**63 - 1) // 1000:
+        raise ValueError('INVALID_APP_CACHE_TTL_SECONDS')
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', settings.get('APP_CACHE_NAMESPACE', 'rbac')):
+        raise ValueError('INVALID_APP_CACHE_NAMESPACE')
 
 
 def main():
@@ -22,6 +64,7 @@ def main():
             if not re.fullmatch(r'[A-Z][A-Z0-9_]*', key):
                 raise ValueError('INVALID_CONFIGURATION_KEY')
             settings[key] = value
+    validate_runtime(settings)
     for key in ('RELEASE_ID', 'SECRET_PREFIX'):
         if not re.fullmatch(r'[A-Za-z0-9_.-]+', settings[key]):
             raise ValueError('INVALID_RELEASE_OR_SECRET_PREFIX')
@@ -52,15 +95,22 @@ def main():
     for config in stack['configs'].values():
         if not (root / 'deploy' / config['file']).resolve().is_file():
             raise ValueError('CONFIG_FILE_MISSING')
-    for name in ('rbac-backend', 'course-backend'):
-        if stack['services'][name]['environment']['APP_BACKEND_STRATEGY'] != 'ddd':
-            raise ValueError('DDD_REQUIRED')
+    for name in ('rbac', 'course'):
+        service = stack['services'][name + '-backend']
+        strategy = settings.get(name.upper() + '_BACKEND_STRATEGY', 'ddd')
+        if service['environment']['APP_BACKEND_STRATEGY'] != strategy:
+            raise ValueError('STRATEGY_MISMATCH')
+        secrets = {item['target']: item['source'] for item in service['secrets']}
+        if secrets.get('spring.data.redis.password') != name + '_redis_password':
+            raise ValueError('REDIS_SECRET_REQUIRED')
+        if name == 'rbac' and secrets.get('spring.data.mongodb.uri') != 'rbac_audit_mongo_uri':
+            raise ValueError('MONGO_SECRET_REQUIRED')
     if args.output:
         target = args.output.resolve()
         if not target.is_relative_to(root / '.local') or target.exists():
             raise ValueError('NEW_PRIVATE_OUTPUT_REQUIRED')
         target.write_text(rendered, encoding='utf-8')
-    print(f"Configuration valid: {len(stack['services'])} Swarm service definitions, two DDD backends, "
+    print(f"Configuration valid: {len(stack['services'])} Swarm service definitions, independent backend strategies, "
           "public TCP 80/8088. No deployment performed.")
 
 
