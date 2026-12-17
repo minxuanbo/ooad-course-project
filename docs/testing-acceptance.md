@@ -15,7 +15,61 @@
 
 本页按验证目标组织执行入口与证据。设计文字、打包、静态审核、运行测试及老师验收分别记录；旧版本成绩不替代新修改后的实测。
 
+## 现场检查与实测边界
+
+按老师给出的顺序演示。以下分工按岗位列出，组内现场指定姓名。四套指 RBAC 的 Structured、DDD、FullPower 和 Functional。老师的课程工程保持原样，使用 `64ef8e8` 独立导出。记录每次演练的提交、镜像摘要、实际策略、开始与结束时间、脱敏请求编号和异常处置。同一站若更换制品，单独记录。本文未填入任何正式集群的本轮通过结论。
+
+### 五站顺序与失败处理
+
+| 站点与演示人 | 入口及前置 | 现场操作与预期 | 已有证据与失败恢复 |
+| --- | --- | --- | --- |
+| 1 运维同学 | 获授权的 manager、发布清单和备份校验，[Swarm 服务定义](../deploy/stack.yml) | 按[部署第 6 节](../deploy/README.md#6-老师验收与日志)展示节点、任务、副本、镜像和健康状态。应用期望副本为 1，node-exporter 按符合条件的节点数核对。只公开课程与 RBAC 前端 | 本机已校验 12 种配置组合。实际节点和镜像未核验。副本不足先看任务错误与节点条件，必要时恢复旧清单，禁止重做初始化 |
+| 2 前端与接入同学 | 两个前端、隔离浏览器会话、非维护者演示账号和授权管理员。准备有教师档案、有学生档案及无档案的虚构员工，均具课程准入 | 打开 RBAC 层日志，重复读本人身份，执行下文的授撤。分别查看 Redis、MongoDB、课程独立审计。用课程原前端选端，核对授权集合与单项，再验证对象级拒绝 | [新版接入验证](#course-identity-113)是本机结果。正式数据待查。若端别不符先核对课程档案和主体绑定，禁止强行改绑。演练结束恢复临时授权 |
+| 3 测试同学 | [需求](requirements.md)选择 R01、R02、R05、R15、R16，打开同编号用例和测试文件 | 正确凭据与登录资格应成功，无效凭据返回 401。授撤后原会话权限变化，锁后撤权和最后维护者检查应阻止非法写入。对应源码见下表 | 已核对 45 条需求与 314 份编号测试引用。失败时分开检查测试夹具、实际 Controller 响应和事务后关联。只在专库复验，不向部署库运行回归 |
+| 4 设计同学 | [体系结构与设计原则](backend-design.md#21-同一项人员授权的四种实现)、[领域模型](domain-model.md#人员授权的两个领域模型) | 固定同一替换请求，指出 Structured 的事务脚本、DDD 的新对象、满血人员主动查询角色目录，再展开 Functional 的纯计划与外壳。逐项说明七项原则的局限 | 已核对 55 项接口及 2 类离线入口，114 组图件。若图与运行版本冲突，核对提交、方法和生成源后重绘 |
+| 5 后端同学 | [构建依赖](../backend/pom.xml)、内网指标和日志，四个独立的本机测试环境 | 按下表先展示依赖与开关，再用真实调用和专库断言说明技术的使用。每次只启一套，切换后重新登录 | [本机后端回归](#course-identity-113)已有四套记录。现场同版切换待做。启动失败查看选型、驱动及网络，回到上一次可用策略，不在一个服务中混用两套 |
+
+### 第二站的复现路径
+
+1. 管理端使用只由一个临时角色提供总览菜单的普通员工，登录资格单独保留。管理员用另一账号操作。员工登录、打开总览并重复读取 `GET /api/me`。记录身份投影 TTL、当前版本和命中指标增量。撤销唯一总览来源，原令牌继续请求 `GET /api/overview` 应为 403。再次读取本人身份应成功且不含原能力。恢复授权再读总览应成功。仍可访问时先检查其他直接角色和父链。
+2. 从成功登录和拒绝响应各取一个 X-Request-Id，按[部署指南](../deploy/README.md#62-用同一员工关联三个观察点)投影 MongoDB 的 request_id、event_type、allowed 和 http_status。运行日志显示调用与耗时，RBAC 审计记录准入决定，课程业务审计在独立 MySQL。不得展示 JWT、密码、完整号码或真实档案。
+3. 课程按所选入口先查本地档案。只有课程登录资格、无其他全局码时，RBAC 集合应为 `{"operationIds":[]}`。有相应档案才能进入所选端，缺档案时原版课程可先返回 404。对有授权的教师，在课程服务日志追踪 listApiPermissions 和 SpringSecurityLoginContextGateway.authenticate，与 RBAC 的 [apiPermissions](../backend/src/main/java/com/municipal/rbaccore/api/identity/ApplicationIdentityController.java) 对时。用同一应用会话对照集合与单项 CV，区分单项返回 false、HTTP 拒绝与未知码。另选一门不归该教师管理的课程进行受限操作，核对课程拒绝且业务数据未改变。该对象级演示仍待现场验证。课程 Security 上下文由课程装配，RBAC 不定义师生身份。
+4. 双端演示使用不同浏览器上下文并注意单会话撤销。若重登使旧令牌失效，先重新建立基线。验证撤权期间保持原令牌，避免把 401 当成 403。匿名入口探针只证明请求被拒绝，不能证明有凭据的授权码判断。
+
+### 第三站的测试源码
+
+| 需求与等价类 | 后端入口 | 前端入口 |
+| --- | --- | --- |
+| R01 登录成功，R02 凭据错误 | [成功](../backend/src/test/java/com/municipal/rbaccore/r01/R01ManagementLoginHttpTest.java) · [拒绝](../backend/src/test/java/com/municipal/rbaccore/r02/R02ManagementLoginRejectionHttpTest.java) | [R01 登录渲染](../frontend/render-tests/r01-login-render.spec.mjs) · [R02 浏览器](../frontend/e2e/r02-structured.spec.mjs) |
+| R05 原令牌撤权与恢复 | [人员撤权](../backend/src/test/java/com/municipal/rbaccore/r05/R05PersonnelRevocationHttpTest.java) | [R05 工作流](../frontend/e2e/r05-structured.spec.mjs) |
+| R15 只核验实际增删，R16 末位保护 | [授撤](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [维护者](../backend/src/test/java/com/municipal/rbaccore/r16/R16HttpMaintenanceProtectionTest.java) | [需求索引中的角色用例](requirements/roles-cases.md) |
+
+### 第五站的 Spring 技术核对
+
+下表按 `backend/src/main/java/com/municipal/rbaccore` 下的实际类定位。运行证据须绑定当次请求。依赖可解析、Bean 已装配、一次请求实际使用了该组件是三个不同的检查点。
+
+| 依赖 | 装配与调用位置 | 可观察证据 |
+| --- | --- | --- |
+| starter-web、starter-aop | MVC 的 UserController.replaceRoles 调用公共端口。@Managed 经 [ManagedAspect.authorize](../backend/src/main/java/com/municipal/rbaccore/infrastructure/security/ManagedAspect.java) 校验，LayerLoggingAspect 记录调用 | 记录同一请求的层日志与状态。比较有权、无权和撤权后的请求，不能用按钮隐藏证明服务器鉴权 |
+| starter-data-jpa、Spring 事务 | 管理写使用 Service 事务、READ_COMMITTED 和可信根锁。锁后重读当前操作者。DDD 和满血通过仓储适配器写回，保留 K17 和约束后才提交 | 查看 R16 的并发及回滚断言和 [R42 约束 HTTP](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)。列表快照与写锁的隔离选择见[事务设计](backend-design.md#9-事务与一致性) |
+| spring-webflux、spring-data-r2dbc、r2dbc-pool、r2dbc-mysql | [FullPowerReactiveConfiguration](../backend/src/main/java/com/municipal/rbaccore/config/FullPowerReactiveConfiguration.java) 默认在满血产品路径启用，外部端点另需身份开关。ReactiveIdentityRouting 只分流两个身份 GET，R2dbcIdentitySource.snapshot 用 TransactionalOperator 在 REPEATABLE_READ 快照读取 | 查 ReactiveIdentityHttp、R2dbcIdentitySource.snapshot 日志和 rbac.fullpower.reactive.connections 指标。结合 [R45](../backend/src/test/java/com/municipal/rbaccore/r45/R45ReactiveIdentityHttpTest.java) 的路由、MVC 目录、超时、取消与归还连接断言。不能由线程名推断整套后端响应式 |
+| starter-cache、starter-data-redis | APP_CACHE_ENABLED=true 时 [CacheConfiguration](../backend/src/main/java/com/municipal/rbaccore/infrastructure/cache/CacheConfiguration.java) 装配同步 CacheManager。满血的响应式身份读使用 ReactiveRedisIdentityCache | 观察带 protected 段的键、TTL 和 rbac.cache.requests 标签，按[缓存验证](cache-policy.md)比较冷暖读和故障回退。缓存关闭或错误回源不能记作命中 |
+| starter-data-mongodb | [MongoAuditStore.append](../backend/src/main/java/com/municipal/rbaccore/infrastructure/logging/MongoAuditStore.java) 使用副本集事务与多数派写。请求过滤器和响应式拒绝路径把事件交给审计适配器 | 以请求编号核对 authorization_logs。对照 [R27](../backend/src/test/java/com/municipal/rbaccore/r27/R27AuditRecordingHttpTest.java) 和 [R29](../backend/src/test/java/com/municipal/rbaccore/r29/R29AuditStoreRecoveryTest.java)。写入故障需追查 AuditWriteFailure，健康页不能证明已落库 |
+
+### 现场问答
+
+- **怎样扩展 RBAC2？** 从 [StandardConstraintTypes](../backend/src/main/java/com/municipal/rbaccore/service/ddd/domain/model/constraint/StandardConstraintTypes.java) 的 description、accepts 和 permits 看表单声明、定义合法性与成员判定。基数允许零项，互斥限制最多一项，共现要求触发后具备全部配套项。新规则须在四套各自的规则注册处接入，覆盖直接配置与父链去重、创建规则时的存量冲突和写后回滚。若改变字段或枚举范围，同步契约与页面。
+- **为什么有三种保护？** [BCryptPasswordHashing](../backend/src/main/java/com/municipal/rbaccore/infrastructure/security/BCryptPasswordHashing.java) 对口令加盐并用 matches 验证。[PersonnelProtection](../backend/src/main/java/com/municipal/rbaccore/infrastructure/persistence/protection/PersonnelProtection.java) 用 AES-GCM 保护需要解密的字段，用 HMAC 做手机号检索索引及关联完整性校验。用 [R44](../backend/src/test/java/com/municipal/rbaccore/r44/R44RoleMembershipHttpTest.java) 核对被篡改的关系。课堂不改正式数据。
+- **为何不等 TTL 到期？** 授权关系与版本在同一 MySQL 事务更新。提交后下一次读改用新版本，回滚则两者都不变。Redis 故障回源，MySQL 无法确认准入时不能凭旧投影放行。用 [R43](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheRedisUnavailableHttpTest.java) 对照。
+- **Swarm 重启后会怎样？** 两端后端单副本，stop-first 期间可能短时不可用。RBAC 进程内会话随重启失效。先查任务与依赖再重新登录。不得将重启描述为高可用切换。
+
+### 本轮记录
+
+2026-12-17，配置基线为 [#117](https://github.com/minxuanbo/ooad-course-project/pull/117)。本机 16 项后端工具测试通过，12 种两端策略组合渲染通过。用本机 HTTP 替身核对入口检查脚本的 12 个预期响应，用 Docker 命令替身核对 FullPower 两个首次授权阶段的参数。后两项没有启动真实容器。仓库静态核对未发现上述五类 Spring 路径缺少构建依赖。正式演练待 [#102](https://github.com/minxuanbo/ooad-course-project/issues/102) 完成，实际结果、演示人、请求编号和恢复记录在 [#103](https://github.com/minxuanbo/ooad-course-project/issues/103) 按站核销。
+
 ## 1. 当前状态与证据
+
+<a id="course-identity-113"></a>
 
 ### 新版课程适配 · #113
 
