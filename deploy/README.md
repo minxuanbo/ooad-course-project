@@ -1,10 +1,6 @@
-# 双系统DDD部署与首次初始化
+# 双系统 Swarm 部署与首次初始化
 
-本文说明节点职责、配置、首发、验收及恢复。当前仅更新RBAC前端，见[当前系统选权摘要发布](../docs/history/verification/release-evidence.md#permission-selection-summary-release-20261125)；后端、独立接入及两系统目录沿用[应用向导发布](../docs/history/verification/release-evidence.md#application-onboarding-release-20261125)。精确镜像、备份及各版验证分别保留于部署档案。
-
-线上8项服务定义：7项单副本和node-exporter全局4任务，七个采集目标UP。本次其余七项服务Spec和任务ID均不变，后端会话继续有效；浏览器刷新即可加载新前端。正式目录仅RBAC和课程，未来通过应用管理及向导新增，PENDING阻止未完成接入的通行；后端operationId仍逐请求读数据库，课程前端原样。
-
-本轮54项单元、25项构建渲染及正式9项配套HTTP/10项行为检查通过，19次浏览器API均200。账号、授权、数据库及端口未改，详设不改。后端源码、OpenAPI1.8.0及最终覆盖率报告未变，不把旧后端或性能成绩算成本轮重跑；文档和源码同步不触发再次部署。
+当前文件是待发布配置。旧版部署、服务数、在线成绩仅见[历史发布记录](../docs/history/verification/release-evidence.md)。本版选用外部私网 Redis 和 MongoDB，不增加栈内数据库服务。
 
 ## 1. 五节点及访问入口
 
@@ -13,14 +9,14 @@
 | A course-build | 2核、约1.8GiB可见内存、40GB | 串行构建与JMeter；首发已将原结果异机归档并释放空间，原data保留 |
 | B course-worker-mysql | 同上 | MySQL8.4，rbac_core/course_project/course_audit三库、独立应用账号；限1GiB |
 | C course-manager | 同上 | Swarm manager、两个64MiB Nginx、320MiB Prometheus及node-exporter全局任务 |
-| D course-worker-app | 同上 | 课程DDD后端，限896MiB |
-| E course-worker-log | 同上 | RBAC DDD限640MiB，独立Waitress接入/审计服务限128MiB |
+| D course-worker-app | 同上 | 课程后端，限896MiB |
+| E course-worker-log | 同上 | RBAC 后端限640MiB，独立Waitress接入/审计服务限128MiB |
 
 仅C使用host模式发布TCP80和8088：课程http://114.116.254.25/等同于http://114.116.254.25:80/；RBAC为http://114.116.254.25:8088/。华为云安全组允许这两个入站端口，保留SSH22。MySQL3306、两个Java业务端口、Actuator及Prometheus9090都不公开。Swarm2377/tcp、7946/tcp+udp、4789/udp只允许节点内网互通，已有共享overlay为javaee-proxy。
 
 课程Nginx将/api去前缀转发course-backend:8080；RBAC的/api与通用/auth保持前缀转发rbac-backend:8081，继续服务数据库登记的任意应用；/course-identity去挂载前缀转发course-integration:8085。课程前端编译时VITE_IDENTITY_BASE_URL使用http://114.116.254.25:8088/course-identity；课程后端运行时APP_IDENTITY_BASE_URL使用接入服务内网名。精确Origin使用不带尾斜杠和:80的课程入口，不填容器DNS给浏览器。长期使用可在两个入口接域名及HTTPS，须同步重新构建课程前端和更新Origin/issuer。
 
-当前JWT会话索引在RBAC进程内，不缓存权限；重启后重新登录。APP_REPLICAS只允许0或1，更新采用stop-first。两策略共用SQL结构，部署只运行DDD；不将structured和DDD随机混入同一负载池。
+当前JWT会话索引在RBAC进程内，不缓存权限；重启后重新登录。APP_REPLICAS只允许0或1，更新采用stop-first。默认两端 DDD。RBAC_BACKEND_STRATEGY 可选 structured、ddd、fullpower、functional，COURSE_BACKEND_STRATEGY 单独选择前三种。切换时仅更新目标服务，等待健康后重新登录。RBAC 的首次导入和授权也读取该策略变量。FullPower 默认将两个身份 GET 交给 WebFlux，R2DBC 独立连接池从同一 JDBC URL 和账号派生，需为两池预留连接数。
 
 ## 2. 来源与构建
 
@@ -40,6 +36,7 @@
 python scripts/prepare_course_source.py --source C:/Users/21051/Desktop/course-project-mgt --target .local/course-release-r34
 Copy-Item deploy/swarm.env.example .local/swarm.env
 python deploy/create-secrets.py --directory .local/swarm-secrets-v1
+# 先按下文替换占位值，再运行检查
 python deploy/check-config.py --env .local/swarm.env
 ```
 
@@ -67,6 +64,10 @@ bash deploy/build-images.sh
 
 以下为全新环境首发步骤，当前首发已实际执行；不要对已运行的正式库重复建库/导入。旧服务备份核对后才清退，不覆盖原有exp4数据卷。Stack统一命名ooad，新MySQL卷ooad_mysql_v1与旧卷分离，固定B节点。首次导入期间五个产品服务副本均保持0。
 
+分别准备两个由环境负责持久化、备份和恢复的 Redis 实例。课程使用 COURSE_REDIS_HOST、COURSE_REDIS_PORT，RBAC 使用 REDIS_HOST、REDIS_PORT。两个地址均须在 javaee-proxy 网络内可解析、可达，不开放公网。示例名只是私网 DNS 占位。使用各自的默认用户认证，分别通过 Secret 挂载为 spring.data.redis.password。两个密码文件来自各自实例，私下保存且无末尾换行，不能用随机生成的未配置密码代替。即使关闭 RBAC 缓存也要预置所引用的 Secret。课程有独立缓存及锁，不能与 RBAC 共用清理操作。
+
+授权版本触发器核实后，设置 APP_CACHE_ENABLED=true、演练专用 APP_CACHE_NAMESPACE 和正整数 APP_CACHE_TTL_SECONDS，再进行命中演示。RBAC 缓存故障回退 MySQL，恢复时复核版本和新键，禁止清库。课程 Redis 故障单独按课程服务日志处理。MongoDB 须为可达副本集，备份包含事件与序号，不能指向开发库。配置检查只验证渲染，不连接任何依赖。
+
 RBAC 后端的 Stack 引用外部 Secret `${SECRET_PREFIX}_rbac_audit_mongo_uri`，挂载为 `spring.data.mongodb.uri`。在私有网络准备已认证的 MongoDB 8 副本集和专用读写账号。URI 显式指定副本集、独立数据库、多数派读取及有限超时。部署前从私密文件创建该 Secret。应用需要初始化本库索引及提交事件的权限，MongoDB 不开放公网。留存由环境管理，首次 MySQL SQL 不清理或覆盖旧日志。
 
 在C同样登录具有镜像读取权限的SWR，再加载非秘密env、安全导入秘密文件并启动数据库阶段。Stack和新建初始化任务均传递registry auth；不能假定A的登录凭据自动出现在C：
@@ -77,6 +78,9 @@ set -a
 set +a
 # private目录来自安全传输，目录700、文件600；只输出Docker secret ID。
 for name in mysql_root_password rbac_db_password course_db_password audit_db_password course_read_password jwt_secret employee_password admin_password rbac_protection_aes_key rbac_protection_hmac_key; do
+  docker secret create "${SECRET_PREFIX}_$name" ".local/swarm-secrets-v1/$name"
+done
+for name in rbac_redis_password course_redis_password; do
   docker secret create "${SECRET_PREFIX}_$name" ".local/swarm-secrets-v1/$name"
 done
 # URI 文件来自上一步准备的独立副本集，仅打印 Docker secret ID。
@@ -111,6 +115,44 @@ Docker20以restart-condition=none的普通Swarm服务承载一次性任务，完
 
 ## 6. 老师验收与日志
 
+### 6.1 集群、网关与回退
+
+下列命令供已获授权的演练使用。先记录 Git 提交、课程源提交、私有发布配置版本、镜像摘要、备份校验及恢复演练结果。发布前冻结同一版制品，保留上次可用配置、镜像、Secrets 和卷。服务名以默认栈 ooad 为例。
+
+```bash
+docker node ls
+docker stack services ooad
+docker service ps --no-trunc ooad_rbac-backend
+docker service ps --no-trunc ooad_course-backend
+docker service inspect ooad_rbac-backend ooad_course-backend --format '{{.Spec.Name}} {{.Spec.TaskTemplate.ContainerSpec.Image}}'
+# 在各任务所在节点核对容器健康
+docker ps --filter label=com.docker.stack.namespace=ooad --format '{{.Names}} {{.Status}}'
+```
+
+对照实际副本、节点、失败原因和健康检查。在内部网络核对两端 Actuator health、Redis PING、MongoDB 副本集主节点与多数派可用性。RBAC 关闭 Redis 和 MongoDB 的通用健康指示器，单看 UP 无法证明依赖工作。外部入口检查含直连及课程网关的权限集合与单项 CV，无凭据均应为 401。再用真实演示会话核对授权结果，详见[课程接入](../docs/course-integration.md)。若返回 404，先核对代理前缀、课程目录和身份开关。若后端任务反复退出，先检查 Secret 目标、库结构、资源限制和内网解析。滚动更新失败时核查 rollback 状态，需要恢复配置时使用已核对的旧清单及对应镜像，重新登录验证。服务回退不能撤销数据库写入，禁止以重建卷代替恢复。
+
+### 6.2 用同一员工关联三个观察点
+
+1. 使用专用演示账号，保留登录资格和一个可撤销的菜单授权。另开有权管理员会话。在界面重复读取本人身份，保存登录成功的 X-Request-Id。确认两次请求到达应用，记录同一时间段的层日志。
+2. 在 RBAC 的 Redis 私网只读客户端，以本次 APP_CACHE_NAMESPACE 和虚构员工号对应的数字 ID 限定键。用内网 Prometheus 对比操作前后 `rbac_cache_requests_total{cache="rbac-identity",result="hit"}` 增量。只有存在键或 TTL 递减不能证明命中。演练窗口隔离其他流量，避免把全局计数归给某个请求。
+3. 管理员撤销唯一菜单来源，保留登录。员工用原令牌访问原菜单 API，预期 403，取响应的 X-Request-Id。再读取本人身份，对照 MySQL `SELECT version FROM authorization_cache_state WHERE id=1` 和新键。旧键可保留到过期。恢复演示授权后再核对。课程端另用有本地档案的账号核验登录、全量目录与逐码判断，缺档案应在课程端拒绝。
+4. 在已认证的只读 mongosh 会话切换到 URI 指定的审计库，替换两个请求编号，仅投影演示字段。核对成功与拒绝，课程业务审计另查 course_audit。MongoDB 中无记录时先查写入失败事件、时间和请求编号，不凭业务响应断言审计成功。
+
+```bash
+# 在私网运维终端用已认证的只读账号，禁止展示密码或读取值
+redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" --scan --pattern "${APP_CACHE_NAMESPACE}:cache:rbac-identity:protected:*:u${DEMO_USER_ID}"
+redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" TTL "$DEMO_KEY"
+```
+
+```javascript
+db.authorization_logs.find(
+  {request_id: {$in: ["登录成功的请求编号", "撤权后拒绝的请求编号"]}},
+  {_id: 0, request_id: 1, event_type: 1, allowed: 1, http_status: 1, occurred_at: 1}
+).limit(4)
+```
+
+### 6.3 双端入口和运行日志
+
 ```bash
 python deploy/verify-deployment.py
 # C：另开一个终端，显示实际Java Logback日志。
@@ -121,7 +163,7 @@ Stack为两个Java服务显式设置LOGGING_PATTERN_DATEFORMAT，时间格式包
 
 在RBAC浏览器依次切换工作总览、应用管理、部门管理、人员管理、角色与权限、资源与API、鉴权日志。核对每次实际/api请求成功，以及对应Controller/Service的开始、完成、耗时日志；不能以Nginx访问日志或数据库鉴权日志代替。无需在前端新增“日志控制台”，页面正常加载及后端日志同步出现即可。Stack明确配置三层DEBUG、根INFO；日志不含密码、JWT、Authorization、完整参数或响应。Docker每容器10MB×5轮转，退出/更新前将验收时间段导出到受控归档目录。
 
-本次两个RBAC镜像发布通过115项正式HTTP及11组正式表单/菜单验证，34次浏览器API均200、渲染异常0，见[发布记录](../docs/history/verification/release-evidence.md#application-management-release-20261124)。前轮PR56的97项HTTP、7项退出清理复核及9组表单结果单独保留。前轮性能发布的97项公网HTTP及三轮18次菜单耗时见[性能记录](../docs/history/verification/ui-performance-evidence.md#authorization-loading-performance-20261124)，不计为本次重测。此前18目录发布的97项HTTP/8组浏览器、11月23日的108次及JWT补发91次HTTP、首发重启持久化均独立保留；本次未追加整机重启、节点故障或课程浏览器测试。Prometheus通过内网抓rbac-backend:8082和course-backend:8081；global node-exporter采集B/C/D/E宿主机指标，CPU为1秒采集、2秒窗口和计算间隔，实际7目标均UP，详见[监控](monitoring.md)。9090或9100不发布到宿主机或公网；访问须使用明确的内网诊断通道，不能把C的127.0.0.1:9090当成已发布端口。当前单manager方案不宣称高可用。
+历史版本的两个RBAC镜像发布通过115项正式HTTP及11组正式表单/菜单验证，34次浏览器API均200、渲染异常0，见[发布记录](../docs/history/verification/release-evidence.md#application-management-release-20261124)。前轮PR56的97项HTTP、7项退出清理复核及9组表单结果单独保留。前轮性能发布的97项公网HTTP及三轮18次菜单耗时见[性能记录](../docs/history/verification/ui-performance-evidence.md#authorization-loading-performance-20261124)，不计为本次重测。此前18目录发布的97项HTTP/8组浏览器、11月23日的108次及JWT补发91次HTTP、首发重启持久化均独立保留；本次未追加整机重启、节点故障或课程浏览器测试。Prometheus通过内网抓rbac-backend:8082和course-backend:8081；global node-exporter采集B/C/D/E宿主机指标，CPU为1秒采集、2秒窗口和计算间隔，历史实测7目标均UP，详见[监控](monitoring.md)。9090或9100不发布到宿主机或公网；访问须使用明确的内网诊断通道，不能把C的127.0.0.1:9090当成已发布端口。当前单manager方案不宣称高可用。
 
 ## 7. 备份与回滚
 

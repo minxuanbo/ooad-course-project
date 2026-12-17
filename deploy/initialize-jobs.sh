@@ -37,7 +37,7 @@ else
   fi
   # 万人BCrypt计算会让事务连接长时间空闲；直连唯一MySQL任务，避开Swarm VIP空闲超时。
   docker service create "${common[@]}" "${protection[@]}" \
-    --env APP_BACKEND_STRATEGY=ddd \
+    --env "APP_BACKEND_STRATEGY=${RBAC_BACKEND_STRATEGY:-ddd}" \
     --env 'RBAC_CORE_DB_URL=jdbc:mysql://tasks.mysql:3306/rbac_core?connectionTimeZone=UTC&allowPublicKeyRetrieval=true&useSSL=false' \
     --env RBAC_CORE_DB_USER=rbac --env RBAC_CORE_SOURCE_DIR=/sources \
     --env SPRING_CONFIG_IMPORT=configtree:/run/secrets/ \
