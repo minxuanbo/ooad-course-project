@@ -10,6 +10,7 @@ SUITES = (
     "backend/src/test/java", "frontend/tests", "frontend/render-tests",
     "frontend/e2e", "backend/scripts/tests", "scripts/tests",
 )
+LAST_REQUIREMENT = 45
 TEST_NAME = re.compile(r"(?:test_)?[rR](\d{2})(?!\d)")
 LINK = re.compile(r"\]\(([^)]+)\)")
 
@@ -31,14 +32,18 @@ def verify():
     rows = sections(DOCS / "requirements.md", r"^\| R(\d{2}) \|")
     coverage = sections(DOCS / "requirements/coverage.md", r"^### R(\d{2}) · ")
     errors = []
-    if set(rows) != {f"{i:02}" for i in range(1, len(rows) + 1)} or not rows:
-        errors.append("需求编号应从 R01 连续排列")
+    if set(rows) != {f"{i:02}" for i in range(1, LAST_REQUIREMENT + 1)}:
+        errors.append("需求编号应完整覆盖 R01 至 R45")
     if rows.keys() != coverage.keys():
         errors.append(f"覆盖说明编号差异 {sorted(rows.keys() ^ coverage.keys())}")
     linked = set()
     for number, row in rows.items():
         key = f"R{number}"
-        case, source = row.splitlines()[0].split("|")[2:4]
+        columns = row.splitlines()[0].split("|")
+        if len(columns) != 5:
+            errors.append(f"{key} 需求表列数异常")
+            continue
+        case, source = columns[2:4]
         cases = LINK.findall(case)
         if len(cases) != 1 or not cases[0].endswith("-cases.md"):
             errors.append(f"{key} 应关联一份完整用例文档")
@@ -47,7 +52,10 @@ def verify():
             if not path.is_file() or f"TC-{key}" not in path.read_text(encoding="utf-8"):
                 errors.append(f"{key} 未找到同编号用例")
         direct = LINK.findall(source)
-        if not any(TEST_NAME.match(Path(link).name) for link in direct):
+        if len(direct) != len(set(direct)):
+            errors.append(f"{key} 需求行重复引用同一源码")
+        if not any(TEST_NAME.match(Path(link).name) and
+                   any(link.startswith(f"../{suite}/") for suite in SUITES) for link in direct):
             errors.append(f"{key} 缺少编号测试入口")
         for link in direct:
             match = TEST_NAME.match(Path(link).name)
@@ -59,6 +67,11 @@ def verify():
         notes = coverage.get(number, "")
         if f"TC-{key}" not in notes:
             errors.append(f"{key} 缺少覆盖说明")
+        # 不同场景可指向同一文件，同一条场景内不能重复列出它。
+        for line in notes.splitlines():
+            targets = LINK.findall(line)
+            if len(targets) != len(set(targets)):
+                errors.append(f"{key} 同一场景重复引用")
         for link in LINK.findall(notes):
             if "://" not in link:
                 path = (DOCS / "requirements" / link.split("#")[0]).resolve()

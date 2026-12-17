@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.ManagementHttpFixture;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -25,6 +26,27 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R40InitialAdministratorOrderingHttpTest extends ManagementHttpFixture {
+  /** 暂时移除初始化标识，核对管理员账号与其他人员按同一顺序分页。 */
+  @Test
+  @DisplayName("TC-R40 无初始化来源时人员列表按编号排序")
+  void R40_WithoutBootstrapSource() throws Exception {
+    long sourceId =
+        jdbc.queryForObject("SELECT id FROM import_sources WHERE source_type='BOOTSTRAP'", Long.class);
+    String admin = token("admin", ADMIN_PASSWORD);
+    try {
+      jdbc.update("UPDATE import_sources SET source_type='EMPLOYEE' WHERE id=?", sourceId);
+      JsonNode page = body(request("GET", USERS + "?size=2", admin, null)).path("data");
+      assertEquals(2, page.path("items").size());
+      assertEquals(
+          jdbc.queryForList("SELECT id FROM users ORDER BY id LIMIT 2", Long.class),
+          List.of(
+              page.path("items").get(0).path("id").asLong(),
+              page.path("items").get(1).path("id").asLong()));
+    } finally {
+      jdbc.update("UPDATE import_sources SET source_type='BOOTSTRAP' WHERE id=?", sourceId);
+    }
+  }
+
   /** 初始化来源管理员置顶且兼容自定义工号，筛选排除时不插回，翻页不重复。 */
   @Test
   @DisplayName("TC-R40 初始化管理员按来源置顶且筛选排除不插回")

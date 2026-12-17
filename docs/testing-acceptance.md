@@ -17,6 +17,47 @@
 
 ## 1. 当前状态与证据
 
+<a id="task19-checks"></a>
+
+### Task 19 · 需求与同版回归
+
+2026-12-17 在 `66c6b6f` 基础上补齐测试，见 `acc9f95` 和 [#100](https://github.com/minxuanbo/ooad-course-project/issues/100)。各批次使用独立工作目录。两批清单分别核对 backend、api、deploy 下 784 个文件的 SHA-256，与提交内容一致。前端、脚本按各自入口单独运行。未改生产代码、HTTP 契约或正式环境。
+
+| 入口 | 通过 | 跳过 | 范围 |
+| --- | ---: | ---: | --- |
+| Structured | 539 | 6 | Maven 全量 |
+| DDD | 539 | 6 | Maven 全量 |
+| Functional | 539 | 6 | Maven 全量 |
+| FullPower | 545 | 0 | Maven 全量，包含 R45 的 6 项 |
+| Vue 单元 / 渲染 / 布局 | 67 / 89 / 10 | 0 | 渲染、布局使用模拟响应。类型检查与生产构建通过 |
+| RBAC Chrome | 26 | 0 | FullPower 产品包，真实 HTTP，启用缓存 |
+| 双系统工作流 | 5 | 0 | 2 项管理页面，3 项课程 HTTP |
+| R25 课程登录 | 142 | 0 | 真实 HTTP 检查，既有独立课程接入副本 |
+| Python | 51 / 13 | 0 | scripts/tests 与 backend/scripts/tests |
+
+最终复跑无失败或错误。前三套跳过的都是限定 FullPower 的 R45。共享套件包括针对特定实现的白盒测试，四套的数量不能相加作为独立需求覆盖数。R05 修正总览提示断言并隔离测试角色，避免异常退出影响 R08、R13。R29 从角色布局用例拆出日志详情，分别验证有权查看和缺权隐藏。R03 分开验证已登记登录项和旧接入，R09 区分未知部门与已删除部门。
+
+**审查修订后的复验**
+
+上表全量结果对应 `acc9f95`。随后调整了测试和文档，未修改生产实现。以下结果单列，不与上一批相加。
+
+- 在相同的四套隔离环境中，按下方 Maven 命令追加 `-Dtest=R03ExternalIdentityContractTest,R07ScopedOverviewHttpTest,R13DepartmentRolePermissionUnionHttpTest,R35BootstrapAuthorizationHttpTest,R40InitialAdministratorOrderingHttpTest,R42RoleConstraintHttpTest`，每套 26 项通过，失败、错误、跳过均为 0。复核首次授权在写人员角色及回执失败时均整体回滚、无初始化来源时按 ID 分页、违反共现约束后原关联未变。
+- R31 新增跨应用同码、筛选无结果、清空确认和重新打开的渲染场景。重新执行 `npm run test:render`，生产构建成功，全部 90 项通过，0 跳过。该场景使用模拟 HTTP。
+- 需求链接校验覆盖 R01–R45 与 313 份编号测试源码，未发现引用错误。分别在内存中删去 R45 和重复引用 R01 的同一源码，均能检出。脚本检查文件和编号，业务断言见[逐项核验](requirements/coverage.md)。
+
+**复跑条件**
+
+- JDK 21、MySQL 8.4.8、MongoDB 8.0.17 单节点测试副本集、Redis 5.0.14.1、Node.js 24.18.0。根据[专库配置](../backend/README.md#2-本地回归与隔离)按策略准备 6 个测试库，设置回环 MongoDB、Redis、测试加密密钥和 `APP_BACKEND_STRATEGY`，分别运行 `mvn -B -ntp -o -f backend/pom.xml -Djacoco.skip=true -DfailIfNoTests=true test`。本轮不生成 JaCoCo。
+- 在 frontend 执行 `npm ci`、`npm run typecheck`、`npm test`、`npm run test:render` 和 `npx playwright test --config playwright.layout.config.mjs`。用[虚构 UI 夹具](../scripts/ui_acceptance_fixture.py)新建隔离库，设置 `UI_ACCEPTANCE=1`、回环 `UI_BASE_URL`、`API_TARGET` 及夹具口令。使用本机 Chrome 跑 `npm run test:e2e -- --grep-invert TC-R43`，R43 在[双系统夹具](cache-policy.md)另跑。这里复核工作流，不重测历史吞吐。
+- 在仓库根执行 `python scripts/verify_requirement_links.py`。配置临时课程审计 MySQL 的 `DEPLOY_TEST_DB_FILE` 后分别执行 `python -m unittest discover -s scripts/tests` 与 `python -m unittest discover -s backend/scripts/tests`。R25 使用 [--r25-only 探针](../scripts/verify_course_integration.py)，只指向新建虚构数据的回环 RBAC 和课程服务。
+- R29-G 另用四套产品包分别验证。记录登录事件后只停止本轮专用 MongoDB，匿名详情返回 401，未获权的列表返回 403，已获权的列表和详情均返回 503。创建角色仍返回 201。按原目录恢复后回读旧记录及最新请求，断连期间的失败事件没有补写。
+
+**现场核对**
+
+打开[需求说明](requirements.md)的 R05 和[认证用例](requirements/authentication-cases.md)，对照[浏览器测试](../frontend/e2e/r05-structured.spec.mjs)与[写入回滚测试](../backend/src/test/java/com/municipal/rbaccore/r05/R05ResourceContractTest.java)。同一会话保留登录权，停用提供总览的角色后接口拒绝，恢复后允许。再看数据库拒绝映射写入时原令牌的读取结果。
+
+本次课程联调使用原有接入副本的 DDD 产品包。新版课程 `64ef8e8` 需要全量 API 权限接口，差异见 [#113](https://github.com/minxuanbo/ooad-course-project/issues/113)。未验证该新版、Swarm 部署或正式数据，未对课程前端做本轮浏览器验收。
+
 <a id="task18-reactive"></a>
 
 ### Task 18 · FullPower 高频身份响应式读取

@@ -11,6 +11,7 @@ import com.municipal.rbaccore.shared.ExternalIdentityContractFixture;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.bson.Document;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -152,14 +153,12 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   @Test
   @DisplayName("TC-R03 停用唯一角色或登录权限均拒绝首次准入，恢复后可登录")
   void R03_RequiresEnabledLoginChain() {
-    Map<String, Object> input =
-        Map.of("username", "r29-employee", "password", PASSWORD, "systems", List.of(COURSE));
     jdbc.update("INSERT INTO application_profiles(system_id,login_permission_code) VALUES(2,'LOGIN')");
     jdbc.update("UPDATE roles SET enabled=0 WHERE id=2");
-    assertAdmissionDenied(input);
+    assertAdmissionDenied();
     jdbc.update("UPDATE roles SET enabled=1 WHERE id=2");
     jdbc.update("UPDATE permissions SET enabled=0 WHERE id=100");
-    assertAdmissionDenied(input);
+    assertAdmissionDenied();
     jdbc.update("UPDATE permissions SET enabled=1 WHERE id=100");
     assertFalse(courseLogin().isBlank());
   }
@@ -171,19 +170,20 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     jdbc.update("UPDATE permissions SET enabled=0 WHERE id=100");
     assertFalse(courseLogin().isBlank());
     jdbc.update("UPDATE permissions SET enabled=0 WHERE system_id=2");
-    assertAdmissionDenied(
-        Map.of("username", "r29-employee", "password", PASSWORD, "systems", List.of(COURSE)));
+    assertAdmissionDenied();
   }
 
   /** 通过响应标识核对同一次失败只记一条审计且没有签发令牌。 */
-  private void assertAdmissionDenied(Map<String, Object> input) {
+  private void assertAdmissionDenied() {
+    Map<String, Object> input =
+        Map.of("username", "r29-employee", "password", PASSWORD, "systems", List.of(COURSE));
     ResponseEntity<JsonNode> response = http.postForEntity(LOGIN, input, JsonNode.class);
     assertEquals(403, response.getStatusCode().value());
     JsonNode body = response.getBody();
     assertEquals("APPLICATION_ACCESS_DENIED", body.path("code").asText());
     assertTrue(body.path("data").isNull());
     assertFalse(body.has("accessToken"));
-    var event = auditOne(response.getHeaders().getFirst("X-Request-Id"));
+    Document event = auditOne(response.getHeaders().getFirst("X-Request-Id"));
     assertEquals(COURSE, event.getString("app_code"));
     assertEquals("LOGIN_FAILED", event.getString("event_type"));
     assertEquals(false, event.getBoolean("allowed"));

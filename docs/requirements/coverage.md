@@ -2,9 +2,21 @@
 
 每条以 TC-R 编号列出已核对的等价类、实际入口和可观察断言。源码链接以整份文件为目标，正文写明场景或测试方法。各主题用例保留操作前置、输入及预期。 [需求与用例索引](../requirements.md)
 
-这里列出测试要验证的行为。是否执行、在哪一版通过及跳过原因见[验收记录](../testing-acceptance.md)。共享 HTTP 契约分别在四套策略执行。白盒用例可直接构造特定策略对象。R45 的 WebFlux 路由检查只适用于 FullPower。渲染测试使用模拟响应，浏览器端到端测试访问真实后端。
+这里列出测试要验证的行为。是否执行、在哪一版通过及跳过原因见[验收记录](../testing-acceptance.md)。共享 HTTP 契约分别在四套策略执行。白盒用例可直接构造特定策略对象。R45 的 WebFlux 路由检查只适用于 FullPower。渲染与原型布局测试拦截请求，单独运行的端到端测试访问真实后端。
 
 在仓库根目录运行 [python scripts/verify_requirement_links.py](../../scripts/verify_requirement_links.py) 可核对编号、整份用例入口、同编号测试引用与覆盖说明。引用核对不能替代执行断言。
+
+### 共用夹具与辅助脚本
+
+这些文件负责构造数据或驱动请求，不单独计作某条需求通过。各场景断言见下列编号对应的测试。
+
+| 入口 | 用途 |
+| --- | --- |
+| [管理入口](../../backend/src/test/java/com/municipal/rbaccore/shared/ManagementHttpFixture.java) · [组织](../../backend/src/test/java/com/municipal/rbaccore/shared/OrganizationManagementHttpFixture.java) · [人员](../../backend/src/test/java/com/municipal/rbaccore/shared/PersonnelManagementHttpFixture.java) | 在隔离 MySQL 准备账号、管理范围、部门及真实会话 |
+| [角色](../../backend/src/test/java/com/municipal/rbaccore/shared/RoleManagementHttpFixture.java) · [资源](../../backend/src/test/java/com/municipal/rbaccore/shared/ResourceContractFixture.java) · [接入](../../backend/src/test/java/com/municipal/rbaccore/shared/OnboardingContractFixture.java) | 准备角色、权限和 API 映射，回读关系表 |
+| [外部身份](../../backend/src/test/java/com/municipal/rbaccore/shared/ExternalIdentityContractFixture.java) · [MongoDB](../../backend/src/test/java/com/municipal/rbaccore/shared/MongoAuditFixture.java) · [Redis](../../backend/src/test/java/com/municipal/rbaccore/shared/RedisCacheTestFixture.java) | 构造应用受众、读取审计和验证缓存依赖 |
+| [页面渲染](../../frontend/render-tests/login-render.fixture.mjs) · [模拟布局](../../frontend/e2e/prototype-alignment.fixture.mjs) · [真实 HTTP 浏览器](../../frontend/e2e/structured.fixture.mjs) | 区分拦截请求和真实会话。真实浏览器夹具的文件名保留 structured，策略由实际启动的后端决定 |
+| [虚构员工](../../scripts/ui_acceptance_fixture.py) · [课程数据](../../scripts/course_integration_fixture.py) · [课程联调](../../scripts/verify_course_integration.py) · [负载对照](../../backend/scripts/compare-reactive-identity.py) | 构造独立数据或运行专项检查。联调与性能数据分别记录 |
 
 ### R01 · 工号或手机号登录
 
@@ -207,7 +219,7 @@
 
 - **TC-R24-A、B 正常。** `GET /auth/departments` 从可信根逐层读取跨部门树，逐项核对根与子节点的精确字段和值。`GET /auth/departments/{departmentId}/users` 仅取实际部门直属人员和约定身份字段，在查询和人员调动后逐项比对结果。 [R24ExternalIdentityContractTest 的 DepartmentDirectoryTraversesOrganizationFromTrustedRoot、DepartmentUsersAreMinimalAndPermissionControlled](../../backend/src/test/java/com/municipal/rbaccore/r24/R24ExternalIdentityContractTest.java)
 - **TC-R24-C 分页边界。** 对两个目录分别请求缺省页、`page=1`、`pageSize=1/100`、末页、末页后和 int32 最大页码，核对回显、总数、有序条目和空数组。分别对有效空集、关键词无匹配和单条结果核对 `total` 及 `items`。 [R24ExternalIdentityContractTest 的 DepartmentDirectoryPaginationClasses、DepartmentUsersPaginationClasses](../../backend/src/test/java/com/municipal/rbaccore/r24/R24ExternalIdentityContractTest.java)
-- **TC-R24-D、E 异常及权限。** 两条路由各提交非法零值、负值、小数、非数字、int32 溢出、页大小 101 和 101 字符关键词，均返回 400 `INVALID_ARGUMENT`。有效 ID 但部门缺失或已删除返回 404，无令牌 401，只有三个入口中一个能力时另外两项 403。同次范围拒绝在 MySQL 核对真实日志。查人提供最小字段，超过安全整数上限返回 400。 [R24ExternalIdentityContractTest 的 RejectsInvalidPaginationOnEachDirectory、DirectoryAndUserLookupGrantsAreIndependent、UserLookupIsPermissionControlled、UserIdentityRejectsUnsafeInteger](../../backend/src/test/java/com/municipal/rbaccore/r24/R24ExternalIdentityContractTest.java)
+- **TC-R24-D、E 异常及权限。** 两条路由各提交非法零值、负值、小数、非数字、int32 溢出、页大小 101 和 101 字符关键词，均返回 400 `INVALID_ARGUMENT`。有效 ID 但部门缺失或已删除返回 404，无令牌 401，只有三个入口中一个能力时另外两项 403。按请求标识从 MongoDB 回读对应的拒绝审计，核对 403 和拒绝标记。查人提供最小字段，超过安全整数上限返回 400。 [R24ExternalIdentityContractTest 的 RejectsInvalidPaginationOnEachDirectory、DirectoryAndUserLookupGrantsAreIndependent、UserLookupIsPermissionControlled、UserIdentityRejectsUnsafeInteger](../../backend/src/test/java/com/municipal/rbaccore/r24/R24ExternalIdentityContractTest.java)
 
 - 脚本补充用例　[test_r24_course_identity_routes](../../scripts/tests/test_r24_course_identity_routes.py) · [test_r24_course_integration_fixture](../../scripts/tests/test_r24_course_integration_fixture.py)
 
@@ -264,7 +276,7 @@
 
 ### R31 · 保留跨应用选权草稿
 
-- **TC-R31，应用切换、摘要和完整集合。** 在角色页配置权限，构建渲染用例验证第一应用显示 1 项、第二应用显示 2 项，过滤候选不改变已选摘要，保留停用的已选项并确认一次整体 PUT `[10,22,23]`。读取中、失败、确实零项分别呈现，重试保持授权，晚响应不覆盖当前系统且提交完整集合。边界用例仍使用真实 Vue 和模拟 HTTP，跨应用同名短码、搜索无结果和重新打开后的真实 MySQL 回读缺独立的浏览器断言。整体集合服务端行为参见 R14。 [三组渲染用例](../../frontend/render-tests/r31-permission-summary.spec.mjs) · [角色维护 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceHttpTest.java)
+- **TC-R31，应用切换、摘要和完整集合。** 在角色页配置权限，构建渲染用例验证第一应用显示 1 项、第二应用显示 2 项，过滤候选不改变已选摘要，保留停用的已选项并确认一次整体 PUT `[10,22,23]`。读取中、失败、确实零项分别呈现，重试保持授权，晚响应不覆盖当前系统且提交完整集合。另用相同编码的两个菜单验证跨应用独立移除、搜索无结果保留摘要、撤销前不写入、确认后只提交一次空集合。重新打开后两个应用均显示零项。此处使用真实 Vue 和模拟 HTTP，未连接 MySQL。整体集合服务端行为参见 R14。 [三组渲染用例](../../frontend/render-tests/r31-permission-summary.spec.mjs) · [角色维护 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceHttpTest.java)
 
 ### R32 · 菜单与登录资格选权
 
@@ -286,8 +298,8 @@
 
 ### R40 · 人员列表管理员前置排序
 
-- **TC-R40-A，管理员置顶与稳定分页。** `R40InitialAdministratorOrderingHttpTest.R40_InitialAdminOrdering` 在真实导入的万人库中按 `import_sources` 的 BOOTSTRAP 来源识别管理员，验证自定义工号仍固定首位、跨页ID无重复、选择不含管理员的部门直属筛选后不插回且其余按 ID 升序。双策略通过。 [管理员排序](../../backend/src/test/java/com/municipal/rbaccore/r40/R40InitialAdministratorOrderingHttpTest.java)
-- **未验证：** 无 BOOTSTRAP 来源的旧库回退为纯 ID 排序（由 `adminId` 为空分支保证，未单独 HTTP 断言）。
+- **TC-R40-A，管理员置顶与稳定分页。** `R40InitialAdministratorOrderingHttpTest.R40_InitialAdminOrdering` 在真实导入的万人库中按 `import_sources` 的 BOOTSTRAP 来源识别管理员，验证自定义工号仍固定首位、跨页ID无重复、选择不含管理员的部门直属筛选后不插回且其余按 ID 升序。 [管理员排序](../../backend/src/test/java/com/municipal/rbaccore/r40/R40InitialAdministratorOrderingHttpTest.java)
+- **TC-R40-B，缺少初始化来源。** `R40_WithoutBootstrapSource` 暂时将来源改为普通员工，通过 HTTP 读取首页两条，与数据库按 ID 升序选取的前两条核对，最后恢复来源。
 
 ### R34 · 显式导入账号及组织
 
@@ -299,7 +311,7 @@
 ### R35 · 预检、首次授权和重复执行
 
 - **TC-R35-A/B，预检与首次授权。** 首次授权由独立命令行显式运行。`R35BootstrapCommandTest` 校验 CSV、已有路径和格式拒绝、输出回执及关闭上下文，依赖通过替身隔离。实际 MySQL 夹具预检只读并核对 1、64、106、72、9758 的角色计划，成功发布后核对 5 角色、10001 条关联、1 个 RBAC 应用和 1 份回执。离线步骤无 Controller。 [命令入口测试](../../backend/src/test/java/com/municipal/rbaccore/r35/R35BootstrapCommandTest.java) · [首次授权数据库断言](../../backend/src/test/java/com/municipal/rbaccore/shared/ManagementHttpFixture.java)
-- **TC-R35-C/D/E，合法重跑与失败。** `R35_DoesNotRestoreAdjustedGrants` 调真实库的首次授权用例，检查 `alreadyInitialized=true`、0 个新分配，口令哈希、账号状态、部门、角色及资源均保留调整后的值，回执仍只有一份。`R35_BootstrapPreflightRejectsStoredSourceDrift` 对数据库缺源、摘要、行号、绑定和来源类型损坏返回 `BOOTSTRAP_CONFLICT`。计划边界检查失配回执、已有人工修改，以及无回执的旧目录。实际初始化夹具在写人员角色阶段注入 1062，检查无目录、权限、角色和回执，解除故障后重试成功。回执插入阶段缺单独的 MySQL 故障注入。 [真实服务与 MySQL](../../backend/src/test/java/com/municipal/rbaccore/r35/R35BootstrapAuthorizationHttpTest.java) · [回执与边界测试](../../backend/src/test/java/com/municipal/rbaccore/r35/R35InitializationPolicyBoundaryTest.java) · [首次写入故障与重试](../../backend/src/test/java/com/municipal/rbaccore/shared/ManagementHttpFixture.java)
+- **TC-R35-C/D/E，合法重跑与失败。** `R35_DoesNotRestoreAdjustedGrants` 调真实库的首次授权用例，检查 `alreadyInitialized=true`、0 个新分配，口令哈希、账号状态、部门、角色及资源均保留调整后的值，回执仍只有一份。`R35_BootstrapPreflightRejectsStoredSourceDrift` 对数据库缺源、摘要、行号、绑定和来源类型损坏返回 `BOOTSTRAP_CONFLICT`。计划边界检查失配回执、已有人工修改，以及无回执的旧目录。实际初始化夹具分别在写人员角色和插入最终回执时注入 MySQL 1062。两次失败均核对应用、API、权限、角色、人员角色、角色权限和回执为空，保留 10001 个账号。解除故障后重试成功。 [真实服务与 MySQL](../../backend/src/test/java/com/municipal/rbaccore/r35/R35BootstrapAuthorizationHttpTest.java) · [回执与边界测试](../../backend/src/test/java/com/municipal/rbaccore/r35/R35InitializationPolicyBoundaryTest.java) · [首次写入故障与重试](../../backend/src/test/java/com/municipal/rbaccore/shared/ManagementHttpFixture.java)
 
 - 后端补充用例　[R35CatalogGranularityTest](../../backend/src/test/java/com/municipal/rbaccore/r35/R35CatalogGranularityTest.java) · [R35InitializationAdapterBoundaryTest](../../backend/src/test/java/com/municipal/rbaccore/r35/R35InitializationAdapterBoundaryTest.java) · [R35InitializationReadBoundaryTest](../../backend/src/test/java/com/municipal/rbaccore/r35/R35InitializationReadBoundaryTest.java) · [R35InitialRoleRulesTest](../../backend/src/test/java/com/municipal/rbaccore/r35/R35InitialRoleRulesTest.java) · [R35PlannerProviderFailureTest](../../backend/src/test/java/com/municipal/rbaccore/r35/R35PlannerProviderFailureTest.java)
 
@@ -321,7 +333,7 @@
 
 ### R38 · 环境和原资料边界
 
-- **TC-R38-A/B，启动与隔离配置。** 用实际 JAR 连接空隔离库启动两策略，均因缺表拒绝启动，启动后表数仍为零。配置守卫逐项对照正确库、非本地测试库、错误库名、自动 DDL、旧初始化和凭据。在 Hibernate 模型专库中按名称核对 18 张映射表、核心外键与联合主键。首次建库 SQL 另有授权缓存版本表。Python 验收脚本拒绝试图覆盖数据源的 Spring 或 JVM 配置，敏感参数不输出。另有健康及 Prometheus 的真实 HTTP 断言。 [运行库守卫](../../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeDatabaseBoundaryTest.java) · [MySQL 元数据](../../backend/src/test/java/com/municipal/rbaccore/r38/R38JpaSchemaContractTest.java) · [隔离验收脚本](../../backend/scripts/tests/test_r38_accept_runtime.py) · [健康 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r38/R38ManagementHealthHttpTest.java)
+- **TC-R38-A/B，启动与隔离配置。** 历史双策略产品包曾在空隔离库因缺表拒绝启动，启动后表数仍为零。本轮四策略套件核对配置和模型，不计作四个产品包空库启动实测。配置守卫逐项对照正确库、非本地测试库、错误库名、自动 DDL、旧初始化和凭据。在 Hibernate 模型专库中按名称核对 18 张映射表、核心外键与联合主键。首次建库 SQL 另有授权缓存版本表。Python 验收脚本拒绝试图覆盖数据源的 Spring 或 JVM 配置，敏感参数不输出。另有健康及 Prometheus 的真实 HTTP 断言。 [运行库守卫](../../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeDatabaseBoundaryTest.java) · [MySQL 元数据](../../backend/src/test/java/com/municipal/rbaccore/r38/R38JpaSchemaContractTest.java) · [隔离验收脚本](../../backend/scripts/tests/test_r38_accept_runtime.py) · [健康 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r38/R38ManagementHealthHttpTest.java)
 - **TC-R38-C，维护资料边界。** 通过原件哈希、课程来源目录与固定提交、证据记录和 Git 差异检查，确认资料可追溯。源码边界测试核对旧产物已移除、构建部署入口存在，真实导入测试比对来源文件摘要；原件留存和课程来源版本属于静态验收，不适用模拟 HTTP。 [工程产物边界](../../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeArtifactBoundaryTest.java) · [课程来源](../course-integration.md) · [资料来源](sources.md)
 
 - 后端补充用例　[R38RuntimePasswordConfigurationTest](../../backend/src/test/java/com/municipal/rbaccore/config/R38RuntimePasswordConfigurationTest.java) · [R38ImportConfigurationTest](../../backend/src/test/java/com/municipal/rbaccore/r38/R38ImportConfigurationTest.java) · [R38ModelDatabaseGuardTest](../../backend/src/test/java/com/municipal/rbaccore/r38/R38ModelDatabaseGuardTest.java) · [R38RuntimeCommandBoundaryTest](../../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeCommandBoundaryTest.java)

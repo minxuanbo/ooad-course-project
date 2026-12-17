@@ -64,7 +64,7 @@
 
 - 前置与等价类。真实初始化来源含唯一 BOOTSTRAP 管理员（工号可自定义），其余为员工；默认列表、翻页、按不含管理员的部门直属筛选。
 - 操作。读取人员列表各页并与数据库核实首条及顺序。
-- 预期。管理员按初始化来源识别并置于数据库分页前首位，工号可自定义；其余按 id 稳定升序，跨页 ID 无重复；筛选排除管理员时不插回。 [管理员排序](../../backend/src/test/java/com/municipal/rbaccore/r40/R40InitialAdministratorOrderingHttpTest.java)
+- 预期。管理员按初始化来源识别并置于数据库分页前首位，工号可自定义；其余按 id 稳定升序，跨页 ID 无重复；筛选排除管理员时不插回。没有 BOOTSTRAP 来源时，按 ID 升序返回首页，不凭工号置顶。 [管理员排序](../../backend/src/test/java/com/municipal/rbaccore/r40/R40InitialAdministratorOrderingHttpTest.java)
 
 ## 已有覆盖与缺口
 

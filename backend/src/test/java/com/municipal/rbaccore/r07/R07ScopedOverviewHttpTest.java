@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.OrganizationManagementHttpFixture;
+import org.bson.Document;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -74,7 +75,7 @@ class R07ScopedOverviewHttpTest extends OrganizationManagementHttpFixture {
     assertEquals(403, denied.getStatusCode().value());
     assertEquals("PERMISSION_DENIED", denied.getBody().path("code").asText());
     assertTrue(denied.getBody().path("data").isNull());
-    var audit = auditOne(denied.getHeaders().getFirst("X-Request-Id"));
+    Document audit = auditOne(denied.getHeaders().getFirst("X-Request-Id"));
     assertEquals(OVERVIEW, audit.getString("request_path"));
     assertEquals(false, audit.getBoolean("allowed"));
     assertEquals(403, audit.getInteger("http_status"));
