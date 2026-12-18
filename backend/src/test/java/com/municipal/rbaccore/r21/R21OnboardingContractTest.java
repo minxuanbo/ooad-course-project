@@ -28,6 +28,8 @@ import org.springframework.test.context.ActiveProfiles;
     })
 @ActiveProfiles("core-user-test")
 class R21OnboardingContractTest extends OnboardingContractFixture {
+  private static final String ROLE_PERMISSIONS = "/api/roles/3/permissions";
+
   private static final String APPLICATION_ME = "/auth/me";
   private static final String APPLICATION = "/api/systems/2";
 
@@ -102,9 +104,9 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
             "SELECT rp.permission_id FROM role_permissions rp JOIN permissions p ON"
                 + " p.id=rp.permission_id WHERE rp.role_id=3 AND p.code<>'LOGIN'",
             Long.class);
-    call(HttpMethod.PUT, "/api/roles/3/permissions", admin, Map.of("ids", without), 200);
+    call(HttpMethod.PUT, ROLE_PERMISSIONS, admin, Map.of("ids", without), 200);
     call(HttpMethod.GET, APPLICATION_ME, application, null, 403);
-    call(HttpMethod.PUT, "/api/roles/3/permissions", admin, Map.of("ids", ids), 200);
+    call(HttpMethod.PUT, ROLE_PERMISSIONS, admin, Map.of("ids", ids), 200);
     call(HttpMethod.GET, APPLICATION_ME, application, null, 200);
     published = call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan");
     desired = mutable(mapper.convertValue(published, Map.class));

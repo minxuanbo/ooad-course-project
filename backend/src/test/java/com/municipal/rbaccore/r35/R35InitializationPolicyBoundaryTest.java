@@ -31,7 +31,7 @@ class R35InitializationPolicyBoundaryTest {
   /** 核对完整快照可发布，并对已有回执保留后续合法变化。 */
   @Test
   @DisplayName("TC-R35 完整来源计划可发布，匹配回执不重置后续变更及墓碑")
-  void acceptsCompleteStateAndKeepsReceiptChanges() {
+  void R35_AcceptsCompleteStateAndKeepsReceiptChanges() {
     assertEquals(10001, InitialAuthorizationPolicy.validate(PLAN, STATE, new BootstrapPlan.Catalog(true, null)).size());
     List<Department> departments = new ArrayList<>(STATE.departments());
     departments.add(new Department(99999L, "retired", "旧空节点", null, Department.Type.DEPARTMENT, true));
@@ -43,7 +43,7 @@ class R35InitializationPolicyBoundaryTest {
   /** 计划数量、回执和目录边界分别拒绝，失败不能回退成初次授予。 */
   @Test
   @DisplayName("TC-R35 首次角色计划拒绝不完整来源、失配回执和无回执旧目录")
-  void rejectsIncompleteOrUnclaimedInitialization() {
+  void R35_RejectsIncompleteOrUnclaimedInitialization() {
     ImportManifest shortSource = new ImportManifest(List.of(), SOURCE.people(), "org", "people");
     reject(new BootstrapPlan(shortSource, PLAN.employees(), "hash"), STATE, new BootstrapPlan.Catalog(true, null));
     reject(new BootstrapPlan(SOURCE, List.of(), "hash"), STATE, new BootstrapPlan.Catalog(true, null));
@@ -62,7 +62,7 @@ class R35InitializationPolicyBoundaryTest {
   /** 一人已有角色、账号多余或归属变化均拒绝，不能用计划覆盖现状。 */
   @Test
   @DisplayName("TC-R35 首次授权保护管理员及员工的已变更归属和角色")
-  void rejectsAccountDriftAndForgedPlanAssignments() {
+  void R35_RejectsAccountDriftAndForgedPlanAssignments() {
     InitializationState.Account admin = InitialAuthorizationPolicy.administrator(STATE);
     Long child = STATE.departments().stream().filter(d -> d.parentId() != null).findFirst().orElseThrow().id();
     for (InitializationState changed : List.of(
@@ -84,7 +84,7 @@ class R35InitializationPolicyBoundaryTest {
   /** 独立管理员只能来自唯一且一致的来源绑定。 */
   @Test
   @DisplayName("TC-R35 管理员来源缺失、重名及错误绑定全部拒绝")
-  void rejectsMissingOrMismatchedAdministrator() {
+  void R35_RejectsMissingOrMismatchedAdministrator() {
     List<InitializationState.Source> noAdmin = STATE.sources().stream()
         .filter(s -> s.kind() != InitializationState.Kind.BOOTSTRAP).toList();
     assertEquals("BOOTSTRAP_CONFLICT", assertThrows(InitializationViolation.class,
@@ -101,7 +101,7 @@ class R35InitializationPolicyBoundaryTest {
   /** 标准摘要算法不可用时必须中止计划，不能发布无摘要的回执。 */
   @Test
   @DisplayName("TC-R35 SHA256提供者故障阻止初始化计划")
-  void digestFailureStopsPlanning() throws Exception {
+  void R35_DigestFailureStopsPlanning() throws Exception {
     NoSuchAlgorithmException failure = new NoSuchAlgorithmException("provider unavailable");
     try (MockedStatic<MessageDigest> digest = mockStatic(MessageDigest.class)) {
       digest.when(() -> MessageDigest.getInstance("SHA-256")).thenThrow(failure);

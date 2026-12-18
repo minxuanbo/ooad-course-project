@@ -19,7 +19,7 @@ class R36LegacyArchitectureBoundaryTest {
   /** 主源码不再出现独立公司模型、统一标识、会话、交接、归档扩展及旧JDBC调用。 */
   @Test
   @DisplayName("TC-R36 主源码与前端不再引用已清除旧物")
-  void legacyIdentifiersAreRemovedFromMainSources() throws IOException {
+  void R36_LegacyIdentifiersAreRemovedFromMainSources() throws IOException {
     List<String> forbidden =
         List.of(
             "employee_no",
@@ -56,7 +56,7 @@ class R36LegacyArchitectureBoundaryTest {
   /** 共享支撑已归入各层，旧包不再作为运行时依赖。 */
   @Test
   @DisplayName("TC-R36 旧包已移除且共享支撑只保留一份")
-  void oldPackageIsRemoved() {
+  void R36_OldPackageIsRemoved() {
     assertFalse(Files.exists(ROOT.resolve("backend/src/main/java/com/municipal/rbac")));
     assertTrue(
         Files.exists(

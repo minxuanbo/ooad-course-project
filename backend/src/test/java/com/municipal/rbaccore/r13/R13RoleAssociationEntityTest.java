@@ -25,7 +25,7 @@ class R13RoleAssociationEntityTest {
   /** 暴露的关联集合只读，调用者不能直接绕过数据一致性检查。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R13 暴露的关联集合只读，调用者不能直接绕过数据一致性检查。")
-  void associationCollectionsCannotBypassEntityGuards() {
+  void R13_AssociationCollectionsCannotBypassEntityGuards() {
     DepartmentEntity department = new DepartmentEntity("d", "部门");
     UserEntity user = new UserEntity("u", "existing-hash", "用户", department, true);
     RoleEntity role = new RoleEntity("r", "角色");

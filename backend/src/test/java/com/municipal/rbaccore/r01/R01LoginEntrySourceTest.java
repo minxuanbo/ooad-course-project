@@ -18,7 +18,7 @@ class R01LoginEntrySourceTest {
   /** 工号/手机号双入口保留，不能为清理旧注册表取消手机号登录。 */
   @Test
   @DisplayName("TC-R01 登录双入口与手机号登录保留")
-  void loginDualEntryIsPreserved() throws IOException {
+  void R01_LoginDualEntryIsPreserved() throws IOException {
     String loginPage =
         Files.readString(ROOT.resolve("frontend/src/pages/Login.vue"), StandardCharsets.UTF_8);
     assertTrue(loginPage.contains("工号或手机号"));

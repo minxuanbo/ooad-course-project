@@ -18,7 +18,7 @@ class R15FunctionalRoleAssignmentsTest {
   /** 保留不可改项并允许新增和撤回各自已授权的变化。 */
   @Test
   @DisplayName("TC-R15 函数式授撤按实际差量保留锁定角色")
-  void keepsUntouchedLockedRoles() {
+  void R15_KeepsUntouchedLockedRoles() {
     RoleAssignments.Plan change = RoleAssignments.plan(Set.of(1L, 2L), Set.of(1L, 3L), Map.of(
         1L, new Eligibility(false, false), 2L, new Eligibility(false, true),
         3L, new Eligibility(true, false)));
@@ -32,7 +32,7 @@ class R15FunctionalRoleAssignmentsTest {
   /** 明确区分旧快照、未知编号和无权撤回。 */
   @Test
   @DisplayName("TC-R15 函数式授撤拒绝未知、越权和过期快照")
-  void invalidRequestsCannotProducePartialChanges() {
+  void R15_InvalidRequestsCannotProducePartialChanges() {
     Map<Long, Eligibility> facts = Map.of(1L, new Eligibility(false, false));
     RoleAssignments.Plan unknown = RoleAssignments.plan(Set.of(1L), Set.of(7L), facts);
     RoleAssignments.Plan revoke = RoleAssignments.plan(Set.of(1L), Set.of(), facts);
@@ -47,7 +47,7 @@ class R15FunctionalRoleAssignmentsTest {
   /** 部门挂载、历史归属、内置级别和全局资格来自锁后上下文。 */
   @Test
   @DisplayName("TC-R15 函数式部门委派使用节点配置和操作者级别")
-  void delegationRespectsCurrentNodeAndLevel() {
+  void R15_DelegationRespectsCurrentNodeAndLevel() {
     RoleAssignments.Delegation manager =
         new RoleAssignments.Delegation(3, false, 10L, Set.of(10L, 11L), Set.of(10L, 11L, 12L));
     RoleAccess.Scope attached = new RoleAccess.Scope(true, false, null, Map.of(10L, true));

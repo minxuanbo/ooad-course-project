@@ -22,7 +22,7 @@ class R34ImportInputBoundaryTest {
   /** 文件缺失时不能返回空的可执行计划。 */
   @Test
   @DisplayName("TC-R34 源文件缺失报告稳定读取错误，不返回部分导入计划")
-  void rejectsMissingSourceFiles() {
+  void R34_RejectsMissingSourceFiles() {
     assertEquals(
         "SOURCE_READ_FAILED",
         assertThrows(ImportException.class, () -> new WorkbookImportPlanner().read(directory))
@@ -32,7 +32,7 @@ class R34ImportInputBoundaryTest {
   /** 两列各自唯一仍可能跨列碰撞，必须按同一账号集合检查。 */
   @Test
   @DisplayName("TC-R34 重复工号、重复手机号及跨用户跨字段冲突均拒绝")
-  void rejectsEveryCrossUserIdentifierCollision() {
+  void R34_RejectsEveryCrossUserIdentifierCollision() {
     for (List<LoginIdentifiers.Identity> identities :
         List.of(
             List.of(identity("0001", "0101"), identity("0001", "0102")),
@@ -54,7 +54,7 @@ class R34ImportInputBoundaryTest {
   /** 配置缺项不得退回旧统一密码，也不允许BCrypt静默截断长口令。 */
   @Test
   @DisplayName("TC-R34 两类初始口令必填且不泄露或截断")
-  void requiresSeparateExplicitPasswordConfiguration() {
+  void R34_RequiresSeparateExplicitPasswordConfiguration() {
     assertEquals(
         "BOOTSTRAP_CONFIG_INVALID",
         assertThrows(

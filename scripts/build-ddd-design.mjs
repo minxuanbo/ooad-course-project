@@ -574,10 +574,6 @@ for (const scenario of design.scenarios) {
     )
   }
 }
-writeFileSync(
-  resolve(directory, 'ddd-generated-manifest.json'),
-  JSON.stringify({ status: design.status, generated }, null, 2) + '\n',
-)
 if (process.env.UML_CONTACT_SHEET)
   await contactSheet(directory, generated, process.env.UML_CONTACT_SHEET)
 process.stdout.write(

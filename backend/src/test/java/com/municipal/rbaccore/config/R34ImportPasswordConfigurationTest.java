@@ -11,7 +11,7 @@ class R34ImportPasswordConfigurationTest {
   /** Bean工厂返回真实读取器和BCrypt，不能用固定摘要替换逐账号独立盐。 */
   @Test
   @DisplayName("TC-R34 生产密码Bean使用独立BCrypt盐且验证原始口令")
-  void productionBeansUseRealHashing() {
+  void R34_ProductionBeansUseRealHashing() {
     ImportConfiguration configuration = new ImportConfiguration();
     assertNotNull(configuration.planner());
     PasswordEncoder encoder = configuration.passwordEncoder();

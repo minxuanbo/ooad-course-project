@@ -18,7 +18,7 @@ class R35PlannerProviderFailureTest {
   /** 不得在标准摘要不可用时返回可执行首次授权计划。 */
   @Test
   @DisplayName("TC-R35 结构化角色预检摘要故障时停止计划")
-  void digestFailureDoesNotProduceExecutablePlan() throws Exception {
+  void R35_DigestFailureDoesNotProduceExecutablePlan() throws Exception {
     RoleBootstrapPlanner planner = new RoleBootstrapPlanner(
         directory -> new ImportPlan(List.of(), List.of(), "org", "people"));
     try (MockedStatic<MessageDigest> digest = mockStatic(MessageDigest.class)) {

@@ -17,7 +17,7 @@ class R41FunctionalRoleInheritanceTest {
   /** 菱形配置去重，停用或不适用的分支仍可能由另一有效分支绕过。 */
   @Test
   @DisplayName("TC-R41 函数式来源按启用状态和任职部门筛选完整路径")
-  void rolesRespectPathsAndDepartmentOverrides() {
+  void R41_RolesRespectPathsAndDepartmentOverrides() {
     HashSet<Long> parents = new HashSet<>(Set.of(2L, 3L));
     RoleInheritance graph = new RoleInheritance(Map.of(1L, parents, 2L, Set.of(4L), 3L, Set.of(4L)));
     parents.clear();
@@ -38,7 +38,7 @@ class R41FunctionalRoleInheritanceTest {
   /** 配置图防环不受当前启用范围影响。 */
   @Test
   @DisplayName("TC-R41 函数式父边拒绝自环和跨层环")
-  void cycleDetectionUsesTheConfiguredGraph() {
+  void R41_CycleDetectionUsesTheConfiguredGraph() {
     RoleInheritance graph = new RoleInheritance(Map.of(2L, Set.of(3L), 3L, Set.of(4L)));
     assertThat(graph.wouldCycle(4L, Set.of(4L))).isTrue();
     assertThat(graph.wouldCycle(4L, Set.of(2L))).isTrue();

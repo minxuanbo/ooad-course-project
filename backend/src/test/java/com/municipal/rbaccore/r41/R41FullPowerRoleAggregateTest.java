@@ -25,7 +25,7 @@ class R41FullPowerRoleAggregateTest {
   /** 候选不可绕过配置图，自环和跨层圈都不能部分改动聚合。 */
   @Test
   @DisplayName("TC-R41 满血角色拒绝成环后可在同一实例重试并替换父边")
-  void roleOwnsParentStateAcrossFailedAndSuccessfulCommands() {
+  void R41_RoleOwnsParentStateAcrossFailedAndSuccessfulCommands() {
     Role child = role(2L, Set.of(3L));
     Role oldParent = role(3L, Set.of());
     Role reachesChild = role(4L, Set.of(2L));
@@ -59,7 +59,7 @@ class R41FullPowerRoleAggregateTest {
   /** 不具备有效五级时，角色在访问跨聚合目录前拒绝请求。 */
   @Test
   @DisplayName("TC-R41 满血角色先拒绝低级操作者再读取候选")
-  void rejectsOperatorBeforeCollaborating() {
+  void R41_RejectsOperatorBeforeCollaborating() {
     Role child = role(2L, Set.of(3L));
     RoleCatalog catalog = mock(RoleCatalog.class);
     assertThatThrownBy(() -> child.inheritFrom(person(3, TRUSTED_ROOT.value()), TRUSTED_ROOT, List.of(5L), catalog))

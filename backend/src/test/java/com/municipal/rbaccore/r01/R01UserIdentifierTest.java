@@ -15,7 +15,7 @@ class R01UserIdentifierTest {
   /** 用户名已是工号，不应再保存另一份 employeeNo。 */
   @Test
   @DisplayName("TC-R01 用户模型只保留 username 一份工号")
-  void keepsOnlyOneEmployeeNumber() {
+  void R01_KeepsOnlyOneEmployeeNumber() {
     assertFalse(
         Arrays.stream(UserEntity.class.getDeclaredFields())
             .map(Field::getName)
@@ -25,7 +25,7 @@ class R01UserIdentifierTest {
   /** 空白手机号不得成为可匹配的登录标识。 */
   @Test
   @DisplayName("TC-R01 空白手机号归一为 null")
-  void normalizesBlankPhone() {
+  void R01_NormalizesBlankPhone() {
     UserEntity user =
         new UserEntity("0007", "existing-hash", "样例", new DepartmentEntity("sample", "样例部门"), true);
     user.updateProfile("  ", "样例岗位");

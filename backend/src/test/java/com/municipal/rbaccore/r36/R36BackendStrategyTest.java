@@ -19,7 +19,7 @@ class R36BackendStrategyTest {
   /** 默认装配结构化，显式DDD时所有用例和门禁一起替换。 */
   @Test
   @DisplayName("TC-R36 产品和首次授权配置按策略互斥注册全部业务组件")
-  void runtimeSelectsOneStrategy() {
+  void R36_RuntimeSelectsOneStrategy() {
     List<String> structured = businessDefinitions(RuntimeConfiguration.class, null);
     List<String> ddd = businessDefinitions(RuntimeConfiguration.class, "ddd");
     assertThat(structured).anyMatch(name -> name.endsWith("StructuredAuthenticationService"));
@@ -44,7 +44,7 @@ class R36BackendStrategyTest {
   /** 函数式产品及离线入口只装配本策略的用例。 */
   @Test
   @DisplayName("TC-R36 函数式策略独立装配 HTTP、授权及离线入口")
-  void functionalSelectsOnlyItsOwnBusinessImplementations() {
+  void R36_FunctionalSelectsOnlyItsOwnBusinessImplementations() {
     List<String> functional = businessDefinitions(RuntimeConfiguration.class, "functional");
     assertThat(functional).allMatch(name -> name.contains(".service.functional."));
     assertThat(functional.stream().map(name -> name.substring(name.lastIndexOf('.') + 1)))
@@ -65,7 +65,7 @@ class R36BackendStrategyTest {
   /** 满血应用服务与自己的仓储适配器独立进入 Bean 容器。 */
   @Test
   @DisplayName("TC-R36 满血策略独立装配产品和离线导入")
-  void fullPowerUsesDedicatedUseCases() {
+  void R36_FullPowerUsesDedicatedUseCases() {
     List<String> fullpower = businessDefinitions(RuntimeConfiguration.class, "fullpower");
     assertThat(fullpower).allMatch(name -> name.contains(".service.fullpower."));
     assertThat(fullpower.stream().map(name -> name.substring(name.lastIndexOf('.') + 1)))
@@ -79,7 +79,7 @@ class R36BackendStrategyTest {
   /** 离线导入按同一配置选择实现，保持独立于HTTP组件。 */
   @Test
   @DisplayName("TC-R36 离线导入只装配选中策略的导入服务")
-  void importingSelectsOneStrategy() {
+  void R36_ImportingSelectsOneStrategy() {
     assertThat(businessDefinitions(ImportConfiguration.class, "structured"))
         .singleElement()
         .asString()
@@ -93,7 +93,7 @@ class R36BackendStrategyTest {
   /** 配错时两种入口都应在接触数据源前失败。 */
   @Test
   @DisplayName("TC-R36 产品和离线导入拒绝未知后端策略")
-  void unknownStrategyFailsBeforeDatabase() {
+  void R36_UnknownStrategyFailsBeforeDatabase() {
     for (Class<?> entry : List.of(RuntimeConfiguration.class, ImportConfiguration.class)) {
       assertThatThrownBy(() -> businessDefinitions(entry, "unknown"))
           .hasStackTraceContaining("app.backend-strategy")

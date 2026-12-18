@@ -20,7 +20,7 @@ class R36OpenApiSourceContractTest {
   /** 两种格式解析后的字段、数组成员和标量值完全相同。 */
   @Test
   @DisplayName("TC-R36 OpenAPI YAML 与派生 JSON 语义一致")
-  void yamlAndJsonDescribeSameContract() throws Exception {
+  void R36_YamlAndJsonDescribeSameContract() throws Exception {
     Path api = TestProjectPaths.repository().resolve("api");
     ObjectMapper mapper = new ObjectMapper();
     LoaderOptions options = new LoaderOptions();

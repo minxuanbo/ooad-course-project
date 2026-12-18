@@ -120,7 +120,7 @@ class R34ImportJpaContractTest {
   /** 来源表不可读取时返回导入数据库错误，不误判为空库并开始重建。 */
   @Test
   @DisplayName("TC-R34 来源读取数据库故障失败关闭且不生成账号")
-  void sourceDatabaseReadFailureDoesNotInitialize() {
+  void R34_SourceDatabaseReadFailureDoesNotInitialize() {
     jdbc.execute("RENAME TABLE import_sources TO r03_held_import_sources");
     try {
       assertEquals(
@@ -139,7 +139,7 @@ class R34ImportJpaContractTest {
   /** 缺少初始化输入不得开始文件读取或写入；两套实现遵循同一配置错误协议。 */
   @Test
   @DisplayName("TC-R34 缺少初始化凭据时不创建任何组织或账号")
-  void rejectsMissingCredentialsBeforeWriting() {
+  void R34_RejectsMissingCredentialsBeforeWriting() {
     assertEquals(
         "BOOTSTRAP_CONFIG_INVALID",
         assertThrows(
@@ -154,7 +154,7 @@ class R34ImportJpaContractTest {
   /** 真实数据库中的来源摘要、源行、目标账号及父级漂移不能被重复导入修补。 */
   @Test
   @DisplayName("TC-R34 重复导入逐项拒绝来源摘要、行号、目标账号及组织层级漂移")
-  void rejectsEachPersistedSourceDrift() {
+  void R34_RejectsEachPersistedSourceDrift() {
     service.importDirectory(TestProjectPaths.sources(), CREDENTIALS);
     assertRejectedMutation(
         "UPDATE import_sources SET file_sha256=REPEAT('a',64) WHERE source_type='EMPLOYEE' AND"
@@ -214,7 +214,7 @@ class R34ImportJpaContractTest {
   /** JPA结构校验不检查排序规则，导入前必须另行验证实际登录字段比较语义。 */
   @Test
   @DisplayName("TC-R34 拒绝实际数据库中不一致的登录字段排序规则")
-  void rejectsUnexpectedLoginColumnCollation() {
+  void R34_RejectsUnexpectedLoginColumnCollation() {
     jdbc.execute(
         "ALTER TABLE users MODIFY username VARCHAR(100) COLLATE utf8mb4_0900_ai_ci NOT NULL");
     try {
@@ -235,7 +235,7 @@ class R34ImportJpaContractTest {
   /** 不能把没有原始来源映射的已有数据自动认领成原始员工。 */
   @Test
   @DisplayName("TC-R34 首次初始化拒绝混入无来源的已有目标数据")
-  void rejectsUnmappedExistingData() {
+  void R34_RejectsUnmappedExistingData() {
     departments.save(new DepartmentEntity("unmapped", "无来源部门"));
     assertEquals(
         "TARGET_NOT_EMPTY",
@@ -251,7 +251,7 @@ class R34ImportJpaContractTest {
   /** 非唯一性数据库错误同样在Service处翻译并回滚已写入的部门。 */
   @Test
   @DisplayName("TC-R34 非唯一约束数据库失败也整体回滚并返回稳定错误码")
-  void translatesDatabaseFailureAndRollsBack() {
+  void R34_TranslatesDatabaseFailureAndRollsBack() {
     jdbc.execute(
         "CREATE TRIGGER t03_unavailable BEFORE INSERT ON users FOR EACH ROW "
             + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='T03 test database failure'");
@@ -273,7 +273,7 @@ class R34ImportJpaContractTest {
   /** 数据库中应建立110个目标部门和10001个无角色账号。 */
   @Test
   @DisplayName("TC-R34 MySQL全量导入110个目标部门、10000名员工和独立管理员")
-  void importsCompletePopulationIntoMySql() throws Exception {
+  void R34_ImportsCompletePopulationIntoMySql() throws Exception {
     jdbc.execute(
         "CREATE TRIGGER t03_fail_import BEFORE INSERT ON users FOR EACH ROW "
             + "BEGIN IF NEW.username='SG000005' THEN SIGNAL SQLSTATE '23000' "
@@ -429,7 +429,7 @@ class R34ImportJpaContractTest {
   /** 来源原件均完整时仍拒绝无碰撞的额外账号，不删除或自动认领。 */
   @Test
   @DisplayName("TC-R34 完整来源存在时重复导入仍拒绝额外的无来源账号")
-  void rejectsAdditionalAccountWithoutSource() {
+  void R34_RejectsAdditionalAccountWithoutSource() {
     ImportReport first = service.importDirectory(TestProjectPaths.sources(), CREDENTIALS);
     new TransactionTemplate(transactionManager)
         .executeWithoutResult(

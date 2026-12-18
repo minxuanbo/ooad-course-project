@@ -4,7 +4,7 @@ Java21、Spring Boot3.5.6、Spring Data JPA、MySQL8.4及老师真实CloneFactor
 
 CloneFactory当前固定0.0.2，源码提交40583ff94764d2e758bcb13be17f5c05ea4d6352；按[本机依赖安装](../deploy/README.md#本机依赖安装)构建老师真实源码，依赖及处理器版本由同一个Maven属性维护。
 
-组员从[完整本地复现](../docs/initialization.md#reproduction)开始，记录实际检出分支及提交。四套实现的依赖方向见[分层包图](../docs/backend-design.md#171-运行架构与包图)。跟踪一次人员授权时，比较[函数式纯计划](../docs/backend-design.md#functional-的人员授权)与[满血人员聚合](../docs/backend-design.md#fullpower-的人员授权)。
+组员从[完整本地复现](../docs/initialization.md#reproduction)开始，记录实际检出分支及提交。四套实现的依赖方向见[分层包图](../docs/backend-design.md#91-包图)。跟踪一次人员授权时，比较[函数式纯计划](../docs/backend-design.md#functional-的人员授权)与[满血人员聚合](../docs/backend-design.md#fullpower-的人员授权)。
 
 ## 1. 目录与构建
 
@@ -61,7 +61,7 @@ Windows可使用[scripts/test-backend.ps1](scripts/test-backend.ps1)，其只检
 
 ## 3. 新项目本地初始化与运行
 
-RBAC 产品审计独立用 MongoDB 副本集。为实际 JAR 设置 `RBAC_AUDIT_MONGO_URI`，其数据库路径为本次新建的 `rbac_audit`，URI 带 `replicaSet`、多数派读及有限超时。服务在首个审计读写时建立索引和序号。MongoDB 离线时已获授权的审计查询返回 `503 AUDIT_STORAGE_UNAVAILABLE`，RBAC 的 MySQL 业务仍运行；详情、存储与留存见[后端设计](../docs/backend-design.md#65-rbac-审计存储与故障行为)。
+RBAC 产品审计独立用 MongoDB 副本集。为实际 JAR 设置 `RBAC_AUDIT_MONGO_URI`，其数据库路径为本次新建的 `rbac_audit`，URI 带 `replicaSet`、多数派读及有限超时。服务在首个审计读写时建立索引和序号。MongoDB 离线时已获授权的审计查询返回 `503 AUDIT_STORAGE_UNAVAILABLE`，RBAC 的 MySQL 业务仍运行；详情、存储与留存见[后端设计](../docs/backend-design.md#53-rbac-审计存储与故障行为)。
 
 先显式准备独立rbac_core及专用账号，依次执行deploy/rbac-core-schema.sql、deploy/rbac-core-runtime.sql；应用启动只validate，不建表。完整来源/五角色/幂等规则见[初始化设计](../docs/initialization.md)。通过秘密环境配置提供RBAC_CORE_DB_URL/USER/PASSWORD、RBAC_CORE_SOURCE_DIR（含三份原Excel的仓库根）、RBAC_CORE_EMPLOYEE_PASSWORD和RBAC_CORE_ADMIN_PASSWORD；可选RBAC_CORE_ADMIN_USERNAME默认admin。不在命令参数、Git或报告填写秘密。
 
@@ -69,7 +69,7 @@ RBAC 产品审计独立用 MongoDB 副本集。为实际 JAR 设置 `RBAC_AUDIT_
 
 在仓库根按顺序执行。导入、首次授权和产品均使用 `APP_BACKEND_STRATEGY`。可选 `structured`、`ddd`、`functional` 和 `fullpower`，默认 `structured`，未知值使启动失败。
 
-选择 `fullpower` 时，`GET /api/me` 与已开放的 `GET /auth/me` 默认走同端口 WebFlux。用 `APP_FULLPOWER_REACTIVE_ENABLED=false` 可在重启后切回 MVC，对照时使用同一个 JAR 和数据库。R2DBC 使用现行 JDBC URL 的主机、端口、库名和同一账号，连接池上限由 `APP_FULLPOWER_REACTIVE_POOL_SIZE` 设置，默认 10。身份数据读取及连接获取用 `APP_FULLPOWER_REACTIVE_TIMEOUT`，默认 3 秒。需要指定 R2DBC TLS 模式时，设置 `APP_FULLPOWER_REACTIVE_SSL_MODE`，未设置时沿显式 JDBC `sslMode` 或 MySQL R2DBC 默认 `PREFERRED`。旧 JDBC 的 `useSSL=false` 和公钥检索开关保留在 JDBC。MySQL `caching_sha2_password` 的完整认证需要为 R2DBC 提供 TLS。 [响应式边界](../docs/backend-design.md#44-fullpower-高频身份读取) · [本机负载复跑](../docs/testing-acceptance.md#task18-reactive)
+选择 `fullpower` 时，`GET /api/me` 与已开放的 `GET /auth/me` 默认走同端口 WebFlux。用 `APP_FULLPOWER_REACTIVE_ENABLED=false` 可在重启后切回 MVC，对照时使用同一个 JAR 和数据库。R2DBC 使用现行 JDBC URL 的主机、端口、库名和同一账号，连接池上限由 `APP_FULLPOWER_REACTIVE_POOL_SIZE` 设置，默认 10。身份数据读取及连接获取用 `APP_FULLPOWER_REACTIVE_TIMEOUT`，默认 3 秒。需要指定 R2DBC TLS 模式时，设置 `APP_FULLPOWER_REACTIVE_SSL_MODE`，未设置时沿显式 JDBC `sslMode` 或 MySQL R2DBC 默认 `PREFERRED`。旧 JDBC 的 `useSSL=false` 和公钥检索开关保留在 JDBC。MySQL `caching_sha2_password` 的完整认证需要为 R2DBC 提供 TLS。 [响应式边界](../docs/backend-design.md#34-fullpower-高频身份读取) · [本机负载复跑](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/testing-acceptance.md#task18-reactive)
 
 
 ```powershell
@@ -84,11 +84,11 @@ java '-Dloader.main=com.municipal.rbaccore.bootstrap.BootstrapAuthorizationComma
 java -jar backend/target/rbac0-0.1.0.jar
 ```
 
-HTTP默认8081，前端代理/api不变。后端46项管理操作与8项可选通用应用身份操作的机器契约见[OpenAPI](../api/openapi.yaml)。需要新空库端到端复现时，使用[accept-runtime.py](scripts/accept-runtime.py)并按[验收说明](../docs/testing-acceptance.md)提供实际私有datadir、MySQL客户端及JDK21。每次为所选 `APP_BACKEND_STRATEGY` 提供独立空库，报告会记录策略。验收须显式传入本机非默认端口、直连的 `RBAC_AUDIT_MONGO_URI`，路径为 `rbac_audit`，使用专用空审计库。探针拒绝非空 MySQL 库和额外Spring/JVM覆盖，不提供清库开关。若 Windows 上 JDK 报本机套接字 `Invalid argument: connect`，可在当前终端将 `TEMP` 和 `TMP` 指向实际存在、可写的短路径目录，再启动验收。
+HTTP默认8081，前端代理/api不变。后端46项管理操作与8项可选通用应用身份操作的机器契约见[OpenAPI](../api/openapi.yaml)。需要新空库端到端复现时，使用[accept-runtime.py](scripts/accept-runtime.py)并按[验收说明](../docs/backend-test-cases.md#验证记录)提供实际私有datadir、MySQL客户端及JDK21。每次为所选 `APP_BACKEND_STRATEGY` 提供独立空库，报告会记录策略。验收须显式传入本机非默认端口、直连的 `RBAC_AUDIT_MONGO_URI`，路径为 `rbac_audit`，使用专用空审计库。探针拒绝非空 MySQL 库和额外Spring/JVM覆盖，不提供清库开关。若 Windows 上 JDK 报本机套接字 `Invalid argument: connect`，可在当前终端将 `TEMP` 和 `TMP` 指向实际存在、可写的短路径目录，再启动验收。
 
 ## 4. 当前部署边界
 
-两个后端在服务器均采用DDD，两个Nginx公开80/8088；Java、MySQL与监控仅内网。RBAC管理端口8082提供Actuator健康与Prometheus。根Dockerfile及构建脚本使用backend目录、固定真实CloneFactory0.0.2。配置与执行见[部署指南](../deploy/README.md)，实际发布和待发布项见[验收](../docs/testing-acceptance.md)，不从源码推断线上状态。
+两个后端在服务器均采用DDD，两个Nginx公开80/8088；Java、MySQL与监控仅内网。RBAC管理端口8082提供Actuator健康与Prometheus。根Dockerfile及构建脚本使用backend目录、固定真实CloneFactory0.0.2。配置与执行见[部署指南](../deploy/README.md)，实际发布和待发布项见[验收](../docs/backend-test-cases.md#验证记录)，不从源码推断线上状态。
 
 ## 5. 可选通用应用身份服务
 
@@ -96,15 +96,15 @@ HTTP默认8081，前端代理/api不变。后端46项管理操作与8项可选�
 
 课程接入需在原万人导入、五角色授权后，使用独立`scripts/initialize_course_integration.py`预览及apply，为本部员工授teacher、其余授student、合格管理员兼course-admin，并建立课程本地绑定。此工具不进入后端业务装配，不由身份开关自动执行；课程角色与RBAC管理准入仍独立。
 
-操作查询读取数据库api_operations；首次接入脚本显式导入integrations/course/operations.json，后续由向导维护；JWT秘密/签发者、两种本机Origin及分页差异见[完整身份设计](../docs/backend-design.md#18-通用应用身份与课程本地接入)。身份协议由RBAC实现，课程业务仍在老师工程。
+操作查询读取数据库api_operations；首次接入脚本显式导入integrations/course/operations.json，后续由向导维护；JWT秘密/签发者、两种本机Origin及分页差异见[完整身份设计](../docs/backend-design.md#83-接入应用与课程系统)。身份协议由RBAC实现，课程业务仍在老师工程。
 
 ## 6. 管理与外部应用统一JWT
 
-两类登录通过JwtIdentityStore/JwtIdentityCodec统一签发及校验HS256 JWT；管理aud为rbac，外部aud为单一登记应用，使用Bearer请求头，继续实时读取权限。IDENTITY_JWT_SECRET/IDENTITY_JWT_ISSUER同时用于两类JWT，APP_IDENTITY_ENABLED仅控制外部8项端点。未配秘密时每进程随机；无论密钥是否固定，当前进程内会话索引在重启后丢失，须重新登录。当前测试与证据从[验收入口](../docs/testing-acceptance.md)阅读。
+两类登录通过JwtIdentityStore/JwtIdentityCodec统一签发及校验HS256 JWT；管理aud为rbac，外部aud为单一登记应用，使用Bearer请求头，继续实时读取权限。IDENTITY_JWT_SECRET/IDENTITY_JWT_ISSUER同时用于两类JWT，APP_IDENTITY_ENABLED仅控制外部8项端点。未配秘密时每进程随机；无论密钥是否固定，当前进程内会话索引在重启后丢失，须重新登录。当前测试与证据从[验收入口](../docs/backend-test-cases.md#验证记录)阅读。
 
 ## 7. JaCoCo 跨策略复现
 
-已完成的[完整HTML/XML报告包](../docs/reports/jacoco/final-rbac/README.md)可直接下载查看；其来源及边界见[本轮验证记录](../docs/history/verification/ui-performance-evidence.md#authorization-loading-performance-20261124)。下面的方法用于重新测试和生成新的报告。
+已完成的[完整HTML/XML报告包](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/reports/jacoco/final-rbac/README.md)可直接下载查看；其来源及边界见[本轮验证记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/ui-performance-evidence.md#authorization-loading-performance-20261124)。下面的方法用于重新测试和生成新的报告。
 
 使用独立的真实MySQL测试实例及第2节六个专库，测试会建立和清理夹具、注入故障，不能使用业务库。纯领域、端口边界、文件和密码学测试与真实MySQL契约测试互补，不能将全部测试称为数据库测试。各策略串行运行，避免覆盖同一个 target 或同时清理测试库。完整快照还需提供回环 Redis 的 `RBAC_CACHE_REDIS_PORT`，让 R43 命中场景实际执行。
 

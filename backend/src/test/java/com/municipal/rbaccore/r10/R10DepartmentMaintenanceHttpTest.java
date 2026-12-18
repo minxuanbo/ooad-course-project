@@ -21,12 +21,15 @@ import org.springframework.test.context.ActiveProfiles;
     properties = "spring.config.name=application-core-user-test")
 @ActiveProfiles("core-user-test")
 class R10DepartmentMaintenanceHttpTest extends OrganizationManagementHttpFixture {
+  private static final String ROLE_LIST = "/api/roles";
+  private static final String AVAILABLE_ROLES = "/api/roles?availableToDepartmentId=3";
+
   /** 软删除空节点清理该节点的可用关系，其他部门和共享定义仍存在。 */
   @Test
   @DisplayName("TC-R10 空部门删除只清理本节点的角色配置")
   void R10_DeletesOnlyEmptyDepartmentRoleRules() {
     String admin = token(1);
-    ResponseEntity<JsonNode> created = call(HttpMethod.POST, "/api/roles", admin,
+    ResponseEntity<JsonNode> created = call(HttpMethod.POST, ROLE_LIST, admin,
         Map.of("code", "empty-auditor", "name", "共享审计员", "type", "DEPARTMENT_CUSTOM"));
     assertEquals(201, created.getStatusCode().value());
     long role = created.getBody().path("data").path("id").asLong();
@@ -39,7 +42,7 @@ class R10DepartmentMaintenanceHttpTest extends OrganizationManagementHttpFixture
     assertEquals(List.of(2L), jdbc.queryForList(
         "SELECT department_id FROM role_department_rules WHERE role_id=?", Long.class, role));
     assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM roles WHERE id=?", Integer.class, role));
-    assertEquals(404, call(HttpMethod.GET, "/api/roles?availableToDepartmentId=3", admin, null)
+    assertEquals(404, call(HttpMethod.GET, AVAILABLE_ROLES, admin, null)
         .getStatusCode().value());
   }
 

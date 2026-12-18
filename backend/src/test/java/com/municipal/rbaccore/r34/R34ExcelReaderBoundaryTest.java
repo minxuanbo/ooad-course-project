@@ -23,7 +23,7 @@ class R34ExcelReaderBoundaryTest {
   /** 缺工作表、无所属行及非法列引用都不允许返回半成品。 */
   @Test
   @DisplayName("TC-R34 缺工作表和非法单元格结构失败，CDATA文本完整保留")
-  void rejectsMalformedCellStructures() throws Exception {
+  void R34_RejectsMalformedCellStructures() throws Exception {
     Path empty = directory.resolve("empty.xlsx");
     try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(empty))) {
       entry(zip, "metadata", "empty");
@@ -49,7 +49,7 @@ class R34ExcelReaderBoundaryTest {
   /** StAX提供者可将CDATA单独报告；真实解析器两种事件表示应输出相同内容。 */
   @Test
   @DisplayName("TC-R34 CDATA独立事件在值内保留，值外忽略")
-  void supportsProviderReportingSeparateCdata() throws Exception {
+  void R34_SupportsProviderReportingSeparateCdata() throws Exception {
     Path text = directory.resolve("provider-cdata.xlsx");
     try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(text))) {
       entry(zip, "xl/sharedStrings.xml", "<sst><![CDATA[忽略]]><si><t><![CDATA[共享]]></t></si></sst>");
@@ -69,7 +69,7 @@ class R34ExcelReaderBoundaryTest {
   /** 共享字符串富文本、数值与跨Z稀疏列不丢失，原名优先于带序号备选名。 */
   @Test
   @DisplayName("TC-R34 保留共享字符串、稀疏列与权限工作簿优先回退检查")
-  void preservesSharedStringsSparseColumnsAndWorkbookFallback() throws Exception {
+  void R34_PreservesSharedStringsSparseColumnsAndWorkbookFallback() throws Exception {
     Path fallback = directory.resolve("市政公司应用软件功能权限清单(1).xlsx");
     try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(fallback))) {
       entry(
@@ -98,7 +98,7 @@ class R34ExcelReaderBoundaryTest {
   /** 损坏文件必须显式失败，不能当作空数据或返回部分工作簿。 */
   @Test
   @DisplayName("TC-R34 保留坏ZIP工作簿拒绝检查")
-  void rejectsMalformedWorkbook() throws IOException {
+  void R34_RejectsMalformedWorkbook() throws IOException {
     Path file = directory.resolve("bad.xlsx");
     Files.writeString(file, "not a zip");
     assertThrows(Exception.class, () -> ExcelXmlReader.read(file));

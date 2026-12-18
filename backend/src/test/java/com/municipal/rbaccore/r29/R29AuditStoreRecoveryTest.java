@@ -25,7 +25,7 @@ class R29AuditStoreRecoveryTest {
   /** 有旧事件且无有效计数时报告故障，保留现有事件并拒绝复用编号。 */
   @Test
   @DisplayName("TC-R29 旧审计事件缺失提交序号时拒绝返回空快照")
-  void rejectsPartialRestore() {
+  void R29_RejectsPartialRestore() {
     MongoTemplate mongo = mock(MongoTemplate.class);
     when(mongo.indexOps(AuthorizationLogDocument.class)).thenReturn(mock(IndexOperations.class));
     AuthorizationLogDocument latest = mock(AuthorizationLogDocument.class);

@@ -11,7 +11,7 @@ class R38RuntimePasswordConfigurationTest {
   /** 生产口令哈希不能沿用隔离测试配置的低成本设置。 */
   @Test
   @DisplayName("TC-R38 生产和隔离测试使用各自的 BCrypt 强度")
-  void runtimePasswordStrengthDependsOnProfile() {
+  void R38_RuntimePasswordStrengthDependsOnProfile() {
     RuntimeConfiguration configuration = new RuntimeConfiguration();
     MockEnvironment production = new MockEnvironment();
     MockEnvironment isolatedTest = new MockEnvironment();

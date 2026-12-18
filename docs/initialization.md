@@ -12,7 +12,7 @@
 | 部署秘密配置 | 员工统一初始口令、独立admin口令，可选账号名 | 不从旧库复用哈希/状态，不写入Git或日志 |
 | 已确认的首次授权规则 | 将核实工号分到五角色 | 后续运行不再按岗位动态授权 |
 
-原件摘要、真实行数、A1声明范围及合并单元格注意事项见[需求来源](requirements/sources.md)。读取必须按实际单元格和合并区域恢复数据，不能依据声明A1截断。姓名不唯一，按工号和核实部门定位人员。
+原件摘要、真实行数、A1声明范围及合并单元格注意事项见[需求来源](requirements.md#业务边界与来源)。读取必须按实际单元格和合并区域恢复数据，不能依据声明A1截断。姓名不唯一，按工号和核实部门定位人员。
 
 ## 2. 来源到目标
 
@@ -118,7 +118,7 @@ name用于人员理解，code保持稳定，不能按中文名称鉴权。两套
 
 ## 本地复现与核对
 
-从main获取项目并记录实际提交，只复制源码，不复制他人的.local、数据库、node_modules、口令或预检CSV。当前发布范围与待发布项见[测试与验收](testing-acceptance.md)，线上状态不能从源码提交推断。
+从main获取项目并记录实际提交，只复制源码，不复制他人的.local、数据库、node_modules、口令或预检CSV。当前发布范围与待发布项见[测试与验收](backend-test-cases.md#验证记录)，线上状态不能从源码提交推断。
 
 <a id="reproduction-1-获取正确版本及工具"></a>
 
@@ -234,7 +234,7 @@ npm run dev
 4. 部门按连续子树显示，直属/含下级人数不重计；新增类型受父级限制，只删无人无下级且非根节点，无层级调整。局部不能改删本人、上级或平级。
 5. 另一个管理员撤权后，旧令牌的新请求立即按最新权限拒绝；前端403后更新实际能力并禁用失效提交，500/网络失败安全重试。
 6. 日志改变筛选/批量需重新查询，同一游标快照total不变；日志查询本身的新记录可能被下一次新查询看到，不代表同快照自动增加。
-7. 对照[四张包图](backend-design.md#171-运行架构与包图)核对当前装配。Functional 的数据读取由外壳完成，FullPower 和 DDD 分别选择自己的仓储适配器。切换策略后重新登录，使用相同输入比较业务结果。
+7. 对照[四张包图](backend-design.md#91-包图)核对当前装配。Functional 的数据读取由外壳完成，FullPower 和 DDD 分别选择自己的仓储适配器。切换策略后重新登录，使用相同输入比较业务结果。
 
 反馈请附实际提交、操作角色/部门、步骤、预期/实际、HTTP状态、业务code和requestId；不附口令、JWT或完整隐私数据。窄屏、键盘及写入组合也须按所改版本实测，历史通过不替代新验证。
 
@@ -271,7 +271,7 @@ python integrations/course/local_identity_gateway.py --database .local/your-run/
 
 两种登录都采用HS256身份JWT，管理aud=rbac、外部aud为登记应用，权限逐请求读取。IDENTITY_JWT_SECRET为至少256位Base64秘密，未配置则本进程随机；IDENTITY_JWT_ISSUER同时用于两类JWT，会话索引在内存，重启重新登录。勿把秘密写入参数、日志或Git。
 
-`scripts/verify_course_initialization.py`及`verify_identity_contract.py`的参数见--help；前者会创建演示业务并临时授撤角色，只能运行于明确的本地验收库。新库按当前catalog初始化；旧回执重放需使用当时目录快照，不强行覆盖旧回执。原3349—3352验收库和日志保留，其版本证据见[验收](testing-acceptance.md)。
+`scripts/verify_course_initialization.py`及`verify_identity_contract.py`的参数见--help；前者会创建演示业务并临时授撤角色，只能运行于明确的本地验收库。新库按当前catalog初始化；旧回执重放需使用当时目录快照，不强行覆盖旧回执。原3349—3352验收库和日志保留，其版本证据见[验收](backend-test-cases.md#验证记录)。
 
 <a id="reproduction-7-服务器运行"></a>
 

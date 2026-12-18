@@ -1,6 +1,6 @@
 # 双系统 Swarm 部署与首次初始化
 
-当前文件是待发布配置。旧版部署、服务数、在线成绩仅见[历史发布记录](../docs/history/verification/release-evidence.md)。本版选用外部私网 Redis 和 MongoDB，不增加栈内数据库服务。
+当前文件是待发布配置。旧版部署、服务数、在线成绩仅见[历史发布记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/release-evidence.md)。本版选用外部私网 Redis 和 MongoDB，不增加栈内数据库服务。
 
 ## 1. 五节点及访问入口
 
@@ -56,7 +56,7 @@ export COURSE_SOURCE="$PWD/.local/course-release-r34"
 bash deploy/build-images.sh
 ```
 
-构建脚本串行生成两个Java、两个前端、一个接入服务镜像；不会推送或发布。镜像打包显式跳过测试，必须另有当前源码的完整回归。A可用deploy/test-backend.sh配合ooad-java-build:clonefactory-0.0.2设置 `RBAC_TEST_MYSQL_IMAGE` 与 `RBAC_TEST_MONGO_IMAGE` 后执行隔离 MySQL/MongoDB 测试，默认 DDD；该脚本执行test及JaCoCo报告。四套实现的覆盖率复现与六项门槛检查按[后端复现第 7 节](../backend/README.md#7-jacoco-跨策略复现)执行，各版本是否通过以[验收记录](../docs/testing-acceptance.md)为准；不能将单策略报告或跳过测试的打包结果称为整个工程100%。不要同时构建和压测。
+构建脚本串行生成两个Java、两个前端、一个接入服务镜像；不会推送或发布。镜像打包显式跳过测试，必须另有当前源码的完整回归。A可用deploy/test-backend.sh配合ooad-java-build:clonefactory-0.0.2设置 `RBAC_TEST_MYSQL_IMAGE` 与 `RBAC_TEST_MONGO_IMAGE` 后执行隔离 MySQL/MongoDB 测试，默认 DDD；该脚本执行test及JaCoCo报告。四套实现的覆盖率复现与六项门槛检查按[后端复现第 7 节](../backend/README.md#7-jacoco-跨策略复现)执行，各版本是否通过以[验收记录](../docs/backend-test-cases.md#验证记录)为准；不能将单策略报告或跳过测试的打包结果称为整个工程100%。不要同时构建和压测。
 
 登录有写权限的SWR后分别推送五个镜像，将生产env改成回读得到的RepoDigest；将deploy、integrations/course/operations.json和非秘密env传到C同一发布根。数据库/监控镜像也记录实际摘要。每次变更使用新RELEASE_ID，保留上一版配置及镜像摘要用于回滚。
 
@@ -134,7 +134,7 @@ ORDER BY s.code,p.code;
 
 仅在全新环境首发且获发布授权时，确认预览和apply结果后，在C设置APP_REPLICAS=1重新stack deploy。数据库首次脚本只对全新卷执行，不把此流程作为旧库升级工具。
 
-Docker20以restart-condition=none的普通Swarm服务承载一次性任务，完成后仍显示0/1；须查看任务Complete/Failed与退出码区分结果。验收后先归档服务Spec、任务详情和日志并核验，再按明确名称删除终态临时服务，保留正式服务、卷、Secrets及初始化结果。已完成清理的原服务列表和归档位置统一见[清理证据](../docs/history/verification/release-evidence.md#beijing-time-and-service-cleanup)，不将终态0/1当作正式服务故障。
+Docker20以restart-condition=none的普通Swarm服务承载一次性任务，完成后仍显示0/1；须查看任务Complete/Failed与退出码区分结果。验收后先归档服务Spec、任务详情和日志并核验，再按明确名称删除终态临时服务，保留正式服务、卷、Secrets及初始化结果。已完成清理的原服务列表和归档位置统一见[清理证据](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/release-evidence.md#beijing-time-and-service-cleanup)，不将终态0/1当作正式服务故障。
 
 ## 6. 老师验收与日志
 
@@ -186,7 +186,7 @@ Stack为两个Java服务显式设置LOGGING_PATTERN_DATEFORMAT，时间格式包
 
 在RBAC浏览器依次切换个人工作台、应用管理、部门管理、人员管理、角色与权限、资源与API、鉴权日志。核对每次实际/api请求成功，以及对应Controller/Service的开始、完成、耗时日志；不能以Nginx访问日志或数据库鉴权日志代替。无需在前端新增“日志控制台”，页面正常加载及后端日志同步出现即可。Stack明确配置三层DEBUG、根INFO；日志不含密码、JWT、Authorization、完整参数或响应。Docker每容器10MB×5轮转，退出/更新前将验收时间段导出到受控归档目录。
 
-历史版本的两个RBAC镜像发布通过115项正式HTTP及11组正式表单/菜单验证，34次浏览器API均200、渲染异常0，见[发布记录](../docs/history/verification/release-evidence.md#application-management-release-20261124)。前轮PR56的97项HTTP、7项退出清理复核及9组表单结果单独保留。前轮性能发布的97项公网HTTP及三轮18次菜单耗时见[性能记录](../docs/history/verification/ui-performance-evidence.md#authorization-loading-performance-20261124)，不计为本次重测。此前18目录发布的97项HTTP/8组浏览器、11月23日的108次及JWT补发91次HTTP、首发重启持久化均独立保留；本次未追加整机重启、节点故障或课程浏览器测试。Prometheus通过内网抓rbac-backend:8082和course-backend:8081；global node-exporter采集B/C/D/E宿主机指标，CPU为1秒采集、2秒窗口和计算间隔，历史实测7目标均UP，详见[监控](monitoring.md)。9090或9100不发布到宿主机或公网；访问须使用明确的内网诊断通道，不能把C的127.0.0.1:9090当成已发布端口。当前单manager方案不宣称高可用。
+历史版本的两个RBAC镜像发布通过115项正式HTTP及11组正式表单/菜单验证，34次浏览器API均200、渲染异常0，见[发布记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/release-evidence.md#application-management-release-20261124)。前轮PR56的97项HTTP、7项退出清理复核及9组表单结果单独保留。前轮性能发布的97项公网HTTP及三轮18次菜单耗时见[性能记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/ui-performance-evidence.md#authorization-loading-performance-20261124)，不计为本次重测。此前18目录发布的97项HTTP/8组浏览器、11月23日的108次及JWT补发91次HTTP、首发重启持久化均独立保留；本次未追加整机重启、节点故障或课程浏览器测试。Prometheus通过内网抓rbac-backend:8082和course-backend:8081；global node-exporter采集B/C/D/E宿主机指标，CPU为1秒采集、2秒窗口和计算间隔，历史实测7目标均UP，详见[监控](monitoring.md)。9090或9100不发布到宿主机或公网；访问须使用明确的内网诊断通道，不能把C的127.0.0.1:9090当成已发布端口。当前单manager方案不宣称高可用。
 
 ## 7. 备份与回滚
 

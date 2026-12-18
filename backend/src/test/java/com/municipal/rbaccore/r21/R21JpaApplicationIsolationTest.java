@@ -15,7 +15,7 @@ class R21JpaApplicationIsolationTest extends ModelDatabaseFixture {
   /** 系统内唯一不应错误扩大为跨系统唯一。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R21 系统内唯一不应错误扩大为跨系统唯一。")
-  void sameCodesAndApiTemplatesAreAllowedAcrossDifferentSystems() {
+  void R21_SameCodesAndApiTemplatesAreAllowedAcrossDifferentSystems() {
     Sample sample = sample();
     ApplicationSystemEntity second =
         systems.saveAndFlush(new ApplicationSystemEntity("second-system", "第二系统样例"));

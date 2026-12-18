@@ -52,7 +52,7 @@ class R37JpaTransactionBoundaryTest extends ModelDatabaseFixture {
   @ParameterizedTest
   @MethodSource("duplicateRows")
   @org.junit.jupiter.api.DisplayName("TC-R37 工号、非空手机号、角色和系统内资源编码由数据库兜底唯一性。")
-  void requiredUniquenessIsEnforcedByMySql(String sql) {
+  void R37_RequiredUniquenessIsEnforcedByMySql(String sql) {
 
     sample();
 
@@ -90,7 +90,7 @@ class R37JpaTransactionBoundaryTest extends ModelDatabaseFixture {
   @ParameterizedTest
   @MethodSource("missingReferences")
   @org.junit.jupiter.api.DisplayName("TC-R37 核心关系引用不存在目标时由MySQL拒绝并回滚。")
-  void necessaryForeignKeysRejectMissingTargets(String sql) {
+  void R37_NecessaryForeignKeysRejectMissingTargets(String sql) {
 
     sample();
 
@@ -109,7 +109,7 @@ class R37JpaTransactionBoundaryTest extends ModelDatabaseFixture {
         "INSERT INTO api_resources(system_id,http_method,path_template,enabled)"
             + " VALUES(NULL,'GET','/missing',1)"
       })
-  void mandatoryDepartmentAndSystemCannotBeNull(String sql) {
+  void R37_MandatoryDepartmentAndSystemCannotBeNull(String sql) {
 
     sqlError(1048, sql);
   }
@@ -117,7 +117,7 @@ class R37JpaTransactionBoundaryTest extends ModelDatabaseFixture {
   /** 重载后的树和映射仍执行局部约束，移动后正反向关联保持一致。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R37 重载后的树和映射仍执行局部约束，移动后正反向关联保持一致。")
-  void loadedTreesAndMappingsRejectInvalidMutationsAndRemainConsistentAfterMoves() {
+  void R37_LoadedTreesAndMappingsRejectInvalidMutationsAndRemainConsistentAfterMoves() {
     Sample sample = sample();
     ApplicationSystemEntity second =
         systems.saveAndFlush(new ApplicationSystemEntity("other-system", "其他系统"));
@@ -155,7 +155,7 @@ class R37JpaTransactionBoundaryTest extends ModelDatabaseFixture {
   @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   @org.junit.jupiter.api.DisplayName("TC-R37 持久化数据约束失败必须回滚事务内此前已经执行的写入。")
-  void dataConstraintFailureRollsBackEarlierJpaWrites() {
+  void R37_DataConstraintFailureRollsBackEarlierJpaWrites() {
     TransactionTemplate transaction = new TransactionTemplate(transactionManager);
     long before = departments.count();
     assertThrows(
@@ -176,7 +176,7 @@ class R37JpaTransactionBoundaryTest extends ModelDatabaseFixture {
   /** 分别保存各对象状态，确认启停不隐式级联改变其他对象。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R37 分别保存各对象状态，确认启停不隐式级联改变其他对象。")
-  void systemsRolesApisAndUsersKeepTheirOwnEnabledState() {
+  void R37_SystemsRolesApisAndUsersKeepTheirOwnEnabledState() {
     Sample sample = sample();
     sample.system().setEnabled(false);
     sample.firstRole().setEnabled(false);

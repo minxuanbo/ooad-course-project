@@ -15,7 +15,7 @@ class R38ImportConfigurationTest {
   /** 每一个隔离条件分别拒绝，防止仅依赖组合失败掩盖遗漏。 */
   @Test
   @DisplayName("TC-R38 导入装配逐项拒绝空URL、非目标库、自动建表和旧初始化")
-  void guardsEachUnsafeConfiguration() {
+  void R38_GuardsEachUnsafeConfiguration() {
     String safe = "jdbc:mysql://127.0.0.1:3353/rbac_core?serverTimezone=UTC";
     assertDoesNotThrow(() -> ImportConfiguration.requireIsolatedDatabase(safe, "never", "validate", "false"));
     for (String[] input : List.of(

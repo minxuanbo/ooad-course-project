@@ -11,7 +11,7 @@ class R36SharedErrorContractTest {
   /** 通用参数错误保持 HTTP 状态、稳定码和可展示消息。 */
   @Test
   @DisplayName("TC-R36 共享业务异常提供统一的参数错误")
-  void invalidArgumentHasSharedErrorContract() {
+  void R36_InvalidArgumentHasSharedErrorContract() {
     BusinessException compatibility = BusinessException.bad("公开输入说明");
     assertEquals(400, compatibility.getStatus());
     assertEquals("INVALID_ARGUMENT", compatibility.getCode());

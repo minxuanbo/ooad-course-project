@@ -17,7 +17,7 @@ class R13JpaRoleRelationshipTest extends ModelDatabaseFixture {
   /** 持久化并重读整条授权关联，核对多角色、无角色和共享API。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R13 持久化并重读整条授权关联，核对多角色、无角色和共享API。")
-  void savesAndReloadsWholeChainWithMultipleRolesNoRolesAndSharedApi() {
+  void R13_SavesAndReloadsWholeChainWithMultipleRolesNoRolesAndSharedApi() {
     Sample sample = sample();
     em.clear();
     UserEntity user = users.findById(sample.user().getId()).orElseThrow();
@@ -62,7 +62,7 @@ class R13JpaRoleRelationshipTest extends ModelDatabaseFixture {
   @ParameterizedTest
   @ValueSource(strings = {"user_roles", "role_permissions", "permission_apis"})
   @org.junit.jupiter.api.DisplayName("TC-R13 重复关联必须被联合主键拒绝，不能只依靠集合去重。")
-  void duplicateAssociationIsRejectedByMySqlPrimaryKey(String table) {
+  void R13_DuplicateAssociationIsRejectedByMySqlPrimaryKey(String table) {
 
     sample();
 

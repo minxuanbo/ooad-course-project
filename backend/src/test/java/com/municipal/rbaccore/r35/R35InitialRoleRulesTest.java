@@ -18,7 +18,7 @@ class R35InitialRoleRulesTest {
   /** 对真实一万名员工生成完整且互斥的首次角色清单。 */
   @Test
   @DisplayName("TC-R35 五角色清单覆盖10000员工，公司领导64、部门经理106、项目经理72、普通9758")
-  void classifiesAllOriginalEmployees() {
+  void R35_ClassifiesAllOriginalEmployees() {
     ImportPlan plan = new WorkbookImportPlanner().read(TestProjectPaths.sources());
     Map<InitialRole, Long> counts =
         plan.employees().stream()
@@ -40,7 +40,7 @@ class R35InitialRoleRulesTest {
   /** 主任与项目总工不在本次提升规则中，不能把相似岗位自动授为管理角色。 */
   @Test
   @DisplayName("TC-R35 精确匹配部长副部长、项目经理副经理，其余岗位保持普通员工")
-  void doesNotPromoteUnapprovedPositions() {
+  void R35_DoesNotPromoteUnapprovedPositions() {
     assertEquals(InitialRole.DEPARTMENT_MANAGER, InitialRoleRules.classify(employee("财务部", "副部长")));
     assertEquals(
         InitialRole.PROJECT_MANAGER, InitialRoleRules.classify(employee("第一项目经理部", "项目副经理")));

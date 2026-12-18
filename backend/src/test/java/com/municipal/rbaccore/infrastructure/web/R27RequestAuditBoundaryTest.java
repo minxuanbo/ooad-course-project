@@ -12,7 +12,7 @@ class R27RequestAuditBoundaryTest {
   /** 非API请求只生成追踪号，不混入鉴权事件统计。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R27 非API请求只生成追踪号，不混入鉴权事件统计。")
-  void nonApiRequestsAreNotRecorded() throws Exception {
+  void R27_NonApiRequestsAreNotRecorded() throws Exception {
     AuditWriter recorder = mock(AuditWriter.class);
     MockHttpServletResponse response = new MockHttpServletResponse();
     new RequestAuditFilter(recorder, new ClientIpResolver(""))

@@ -1,4 +1,4 @@
-import {readFileSync, readdirSync, writeFileSync} from 'node:fs'
+import {readFileSync, readdirSync} from 'node:fs'
 import {resolve, dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {svg, box, edge, assertGeometry, output, contactSheet} from './uml-svg.mjs'
@@ -148,7 +148,6 @@ for(const item of design.entries) {
   await output(directory,name,svg(1820,1120,'structured · '+item.title+'类图','Service居中；依赖来自当前Java字段，相关实体或读模型不冒充DDD领域对象。',edges.map(edge).join('')+boxes.map(box).join('')))
   manifest.push({id:item.id,name,service,repository,support,model,port:item.port,selected})
 }
-writeFileSync(resolve(directory,'structured-generated-manifest.json'),JSON.stringify(manifest,null,2)+'\n')
 const index=process.argv.indexOf('--contact-sheet')
 if(index>=0)await contactSheet(directory,manifest.map(x=>x.name),resolve(root,process.argv[index+1]))
 console.log(JSON.stringify({structuredClassDiagrams:manifest.length,sourceChecked:true}))

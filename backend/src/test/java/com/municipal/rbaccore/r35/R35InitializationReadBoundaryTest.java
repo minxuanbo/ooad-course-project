@@ -36,7 +36,7 @@ class R35InitializationReadBoundaryTest {
   /** 任一目录仓储报告已有定义就不能认领，不能依赖其他计数恰好相符。 */
   @Test
   @DisplayName("TC-R35 任一授权目录报告非空均拒绝无回执的首次认领")
-  void eachCatalogRejectsUnreceiptedData() throws Exception {
+  void R35_EachCatalogRejectsUnreceiptedData() throws Exception {
     List<Consumer<Fixture>> cases = List.of(f -> when(f.roles.count()).thenReturn(1L),
         f -> when(f.systems.count()).thenReturn(1L), f -> when(f.permissions.count()).thenReturn(1L),
         f -> when(f.apis.count()).thenReturn(1L));
@@ -51,7 +51,7 @@ class R35InitializationReadBoundaryTest {
   /** 来源读取不一致必须失败关闭；下层异常不能变成初次授权成功。 */
   @Test
   @DisplayName("TC-R35 来源快照缺损、目标错误、根不完整和管理员绑定错误全部拒绝")
-  void rejectsInconsistentSourceReads() throws Exception {
+  void R35_RejectsInconsistentSourceReads() throws Exception {
     List<Consumer<Fixture>> cases = List.of(
         f -> when(f.sources.findAll()).thenReturn(f.records.subList(1, f.records.size())),
         f -> when(f.users.countBinaryLoginColumns()).thenReturn(1L),
@@ -81,7 +81,7 @@ class R35InitializationReadBoundaryTest {
   /** 同一来源和账号查询返回不同集合时，不因总数正确就忽略个体归属。 */
   @Test
   @DisplayName("TC-R35 账号总数、个体缺失、既有角色和部门漂移分别拒绝")
-  void checksIndividualAccountsBeyondTotals() throws Exception {
+  void R35_ChecksIndividualAccountsBeyondTotals() throws Exception {
     List<Consumer<Fixture>> cases = List.of(
         f -> when(f.users.findAllForBootstrap()).thenReturn(f.accounts.subList(1, f.accounts.size())),
         f -> { List<UserEntity> changed = new ArrayList<>(f.accounts); changed.set(0, f.extra("unmapped")); when(f.users.findAllForBootstrap()).thenReturn(changed); },
@@ -97,7 +97,7 @@ class R35InitializationReadBoundaryTest {
   /** 最后一步再次核验管理员，只有完全相同的来源身份和根归属才可写完成标记。 */
   @Test
   @DisplayName("TC-R35 发布前管理员账号缺失、身份改变或非根归属均不写完成回执")
-  void rechecksAdministratorBeforeCompletionReceipt() throws Exception {
+  void R35_RechecksAdministratorBeforeCompletionReceipt() throws Exception {
     for (int scenario = 0; scenario < 3; scenario++) {
       Fixture fixture = new Fixture();
       List<UserEntity> changed = new ArrayList<>(fixture.accounts);
@@ -117,7 +117,7 @@ class R35InitializationReadBoundaryTest {
   /** 原件或规则摘要不符时已有回执不能被当成幂等成功。 */
   @Test
   @DisplayName("TC-R35 已有完成回执摘要不一致时拒绝再次发布")
-  void receiptHashMismatchRejectsPublish() throws Exception {
+  void R35_ReceiptHashMismatchRejectsPublish() throws Exception {
     Fixture fixture = new Fixture();
     when(fixture.receipts.findById("rbac-initial-roles")).thenReturn(Optional.of(
         new BootstrapReceiptEntity("different", Instant.parse("2026-11-23T00:00:00Z"))));
@@ -128,7 +128,7 @@ class R35InitializationReadBoundaryTest {
   /** 来源数相同也不能用另一条记录顶替缺失键，已有回执的预览只核对来源。 */
   @Test
   @DisplayName("TC-R35 来源键缺失明确拒绝，已有回执预览不重复认领目录")
-  void missingKeyAndReceiptedPreview() throws Exception {
+  void R35_MissingKeyAndReceiptedPreview() throws Exception {
     Fixture missing = new Fixture();
     List<ImportSourceEntity> changed = new ArrayList<>(missing.records);
     changed.set(0, ImportSourceEntity.bootstrap(missing.extra("unmapped-source")));

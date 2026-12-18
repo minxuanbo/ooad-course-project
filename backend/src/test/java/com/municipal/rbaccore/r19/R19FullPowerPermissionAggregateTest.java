@@ -18,7 +18,7 @@ class R19FullPowerPermissionAggregateTest {
   /** 跨应用请求不能部分清除既有映射，合法替换原子更新自己的状态。 */
   @Test
   @DisplayName("TC-R19 满血权限拒绝异应用映射并允许完整合法修复")
-  void permissionOwnsMappingAndPreservesStateOnRejection() {
+  void R19_PermissionOwnsMappingAndPreservesStateOnRejection() {
     ApplicationSystem allowed = new ApplicationSystem(1L, "course", "课程", true);
     ApplicationSystem foreign = new ApplicationSystem(2L, "other", "其他", true);
     ApiResource old = new ApiResource(11L, allowed, new ApiResource.Route("GET", "/old"), true);

@@ -12,7 +12,7 @@ class R38ModelDatabaseGuardTest {
   /** 模型建删表测试不能连接旧库、外部主机或未知数据库。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R38 模型建删表测试不能连接旧库、外部主机或未知数据库。")
-  void destructiveSchemaTestsRejectLegacyOrUnexpectedDatabaseUrls() {
+  void R38_DestructiveSchemaTestsRejectLegacyOrUnexpectedDatabaseUrls() {
     for (String url :
         List.of(
             "",

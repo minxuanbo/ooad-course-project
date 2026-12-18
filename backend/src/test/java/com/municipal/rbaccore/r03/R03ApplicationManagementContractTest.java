@@ -18,6 +18,8 @@ import org.springframework.test.context.ActiveProfiles;
     properties = "spring.config.name=application-core-user-test")
 @ActiveProfiles("core-user-test")
 class R03ApplicationManagementContractTest extends ApplicationManagementContractFixture {
+  private static final String ROLE_LIST = "/api/roles";
+
   /** 登录资格与某个菜单的实际API各自独立，不凭岗位或角色名称准入。 */
   @Test
   @DisplayName("TC-R03 只授登录可进入空工作区，加单菜单才可查询该菜单")
@@ -40,7 +42,7 @@ class R03ApplicationManagementContractTest extends ApplicationManagementContract
     assertEquals(200, call(HttpMethod.GET, USERS, reader, null).getStatusCode().value());
     assertEquals(
         403,
-        call(HttpMethod.POST, "/api/roles", reader, Map.of("code", "denied", "name", "不可创建"))
+        call(HttpMethod.POST, ROLE_LIST, reader, Map.of("code", "denied", "name", "不可创建"))
             .getStatusCode()
             .value());
     jdbc.update(

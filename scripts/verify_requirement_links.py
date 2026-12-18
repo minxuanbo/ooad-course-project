@@ -27,10 +27,33 @@ def sections(path, start):
     return result
 
 
+def verify_java(path, text, key, errors):
+    """检查本项目 JUnit 测试声明和两种 DisplayName 写法，不统计夹具方法。"""
+    if not re.search(rf"\bclass\s+{path.stem}\b", text) or not path.name.endswith("Test.java"):
+        errors.append(f"{path.name} 类名须与文件名一致并以 Test 结尾")
+    if re.fullmatch(r"r\d+", path.parent.name) and path.parent.name != key.lower():
+        errors.append(f"{path.name} 与需求目录不符")
+    declarations = re.findall(
+        r"(?m)^((?:  @[^\n]*\n|    [^\n]*\n|  \}\)\n)+)  (?:public )?void (\w+)\(",
+        text,
+    )
+    count = 0
+    annotation = r"(?m)^\s*@(Test|TestFactory|ParameterizedTest|RepeatedTest)\b"
+    for attributes, name in declarations:
+        if not re.search(annotation, attributes):
+            continue
+        count += 1
+        if not name.startswith(key) or f'DisplayName("TC-{key}' not in attributes:
+            errors.append(f"{path.name} 的 {name} 需要同编号方法名和显示名")
+    if not count or count != len(re.findall(annotation, text)):
+        errors.append(f"{path.name} 有未识别的测试声明，请核对注解和方法")
+    return count
+
+
 def verify():
     """区分需求行的主要入口、覆盖说明中的补充源码和跨需求引用。"""
-    rows = sections(DOCS / "requirements.md", r"^\| R(\d{2}) \|")
-    coverage = sections(DOCS / "requirements/coverage.md", r"^### R(\d{2}) · ")
+    rows = sections(DOCS / "requirements.md", r"^### R(\d{2}) ")
+    coverage = sections(DOCS / "backend-test-cases.md", r"^### R(\d{2}) · ")
     errors = []
     if set(rows) != {f"{i:02}" for i in range(1, LAST_REQUIREMENT + 1)}:
         errors.append("需求编号应完整覆盖 R01 至 R45")
@@ -39,19 +62,13 @@ def verify():
     linked = set()
     for number, row in rows.items():
         key = f"R{number}"
-        columns = row.splitlines()[0].split("|")
-        if len(columns) != 5:
-            errors.append(f"{key} 需求表列数异常")
-            continue
-        case, source = columns[2:4]
-        cases = LINK.findall(case)
-        if len(cases) != 1 or not cases[0].endswith("-cases.md"):
-            errors.append(f"{key} 应关联一份完整用例文档")
-        else:
-            path = DOCS / cases[0]
-            if not path.is_file() or f"TC-{key}" not in path.read_text(encoding="utf-8"):
-                errors.append(f"{key} 未找到同编号用例")
-        direct = LINK.findall(source)
+        body = row.split("\n## ", 1)[0]
+        if not re.search(r"(?m)^\*\*验收\*\*\s+\S", body):
+            errors.append(f"{key} 缺少可观察的验收结果")
+        targets = LINK.findall(body)
+        if targets.count("backend-test-cases.md") != 1:
+            errors.append(f"{key} 应关联整份测试用例文档")
+        direct = [link for link in targets if link != "backend-test-cases.md"]
         if len(direct) != len(set(direct)):
             errors.append(f"{key} 需求行重复引用同一源码")
         if not any(TEST_NAME.match(Path(link).name) and
@@ -64,7 +81,7 @@ def verify():
             if not (DOCS / link).is_file():
                 errors.append(f"{key} 文件不存在 {link}")
             linked.add((number, (DOCS / link).resolve()))
-        notes = coverage.get(number, "")
+        notes = coverage.get(number, "").split("\n## ", 1)[0]
         if f"TC-{key}" not in notes:
             errors.append(f"{key} 缺少覆盖说明")
         # 不同场景可指向同一文件，同一条场景内不能重复列出它。
@@ -73,22 +90,30 @@ def verify():
             if len(targets) != len(set(targets)):
                 errors.append(f"{key} 同一场景重复引用")
         for link in LINK.findall(notes):
-            if "://" not in link:
-                path = (DOCS / "requirements" / link.split("#")[0]).resolve()
+            if "://" not in link and not link.startswith("#"):
+                path = (DOCS / link.split("#")[0]).resolve()
                 if not path.is_file():
                     errors.append(f"{key} 覆盖说明引用失效 {link}")
                 linked.add((number, path))
 
     count = 0
+    methods = 0
     for suite in SUITES:
         for path in (ROOT / suite).rglob("*"):
+            if path.suffix not in {".java", ".mjs", ".ts", ".py"}:
+                continue
             match = TEST_NAME.match(path.name)
-            if not match or path.suffix not in {".java", ".mjs", ".ts", ".py"}:
+            if not match:
+                if path.name.endswith(("Test.java", "Tests.java", ".spec.mjs", ".test.mjs")) or (
+                        path.suffix == ".py" and path.name.startswith("test_")):
+                    errors.append(f"测试文件缺少需求编号 {path.relative_to(ROOT)}")
                 continue
             count += 1
             if (match[1], path) not in linked:
                 errors.append(f"没有同编号引用 {path.relative_to(ROOT)}")
             text = path.read_text(encoding="utf-8")
+            if path.suffix == ".java":
+                methods += verify_java(path, text, "R" + match[1], errors)
             tags = set(re.findall(r"TC-R(\d{2})(?!\d)", text))
             if path.suffix == ".py" and not tags:
                 # 既有 unittest 按模块和类使用 Rxx，夹具内可能引用其他编号的数据。
@@ -96,7 +121,7 @@ def verify():
                     errors.append(f"脚本缺少编号 {path.name}")
             elif tags != {match[1]}:
                 errors.append(f"{path.name} 场景编号不匹配 {sorted(tags)}")
-    print(f"需求 {len(rows)} 条，编号测试文件 {count} 份，引用问题 {len(errors)} 项")
+    print(f"需求 {len(rows)} 条，编号测试文件 {count} 份，Java 方法 {methods} 个，引用问题 {len(errors)} 项")
     return errors
 
 

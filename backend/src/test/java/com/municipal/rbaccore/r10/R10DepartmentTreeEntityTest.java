@@ -11,7 +11,7 @@ class R10DepartmentTreeEntityTest {
   /** 部门自指和循环在修改父级前拒绝，原树保持完整。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R10 部门自指和循环在修改父级前拒绝，原树保持完整。")
-  void departmentTreesRejectSelfAndCyclesBeforeChangingParent() {
+  void R10_DepartmentTreesRejectSelfAndCyclesBeforeChangingParent() {
     DepartmentEntity root = new DepartmentEntity("root", "根");
     DepartmentEntity child = new DepartmentEntity("child", "子");
     DepartmentEntity leaf = new DepartmentEntity("leaf", "叶");

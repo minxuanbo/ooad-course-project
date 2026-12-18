@@ -20,7 +20,7 @@ class R37CloneFactoryMappingTest {
   /** 新版构造器映射须真正创建完整record，不能因final字段而返回空对象或漏字段。 */
   @Test
   @DisplayName("TC-R37 CloneFactory0.0.2完整构造五种不可变身份协议响应")
-  void constructsImmutableIdentityResponses() {
+  void R37_ConstructsImmutableIdentityResponses() {
     Map<String, List<RbacCatalog.Route>> routes =
         Map.of("view", List.of(new RbacCatalog.Route("GET", "/sample")));
     Object[][] cases = {
@@ -50,7 +50,7 @@ class R37CloneFactoryMappingTest {
   /** PATCH只复制非空字段，编码和未提供状态保持原值。 */
   @Test
   @DisplayName("TC-R37 角色PATCH通过真实CloneFactory保留缺省字段")
-  void rolePatchPreservesOmittedFields() {
+  void R37_RolePatchPreservesOmittedFields() {
     RoleEntity role = new RoleEntity("stable", "原名称");
     UpdateRoleCommand command = new UpdateRoleCommand();
     command.setName("新名称");
@@ -75,7 +75,7 @@ class R37CloneFactoryMappingTest {
   /** parentId显式null不能被当成缺省过滤掉，复制只负责携带存在性。 */
   @Test
   @DisplayName("TC-R37 权限PATCH保留父级缺省与显式清空三态")
-  void permissionPatchRetainsPresence() {
+  void R37_PermissionPatchRetainsPresence() {
     ResourcePermissionPatchDTO omitted = new ResourcePermissionPatchDTO();
     omitted.setEnabled(false);
     UpdatePermissionCommand first = CloneFactory.copy(new UpdatePermissionCommand(), omitted);

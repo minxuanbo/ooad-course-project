@@ -26,6 +26,9 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-user-test")
 @Import({PersonnelManagementHttpFixture.LockFixtures.class, RedisCacheTestFixture.Loopback.class})
 class R43CacheRedisUnavailableHttpTest extends PersonnelManagementHttpFixture {
+  private static final String ROLE_BY_ID = "/api/roles/%s";
+  private static final String USER_ROLES = "/api/users/%s/roles";
+
   private static final String SELF_PERMISSIONS = "/api/me/permissions";
   private static final String SELF = "/api/me";
 
@@ -47,11 +50,11 @@ class R43CacheRedisUnavailableHttpTest extends PersonnelManagementHttpFixture {
     String before = version();
     String admin = token(ROOT);
     success(
-        request("PATCH", "/api/roles/" + personnelRoleId, admin, java.util.Map.of("name", "刷新授权版本")),
+        request("PATCH", ROLE_BY_ID.formatted(personnelRoleId), admin, java.util.Map.of("name", "刷新授权版本")),
         200);
     String committed = version();
     assertNotEquals(before, committed);
-    assertEquals(400, request("PUT", "/api/users/" + employeeUserId + "/roles", admin,
+    assertEquals(400, request("PUT", USER_ROLES.formatted(employeeUserId), admin,
         java.util.Map.of("ids", java.util.List.of(0))).getStatusCode().value());
     assertEquals(committed, version());
     jdbc.update("UPDATE import_sources SET source_key='旧总公司'"

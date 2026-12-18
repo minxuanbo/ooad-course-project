@@ -19,7 +19,7 @@ class R29AuditCursorBoundaryTest {
   /** 通过生产签名器构造错误范围，分别验证每一项区间和绑定约束。 */
   @Test
   @DisplayName("TC-R29 有效签名仍须检查快照、末条ID和筛选绑定")
-  void rejectsInvalidSignedRanges() {
+  void R29_RejectsInvalidSignedRanges() {
     AuditPageCursor cursors = new AuditPageCursor();
     assertEquals(new AuditPageCursor.Position(10, 5), cursors.decode(cursors.encode(10, 5, "filter"), "filter", 10));
     for (long[] values : List.of(new long[] {-1, 1}, new long[] {11, 5}, new long[] {10, 0}, new long[] {10, 11})) {
@@ -34,7 +34,7 @@ class R29AuditCursorBoundaryTest {
   /** 加密提供者故障必须停止生成游标，不能输出未签名分页参数。 */
   @Test
   @DisplayName("TC-R29 HMAC提供者缺失时失败关闭")
-  void hmacProviderFailureStopsCursorCreation() throws Exception {
+  void R29_HmacProviderFailureStopsCursorCreation() throws Exception {
     AuditPageCursor cursors = new AuditPageCursor();
     try (MockedStatic<Mac> mac = mockStatic(Mac.class)) {
       mac.when(() -> Mac.getInstance("HmacSHA256")).thenThrow(new NoSuchAlgorithmException("provider unavailable"));

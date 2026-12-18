@@ -29,6 +29,8 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R28AuditVisibilityHttpTest extends ManagementHttpFixture {
+  private static final String ROLE_LIST = "/api/roles";
+
   /** 真实HTTP采集连接来源，公网伪造转发头不能污染日志并且接口回读包含IP。 */
   @Test
   @DisplayName("TC-R28 登录和实际管理请求记录来源IP且拒绝伪造转发头")
@@ -46,7 +48,7 @@ class R28AuditVisibilityHttpTest extends ManagementHttpFixture {
     ResponseEntity<String> denied = request("GET", USERS, null, null);
     ResponseEntity<String> allowed = request("GET", USERS, admin, null);
     ResponseEntity<String> preflight =
-        request("POST", "/api/roles", token(departmentManager, PASSWORD), Map.of());
+        request("POST", ROLE_LIST, token(departmentManager, PASSWORD), Map.of());
     assertEquals(403, preflight.getStatusCode().value());
     for (ResponseEntity<String> response : List.of(login, denied, allowed, preflight)) {
       String ip =

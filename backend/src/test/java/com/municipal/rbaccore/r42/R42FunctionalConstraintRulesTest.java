@@ -18,7 +18,7 @@ class R42FunctionalConstraintRulesTest {
   /** 基数只约束参加者，共现对未参加者放行，互斥区分单项与多项。 */
   @Test
   @DisplayName("TC-R42 函数式规则按组内计数和触发集处理边界")
-  void standardRuleBoundaries() {
+  void R42_StandardRuleBoundaries() {
     Definition cardinality = new Definition("基数", Relation.USER_ROLE, "CARDINALITY",
         List.of(1L, 2L, 3L), List.of(), 2, 2);
     assertThat(ConstraintRules.permitsCardinality(cardinality, Set.of())).isTrue();
@@ -41,7 +41,7 @@ class R42FunctionalConstraintRulesTest {
   /** 相同来源只计一次，排第一的失败规则与主体具有稳定顺序。 */
   @Test
   @DisplayName("TC-R42 两向配置闭包按规则顺序识别继承后的冲突")
-  void firstViolationUsesConfiguredRoleAndPermissionEdges() {
+  void R42_FirstViolationUsesConfiguredRoleAndPermissionEdges() {
     RoleInheritance graph = new RoleInheritance(
         Map.of(1L, Set.of(2L, 3L), 2L, Set.of(4L), 3L, Set.of(4L)));
     Definition role = new Definition("角色互斥", Relation.USER_ROLE, "MUTEX",

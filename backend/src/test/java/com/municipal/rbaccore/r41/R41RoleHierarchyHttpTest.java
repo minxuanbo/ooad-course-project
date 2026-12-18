@@ -32,6 +32,14 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-role-test")
 @Import(RoleManagementHttpFixture.LockFixtures.class)
 class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
+  private static final String USER_LIST = "/api/users";
+  private static final String CURRENT_ACCOUNT = "/api/me";
+  private static final String CURRENT_PERMISSIONS = "/api/me/permissions";
+  private static final String DEPARTMENT_BY_ID = "/api/departments/%s";
+  private static final String USER_PERMISSIONS = "/api/users/%s/permissions";
+  private static final String USER_ROLES = "/api/users/%s/roles";
+  private static final String CANDIDATE_ROLES = "/api/users/%s/assignable-roles?q=scoped-candidate";
+
   /** 空角色不隐含任何父关系，现有系统可用新接口读回空集合。 */
   @Test
   @DisplayName("TC-R41 父角色关系从空集合开始")
@@ -136,11 +144,11 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
     String employee = token("inheritor");
     assertEquals(
         1,
-        success(request("GET", "/api/me", employee, null), 200)
+        success(request("GET", CURRENT_ACCOUNT, employee, null), 200)
             .path("user")
             .path("managementLevel")
             .asInt());
-    success(request("GET", "/api/users", employee, null), 200);
+    success(request("GET", USER_LIST, employee, null), 200);
     JsonNode menu = permission(employee, "rbac.workspace");
     assertEquals("MENU", menu.path("type").asText());
     assertTrue(menu.path("sources").get(0).path("inherited").asBoolean());
@@ -161,7 +169,7 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
 
     long employeeId =
         jdbc.queryForObject("SELECT id FROM users WHERE username='inheritor'", Long.class);
-    String permissionsPath = "/api/users/" + employeeId + "/permissions";
+    String permissionsPath = USER_PERMISSIONS.formatted(employeeId);
     success(request("GET", permissionsPath, employee, null), 200);
     JsonNode inspected = success(request("GET", permissionsPath, admin, null), 200);
     assertTrue(
@@ -176,13 +184,13 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
                         .anyMatch(source -> source.path("roleId").asLong() == leaf)));
 
     success(request("PATCH", role(left), admin, Map.of("enabled", false)), 200);
-    success(request("GET", "/api/users", employee, null), 200);
+    success(request("GET", USER_LIST, employee, null), 200);
     setParents(admin, child, left);
-    assertError(request("GET", "/api/users", employee, null), 403, "PERMISSION_DENIED");
+    assertError(request("GET", USER_LIST, employee, null), 403, "PERMISSION_DENIED");
     success(request("PATCH", role(left), admin, Map.of("enabled", true)), 200);
-    success(request("GET", "/api/users", employee, null), 200);
+    success(request("GET", USER_LIST, employee, null), 200);
     setParents(admin, child);
-    assertError(request("GET", "/api/users", employee, null), 403, "PERMISSION_DENIED");
+    assertError(request("GET", USER_LIST, employee, null), 403, "PERMISSION_DENIED");
     assertTrue(permission(employee, "rbac.users.read").isMissingNode());
     assertTrue(permission(employee, "rbac.workspace").isMissingNode());
     assertTrue(permission(employee, "rbac.users.permissions.read").isMissingNode());
@@ -202,7 +210,7 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
     long removed = permissionIds.get("rbac.users.read");
     List<Long> kept = permissionIds.values().stream().filter(id -> id != removed).toList();
     success(request("PUT", selected(adminRoleId), admin, Map.of("ids", kept)), 200);
-    success(request("GET", "/api/users", admin, null), 200);
+    success(request("GET", USER_LIST, admin, null), 200);
     assertError(
         request("PUT", parents(adminRoleId), admin, Map.of("ids", List.of())),
         409,
@@ -214,7 +222,7 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
             .get(0)
             .path("id")
             .asLong());
-    success(request("GET", "/api/users", admin, null), 200);
+    success(request("GET", USER_LIST, admin, null), 200);
   }
 
   /** 部门源须在目标任职节点适用，计划子集则涵盖父角色的完整权限。 */
@@ -235,7 +243,7 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
     assertError(
         request(
             "PATCH",
-            "/api/departments/" + childId,
+            DEPARTMENT_BY_ID.formatted(childId),
             admin,
             Map.of("roleId", source, "roleAllowed", false)),
         409,
@@ -261,9 +269,9 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
     setParents(admin, candidate, source);
     long user =
         jdbc.queryForObject("SELECT id FROM users WHERE username='scope-child'", Long.class);
-    String candidates = "/api/users/" + user + "/assignable-roles?q=scoped-candidate";
+    String candidates = CANDIDATE_ROLES.formatted(user);
     assertEquals(0, success(request("GET", candidates, local, null), 200).path("total").asLong());
-    String assignment = "/api/users/" + user + "/roles";
+    String assignment = USER_ROLES.formatted(user);
     assertError(
         request("PUT", assignment, local, Map.of("ids", List.of(gotChild, candidate))),
         403,
@@ -300,7 +308,7 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
 
   /** 读取真实本人有效权限，保留缺少这一结果的语义。 */
   private JsonNode permission(String employee, String code) throws Exception {
-    return success(request("GET", "/api/me/permissions", employee, null), 200)
+    return success(request("GET", CURRENT_PERMISSIONS, employee, null), 200)
         .path("permissions")
         .valueStream()
         .filter(item -> item.path("code").asText().equals(code))

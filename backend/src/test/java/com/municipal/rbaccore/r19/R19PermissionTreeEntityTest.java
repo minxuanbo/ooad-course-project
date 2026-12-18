@@ -23,7 +23,7 @@ class R19PermissionTreeEntityTest {
   /** 权限自指、循环和跨系统父级拒绝后，原关联不得丢失。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R19 权限自指、循环和跨系统父级拒绝后，原关联不得丢失。")
-  void permissionTreesRejectSelfCyclesAndCrossSystemParentsWithoutUnlinking() {
+  void R19_PermissionTreesRejectSelfCyclesAndCrossSystemParentsWithoutUnlinking() {
     PermissionEntity root = permission("root", MENU);
     PermissionEntity child = permission("child", MENU);
     PermissionEntity leaf = permission("leaf", MENU);
@@ -43,7 +43,7 @@ class R19PermissionTreeEntityTest {
   /** 按钮不能挂子节点，移动子节点后类型检查使用最新集合。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R19 按钮不能挂子节点，移动子节点后类型检查使用最新集合。")
-  void buttonCannotBeParentAndMovingChildrenKeepsTypeChecksCurrent() {
+  void R19_ButtonCannotBeParentAndMovingChildrenKeepsTypeChecksCurrent() {
     PermissionEntity oldParent = permission("old", MENU);
     PermissionEntity newParent = permission("new", MENU);
     PermissionEntity button = permission("button", BUTTON);
@@ -66,7 +66,7 @@ class R19PermissionTreeEntityTest {
   /** API映射先检查同系统再变更，拒绝时不留部分关联。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R19 API映射先检查同系统再变更，拒绝时不留部分关联。")
-  void apiMappingsRequireSameSystemAndRejectBeforeMutating() {
+  void R19_ApiMappingsRequireSameSystemAndRejectBeforeMutating() {
     PermissionEntity permission = permission("read", BUTTON);
     ApiResourceEntity api = new ApiResourceEntity(system, " get ", "/__t02__/sample");
     ApiResourceEntity other =

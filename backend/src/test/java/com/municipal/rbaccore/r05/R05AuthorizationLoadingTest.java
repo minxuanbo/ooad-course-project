@@ -65,7 +65,7 @@ class R05AuthorizationLoadingTest {
   @ParameterizedTest
   @ValueSource(ints = {32, 1280})
   @DisplayName("TC-R05 批量装载保留完整授权事实，重读撤权立即生效且千项查询不超过40条")
-  void completeFactsRemainFreshWithBoundedQueries(int plannedPermissions) {
+  void R05_CompleteFactsRemainFreshWithBoundedQueries(int plannedPermissions) {
     ApplicationSystemEntity rbac =
         systems.save(new ApplicationSystemEntity("rbac", "测试权限系统"));
     List<ApplicationSystemEntity> pending = new ArrayList<>();

@@ -13,7 +13,7 @@ class R38ImportDatabaseBoundaryTest {
   /** 不允许旧库、无显式库名或危险DDL配置进入导入上下文。 */
   @Test
   @DisplayName("TC-R38 导入命令拒绝旧库和自动重建结构")
-  void rejectsUnsafeDatabaseAndInitializationSettings() {
+  void R38_RejectsUnsafeDatabaseAndInitializationSettings() {
     for (String url :
         List.of(
             "",

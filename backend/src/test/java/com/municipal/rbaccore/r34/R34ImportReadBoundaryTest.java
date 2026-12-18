@@ -27,7 +27,7 @@ class R34ImportReadBoundaryTest {
   /** 组织非空而账号为空也不能被当作空库认领。 */
   @Test
   @DisplayName("TC-R34 空账号但非空组织仍拒绝自动合并")
-  void existingOrganizationIsNotEmptyDatabase() {
+  void R34_ExistingOrganizationIsNotEmptyDatabase() {
     Fixture fixture = new Fixture(List.of(root));
     when(fixture.departments.count()).thenReturn(1L);
     assertEquals("TARGET_NOT_EMPTY", assertThrows(ImportException.class,
@@ -43,7 +43,7 @@ class R34ImportReadBoundaryTest {
   /** 端口提供乱序计划仍按依赖保存；不可解析的父链明确停止。 */
   @Test
   @DisplayName("TC-R34 结构化导入按父链重排且拒绝无法解析的组织计划")
-  void sortsParentsAndRejectsUnresolvedPlan() {
+  void R34_SortsParentsAndRejectsUnresolvedPlan() {
     Fixture fixture = new Fixture(List.of(child, root));
     fixture.service.importDirectory(DIRECTORY, credentials);
     ArgumentCaptor<DepartmentEntity> saved = ArgumentCaptor.forClass(DepartmentEntity.class);
