@@ -17,6 +17,12 @@ import com.municipal.rbaccore.service.port.security.RequestContext;
 import com.municipal.rbaccore.service.structured.security.StructuredAuthorizationSnapshotReader;
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import com.municipal.rbaccore.service.port.auth.WorkbenchGateway;
+import com.municipal.rbaccore.service.port.auth.WorkbenchQuery;
+import com.municipal.rbaccore.service.port.auth.WorkbenchResult;
+import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -30,6 +36,7 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
   private final UserJpaRepository users;
   private final StructuredEffectivePermissionService permissions;
   private final StructuredAuthorizationSnapshotReader snapshots;
+  private final WorkbenchGateway workbench;
   private final AuthorizationVersion versions;
   private final PasswordHashing encoder;
   private final IdentityTokenStore identities;
@@ -88,6 +95,18 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
   public IdentityResult me(String header) {
     CurrentIdentity current = require(header);
     return snapshots.identity(current.id(), versions.current());
+  }
+
+  /** 逐请求验证本人准入和角色关联，搜索、翻页与最近登录共用本次权限集合。 */
+  @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
+  public WorkbenchResult workbench(String header, WorkbenchQuery query) {
+    CurrentIdentity actor = require(header);
+    UserEntity user = users.findById(actor.id()).orElseThrow(BusinessException::unauthorized);
+    Set<Long> ids = permissions.activeRoleSources(user).values().stream()
+        .flatMap(Set::stream).flatMap(role -> role.getPermissions().stream())
+        .map(PermissionEntity::getId).collect(Collectors.toUnmodifiableSet());
+    return workbench.read(actor.id(), user.getPosition(), ids, query);
   }
 
   /** 跨已登记应用返回直接有效权限及来源角色，不补入未实际授予的祖先。 */

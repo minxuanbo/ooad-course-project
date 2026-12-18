@@ -1,3 +1,4 @@
+import { workbench } from './workbench.fixture.mjs'
 import { expect, test } from '@playwright/test'
 import { openConfiguration } from './onboarding.fixture.mjs'
 
@@ -47,6 +48,7 @@ async function openRoleEditor(page, assigned, tree) {
   const responses = {
     '/api/auth/login': { token: 'fixture-token', user, expiresIn: 3600 },
     '/api/me': { user },
+    '/api/me/workbench': workbench,
     '/api/roles': { items: [{ id: 3, name: '观察角色', type: 'GLOBAL_CUSTOM', enabled: true }], total: 1 },
     '/api/roles/3/permissions': { roleId: 3, ...assigned },
     '/api/permissions/tree': tree,
@@ -164,7 +166,6 @@ test('TC-R32 资源目录与角色授权按页面展示菜单，基础读取可�
       item(6, 'rbac.users.roles.candidates.read', '查询可授予角色', 'API'),
     ]),
     item(7, 'rbac.departments.menu', '部门管理', 'MENU', [read(8, 'rbac.departments.read', '查看部门目录')]),
-    item(9, 'rbac.overview.menu', '总览', 'MENU', [read(10, 'rbac.overview.read', '查看总览')]),
   ]
   const { dialog, writes } = await openRoleEditor(page, { ids: [] }, tree)
   const candidates = dialog.getByRole('list', { name: '候选权限树' })
@@ -181,11 +182,10 @@ test('TC-R32 资源目录与角色授权按页面展示菜单，基础读取可�
   const directory = page.getByRole('list', { name: '权限目录节点' })
   const entries = directory.locator('.permission-choice')
   await expect(entries.first()).toContainText('登录RBAC')
-  await expect(entries.nth(1)).toContainText('总览菜单')
-  await expect(entries.nth(2)).toContainText('部门管理菜单')
-  await expect(entries.nth(3)).toContainText('人员管理菜单')
+  await expect(entries.nth(1)).toContainText('部门管理菜单')
+  await expect(entries.nth(2)).toContainText('人员管理菜单')
   await expect(entries.filter({ hasText: /查询人员|查看部门树|查看总览|查看部门目录/ })).toHaveCount(0)
-  await expect(entries).toHaveCount(4)
+  await expect(entries).toHaveCount(3)
   await directory.getByRole('button', { name: '展开人员管理菜单' }).click()
   await expect(directory.getByRole('button', { name: '查询可授予角色 接口' })).toBeVisible()
   await expect(directory.getByRole('button', { name: '新增员工 按钮' })).toBeVisible()

@@ -24,6 +24,10 @@ function menuItems(items: Permission[], systemCode: string) {
   for (const item of items) {
     const menu = item.login ? undefined : rbacMenuForPermission(item.code)
     const isMenu = item.code === menu?.code && item.type === 'MENU'
+    if (menu && menu.detail === item.code) {
+      supportingReads.push({ item, menuCode: menu.code })
+      continue
+    }
     if (!menu || (!isMenu && item.navigationMenu !== menu.code)) {
       result.set(item.code, item)
       continue

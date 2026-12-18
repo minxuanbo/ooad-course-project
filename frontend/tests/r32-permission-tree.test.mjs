@@ -68,13 +68,13 @@ test('TC-R32 搜索展开匹配祖先，清除搜索恢复折叠，草稿错误�
   assert.deepEqual(nodes.map(node => node.parentId), [null, null, 2, 9, 6, 5])
 })
 
-test('TC-R32 七个业务菜单按业务顺序展示，外部同码目录不被重命名', () => {
+test('TC-R32 六个业务菜单按业务顺序展示，外部同码目录不被重命名', () => {
   const codes = ['rbac.logs.menu', 'rbac.roles.menu', 'rbac.resources.menu', 'rbac.systems.menu',
-    'rbac.workspace', 'rbac.overview.menu', 'rbac.departments.menu']
+    'rbac.workspace', 'rbac.departments.menu']
   const input = codes.map((code, id) => ({ id, code, type: 'MENU', name: '原名', enabled: true }))
   const menu = permissionDirectory(input, 'rbac')
   assert.deepEqual(menu.map(item => item.name), [
-    '总览菜单', '部门管理菜单', '人员管理菜单', '角色与权限菜单', '资源与API菜单', '应用管理菜单', '鉴权日志菜单',
+    '部门管理菜单', '人员管理菜单', '角色与权限菜单', '资源与API菜单', '应用管理菜单', '鉴权日志菜单',
   ])
   assert.deepEqual(permissionDirectory(input, 'course').map(item => item.name), codes.map(() => '原名'))
   assert.equal(input[0].name, '原名')
@@ -94,13 +94,13 @@ test('TC-R32 平铺旧目录的页面读取显示菜单，辅助读取保留原�
   const input = ['rbac.departments.tree.read', 'rbac.users.read', 'rbac.overview.read',
     'rbac.departments.read'].map((code, id) => ({ id, code, type: 'BUTTON', enabled: true, name: code }))
   const flat = permissionDirectory(input, 'rbac')
-  assert.deepEqual(flat.map(item => item.id), [2, 3, 1, 0])
-  assert.deepEqual(flat.map(item => item.name), ['总览菜单', '部门管理菜单', '人员管理菜单', 'rbac.departments.tree.read'])
+  assert.deepEqual(flat.map(item => item.id), [3, 1, 0, 2])
+  assert.deepEqual(flat.map(item => item.name), ['部门管理菜单', '人员管理菜单', 'rbac.departments.tree.read', 'rbac.overview.read'])
   assert.equal(permissionKind(flat[0]), '菜单')
-  assert.equal(permissionKind({ ...flat[3], systemCode: 'rbac' }), '独立查看项')
-  assert.equal(permissionKind({ ...flat[3], systemCode: 'course' }), '按钮')
+  assert.equal(permissionKind({ ...flat[2], systemCode: 'rbac' }), '独立查看项')
+  assert.equal(permissionKind({ ...flat[2], systemCode: 'course' }), '按钮')
   assert.equal(flat[0].type, 'BUTTON')
-  assert.equal(flat[0].code, 'rbac.overview.read')
+  assert.equal(flat[0].code, 'rbac.departments.read')
   assert.equal(menuReadParents(flat, 'rbac').size, 0)
   assert.deepEqual(visiblePermissionRows(permissionRows(flat), 'rbac.users.read', new Set()).map(row => row.node.id), [1])
 })

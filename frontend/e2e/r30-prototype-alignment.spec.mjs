@@ -10,7 +10,7 @@ test('TC-R30 原型五页与人员页在桌面和窄屏可用，刷新统一放�
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1000 : 844 })
     for (const [path, title, filename] of [
-      ['/', '总览', 'overview'],
+      ['/', '工作台', 'workbench'],
       ['/departments', '部门管理', 'departments'],
       ['/roles', '角色与权限', 'roles'],
       ['/resources', '资源与API', 'resources'],
@@ -68,7 +68,13 @@ test('TC-R30 仅授API目录或权限树读取时有可用资源入口，无隐�
     await expect(isolated.getByLabel('所属系统')).toBeDisabled()
     if (capability.includes('api-resources'))
       await expect(isolated.locator('tbody tr')).toHaveCount(20)
-    else await expect(isolated.locator('.permission-tree .permission-choice')).toHaveCount(30)
+    else {
+      const tree = isolated.locator('.permission-tree')
+      await expect(tree.locator('.permission-choice')).toHaveCount(5)
+      const groups = await tree.getByRole('button', { name: /^展开/ }).all()
+      for (const toggle of groups.reverse()) await toggle.click()
+      await expect(tree.locator('.permission-choice')).toHaveCount(30)
+    }
     await expect(isolated.getByRole('alert')).toHaveCount(0)
     expect(requests.some((item) => item.path === '/systems')).toBe(false)
     await context.close()

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "市政公司统一权限管理系统 API",
-    "version": "1.17.0",
-    "description": "四策略共用46项RBAC管理操作及9项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部9项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。"
+    "version": "1.18.0",
+    "description": "四策略共用47项RBAC管理操作及9项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部9项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。"
   },
   "servers": [
     {
@@ -201,6 +201,101 @@
           },
           "403": {
             "description": "缺少实际操作权限、登录资格或可信根范围",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-management-scope": "self",
+        "x-maintenance-member": false
+      }
+    },
+    "/api/me/workbench": {
+      "get": {
+        "operationId": "getMyWorkbench",
+        "tags": [
+          "认证与本人"
+        ],
+        "summary": "本人工作台",
+        "description": "只要求有效 RBAC 登录。按本人有效角色及继承所得的登录资格筛选已启用且已接入的应用，含 RBAC 自身。最近五个不同应用按本人成功登录倒序，仍受当前授权限制，独立于搜索和分页。上次管理登录仅返回时间和掩码 IP。审计不可用仍返回应用页。",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "description": "按应用名称或编码字面匹配",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000000,
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 6
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkbenchVOResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "搜索词或页码、页大小越界",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "账号/口令或可信身份失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "缺少实际操作权限、登录资格或可信根范围",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "安全内部错误，requestId可追踪",
             "content": {
               "application/json": {
                 "schema": {
@@ -6768,6 +6863,156 @@
           },
           "data": {
             "$ref": "#/components/schemas/LoginVO"
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "requestId"
+        ]
+      },
+      "WorkbenchEntryVO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "entryUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "WorkbenchVisitVO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "entryUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "occurredAt"
+        ]
+      },
+      "WorkbenchPreviousVO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "maskedIp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "occurredAt"
+        ]
+      },
+      "WorkbenchVO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "position": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "applications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkbenchEntryVO"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "recent": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/WorkbenchVisitVO"
+            }
+          },
+          "previousLogin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkbenchPreviousVO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "historyAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "applications",
+          "total",
+          "page",
+          "size",
+          "recent",
+          "historyAvailable"
+        ]
+      },
+      "WorkbenchVOResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "OK"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WorkbenchVO"
           },
           "requestId": {
             "type": "string",

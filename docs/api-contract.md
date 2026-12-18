@@ -2,7 +2,7 @@
 
 同一接口在四套实现中的字段和错误保持一致。由[接口索引](backend-design.md#176-覆盖与省略矩阵)进入差异图或省略理由。角色页的授权约束区域沿用 `GET /api/role-constraints` 的读取条件，打开弹窗才加载规则，新增、替换和删除分别检查对应操作。
 
-版本 1.17.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 46 项 RBAC 操作和 9 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
+版本 1.18.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 47 项 RBAC 操作和 9 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
 
 管理协议包含授予级别、人员目标保护、部门增删改名、公司总览及只读职位/角色摘要。GET /me增加最新实际routes、managementLevel、globalScope和departmentName，前端按路由能力与范围显示入口，不额外查询日志来探测权限。
 
@@ -24,15 +24,23 @@ IDs为正安全整数，保留内部主键/工号职责差异；工号不转数�
 
 ### 2.1 登录与身份
 
-account/password是一个入口，工号或手机号定位唯一用户，共用口令/状态/授权；同用户两字段同值算一人，跨用户歧义不选择第一条。未知/错口令/停用/歧义统一401 LOGIN_FAILED；账号口令正确但无显式映射POST /api/auth/login的有效RBAC登录权限为403 MANAGEMENT_ACCESS_DENIED。只授登录可进入空工作台；业务菜单、按钮分别依显式读取/操作API授权。普通员工初始化无此资格，课程角色不自动取得RBAC登录资格。不新增刷新令牌、注册或找回流程。
+account/password是一个入口，工号或手机号定位唯一用户，共用口令/状态/授权；同用户两字段同值算一人，跨用户歧义不选择第一条。未知/错口令/停用/歧义统一401 LOGIN_FAILED；账号口令正确但无显式映射POST /api/auth/login的有效RBAC登录权限为403 MANAGEMENT_ACCESS_DENIED。只授登录可进入个人工作台；业务菜单、按钮分别依显式读取/操作API授权。普通员工初始化无此资格，课程角色不自动取得RBAC登录资格。不新增刷新令牌、注册或找回流程。
 
 受保护人员或直接授权数据校验失败时返回 HTTP 500 和 `PERSONNEL_DATA_INVALID`。拒绝按本次请求标识审计。工号、手机号和姓名查询的请求字段保持现有契约。 [R44 用例及数据边界](requirements/personnel-protection-cases.md)
 
 管理登录与外部应用登录统一签发HS256身份JWT，通过Authorization: Bearer携带。仅含sub/aud/iss/iat/exp/jti，无角色权限快照；管理aud为rbac，外部aud为单个登记应用。两类登录沿原token/accessToken字段及响应包装，受众不能混用。签名、issuer、严格到期及当前会话索引均须通过，所有业务授权继续逐请求读库。进程内会话支持单令牌退出，重启后旧JWT失效；共享签名秘密不等于多实例共享会话。
 
-本人及本人权限每次还检查有效RBAC登录资格；撤回登录权限后旧JWT的管理请求、本人查询及再次登录均403 MANAGEMENT_ACCESS_DENIED，幂等退出仍允许。只撤业务API但保留登录资格，仍可读取本人并进入空工作台。退出沿现有幂等行为，缺失/未知/重复/非Bearer头成功空操作，携带有效Bearer则撤销；不创建新身份。
+本人及本人权限每次还检查有效RBAC登录资格；撤回登录权限后旧JWT的管理请求、本人查询及再次登录均403 MANAGEMENT_ACCESS_DENIED，幂等退出仍允许。只撤业务API但保留登录资格，仍可读取本人并进入个人工作台。退出沿现有幂等行为，缺失/未知/重复/非Bearer头成功空操作，携带有效Bearer则撤销；不创建新身份。
 
 实时鉴权以授权变更事务提交为边界：提交后的新受控请求使用原身份即须按最新授权/范围判断，无需重新登录或等待令牌过期。仅撤销一条链而其他有效链仍覆盖该API时继续按OR判定；无剩余授权时拒绝。已进入执行阶段的在途操作不追溯取消，等待根锁的管理写仍按2.3执行锁后重验；完整需求见[认证与会话用例](requirements/authentication-cases.md)。
+
+**个人工作台**
+
+`GET /api/me/workbench` 仅使用管理端 Bearer 身份，不接受目标用户。返回本人岗位、应用页、最近使用和上次管理登录摘要。姓名、工号和部门沿用 `GET /api/me`。工作台和「我的权限」均无需额外菜单。原 `GET /api/overview` 保留独立公司统计权限，首页不调用。
+
+- `q` 最多 100 字符。名称和编码按字面匹配，先取可见集合，再过滤、计数和分页。页码从 0 开始，`size` 默认 6，允许 1 至 100。匹配时当前系统在前，其余按应用 ID 排序。
+- RBAC 当前系统已通过管理准入。外部应用要求启用、CONNECTED，且有效角色直接或继承持有该应用登记的登录资格，失效映射不能作为入口。普通链接只使用登记地址，目标系统仍自行登录并校验业务身份。
+- `recent` 与当前搜索页独立，仅返回本人仍可访问的最近五个不同应用。上次管理登录取本人最近两次成功管理登录中的前一次，地址脱敏。无记录时为空。审计读取失败返回 `historyAvailable=false`，保留可用应用，不通过全局日志接口兜底。
 
 ### 2.2 实际API与部门树
 
@@ -42,9 +50,9 @@ GET /api/users在取得该实际API权限后查询全组织。departmentId、rol
 
 POST /api/users新增员工：工号、姓名、所属部门（必填）、初始口令（最多 72 个 UTF-8 字节），手机号与岗位可选。锁后校验实际新增权限、目标部门在本人管理子树且未删除、工号与手机号跨用户唯一；口令只保存 BCrypt 哈希，响应与日志不返回口令或手机号；标识冲突或校验失败整体回滚，不产生部分记录。新增初始角色为空。管理界面可在创建成功后进入可选分配步骤，仍使用 `GET /api/users/{id}/roles`、`GET /api/users/{id}/assignable-roles` 和 `PUT /api/users/{id}/roles` 的原有权限、范围与角色校验。新增与分配分别提交。跳过或分配失败时保留已创建的员工，本次分配不改动已保存角色。初始分配提交读到的完整角色 ID 作为 `expectedIds`，锁后核对有差异返回 409 `USER_ROLES_CHANGED`。界面可重新读取最新角色后再选择。初始分配仍校验 RBAC2 授权约束，违规时返回 409 `RBAC_CONSTRAINT_VIOLATION`。课程档案独立维护。
 
-沿启用用户→启用角色→启用权限→同系统启用API/系统，按服务端方法和路径模板判定。多角色/多权限OR，同一API可由多个权限覆盖；初始权限编码仅用于追溯，不是强制的授权入口。七个菜单显式映射各自读取API；父菜单或为导航补祖先不授予子按钮写API；父停用不级联撤销直接授予子项。
+沿启用用户→启用角色→启用权限→同系统启用API/系统，按服务端方法和路径模板判定。多角色/多权限OR，同一API可由多个权限覆盖；初始权限编码仅用于追溯，不是强制的授权入口。六个菜单显式映射各自读取API；父菜单或为导航补祖先不授予子按钮写API；父停用不级联撤销直接授予子项。
 
-`GET /api/permissions/tree` 的 `login` 标记所选应用登记的准入节点，RBAC 取 `rbac.login`，外部应用取已保存的登录资格编码。停用节点保留原状态，尚未登记登录资格的应用可以没有标记。响应的 `parentId` 与 `children` 表达已保存关系，RBAC 首次目录的登录资格与七个业务菜单同级。课程首次接入时 LOGIN 与业务菜单同级。所有应用的旧登录子项在前端均按顶层展示，接口继续返回已保存的关系。保存仍提交明确勾选的权限 ID。根、祖先、展开和筛选没有自动授权含义。
+`GET /api/permissions/tree` 的 `login` 标记所选应用登记的准入节点，RBAC 取 `rbac.login`，外部应用取已保存的登录资格编码。停用节点保留原状态，尚未登记登录资格的应用可以没有标记。响应的 `parentId` 与 `children` 表达已保存关系，RBAC 首次目录的登录资格与六个业务菜单同级。课程首次接入时 LOGIN 与业务菜单同级。所有应用的旧登录子项在前端均按顶层展示，接口继续返回已保存的关系。保存仍提交明确勾选的权限 ID。根、祖先、展开和筛选没有自动授权含义。
 
 `includedInMenu` 标记完全由启用父菜单实际映射覆盖的 RBAC 基础读取项。角色选权通过菜单添加这些读取，已有显式授权仍可查看和移除。权限树响应保留全部节点。资源页将菜单已覆盖的读取列在菜单详情中，打开后仍按读取项自身的 ID 请求映射。改动菜单或读取项的实际映射后，树按当前关系重新标记。
 
@@ -52,13 +60,12 @@ RBAC 首次授权为各菜单保存下列基础读取映射。
 
 | 菜单 | 实际读取映射 |
 | --- | --- |
-| 总览 | `GET /api/overview` |
 | 人员管理 | `GET /api/users`、`GET /api/departments/tree` |
 | 部门管理 | `GET /api/departments` |
-| 角色与权限 | `GET /api/roles` |
+| 角色与权限 | `GET /api/roles`、`GET /api/roles/{id}/permissions` |
 | 应用管理 | `GET /api/systems`、`GET /api/systems/page` |
-| 资源与 API | `GET /api/permissions/tree`、`GET /api/api-resources` |
-| 鉴权日志 | `GET /api/authorization-logs` |
+| 资源与 API | `GET /api/permissions/tree`、`GET /api/api-resources`、`GET /api/permissions/{id}/apis` |
+| 鉴权日志 | `GET /api/authorization-logs`、`GET /api/authorization-logs/{id}` |
 
 部门节点的员工列表和部门角色操作各按实际能力显示。查看角色权限、查看可授角色以及新增、改名、停用、调动、授撤等交互按各自 API 校验。既有细粒度只读角色仍按其实际覆盖的 API 通行。已初始化的库在重复执行时保留已保存映射，缺少部门树映射的人员菜单可由有权维护者显式补齐。 [首次授权和兼容说明](initialization.md#7-权限中文展示名称)
 
@@ -70,7 +77,7 @@ RBAC 首次授权为各菜单保存下列基础读取映射。
 
 ### 2.3 精确目录与管理员保护 K
 
-RBAC目录包含38个独立操作权限/API资源及7个菜单。角色继承读写使用独立 API。原 17 项 K 仍为维护恢复集合；独立登录、应用新增/分页/维护/移除、日志、停人、调动、总览、部门四项操作及新增员工/查看人员有效权限不在K。K不是登录或每个操作的准入条件。精确方法/路径以OpenAPI的x-maintenance-member标记核对。
+RBAC 首次目录包含 43 个 API 资源、登录资格、42 个操作权限及 6 个业务菜单。角色继承读写使用独立 API。原 17 项 K 仍为维护恢复集合；独立登录、应用新增/分页/维护/移除、日志、停人、调动、总览、部门四项操作及新增员工/查看人员有效权限不在K。K不是登录或每个操作的准入条件。精确方法/路径以OpenAPI的x-maintenance-member标记核对。
 
 每名计入的用户必须启用、直属可信共同根、有效基础管理级别为5、有有效RBAC登录权限，并独自覆盖全部K；本人多角色可汇总，不同用户不能拼接成一名完整维护者。改名/角色名/admin用户名均不能替代此判断。至少保留一人是系统不变量，完整K不是每位操作者登录/执行单操作或查询日志的前置。
 
@@ -176,7 +183,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 
 审计列表沿用 ID 倒序、快照游标和固定 total。详情校验独立的实际 API 权限和可信根身份，未知事件 ID 返回 `404 AUDIT_LOG_NOT_FOUND`。已获授权的列表或详情遇到审计存储故障时返回 `503 AUDIT_STORAGE_UNAVAILABLE`，两者使用相同字段白名单。
 
-权限展示名称采用完整中文（如“查看总览”“分配人员角色”“查询鉴权日志”），稳定编码仍保留供关联、排错和接口使用，不按中文名称鉴权。各策略的首次授权与本地夹具读取同一RBAC中文目录；课程显示名称也来自独立接入配置，不在Vue按英文编码硬翻译。
+权限展示名称采用完整中文（如“查询公司统计”“分配人员角色”“查询鉴权日志”），稳定编码仍保留供关联、排错和接口使用，不按中文名称鉴权。各策略的首次授权与本地夹具读取同一RBAC中文目录；课程显示名称也来自独立接入配置，不在Vue按英文编码硬翻译。
 
 通用/auth/me还返回permissionApis，即每个有效权限当前实际映射的方法/模板事实。RBAC不内置接入系统的预期路由；本地课程适配器依据catalog.json核实老师同一粗粒度短码的全部必要路由，缺少一条即保守关闭整个短码，菜单检查也采用相同投影。这样删除多路由权限的部分映射不能借另一条映射继续调用已撤路由，映射变更仍即时生效。
 
@@ -196,6 +203,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 认证与本人 | `POST /api/auth/login` | 工号或手机号登录 | LoginDTO | LoginVO |
 | 认证与本人 | `POST /api/auth/logout` | 退出当前身份 | 路径/query/无body，见规范 | null |
 | 认证与本人 | `GET /api/me` | 本人身份 | 路径/query/无body，见规范 | MeVO |
+| 工作台 | `GET /api/me/workbench` | 本人应用与登录摘要 | q、page、size | WorkbenchVO |
 | 我的权限 | `GET /api/me/permissions` | 本人跨应用有效权限及状态 | 路径/query/无body，见规范 | 有效权限明细 |
 | 公司总览 | `GET /api/overview` | 人员启停及直接下级分布 | 无body | OverviewVO |
 | 部门管理 | `GET /api/departments` | 完整范围层级及人数 | 无body | DepartmentVO数组 |
@@ -227,7 +235,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 资源与映射 | `PATCH /api/api-resources/{id}` | 启停API资源 | ApiPatchDTO | ApiVO |
 | 资源与映射 | `GET /api/permissions/{id}/apis` | 完整已保存API映射 | 路径/query/无body，见规范 | PermissionApisVO |
 | 资源与映射 | `PUT /api/permissions/{id}/apis` | 整体替换权限API映射 | IdsDTO | PermissionApisVO |
-| 鉴权日志 | `GET /api/authorization-logs` | 最小鉴权日志快照查询 | 查询条件见规范 | LogPageVO |
+| 鉴权日志 | `GET /api/authorization-logs`、`GET /api/authorization-logs/{id}` | 最小鉴权日志快照查询 | 查询条件见规范 | LogPageVO |
 | 鉴权日志 | `GET /api/authorization-logs/{id}` | 独立授权的单条事件详情 | 日志 ID | LogEntryVO |
 
 正式Vue初始展示RBAC和课程。后续可在应用管理登记第三个应用，停用时进入应用配置维护资源和授权，保存后启用。RBAC本身沿用资源与API页，课程业务界面继续使用老师原始前端。页面、状态和原型边界见[前端设计](frontend-design.md)。

@@ -2,24 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { workspace } from './workspaces.fixture.mjs'
 
-test('TC-R07 总览统计与最近活动并行读取，日志等待不阻塞统计显示', async () => {
+test('TC-R07 工作台只请求本人入口，不查询组织或全局日志', async () => {
   const calls = []
-  let finishOverview, finishActivity
-  const page = workspace('Overview', (path) => {
+  const page = workspace('Home', async path => {
     calls.push(path)
-    return new Promise((resolve) => {
-      if (path === '/overview') finishOverview = resolve
-      else finishActivity = resolve
-    })
+    return { applications: [{ code: 'rbac' }], historyAvailable: false, recent: [] }
   })
-  const pending = page.run('load()')
-  assert.deepEqual([...calls].sort(), ['/authorization-logs?limit=5', '/overview'])
-  finishOverview({ totalUsers: 12, distribution: [] })
-  await new Promise((resolve) => setImmediate(resolve))
-  assert.equal(page.run('result.value.totalUsers'), 12)
+  await page.run('load()')
+  assert.deepEqual(calls, ['/me/workbench?page=0&size=6'])
+  assert.equal(page.run('result.value.applications[0].code'), 'rbac')
   assert.equal(page.run('busy.value'), false)
-  assert.equal(page.run('activityBusy.value'), true)
-  finishActivity({ items: [{ id: 3 }] })
-  await pending
-  assert.equal(page.run('activity.value[0].id'), 3)
 })

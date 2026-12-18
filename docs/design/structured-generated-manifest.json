@@ -15,14 +15,14 @@
       "model": [],
       "support": [
         "canEnter",
-        "permissions"
+        "activeRoleSources"
       ],
       "fields": [
         "id",
         "username",
-        "passwordHash",
-        "enabled",
-        "department"
+        "name",
+        "position",
+        "enabled"
       ]
     }
   },

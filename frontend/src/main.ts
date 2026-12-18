@@ -27,7 +27,7 @@ const workspacePages = {
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', component: Home, meta: { title: '工作总览' } },
+    { path: '/', component: Home, meta: { title: '工作台' } },
     { path: '/login', component: Login },
     ...workspaceNavigation
       .filter((workspace): workspace is Exclude<typeof workspace, typeof overviewWorkspace> => workspace.path !== '/')

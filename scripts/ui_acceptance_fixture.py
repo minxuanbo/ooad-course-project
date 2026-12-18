@@ -110,14 +110,16 @@ def fixture_menu_catalog(source):
     routes = {}
     for code, body in re.findall(r'"(rbac[^"]+)",\s*List\.of\((.*?)\)\)', mapping, re.S):
         routes[code] = re.findall(r'route\("GET", "([^"]+)"', body)
-    if (len(menu_ids) != 7 or routes.keys() != menu_ids.keys() or not all(routes.values())
-            or sum(map(len, routes.values())) != 10):
+    if (len(menu_ids) != 6 or routes.keys() != menu_ids.keys() or not all(routes.values())
+            or sum(map(len, routes.values())) != 12):
         raise ValueError('RBAC 演示菜单与正式目录不匹配')
     return dict(menus), menu_ids, routes
 
 
 def fixture_parent(code):
     """沿用 RbacCatalog.parentCode 的业务分组，部门树用于人员筛选。"""
+    if code == 'rbac.overview.read':
+        return 'rbac.departments.menu'
     if code == 'rbac.departments.tree.read' or code.startswith('rbac.users.'):
         return 'rbac.workspace'
     if code.startswith(('rbac.apis.', 'rbac.resources.')):

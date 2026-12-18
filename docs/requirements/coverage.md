@@ -63,7 +63,9 @@
 - 后端补充用例　[R06PersonnelQueryValidationTest](../../backend/src/test/java/com/municipal/rbaccore/r06/R06PersonnelQueryValidationTest.java)
 - 前端单元补充用例　[r06-department-workspace](../../frontend/tests/r06-department-workspace.test.mjs) · [r06-workspaces](../../frontend/tests/r06-workspaces.test.mjs)
 
-### R07 · 全公司总览
+### R07 · 个人工作台与公司统计隔离
+
+- **TC-R07-A 至 E**。仅登录、本人隔离、九个外部应用的登录资格、停用和撤回、搜索及分页见[工作台 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r07/R07WorkbenchHttpTest.java)。[首页单元](../../frontend/tests/r07-workspaces.test.mjs)检查请求范围，[多应用渲染](../../frontend/render-tests/r07-workbench.spec.mjs)检查同首字应用的名称、编码和入口、搜索、翻页、普通跳转和窄屏。故障与重试见 [R30](../../frontend/tests/r30-workspaces.test.mjs)。
 
 - **TC-R07 正常与边界**。`GET /api/overview` 使用局部账号核对公司根、全部有效组织和其他分支。读取结果核对启用 4、停用 1、总数 5，以及各直接子树人数和其他分支的写操作标记。独立 `GET /api/departments` 核对空项目为 0，且根的直属与累计人数各自正确。 [R07_OverviewReadsCompany、R07_DirectoryCountsEachPersonOnce](../../backend/src/test/java/com/municipal/rbaccore/r07/R07ScopedOverviewHttpTest.java)
 - **TC-R07 异常**。缺可信根、缺本人部门节点通过仓储和投影白盒拒绝。已登录但无总览读取权的请求返回 403 PERMISSION_DENIED，数据为空，MongoDB 中同一请求标识仅有一条拒绝事件。 [缺本人部门](../../backend/src/test/java/com/municipal/rbaccore/r07/R07DepartmentProjectionScopeTest.java) · [缺可信根](../../backend/src/test/java/com/municipal/rbaccore/r07/R07TrustedRootBoundaryTest.java)
@@ -279,10 +281,10 @@
 
 ### R32 · 菜单与登录资格选权
 
-- **TC-R32-A/B/C。** HTTP 验证新目录登录与业务菜单同级、外部登录编码、未配置登录标记、旧回执复用、人员和部门菜单基础路由、细粒度只读兼容、缺按钮和越界拒绝。回读越界目标的角色集合确认无写入。 [目录、登录和菜单 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32PermissionNavigationHttpTest.java)
-- **TC-R32-D/E/G。** HTTP 验证只读角色摘要的名称、类型及跨应用登录标记。浏览器渲染使用固定响应验证旧课程目录与自定义登录编码均独立置顶、菜单对齐、业务祖先保留、折叠、显式选择、只读兼容、授权刷新和失权数据清除。资源目录和角色选权渲染用例核对基础查看项不重复列出、按查看名称搜索菜单、读取详情往返及只提交人员菜单 ID。平铺目录渲染用例验证操作可展开和搜索，单独勾选操作只添加其原 ID。树与导航单元测试核对七个菜单的顺序、旧平铺目录的六组操作与已有父级保留、失效映射、跨应用显示和实际读取判定。 [角色已选名称 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32RolePermissionLabelsHttpTest.java) · [权限树渲染](../../frontend/render-tests/r32-permission-tree.spec.mjs) · [导航渲染](../../frontend/render-tests/r32-navigation.spec.mjs) · [树单元](../../frontend/tests/r32-permission-tree.test.mjs) · [导航单元](../../frontend/tests/r32-navigation.test.mjs)
+- **TC-R32-A/B/C/I。** HTTP 验证新目录登录与业务菜单同级、外部登录编码、未配置登录标记、旧回执复用、角色权限、API 映射和日志详情随菜单读取，人员和部门菜单基础路由、细粒度只读兼容、缺按钮和越界拒绝。回读越界目标的角色集合确认无写入。 [目录、登录和菜单 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32PermissionNavigationHttpTest.java)
+- **TC-R32-D/E/G。** HTTP 验证只读角色摘要的名称、类型及跨应用登录标记。浏览器渲染使用固定响应验证旧课程目录与自定义登录编码均独立置顶、菜单对齐、业务祖先保留、折叠、显式选择、只读兼容、授权刷新和失权数据清除。资源目录和角色选权渲染用例核对基础查看项不重复列出、按查看名称搜索菜单、读取详情往返及只提交人员菜单 ID。平铺目录渲染用例验证操作可展开和搜索，单独勾选操作只添加其原 ID。树与导航单元测试核对六个菜单的顺序、旧平铺目录的六组操作与已有父级保留、失效映射、跨应用显示和实际读取判定。 [角色已选名称 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32RolePermissionLabelsHttpTest.java) · [权限树渲染](../../frontend/render-tests/r32-permission-tree.spec.mjs) · [导航渲染](../../frontend/render-tests/r32-navigation.spec.mjs) · [树单元](../../frontend/tests/r32-permission-tree.test.mjs) · [导航单元](../../frontend/tests/r32-navigation.test.mjs)
 - **TC-R32-F。** 离线测试核对首次 SQL 中 `LOGIN` 与四个业务菜单、两个独立操作均无上级，登录资格没有子项。逐项检查业务父级、角色授予与 API 映射，验证非法父级、环和旧回执复用。不连接数据库。 [课程首次目录](../../scripts/tests/test_r32_course_permission_tree.py)
-- **TC-R32-H。** 离线检查虚构验收数据的父级、管理员菜单授权和人员读取映射。真实浏览器用例连接隔离的验收服务，核对后端七个菜单及管理员直接授权，展开人员管理菜单并检查两个读取接口和独立新增按钮。 [验收数据生成](../../scripts/tests/test_r32_course_permission_tree.py) · [真实菜单与读取映射](../../frontend/e2e/r32-structured.spec.mjs)
+- **TC-R32-H。** 离线检查虚构验收数据的父级、管理员菜单授权和人员读取映射。真实浏览器用例连接隔离的验收服务，核对后端六个菜单及管理员直接授权，展开人员管理菜单并检查两个读取接口和独立新增按钮。 [验收数据生成](../../scripts/tests/test_r32_course_permission_tree.py) · [真实菜单与读取映射](../../frontend/e2e/r32-structured.spec.mjs)
 
 ### R33 · 查本人及人员有效权限
 

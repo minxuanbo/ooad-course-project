@@ -1,3 +1,4 @@
+import { workbench } from './workbench.fixture.mjs'
 import { expect } from '@playwright/test'
 
 const people = [
@@ -71,6 +72,10 @@ async function fixture(page, grants, {
       await route.fulfill({ json: { code: 'OK', data: {
         token: 'personnel-render-fixture', user: { ...user, routes: routes() }, expiresIn: 3600,
       } } })
+      return
+    }
+    if (path === '/api/me/workbench') {
+      await route.fulfill({ json: { code: 'OK', data: workbench } })
       return
     }
     if (path === '/api/me') {
@@ -152,7 +157,7 @@ async function fixture(page, grants, {
   await page.getByLabel('工号或手机号', { exact: true }).fill('fixture-reader')
   await page.getByLabel('登录密码', { exact: true }).fill('fixture-only-password')
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '已进入权限管理工作区', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible()
   return state
 }
 

@@ -22,7 +22,7 @@ declare module 'vue-router' {
 }
 
 export const overviewWorkspace = {
-  path: '/', label: '总览', group: '工作台', icon: 'overview', capability: '/overview',
+  path: '/', label: '工作台', group: '个人工作区', icon: 'overview', sessionOnly: true,
 } as const satisfies Workspace
 
 export const applicationSetupWorkspace = {

@@ -15,10 +15,10 @@
       "model": "User",
       "fields": [
         "- id: Long",
-        "- username, name, phone, passwordHash: String",
-        "- department: Department",
-        "- enabled: boolean",
-        "- roles: Set<Role>"
+        "- username: String",
+        "- name: String",
+        "- position: String",
+        "- enabled: boolean"
       ],
       "methods": [
         "+ level(): int"
@@ -31,7 +31,8 @@
         "+ login(command): LoginResult",
         "+ require(header): CurrentIdentity",
         "+ me(header): IdentityResult",
-        "+ myPermissions(header): EffectivePermissionsResult"
+        "+ myPermissions(header): EffectivePermissionsResult",
+        "+ workbench(header, query): WorkbenchResult"
       ],
       "adapter": "JpaUserRepositoryAdapter",
       "repoRole": "users"
@@ -2346,6 +2347,14 @@
         "useCase": "AuthenticationUseCase.me",
         "fragments": "凭据验证流程相同 / authorization / global-scope",
         "reason": "账号读取和有效能力按上述差异复用；DTO/Result装配相同，不再画。"
+      },
+      {
+        "operationId": "getMyWorkbench",
+        "method": "GET",
+        "path": "/api/me/workbench",
+        "useCase": "AuthenticationUseCase.workbench",
+        "fragments": "identity（类图） / authorization",
+        "reason": "沿当前有效角色来源取权限编号，按本人查询登录入口与最近记录。两策略共享批量读取投影。"
       },
       {
         "operationId": "getMyPermissions",

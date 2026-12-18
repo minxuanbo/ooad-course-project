@@ -32,6 +32,13 @@ public record AuthorizationFacts(User user, Set<Long> ancestorIds, RoleHierarchy
         .filter(role -> role.applicable(user.department().id(), ancestorIds));
   }
 
+  /** 工作台沿当前适用的继承链取并集，停用角色不能提供应用入口。 */
+  public Set<Long> workbenchPermissionIds() {
+    return roleSources().values().stream()
+        .flatMap(Set::stream).flatMap(role -> role.permissions().stream())
+        .map(Permission::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
+  }
+
   /** 每个已授角色保留它贡献权限的完整有效来源，一条菱形路径只记录一次。 */
   public Map<Role, Set<Role>> roleSources() {
     Map<Role, Set<Role>> sources = new LinkedHashMap<>();

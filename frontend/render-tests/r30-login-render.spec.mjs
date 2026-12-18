@@ -6,12 +6,12 @@ test.afterEach(async ({ page }, info) => {
   if (info.status !== info.expectedStatus) console.log(JSON.stringify({ renderErrors: page.renderErrors }))
 })
 
-/** 统计失败也必须显示错误与重试，不能把空白当成成功加载。 */
-test('TC-R30 登录后统计失败显示错误与重试，工作区不白屏', async ({ page }) => {
-  const state = await fixture(page, { failOverview: true })
+/** 工作台失败也必须显示错误与重试，不能把空白当成成功加载。 */
+test('TC-R30 登录后工作台失败显示错误与重试，工作区不白屏', async ({ page }) => {
+  const state = await fixture(page, { failWorkbench: true })
   await page.goto('/login')
   await submitLogin(page)
-  await expect(page.getByRole('alert')).toContainText('测试统计暂不可用')
+  await expect(page.getByRole('alert')).toContainText('测试工作台暂不可用')
   await expect(page.getByRole('button', { name: '重试', exact: true })).toBeVisible()
   await expect(page.locator('#page-actions .page-refresh')).toBeVisible()
   expect(state.errors).toEqual([])

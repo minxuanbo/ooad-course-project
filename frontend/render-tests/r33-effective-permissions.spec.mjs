@@ -44,7 +44,7 @@ test('TC-R33 可查看不同部门人员的有效权限和来源角色', async (
   ])
   const navigation = page.getByRole('navigation', { name: '管理工作区' })
   const groups = navigation.locator('.nav-group')
-  await expect(navigation.locator('.nav-label')).toHaveText(['工作台', '组织管理', '权限管理', '安全审计', '个人中心'])
+  await expect(navigation.locator('.nav-label')).toHaveText(['个人工作区', '组织管理', '权限管理', '安全审计', '个人中心'])
   await expect(groups.last().getByRole('link')).toHaveText(['我的权限'])
   const organization = groups.filter({ hasText: '组织管理' })
   await organization.getByRole('link', { name: '人员管理', exact: true }).click()

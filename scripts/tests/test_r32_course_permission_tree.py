@@ -72,7 +72,7 @@ class R32CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
         parents = {code: parent for _, parent, code in rows}
         self.assertEqual('NULL', parents['rbac.login'])
         self.assertEqual('NULL', parents['LOGIN'])
-        for menu in ('rbac.overview.menu', 'rbac.departments.menu', 'rbac.workspace', 'rbac.roles.menu',
+        for menu in ('rbac.departments.menu', 'rbac.workspace', 'rbac.roles.menu',
                      'rbac.resources.menu', 'rbac.systems.menu', 'rbac.logs.menu', *self.configuration['menuCodes']):
             self.assertEqual('NULL', parents[menu])
             if menu.startswith('rbac.'):
@@ -84,8 +84,17 @@ class R32CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
                            ('rbac.roles.hierarchy.write', 'rbac.roles.menu'), ('rbac.apis.write', 'rbac.resources.menu'),
                            ('rbac.systems.create', 'rbac.systems.menu'), ('rbac.logs.detail.read', 'rbac.logs.menu')]:
             self.assertEqual(ids[menu], parents[code])
+        self.assertNotIn('rbac.overview.menu', ids)
+        for code, menu in [('rbac.roles.permissions.read', 'rbac.roles.menu'),
+                           ('rbac.resources.apis.read', 'rbac.resources.menu'),
+                           ('rbac.logs.detail.read', 'rbac.logs.menu')]:
+            self.assertEqual(ids[menu], parents[code])
         routes = dict(re.findall(r"INSERT INTO api_resources VALUES\((\d+),1,'GET','([^']+)'", sql))
         grants = re.findall(r"INSERT INTO permission_apis VALUES\((\d+),(\d+)\)", sql)
+        for menu, path in [('rbac.roles.menu', '/api/roles/{id}/permissions'),
+                           ('rbac.resources.menu', '/api/permissions/{id}/apis'),
+                           ('rbac.logs.menu', '/api/authorization-logs/{id}')]:
+            self.assertIn(path, [routes[api] for permission, api in grants if permission == ids[menu]])
         self.assertCountEqual(['/api/users', '/api/departments/tree'],
                               [routes[api] for permission, api in grants if permission == ids['rbac.workspace']])
 
