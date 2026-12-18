@@ -4,7 +4,7 @@ import { computed, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { session, api, setToken, notify, canRoute, refreshSession } from './api.ts'
 import AppIcon from './components/AppIcon.vue'
-import { canOpenWorkspace, overviewWorkspace, suspendedWorkspaceKey, workspaceNavigation } from './lib/workspaces.ts'
+import { canOpenWorkspace, workbenchWorkspace, suspendedWorkspaceKey, workspaceNavigation } from './lib/workspaces.ts'
 const route = useRoute(),
   router = useRouter()
 /** 分组只包含最新服务端能力允许的入口，撤权后不留下空分组。 */
@@ -13,13 +13,13 @@ const navGroups = computed(() => {
   const visible: { path: string; label: string; group: string; icon: string }[] =
     workspaceNavigation.filter((item) => canOpenWorkspace(item, canRoute, user))
   if (!visible.some((item) => item.path === '/'))
-    visible.unshift(overviewWorkspace)
+    visible.unshift(workbenchWorkspace)
   return ['个人工作区', '组织管理', '权限管理', '安全审计', '个人中心']
     .map((label) => ({ label, items: visible.filter((item) => item.group === label) }))
     .filter((group) => group.items.length)
 })
 const currentNavigation = computed(() => route.path === '/'
-  ? overviewWorkspace
+  ? workbenchWorkspace
   : route.meta.workspace)
 /** 当前入口失权时卸载已读取的数据，保留可返回工作台的管理外壳。 */
 const mayViewWorkspace = computed(() => !route.meta.workspace ||

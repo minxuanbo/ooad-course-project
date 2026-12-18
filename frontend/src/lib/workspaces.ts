@@ -21,7 +21,7 @@ declare module 'vue-router' {
   }
 }
 
-export const overviewWorkspace = {
+export const workbenchWorkspace = {
   path: '/', label: '工作台', group: '个人工作区', icon: 'overview', sessionOnly: true,
 } as const satisfies Workspace
 
@@ -32,7 +32,7 @@ export const applicationSetupWorkspace = {
 
 /** 工作区入口统一使用业务名称和最新的服务端读取能力。 */
 export const workspaceNavigation = [
-  overviewWorkspace,
+  workbenchWorkspace,
   {
     path: '/applications', label: '应用管理', group: '权限管理', icon: 'resource',
     capability: '/systems/page', global: true,

@@ -31,6 +31,9 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
+  private static final String ROLE_PERMISSIONS = "/api/roles/%d/permissions";
+  private static final String PERMISSION_APIS = PERMISSION_ITEM + "%d/apis";
+  private static final String LOG_DETAIL = LOGS + "/%s";
   private static final String LOGIN_CODE = "rbac.login";
   private static final String PERSONNEL_MENU = "rbac.workspace";
   private static final String DEPARTMENTS = "/api/departments";
@@ -109,8 +112,8 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
     long userId = fixture("r32-details", "19932000003", role, PASSWORD);
     try {
       String bearer = token("r32-details", PASSWORD);
-      String rolePath = "/api/roles/" + roleId + "/permissions";
-      String mappingPath = "/api/permissions/" + permissionId(PERSONNEL_MENU) + "/apis";
+      String rolePath = ROLE_PERMISSIONS.formatted(roleId);
+      String mappingPath = PERMISSION_APIS.formatted(permissionId(PERSONNEL_MENU));
       deny(request("GET", rolePath, bearer, null), "PERMISSION_DENIED");
       grant(roleId, "rbac.roles.menu");
       success(request("GET", rolePath, bearer, null));
@@ -119,8 +122,8 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
       success(request("GET", mappingPath, bearer, null));
       deny(request("PUT", mappingPath, bearer, Map.of("ids", List.of())), "PERMISSION_DENIED");
       grant(roleId, "rbac.logs.menu");
-      JsonNode logs = success(request("GET", "/api/authorization-logs", bearer, null));
-      String detail = "/api/authorization-logs/" + logs.at("/items/0/id").asText();
+      JsonNode logs = success(request("GET", LOGS, bearer, null));
+      String detail = LOG_DETAIL.formatted(logs.at("/items/0/id").asText());
       success(request("GET", detail, bearer, null));
       revoke(roleId, "rbac.logs.menu");
       deny(request("GET", detail, bearer, null), "PERMISSION_DENIED");

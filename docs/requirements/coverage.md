@@ -65,7 +65,7 @@
 
 ### R07 · 个人工作台与公司统计隔离
 
-- **TC-R07-A 至 E**。仅登录、本人隔离、九个外部应用的登录资格、停用和撤回、搜索及分页见[工作台 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r07/R07WorkbenchHttpTest.java)。[首页单元](../../frontend/tests/r07-workspaces.test.mjs)检查请求范围，[多应用渲染](../../frontend/render-tests/r07-workbench.spec.mjs)检查同首字应用的名称、编码和入口、搜索、翻页、普通跳转和窄屏。故障与重试见 [R30](../../frontend/tests/r30-workspaces.test.mjs)。
+- **TC-R07-A 至 E**。仅登录、本人隔离、九个外部应用的登录资格、停用和撤回、最近五个不同应用随撤权更新、搜索及分页见[工作台 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r07/R07WorkbenchHttpTest.java)。[首页单元](../../frontend/tests/r07-workspaces.test.mjs)检查请求范围，[多应用渲染](../../frontend/render-tests/r07-workbench.spec.mjs)检查同首字应用的名称、编码和入口、搜索、翻页失败重试、审计不可用提示、普通跳转和窄屏。故障与重试见 [R30](../../frontend/tests/r30-workspaces.test.mjs)。
 
 - **TC-R07 正常与边界**。`GET /api/overview` 使用局部账号核对公司根、全部有效组织和其他分支。读取结果核对启用 4、停用 1、总数 5，以及各直接子树人数和其他分支的写操作标记。独立 `GET /api/departments` 核对空项目为 0，且根的直属与累计人数各自正确。 [R07_OverviewReadsCompany、R07_DirectoryCountsEachPersonOnce](../../backend/src/test/java/com/municipal/rbaccore/r07/R07ScopedOverviewHttpTest.java)
 - **TC-R07 异常**。缺可信根、缺本人部门节点通过仓储和投影白盒拒绝。已登录但无总览读取权的请求返回 403 PERMISSION_DENIED，数据为空，MongoDB 中同一请求标识仅有一条拒绝事件。 [缺本人部门](../../backend/src/test/java/com/municipal/rbaccore/r07/R07DepartmentProjectionScopeTest.java) · [缺可信根](../../backend/src/test/java/com/municipal/rbaccore/r07/R07TrustedRootBoundaryTest.java)

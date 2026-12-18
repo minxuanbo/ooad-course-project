@@ -13,7 +13,7 @@ import AuditLogs from './pages/AuditLogs.vue'
 import Applications from './pages/Applications.vue'
 import Onboarding from './pages/Onboarding.vue'
 import { session, refreshSession, notify, canRoute } from './api.ts'
-import { applicationSetupWorkspace, canOpenWorkspace, overviewWorkspace, workspaceNavigation } from './lib/workspaces.ts'
+import { applicationSetupWorkspace, canOpenWorkspace, workbenchWorkspace, workspaceNavigation } from './lib/workspaces.ts'
 import './style.css'
 const workspacePages = {
   '/applications': Applications,
@@ -30,7 +30,7 @@ const router = createRouter({
     { path: '/', component: Home, meta: { title: '工作台' } },
     { path: '/login', component: Login },
     ...workspaceNavigation
-      .filter((workspace): workspace is Exclude<typeof workspace, typeof overviewWorkspace> => workspace.path !== '/')
+      .filter((workspace): workspace is Exclude<typeof workspace, typeof workbenchWorkspace> => workspace.path !== '/')
       .map((workspace) => ({
         path: workspace.path,
         component: workspacePages[workspace.path],

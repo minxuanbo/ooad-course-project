@@ -11,6 +11,13 @@ import type { Schema } from '../types/contracts'
 const result = ref<Schema<'WorkbenchVO'> | null>(null)
 const busy = ref(false), error = ref(''), search = ref(''), applied = ref('')
 const generation = new RequestGeneration()
+const requestedPage = ref(0)
+const applications = computed(() => result.value?.applications.map(withLink) ?? [])
+const recent = computed(() => result.value?.recent.map(withLink) ?? [])
+
+function withLink<T extends Schema<'WorkbenchEntryVO'>>(entry: T) {
+  return { ...entry, link: entryLink(entry) }
+}
 const user = computed(() => session.me?.user)
 
 /** 只打开登记的 HTTP(S) 地址，不向新窗口发送当前会话或来源地址。 */
@@ -28,6 +35,7 @@ function entryLink(entry: Schema<'WorkbenchEntryVO'>) {
 /** 搜索只在提交时生效，翻页和刷新沿用已提交的条件。 */
 async function load(page = 0, keyword = applied.value) {
   const version = generation.next()
+  requestedPage.value = page
   applied.value = keyword.trim()
   busy.value = true
   error.value = ''
@@ -58,7 +66,7 @@ onUnmounted(() => generation.cancel())
 </script>
 
 <template>
-  <PageActions :busy="busy" @refresh="load(result?.page ?? 0)" />
+  <PageActions :busy="busy" @refresh="load(requestedPage)" />
   <div class="portal">
     <section class="welcome">
       <div>
@@ -89,18 +97,18 @@ onUnmounted(() => generation.cancel())
           <button v-if="applied" class="secondary" type="button" @click="reset">清空</button>
         </form>
       </div>
-      <p v-if="error" role="alert">{{ error }} <button class="secondary" @click="load()">重试</button></p>
+      <p v-if="error" role="alert">{{ error }} <button class="secondary" @click="load(requestedPage)">重试</button></p>
       <p v-else-if="!result" class="muted" role="status">正在读取应用…</p>
       <template v-else>
         <p v-if="!result.applications.length" class="muted" role="status">未找到匹配的应用</p>
         <div class="entries" :inert="busy">
-          <article v-for="entry in result.applications" :key="entry.code" class="app-entry">
+          <article v-for="entry in applications" :key="entry.code" class="app-entry">
             <span class="tile" :class="{ current: entry.code === 'rbac' }">
               <AppIcon v-if="entry.code === 'rbac'" name="shield" />
               <template v-else>{{ Array.from(entry.name)[0] }}</template>
             </span>
             <div class="entry-text"><strong>{{ entry.name }}</strong><small>{{ entry.code }}</small></div>
-            <a v-if="entryLink(entry)" :href="entryLink(entry)" target="_blank" rel="noopener noreferrer"
+            <a v-if="entry.link" :href="entry.link" target="_blank" rel="noopener noreferrer"
               :aria-label="'进入应用 ' + entry.name + '（新窗口）'">进入应用 ↗</a>
             <span v-else class="muted">{{ entry.code === 'rbac' ? '当前系统' : '暂未配置入口' }}</span>
           </article>
@@ -114,8 +122,8 @@ onUnmounted(() => generation.cancel())
         <h2><AppIcon name="history" />最近使用</h2>
         <p v-if="!result.historyAvailable" class="muted">登录记录暂时不可用</p>
         <p v-else-if="!result.recent.length" class="muted">暂无使用记录</p>
-        <div v-for="entry in result.recent" :key="entry.code" class="recent">
-          <a v-if="entryLink(entry)" :href="entryLink(entry)" target="_blank" rel="noopener noreferrer">{{ entry.name }} ↗</a>
+        <div v-for="entry in recent" :key="entry.code" class="recent">
+          <a v-if="entry.link" :href="entry.link" target="_blank" rel="noopener noreferrer">{{ entry.name }} ↗</a>
           <span v-else>{{ entry.name }}</span>
           <time :datetime="entry.occurredAt">{{ formatBeijingTime(entry.occurredAt).slice(0, 16) }}</time>
         </div>

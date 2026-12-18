@@ -4,10 +4,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
+import com.municipal.rbaccore.infrastructure.logging.MongoAuditStore;
+import com.municipal.rbaccore.service.port.audit.AuditEvent;
 import com.municipal.rbaccore.shared.ManagementHttpFixture;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
@@ -25,6 +31,12 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R07WorkbenchHttpTest extends ManagementHttpFixture {
+  private static final String WORKBENCH = ME + "/workbench";
+  private static final String OVERVIEW = "/api/overview";
+
+  @Autowired
+  private MongoAuditStore auditStore;
+
   /** 多应用按当前资格筛选后分页，停用或撤权后同一令牌不能取回入口。 */
   @Test
   @DisplayName("TC-R07 跨应用搜索、分页及停用撤权")
@@ -32,7 +44,7 @@ class R07WorkbenchHttpTest extends ManagementHttpFixture {
     String role = "r07-multiple";
     long roleId = createRole(role, "rbac.login");
     long userId = fixture("r07-multi", "19907000002", role, PASSWORD);
-    java.util.List<Long> systems = new java.util.ArrayList<>();
+    List<Long> systems = new ArrayList<>();
     try {
       for (int index = 0; index < 9; index++) {
         String code = "r07-portal-" + index;
@@ -48,9 +60,19 @@ class R07WorkbenchHttpTest extends ManagementHttpFixture {
       }
       fixtureData().rolePermissions(roleId);
       String bearer = token("r07-multi", PASSWORD);
-      String path = "/api/me/workbench?q=r07-portal&size=6";
+      String path = WORKBENCH + "?q=r07-portal&size=6";
+      Instant start = Instant.now().plusSeconds(1);
+      // 跨页成功记录交错，最后一次重复访问第 3 个应用。
+      List<Integer> visits = List.of(7, 6, 5, 4, 3, 2, 1, 0, 2);
+      for (int index = 0; index < visits.size(); index++) {
+        auditStore.append(new AuditEvent(userId, "r07-multi", "LOGIN_SUCCESS", true,
+            "visit-" + userId + "-" + index, "OK", "POST", LOGIN, 200,
+            "r07-portal-" + visits.get(index)), start.plusSeconds(index));
+      }
       JsonNode second = body(request("GET", path + "&page=1", bearer, null)).path("data");
       assertEquals(8, second.path("total").asInt());
+      assertEquals(List.of("r07-portal-2", "r07-portal-0", "r07-portal-1", "r07-portal-3",
+          "r07-portal-4"), second.path("recent").findValuesAsText("code"));
       assertEquals(2, second.path("applications").size());
       assertEquals("https://example.org/6", second.at("/applications/0/entryUrl").asText());
       jdbc.update("UPDATE systems SET enabled=0 WHERE id=?", systems.get(0));
@@ -60,6 +82,8 @@ class R07WorkbenchHttpTest extends ManagementHttpFixture {
       fixtureData().rolePermissions(roleId);
       JsonNode first = body(request("GET", path, bearer, null)).path("data");
       assertEquals(5, first.path("total").asInt());
+      assertEquals(List.of("r07-portal-3", "r07-portal-4", "r07-portal-5", "r07-portal-6",
+          "r07-portal-7"), first.path("recent").findValuesAsText("code"));
       assertEquals("r07-portal-3", first.at("/applications/0/code").asText());
     } finally {
       removeFixture(userId);
@@ -80,13 +104,12 @@ class R07WorkbenchHttpTest extends ManagementHttpFixture {
     long roleId = createRole(role, "rbac.login");
     long id = fixture("r07-portal", "19907000001", role, PASSWORD);
     try {
-      String path = "/api/me/workbench";
-      assertEquals(401, request("GET", path, null, null).getStatusCode().value());
+      assertEquals(401, request("GET", WORKBENCH, null, null).getStatusCode().value());
       token("r07-portal", PASSWORD);
       token("admin", ADMIN_PASSWORD);
       String bearer = token("r07-portal", PASSWORD);
       org.springframework.http.ResponseEntity<String> response =
-          request("GET", path + "?userId=1", bearer, null);
+          request("GET", WORKBENCH + "?userId=1", bearer, null);
       assertEquals(200, response.getStatusCode().value(), response::getBody);
       JsonNode data = body(response).path("data");
       assertEquals(1, data.path("applications").size());
@@ -96,15 +119,15 @@ class R07WorkbenchHttpTest extends ManagementHttpFixture {
       assertEquals("rbac", data.at("/recent/0/code").asText());
       assertTrue(data.path("previousLogin").isObject());
       assertEquals(1, data.path("total").asInt());
-      assertEquals(400, request("GET", path + "?size=101", bearer, null).getStatusCode().value());
-      assertEquals(400, request("GET", path + "?page=-1", bearer, null).getStatusCode().value());
-      assertEquals(0, body(request("GET", path + "?q=unassigned", bearer, null))
+      assertEquals(400, request("GET", WORKBENCH + "?size=101", bearer, null).getStatusCode().value());
+      assertEquals(400, request("GET", WORKBENCH + "?page=-1", bearer, null).getStatusCode().value());
+      assertEquals(0, body(request("GET", WORKBENCH + "?q=unassigned", bearer, null))
           .at("/data/total").asInt());
       assertFalse(data.has("totalUsers"));
       assertFalse(data.toString().contains("admin"));
       assertFalse(data.toString().contains("127.0.0.1"));
-      assertEquals(403, request("GET", "/api/overview", bearer, null).getStatusCode().value());
-      assertEquals(403, request("GET", "/api/users", bearer, null).getStatusCode().value());
+      assertEquals(403, request("GET", OVERVIEW, bearer, null).getStatusCode().value());
+      assertEquals(403, request("GET", USERS, bearer, null).getStatusCode().value());
     } finally {
       removeFixture(id);
       removeRole(roleId);

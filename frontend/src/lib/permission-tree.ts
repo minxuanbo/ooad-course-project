@@ -35,10 +35,10 @@ export function isLoginPermission(node: { login?: boolean; code?: string }) {
 const rbacMenus = [
   { code: 'rbac.departments.menu', name: '部门管理菜单', reads: ['rbac.departments.read'] },
   { code: 'rbac.workspace', name: '人员管理菜单', reads: ['rbac.users.read', 'rbac.departments.tree.read'], entryRead: 'rbac.users.read' },
-  { code: 'rbac.roles.menu', name: '角色与权限菜单', reads: ['rbac.roles.read', 'rbac.roles.permissions.read'], detail: 'rbac.roles.permissions.read' },
-  { code: 'rbac.resources.menu', name: '资源与API菜单', reads: ['rbac.resources.read', 'rbac.apis.read', 'rbac.resources.apis.read'], detail: 'rbac.resources.apis.read' },
+  { code: 'rbac.roles.menu', name: '角色与权限菜单', reads: ['rbac.roles.read', 'rbac.roles.permissions.read'] },
+  { code: 'rbac.resources.menu', name: '资源与API菜单', reads: ['rbac.resources.read', 'rbac.apis.read', 'rbac.resources.apis.read'] },
   { code: 'rbac.systems.menu', name: '应用管理菜单', reads: ['rbac.systems.read', 'rbac.systems.page.read'], entryRead: 'rbac.systems.page.read' },
-  { code: 'rbac.logs.menu', name: '鉴权日志菜单', reads: ['rbac.logs.read', 'rbac.logs.detail.read'], detail: 'rbac.logs.detail.read' },
+  { code: 'rbac.logs.menu', name: '鉴权日志菜单', reads: ['rbac.logs.read', 'rbac.logs.detail.read'] },
 ]
 
 /** 兼容单独保存的旧读取权限，供权限明细汇总对应的页面入口。 */

@@ -13,15 +13,20 @@ test('TC-R07 工作台搜索、分页、安全跳转和窄屏布局', async ({ p
     { name: '科研管理系统', code: 'research', entryUrl: 'https://user:pw@example.org' },
     { name: '资产管理系统', code: 'asset', entryUrl: 'https://example.org/asset' },
   ]
+  let failedSecondPage = false
   await page.route('**/api/me/workbench*', async route => {
     const query = new URL(route.request().url()).searchParams
     const page = Number(query.get('page')), size = Number(query.get('size'))
+    if (page === 1 && !failedSecondPage) {
+      failedSecondPage = true
+      return route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: '工作台暂不可用' } })
+    }
     const rows = apps.filter(app => (app.code + app.name).includes(query.get('q') || ''))
     await route.fulfill({ json: { code: 'OK', data: {
       applications: rows.slice(page * size, page * size + size), total: rows.length, page, size,
-      position: '工程师', historyAvailable: true,
-      recent: [{ ...apps[6], occurredAt: '2026-12-17T05:01:00Z' }],
-      previousLogin: { occurredAt: '2026-12-17T03:08:48Z', maskedIp: '10.2.*.*' },
+      position: '工程师', historyAvailable: page !== 1,
+      recent: page === 1 ? [] : [{ ...apps[6], occurredAt: '2026-12-17T05:01:00Z' }],
+      previousLogin: page === 1 ? null : { occurredAt: '2026-12-17T03:08:48Z', maskedIp: '10.2.*.*' },
     } } })
   })
   await page.goto('/login')
@@ -45,6 +50,8 @@ test('TC-R07 工作台搜索、分页、安全跳转和窄屏布局', async ({ p
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
   await page.screenshot({ path: info.outputPath('portal-mobile.png'), fullPage: true })
   await page.getByRole('button', { name: '下一页' }).click()
+  await page.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(page.getByText('登录记录暂时不可用')).toHaveCount(2)
   await expect(entries).toHaveCount(1)
   await expect(entries).toHaveText(/资产管理系统/)
   const search = page.getByRole('searchbox')
