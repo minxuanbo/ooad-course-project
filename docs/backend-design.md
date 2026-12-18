@@ -375,7 +375,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 ##### 9.2.2.6 命令、并发与状态
 
-命令描述本次请求，值对象描述参与判断的事实或变更结果。例如 `ReplaceUserRolesCommand` 携带预期和目标集合，`RoleHierarchy.ParentChange` 只携带子角色及新的直接父编号。应用服务装配快照，领域对象作出决定，领域仓储写回。共同根锁、锁后复核和事务回滚见[第 7 章](#7-事务与一致性)。这两条写路径同步完成判定，未通过领域事件异步授予权限。
+命令描述本次请求，值对象描述参与判断的事实或变更结果。例如 `ReplaceUserRolesCommand` 携带预期和目标集合，`RoleHierarchy.ParentChange` 只携带子角色及新的直接父编号。应用服务装配快照，领域对象作出决定，领域仓储写回。共同根锁、锁后复核和事务回滚见[第 7 章](#7-事务与一致性)。这五组写入同步完成判定，未通过领域事件异步授予权限。
 
 ##### 接入状态与实际迁移
 
@@ -457,14 +457,15 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 ### 9.3 四种模型差异最大的 API 设计
 
-选择**替换人员角色**和**替换父角色并防环**。前者比较谁判断授撤资格、谁改变对象，后者比较谁加载父边、用什么数据结构判断成环。两者都涉及授权写入，但决策依据不同。
+五组接口各自回答一个问题。人员授权关注谁能授撤，继承关注谁检查成环，角色选权关注修改哪个对象，应用接入关注何时追加鉴权，授权约束关注谁发现配置冲突。
 
-| 实现 | 替换人员角色 | 替换父角色 |
-| --- | --- | --- |
-| Structured | 服务逐项检查并操作托管实体 | 逐个遍历父实体 |
-| DDD | 委派对象判定，人员产生新实例 | 图快照返回父边变更值 |
-| Functional | 纯函数计算增删计划，外壳应用计划 | 不可变编号图返回是否成环 |
-| FullPower | 人员查询角色目录并改变自身 | 子角色查询全图并更新父编号 |
+| 接口 | Structured | DDD | Functional | FullPower |
+| --- | --- | --- | --- | --- |
+| [替换人员角色](#931-人员角色整体替换) | 服务逐项授撤 | 委派对象判定，人员产生新实例 | 纯函数返回增删计划 | 人员查目录后改变自身 |
+| [替换父角色](#932-整体替换父角色并防环) | 逐个遍历父实体 | 图快照返回父边变更值 | 编号图返回是否成环 | 子角色查询全图并更新父编号 |
+| [角色选权](#933-角色权限整体替换) | 直接检查实体 | 新角色保留原身份 | 纯函数校验权限事实 | 原角色替换权限集合 |
+| [接入配置](#934-应用接入配置) | 服务判断授权变化 | 新配置通过附加鉴权后保存 | 比较前后授予值 | 聚合按需调用鉴权函数 |
+| [授权约束](#935-rbac2-授权约束) | 双层循环逐项检查 | 成员快照返回违规编号 | 纯函数返回首个冲突 | 规则主动拒绝违规配置 |
 
 类图以服务为中心，摘录相关成员。顺序图聚焦决策和写回，省略共同的 HTTP 绑定、根锁与锁后鉴权、结果转换和提交。`apply(actor)` 表示执行服务传入的回调。类图的实线空心三角表示接口继承，虚线空心三角表示类实现接口。红色异常路径终止本次操作，后续消息只属于成功路径。点击图片可打开矢量图。
 
@@ -598,6 +599,186 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 核对 [R41 继承 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java)与 [R42 约束回归](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)。父边变更还需满足授权约束与最后维护者保护。
 
+#### 9.3.3 角色权限整体替换
+
+`PUT /api/roles/{id}/permissions` 替换角色的直接权限。假设所选权限中有一项已停用，整个请求应返回 400，原有关系保持不变。选权不改变继承边。
+
+##### 9.3.3.1 Structured
+
+###### 9.3.3.1.1 类图
+
+[StructuredRoleService](../backend/src/main/java/com/municipal/rbaccore/service/structured/role/StructuredRoleService.java) · 服务同时持有角色和权限的 JPA 仓储。
+
+[![Structured 角色权限整体替换类图](design/class-structured-permissions.png)](design/class-structured-permissions.svg)
+
+###### 9.3.3.1.2 顺序图
+
+服务先查已有授权的应用归属，再检查候选数量、启用状态和应用范围。全部通过后修改托管实体。
+
+[![Structured 角色权限整体替换顺序图](design/sequence-permissions-structured.png)](design/sequence-permissions-structured.svg)
+
+##### 9.3.3.2 DDD
+
+###### 9.3.3.2.1 类图
+
+[DddRoleService](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/role/DddRoleService.java) · 领域仓储按选择值加载权限，角色负责判定完整性与可选性。
+
+[![DDD 角色权限整体替换类图](design/class-ddd-permissions.png)](design/class-ddd-permissions.svg)
+
+###### 9.3.3.2.2 顺序图
+
+角色逐项调用 `selectableIn`。成功时用原身份和新权限构造另一个角色实例，应用服务保存返回值。
+
+[![DDD 角色权限整体替换顺序图](design/sequence-permissions-ddd.png)](design/sequence-permissions-ddd.svg)
+
+##### 9.3.3.3 Functional
+
+###### 9.3.3.3.1 类图
+
+[FunctionalRoleService](../backend/src/main/java/com/municipal/rbaccore/service/functional/role/FunctionalRoleService.java) · 外壳把权限实体转为只含判断所需字段的值。
+
+[![Functional 角色权限整体替换类图](design/class-functional-permissions.png)](design/class-functional-permissions.svg)
+
+###### 9.3.3.3.2 顺序图
+
+`registered` 和 `validReplacement` 分别校验原授权和候选集合。拒绝时不会执行实体替换。
+
+[![Functional 角色权限整体替换顺序图](design/sequence-permissions-functional.png)](design/sequence-permissions-functional.svg)
+
+##### 9.3.3.4 FullPower
+
+###### 9.3.3.4.1 类图
+
+[FullPowerRoleService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/role/FullPowerRoleService.java) · 角色持有直接权限，服务负责仓储调用。
+
+[![FullPower 角色权限整体替换类图](design/class-fullpower-permissions.png)](design/class-fullpower-permissions.svg)
+
+###### 9.3.3.4.2 顺序图
+
+候选校验与 DDD 相同。区别发生在成功路径，角色用 `Set.copyOf` 更新自身并返回 `this`，原实例交回仓储。
+
+[![FullPower 角色权限整体替换顺序图](design/sequence-permissions-fullpower.png)](design/sequence-permissions-fullpower.svg)
+
+#### 9.3.4 应用接入配置
+
+`POST /api/systems/{id}/onboarding/complete` 对应 `OnboardingUseCase.save`。仅修改入口地址与同时更改角色授权的鉴权要求不同。后者还需要角色选权权限，否则返回 403，配置和启用状态均不提交。
+
+##### 9.3.4.1 Structured
+
+###### 9.3.4.1.1 类图
+
+[StructuredOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/structured/onboarding/StructuredOnboardingService.java) · 服务引用应用、资源、权限和角色仓储，并依赖管理鉴权接口。
+
+[![Structured 应用接入配置类图](design/class-structured-onboarding.png)](design/class-structured-onboarding.svg)
+
+###### 9.3.4.1.2 顺序图
+
+服务比较当前配置和请求，授权有变化时检查角色选权权限，再由 `persist` 写回。图中只展开权限节点和应用记录。
+
+[![Structured 应用接入配置顺序图](design/sequence-onboarding-structured.png)](design/sequence-onboarding-structured.svg)
+
+##### 9.3.4.2 DDD
+
+###### 9.3.4.2.1 类图
+
+[DddOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/onboarding/DddOnboardingService.java) · 仓储装配当前接入聚合，服务将请求转换为配置值。
+
+[![DDD 应用接入配置类图](design/class-ddd-onboarding.png)](design/class-ddd-onboarding.svg)
+
+###### 9.3.4.2.2 顺序图
+
+`configure` 先产生更新后的聚合。服务保留旧配置作比较，必要时追加鉴权，通过后才保存新对象。
+
+[![DDD 应用接入配置顺序图](design/sequence-onboarding-ddd.png)](design/sequence-onboarding-ddd.svg)
+
+##### 9.3.4.3 Functional
+
+###### 9.3.4.3.1 类图
+
+[FunctionalOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/functional/onboarding/FunctionalOnboardingService.java) · 纯函数只处理计划、角色选项和授权值。
+
+[![Functional 应用接入配置类图](design/class-functional-onboarding.png)](design/class-functional-onboarding.svg)
+
+###### 9.3.4.3.2 顺序图
+
+`OnboardingDecision` 检查计划并比较授权。外壳负责读取现状、按比较结果鉴权和写入。
+
+[![Functional 应用接入配置顺序图](design/sequence-onboarding-functional.png)](design/sequence-onboarding-functional.svg)
+
+##### 9.3.4.4 FullPower
+
+###### 9.3.4.4.1 类图
+
+[FullPowerOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/onboarding/FullPowerOnboardingService.java) · 服务将附加鉴权封装成 `BooleanSupplier` 传入接入聚合。
+
+[![FullPower 应用接入配置类图](design/class-fullpower-onboarding.png)](design/class-fullpower-onboarding.svg)
+
+###### 9.3.4.4.2 顺序图
+
+聚合先校验请求，发现角色授权变化才调用传入函数。通过后更新当前配置和可选的启用状态。
+
+[![FullPower 应用接入配置顺序图](design/sequence-onboarding-fullpower.png)](design/sequence-onboarding-fullpower.svg)
+
+#### 9.3.5 RBAC2 授权约束
+
+`POST /api/role-constraints` 与 `PUT /api/role-constraints/{id}` 均进入 `RoleConstraintUseCase.save`。服务校验定义与成员后先写入规则。以下顺序图从 `retainOne` 调用 `validateCurrent` 开始，展示提交前的实际差异。若某员工经继承同时持有两个互斥角色，返回 `409 RBAC_CONSTRAINT_VIOLATION`，本次写入回滚。
+
+##### 9.3.5.1 Structured
+
+###### 9.3.5.1.1 类图
+
+[StructuredConstraintService](../backend/src/main/java/com/municipal/rbaccore/service/structured/constraint/StructuredConstraintService.java) · 校验器使用规则实体、关系查询和按类型注册的处理器。
+
+[![Structured RBAC2 授权约束类图](design/class-structured-constraints.png)](design/class-structured-constraints.svg)
+
+###### 9.3.5.1.2 顺序图
+
+首次遇到一种关系时装配成员集合。外层遍历规则，内层逐主体调用 `permits`，首个冲突终止检查。
+
+[![Structured RBAC2 授权约束顺序图](design/sequence-constraints-structured.png)](design/sequence-constraints-structured.svg)
+
+##### 9.3.5.2 DDD
+
+###### 9.3.5.2.1 类图
+
+[DddConstraintService](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/role/DddConstraintService.java) · 领域仓储提供规则，查询网关提供关系，成员快照负责求出违规主体。
+
+[![DDD RBAC2 授权约束类图](design/class-ddd-constraints.png)](design/class-ddd-constraints.svg)
+
+###### 9.3.5.2.2 顺序图
+
+`violation` 遍历主体，逐个调用规则的 `rejects`。校验器用返回的编号构造业务异常。
+
+[![DDD RBAC2 授权约束顺序图](design/sequence-constraints-ddd.png)](design/sequence-constraints-ddd.svg)
+
+##### 9.3.5.3 Functional
+
+###### 9.3.5.3.1 类图
+
+[FunctionalConstraintService](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintService.java) · 外壳将规则转换为检查项，并读取父边及所需的成员关系。
+
+[![Functional RBAC2 授权约束类图](design/class-functional-constraints.png)](design/class-functional-constraints.svg)
+
+###### 9.3.5.3.2 顺序图
+
+`ConstraintRules.firstViolation` 返回首个冲突值。外壳收到冲突才调用静态 `reject` 抛出业务异常。
+
+[![Functional RBAC2 授权约束顺序图](design/sequence-constraints-functional.png)](design/sequence-constraints-functional.svg)
+
+##### 9.3.5.4 FullPower
+
+###### 9.3.5.4.1 类图
+
+[FullPowerConstraintService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/role/FullPowerConstraintService.java) · 规则、成员快照和类型策略共同决定已有配置是否合法。
+
+[![FullPower RBAC2 授权约束类图](design/class-fullpower-constraints.png)](design/class-fullpower-constraints.svg)
+
+###### 9.3.5.4.2 顺序图
+
+校验器逐条调用 `requireSatisfiedBy`。规则向成员快照查询冲突并抛出领域异常，校验器负责翻译。
+
+[![FullPower RBAC2 授权约束顺序图](design/sequence-constraints-fullpower.png)](design/sequence-constraints-fullpower.svg)
+
 ### 9.4 七项设计原则
 
 | 原则 | 可检查的决定 | 收益与局限 |
@@ -635,7 +816,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | `POST /api/roles` | `RoleUseCase.create` | 差异仅在对象构造 |
 | `PATCH /api/roles/{id}` | `RoleUseCase.patch` | 差异仅在对象更新方式 |
 | `GET /api/roles/{id}/permissions` | `RoleUseCase.selected` | 共同集合读取，不画 |
-| `PUT /api/roles/{id}/permissions` | `RoleUseCase.replacePermissions` | 相同的选权与替换顺序 |
+| `PUT /api/roles/{id}/permissions` | `RoleUseCase.replacePermissions` | [角色权限整体替换](#933-角色权限整体替换) |
 | `GET /api/roles/{id}/parents` | `RoleHierarchyUseCase.parents` | 读取直接父边与祖先，不执行防环写入 |
 | `PUT /api/roles/{id}/parents` | `RoleHierarchyUseCase.replaceParents` | [整体替换父角色并防环](#932-整体替换父角色并防环) |
 | `GET /api/systems` | `ResourceUseCase.systems` | 共同目录读取，不画 |
@@ -668,10 +849,10 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | `GET /api/systems/{id}/onboarding` | `OnboardingUseCase.snapshot` | 共用指纹算法，仅装载方式不同 |
 | `POST /api/systems/{id}/onboarding/import` | `OnboardingUseCase.preview` | 共用 OpenAPI 解析器 |
 | `POST /api/systems/{id}/onboarding/check` | `OnboardingUseCase.check` | 校验与诊断均不写入 |
-| `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.save` | 校验、保存与发布次序一致 |
+| `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.save` | [应用接入配置](#934-应用接入配置) |
 | `GET /api/role-constraints` | `RoleConstraintUseCase.list` | 共用分页与类型目录 |
-| `POST /api/role-constraints` | `RoleConstraintUseCase.save` | 规则与快照协作见 9.2.2.5，新增和替换复用校验 |
-| `PUT /api/role-constraints/{id}` | `RoleConstraintUseCase.save` | 规则与快照协作见 9.2.2.5，新增和替换复用校验 |
+| `POST /api/role-constraints` | `RoleConstraintUseCase.save` | [RBAC2 授权约束](#935-rbac2-授权约束) |
+| `PUT /api/role-constraints/{id}` | `RoleConstraintUseCase.save` | [RBAC2 授权约束](#935-rbac2-授权约束) |
 | `DELETE /api/role-constraints/{id}` | `RoleConstraintUseCase.remove` | 删除规则不执行新增或替换时的约束重验 |
 
 </details>

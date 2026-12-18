@@ -136,3 +136,96 @@ for (const strategy of strategies) {
   await classes(strategy, true)
   await classes(strategy, false)
 }
+
+// 每个服务显示一层直接依赖。底部展开负责决策的对象，右侧展开持久化或权限端口。
+async function comparison(strategy, topic) {
+  const prefix = javaName(strategy), key = strategy.toLowerCase()
+  const { domain, full, pure } = features(strategy)
+  const [title, folder, subject, contract, operation] = {
+    permissions: ['角色选权', 'role', 'Role', 'RoleUseCase', 'replacePermissions'],
+    onboarding: ['应用接入配置', 'onboarding', 'Onboarding', 'OnboardingUseCase', 'save'],
+    constraints: ['授权约束', domain ? 'role' : 'constraint', 'Constraint', 'RoleConstraintUseCase', 'save'],
+  }[topic]
+  const cls = prefix + subject + 'Service'
+  const pkg = 'service.' + key + (domain ? '.application.' : '.') + folder + '.'
+  const java = source(pkg + cls)
+  if (!java.includes('implements ' + contract) || !java.includes(' ' + operation + '(')) throw Error(cls)
+  const boxes = [], edges = [[cls, contract, 'triangle']]
+  function place(name, x, y, fields, methods, type = '', from, field) {
+    boxes.push(node(name, 900 + x * 606, 595 + y * 350, fields, methods, type, 432))
+    if (from) edges.push([from, name, 'open', field])
+    if (from === cls && field && !java.includes(name + ' ' + field + ';')) throw Error(cls + '.' + field)
+  }
+  function member(name, x, y, field, methods, type = port) {
+    place(name, x, y, '', methods, type, cls, field)
+  }
+  const method = '+' + operation + '()'
+  place(contract, 0, -1, '', method, port)
+  if (topic === 'permissions') {
+    place(cls, 0, 0, '', method + '|- requireDefinition()|- role()')
+    place('ReplaceRolePermissionsCommand', -1, -1, '- ids : List<Long>', '', '', cls)
+    place('RolePermissionsResult', 1, -1, '- roleId : Long', '', '', cls)
+    member(domain ? 'RoleRepository' : 'RoleJpaRepository', 1, 0, 'roles',
+      domain ? '+ save(Role) : Role' : '+ saveAndFlush(RoleEntity)')
+    member(domain ? 'PermissionRepository' : 'PermissionJpaRepository', -1, 0, 'permissions',
+      domain ? '+ select() : Set<Permission>' : '+ findAllById()')
+    const role = domain ? 'Role' : 'RoleEntity'
+    place(role, 0, 1, roleFields, method + (domain ? ' : Role' : ''), domain ? root : '', cls)
+    place(domain ? 'Permission' : 'PermissionEntity', 1, 1, '- enabled : boolean',
+      domain ? '+ selectableIn()' : '+ isEnabled()', domain ? root : '', role, 'permissions')
+    if (pure) place('PermissionAssignments', -1, 1, '', '*+ registered()|*+ validReplacement()', '', cls)
+    else if (domain) member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
+    else member('ManagedApplications', -1, 1, 'applications', '+ codes()')
+  } else if (topic === 'onboarding') {
+    const checks = full || pure ? '' : '|- grantsChanged()'
+    place(cls, 0, 0, '', method + '|- publish()|- match()' + checks + (domain ? '' : '|- persist()') +
+      (domain || pure ? '' : '|- problems()'))
+    place('OnboardingPlan', -1, -1, '- baseFingerprint : String|- entryUrl : String|- loginPermissionCode : String', '', '', cls)
+    place('OnboardingSnapshot', 1, -1, '', '', '', cls)
+    member('ManagementAuthorization', 1, 0, 'authorization', '+ allows() : boolean')
+    if (domain) {
+      member('OnboardingRepository', -1, 0, 'repository', '+ find()|+ save(ApplicationOnboarding)')
+      member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
+      place('ApplicationOnboarding', 0, 1, '', '+ configure()|+ problems()' + (full ? '|- changesGrants()' : ''), root, cls)
+      place(full ? 'BooleanSupplier' : 'ApplicationOnboarding.Configuration', 1, 1,
+        full ? '' : '- entryUrl : String', full ? '+ getAsBoolean()' : '', full ? port : value,
+        'ApplicationOnboarding', full ? undefined : 'configuration')
+    } else {
+      member('ApplicationSystemJpaRepository', -1, 0, 'systems', '+ findById()')
+      member('ApiResourceJpaRepository', -1, 1, 'apis', '+ findBySystemIdOrderByIdAsc()')
+      member('PermissionJpaRepository', 0, 1, 'permissions', '+ save()')
+      if (pure) place('OnboardingDecision', 1, 1, '', '*+ problems()|*+ changesGrants()', '', cls)
+      else member('RoleJpaRepository', 1, 1, 'roles', '+ findById()')
+    }
+  } else {
+    const validator = prefix + 'ConstraintValidator'
+    const guard = prefix + 'MaintenanceGuard'
+    const rule = domain ? 'ConstraintRule' : 'RoleConstraintEntity'
+    const repo = domain ? 'ConstraintRuleRepository' : 'RoleConstraintJpaRepository'
+    place(cls, 0, 0, '', method + '|- existing()')
+    place('RoleConstraintUseCase.Definition', -1, -1, '- name : String|- type : String|- minimum : Integer|- maximum : Integer', '', '', cls)
+    member(repo, 1, 0, 'rules', domain ? '+ membersExist()|+ save()|+ all()' : '+ save()|+ findAllByOrderByIdAsc()')
+    place(rule, 1, -1, '- name : String|- type : String', domain ? '+ rejects()' +
+      (full ? '|+ requireSatisfiedBy()' : '') : '+ replace()', domain ? root : '', cls)
+    member(validator, 0, 1, 'validator', '~ validateDefinition()|+ validateCurrent()', '')
+    place(guard, -1, 0, '', '+ retainOne()')
+    edges.push([guard, validator, 'open', 'constraints'], [validator, repo, 'open', 'rules'])
+    place(domain ? 'ConstraintMembershipGateway' : 'ConstraintRelationQueries', -1, 1, '',
+      '+ roleParents()|+ userRoles()|+ rolePermissions()', domain ? port : '', validator, 'queries')
+    if (domain) {
+      place('ConstraintMemberships', 1, 1, '', '+ violation()', view, validator)
+    } else if (pure) {
+      place('ConstraintRules', 1, 1, '', '*+ firstViolation()', '', validator)
+    } else {
+      place('StructuredConstraintType', 1, 1, '', '+ permits()', port, validator, 'types')
+    }
+  }
+  await diagram('class-' + key + '-' + topic, 1800, 1190, strategy + ' ' + title + '类图',
+    cls + '.' + operation + '  /  ' + (topic === 'constraints'
+      ? '规则定义由服务校验。维护者保护组件在提交前再次调用校验器。'
+      : '实线标注持有的对象，虚线表示使用，空心三角指向用例接口。'), boxes, edges)
+}
+
+for (const strategy of strategies) {
+  for (const topic of ['permissions', 'onboarding', 'constraints']) await comparison(strategy, topic)
+}

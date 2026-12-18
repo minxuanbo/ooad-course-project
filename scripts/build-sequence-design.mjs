@@ -74,7 +74,7 @@ function sequence(service, signature, participants) {
     y += gap
   }
   function fragment(kind, guard, first, last, body) {
-    const left = centers[first] - 110 + 24 * depth, right = Math.min(width - 22, centers[last] + 272) - depth * 24
+    const left = centers[first] - 110 + 14 * depth, right = Math.min(width - 22, centers[last] + 272) - depth * 24
     const top = y - 32
     y += 56
     depth++
@@ -270,4 +270,179 @@ async function inheritance(strategy) {
 for (const strategy of strategies) {
   await personnel(strategy)
   await inheritance(strategy)
+}
+
+// 选权只展开候选合法性、对象身份与保存。共同写保护见第 7 章。
+async function permissionSelection(strategy) {
+  const prefix = javaName(strategy), { full, domain, pure } = features(strategy)
+  const participants = domain
+    ? ['writes: ' + prefix + 'Write', 'permissions: PermissionRepository', 'role: Role',
+      'item: Permission', full ? ': Set' : 'next: Role', 'roles: RoleRepository']
+    : ['permissions: PermissionJpaRepository', pure ? ': PermissionAssignments' : 'item: PermissionEntity',
+      'role: RoleEntity', 'roles: RoleJpaRepository']
+  const { call, fragment, exception, draw } = sequence(prefix + 'RoleService',
+    'replacePermissions(h, id, cmd)', participants)
+  const notes = {
+    Structured: '服务检查现有权限的应用归属和候选权限状态。校验通过后直接替换托管实体的权限集合。',
+    Functional: '外壳将实体转为权限事实。两个纯函数分别检查已有应用和完整候选，写入只发生在外壳。',
+    DDD: '校验通过后构造新角色，原角色的权限集合保持不变。应用服务把返回的新对象传给仓储。',
+    FullPower: '角色复制传入集合并替换自身的 permissions 字段，返回 this。服务将同一角色实例交给仓储。',
+  }
+  await draw('sequence-permissions-' + strategy.toLowerCase(), '角色选权  /  对照校验位置，以及仓储最终收到的对象。',
+    notes[strategy], () => {
+      if (domain) {
+        call(1, 2, 'globalAsActor(header, change)', () => call(2, 1, 'apply(actor)', () => {
+          call(1, 3, 'items = select(ids)')
+          call(1, 4, (full ? 'same' : 'next') + ' = replacePermissions(items, ids, apps)', () => {
+            fragment('loop', '候选完整，逐项核实可选性', 4, 5, () => call(4, 5, 'selectableIn(systems)'))
+            fragment('opt', '存在不可选的候选权限', 0, 4, () => {
+              exception(4, 2, 'DomainRuleViolation')
+              exception(2, 0, 'BusinessException (400)')
+            })
+            if (full) call(4, 6, 'permissions = copyOf(items)')
+            else call(4, 6, '«create» Role(…, items, …)')
+          })
+          call(1, 7, full ? 'saved = save(same)' : 'saved = save(next)')
+        }))
+      } else {
+        if (pure) call(1, 3, 'ok = registered(existing, systems)')
+        else call(1, 4, 'existing = getPermissions()')
+        call(1, 2, 'selected = findAllById(ids)')
+        if (pure) call(1, 3, 'ok = validReplacement(size, facts, systems)')
+        else fragment('loop', '数量匹配后逐项检查', 1, 3, () => {
+          call(1, 3, 'enabled = isEnabled()')
+          fragment('opt', 'enabled', 1, 3, () => call(1, 3, 'system = getSystem()'))
+        })
+        fragment('opt', '候选不合法', 0, 1, () => exception(1, 0, 'BusinessException (400)'))
+        call(1, 4, 'replacePermissions(selected)')
+        call(1, 5, 'saveAndFlush(role)')
+      }
+    })
+}
+
+// 固定为有效配置，仅展示授权集合变化引出的二次鉴权。
+async function onboarding(strategy) {
+  const prefix = javaName(strategy), { full, domain, pure } = features(strategy)
+  const participants = domain
+    ? ['writes: ' + prefix + 'Write', 'current: ApplicationOnboarding',
+      ...(full ? ['check: BooleanSupplier'] : []), 'authorization: ManagementAuthorization', 'repository: OnboardingRepository']
+    : ['systems: ApplicationSystemJpaRepository', ...(pure ? [': OnboardingDecision'] : []),
+      'authorization: ManagementAuthorization', 'permissions: PermissionJpaRepository']
+  const { call, fragment, exception, draw } = sequence(prefix + 'OnboardingService',
+    'save(header, id, plan, activate)', participants)
+  const notes = {
+    Structured: '服务自己判断配置问题与授予变化，只有确实改变授权时才检查角色选权权限。persist 按应用写回配置。',
+    Functional: '纯函数报告问题与授予变化，不直接发起鉴权或保存。外壳根据结果决定是否检查权限。',
+    DDD: '应用服务比较旧配置与新请求。即使 configure 已生成新对象，未通过附加授权也不会保存。',
+    FullPower: '接入聚合发现授予变化才调用传入的授权函数。拒绝时尚未替换内部配置，写保护组件负责错误翻译。',
+  }
+  await draw('sequence-onboarding-' + strategy.toLowerCase(),
+    '应用接入配置  /  选择指纹一致、配置有效的请求，聚焦角色授权变更。', notes[strategy], () => {
+      if (domain) {
+        call(1, 2, 'globalAsActor(header, change)', () => call(2, 1, 'apply(actor)', () => {
+          call(1, 1, 'current = select(id)')
+          if (full) {
+            call(1, 3, 'configure(desired, activate, check)', () => {
+              call(3, 3, 'errors = problems(desired, activate)')
+              call(3, 3, 'changed = changesGrants(desired)')
+              fragment('opt', 'changed', 0, 5, () => {
+                call(3, 4, 'allowed = getAsBoolean()', () => call(4, 5, 'allows(actorId, method, route)'))
+                fragment('opt', '!allowed', 0, 3, () => {
+                  exception(3, 2, 'DomainRuleViolation')
+                  exception(2, 0, 'BusinessException (403)')
+                })
+              })
+            })
+            call(1, 6, 'save(current)')
+          } else {
+            call(1, 3, 'updated = configure(desired, activate)', () => call(3, 3, 'errors = problems(desired, activate)'))
+            call(1, 1, 'changed = grantsChanged(before, desired)')
+            fragment('opt', 'changed', 0, 4, () => {
+              call(1, 4, 'allowed = allows(actorId, method, route)')
+              fragment('opt', '!allowed', 0, 1, () => exception(1, 0, 'BusinessException (403)'))
+            })
+            call(1, 5, 'save(updated)')
+          }
+        }))
+      } else {
+        const auth = pure ? 4 : 3
+        call(1, 1, 'system = select(id)', () => call(1, 2, 'row = findById(id)'))
+        call(1, 1, 'before = current(system)')
+        if (pure) {
+          call(1, 3, 'errors = problems(plan, desired, roles, activate)')
+          call(1, 3, 'changed = changesGrants(oldGrants, newGrants)')
+        } else {
+          call(1, 1, 'errors = problems(before, desired, activate)')
+          call(1, 1, 'changed = grantsChanged(plan, desired)')
+        }
+        fragment('opt', 'changed', 0, auth, () => {
+          call(1, auth, 'allowed = allows(actorId, method, route)')
+          fragment('opt', '!allowed', 0, 1, () => exception(1, 0, 'BusinessException (403)'))
+        })
+        call(1, 1, 'persist(system, desired, activate)', () => {
+          fragment('loop', '待保存权限节点，节选', 1, auth + 1, () => call(1, auth + 1, 'save(row)'))
+          call(1, 2, 'saveAndFlush(system)')
+        })
+      }
+    })
+}
+
+// 初次写入与替换共用 retainOne 内的校验片段。此处调用者是同策略的维护保护组件。
+async function constraints(strategy) {
+  const prefix = javaName(strategy), { full, domain, pure } = features(strategy)
+  const validator = prefix + 'ConstraintValidator'
+  const participants = domain
+    ? ['rules: ConstraintRuleRepository', 'queries: ConstraintMembershipGateway', 'rule: ConstraintRule',
+      'facts: ConstraintMemberships']
+    : ['rules: RoleConstraintJpaRepository', 'queries: ConstraintRelationQueries',
+      ...(pure ? [': ConstraintRules', ': FunctionalConstraintValidator'] : ['type: StructuredConstraintType'])]
+  const { call, fragment, exception, draw } = sequence(validator, 'validateCurrent()', participants)
+  const notes = {
+    Structured: '校验器按关系惰性装载配置，逐规则、逐主体判断。发现首个冲突立即抛出业务异常。',
+    Functional: '核心只返回首个冲突值。外壳将该值交给静态 reject 方法，抛出业务异常并回滚。',
+    DDD: '成员快照返回第一个违规主体的编号，由校验器将编号和规则名称转换为业务异常。',
+    FullPower: '规则向快照询问违规主体并主动抛出领域异常。校验器捕获后翻译为 HTTP 409 对应的业务异常。',
+  }
+  await draw('sequence-constraints-' + strategy.toLowerCase(),
+    '授权约束  /  ' + prefix + 'MaintenanceGuard.retainOne 调用下列片段。以已有员工与角色约束为例。', notes[strategy], () => {
+      call(1, 2, domain ? 'configured = all()' : 'rows = findAllByOrderByIdAsc()')
+      if (!domain) call(1, 3, 'parents = roleParents()')
+      if (domain || pure) {
+        call(1, 3, 'members = userRoles()')
+        if (domain) call(1, 3, 'parents = roleParents()')
+      }
+      if (pure) {
+        call(1, 4, 'conflict = firstViolation(checks, graph, users, roles)')
+        fragment('opt', '存在冲突', 0, 5, () => call(1, 5, 'reject(violation)', () => exception(5, 0, 'BusinessException (409)')))
+        return
+      }
+      fragment('loop', '逐条规则，首个冲突终止', 0, domain ? 5 : 4, () => {
+        if (full) {
+          call(1, 4, 'requireSatisfiedBy(facts, type)', () => {
+            call(4, 5, 'id = violation(this, type)')
+            fragment('opt', '存在违规主体', 0, 4, () => {
+              exception(4, 1, 'DomainRuleViolation')
+              exception(1, 0, 'BusinessException (409)')
+            })
+          })
+        } else if (domain) {
+          call(1, 5, 'id = violation(rule, type)', () => {
+            fragment('loop', '逐个主体，首个违规即停止', 4, 5, () => call(5, 4, 'rejects(type, members)'))
+          })
+          fragment('opt', '存在违规主体', 0, 1, () => exception(1, 0, 'BusinessException (409)'))
+        } else {
+          fragment('opt', '首次遇到该关系', 1, 3, () => call(1, 3, 'members = userRoles()'))
+          fragment('loop', '逐个主体', 0, 4, () => {
+            call(1, 4, 'ok = permits(rule, members)')
+            fragment('opt', '!ok', 0, 1, () => exception(1, 0, 'BusinessException (409)'))
+          })
+        }
+      })
+    })
+}
+
+for (const strategy of strategies) {
+  await permissionSelection(strategy)
+  await onboarding(strategy)
+  await constraints(strategy)
 }

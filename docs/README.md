@@ -1,6 +1,6 @@
 # 统一权限管理系统 · 项目文档
 
-从[需求](requirements.md)选择一个编号，按[测试用例](backend-test-cases.md)复查输入和结果。设计答辩可从[四套实现的边界](backend-design.md#31-四种实现的边界)开始，再对照[全局概念模型](backend-design.md#9221-全局概念模型) · [满血模型八个聚合](backend-design.md#9233-聚合根领域类图)和[人员授权与角色继承](backend-design.md#93-四种模型差异最大的-api-设计)。
+从[需求](requirements.md)选择一个编号，按[测试用例](backend-test-cases.md)复查输入和结果。设计答辩可从[四套实现的边界](backend-design.md#31-四种实现的边界)开始，再对照[全局概念模型](backend-design.md#9221-全局概念模型) · [满血模型八个聚合](backend-design.md#9233-聚合根领域类图)和[五组 API 的四种实现](backend-design.md#93-四种模型差异最大的-api-设计)。
 
 | 主题 | 在哪里查 |
 | --- | --- |
