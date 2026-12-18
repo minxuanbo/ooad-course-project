@@ -114,18 +114,7 @@ app:
 
 Task 15 的工作流在 44 次 RBAC 成功读取中调用 `GET /auth/me` 25 次、`GET /api/me` 8 次。FullPower 将这两个 GET 交给 Spring WebFlux 函数式路由，其余 FullPower HTTP、启动与离线入口继续用原 MVC/JPA。Structured、DDD、Functional 继续各自的运行路径。外部入口仍由 `APP_IDENTITY_ENABLED` 控制，两个 GET 均沿用原 URL 和响应模型。 [选路证据](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/cache-policy.md#%E4%B8%9A%E5%8A%A1%E8%B0%83%E7%94%A8%E9%87%8F%E6%8A%BD%E6%A0%B7)
 
-```mermaid
-flowchart LR
-    HTTP["同一 Tomcat 端口"] --> Route{"FullPower 的两个 GET"}
-    Route -->|是| Flux["WebFlux 函数式路由"]
-    Flux --> Service["满血身份应用用例"]
-    Service --> DB["R2DBC 专用连接池 · 关系事实"]
-    Service --> Redis["响应式 Redis · 加密投影"]
-    DB --> MySQL["同一 MySQL 业务库"]
-    Route -->|其余| MVC["原 MVC 入口"]
-    MVC --> JPA["JPA 业务事务"]
-    JPA --> MySQL
-```
+[![FullPower 身份读取、缓存与两条数据库路径](design/fullpower-routing.png)](design/fullpower-routing.svg)
 
 - 两个入口共用原进程的 JWT 会话索引。R2DBC 按完整成员关系校验人员、直接角色集及角色直接权限集的签名，恢复满血领域对象，再执行继承、有效映射及应用准入。动态 CORS 来源的 GET 查询也使用 R2DBC，OPTIONS 沿用现有预检。
 - 身份读取由 `TransactionalOperator` 在一个 R2DBC 连接的 `REPEATABLE_READ` 快照中串行发出 SQL。当前账号、权限事实、版本及缓存未命中后的 MySQL 投影均使用该快照。事务完成后才产生 HTTP 结果，错误或取消由事务管理器释放连接。
@@ -477,7 +466,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | Functional | 纯函数计算增删计划，外壳应用计划 | 不可变编号图返回是否成环 |
 | FullPower | 人员查询角色目录并改变自身 | 子角色查询全图并更新父编号 |
 
-类图以服务为中心，摘录相关成员。顺序图聚焦决策和写回，省略共同的 HTTP 绑定、根锁与锁后鉴权、结果转换和提交。`apply(actor)` 表示执行服务传入的回调。红色异常路径终止本次操作，后续消息只属于成功路径。点击图片可打开矢量图。
+类图以服务为中心，摘录相关成员。顺序图聚焦决策和写回，省略共同的 HTTP 绑定、根锁与锁后鉴权、结果转换和提交。`apply(actor)` 表示执行服务传入的回调。类图的实线空心三角表示接口继承，虚线空心三角表示类实现接口。红色异常路径终止本次操作，后续消息只属于成功路径。点击图片可打开矢量图。
 
 #### 9.3.1 人员角色整体替换
 

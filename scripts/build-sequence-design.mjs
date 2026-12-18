@@ -1,4 +1,4 @@
-import { javaName, measure, path, rect, save, strategies, text } from './uml-svg.mjs'
+import { features, javaName, measure, path, rect, save, strategies, text } from './uml-svg.mjs'
 
 const red = '#c12a35'
 const half = 7
@@ -108,8 +108,8 @@ const userNotes = {
 }
 
 async function personnel(strategy) {
-  const prefix = javaName(strategy), full = strategy === 'FullPower'
-  const domain = full || strategy === 'DDD', pure = strategy === 'Functional'
+  const prefix = javaName(strategy)
+  const { full, domain, pure } = features(strategy)
   const participants = domain
     ? ['writes: ' + prefix + 'Write', 'assignment: UserRoleAssignment', 'person: User',
       full ? 'catalog: RoleCatalog' : 'roles: RoleRepository', 'users: UserRepository']
@@ -162,7 +162,8 @@ async function personnel(strategy) {
         })
         return
       }
-      const target = pure ? 5 : 4
+      const target = participants.indexOf('target: UserEntity') + 2
+      const users = participants.indexOf('users: UserJpaRepository') + 2
       call(1, 1, 'target = target(actor, id)')
       call(1, 2, 'operator = snapshot(actor)')
       call(1, 2, 'canManage(operator, target)')
@@ -187,7 +188,7 @@ async function personnel(strategy) {
         () => call(1, target, 'removeRole(role)'))
       fragment('loop', pure ? 'plan.added() 中的角色' : '全部选中项', 1, target,
         () => call(1, target, 'assignRole(role)'))
-      call(1, target + 1, 'saveAndFlush(target)')
+      call(1, users, 'saveAndFlush(target)')
     })
 }
 
@@ -199,8 +200,8 @@ const graphNotes = {
 }
 
 async function inheritance(strategy) {
-  const prefix = javaName(strategy), full = strategy === 'FullPower'
-  const domain = full || strategy === 'DDD', pure = strategy === 'Functional'
+  const prefix = javaName(strategy)
+  const { full, domain, pure } = features(strategy)
   const participants = domain
     ? ['writes: ' + prefix + 'Write', 'roles: RoleRepository',
       ...(full ? ['org: OrganizationRepository', 'child: Role'] : []), 'graph: RoleHierarchy']

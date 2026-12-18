@@ -1,4 +1,4 @@
-import { diagram, javaName, node, source, strategies } from './uml-svg.mjs'
+import { diagram, features, javaName, node, source, strategies } from './uml-svg.mjs'
 
 const root = 'Aggregate Root'
 const service = 'Domain Service'
@@ -13,16 +13,16 @@ const roleOps = '+ replaceParents(Collection<RoleEntity>)'
 // 以具体服务为中心。外围只展开此用例执行所需的类型和持久化路径。
 async function classes(strategy, personnel) {
   const prefix = javaName(strategy), key = strategy.toLowerCase()
-  const full = strategy === 'FullPower', domain = full || strategy === 'DDD'
-  const pure = strategy === 'Functional'
+  const { full, domain, pure } = features(strategy)
   const subject = personnel ? 'UserManagement' : 'RoleHierarchy'
   const center = prefix + subject + 'Service'
   const method = personnel ? 'replaceRoles' : 'replaceParents'
   const pkg = 'service.' + key + (domain ? '.application' : '') + (personnel ? '.user.' : '.role.')
   const java = source(pkg + center)
+  const width = domain || (pure && personnel) ? 2580 : 1560
   const boxes = [], edges = []
   function add(name, col, row, attrs, ops, type = '') {
-    boxes.push(node(name, 1290 + col * 530, 610 + row * 365, attrs, ops, type, col === 0 ? 442 : 390))
+    boxes.push(node(name, width / 2 + col * 530, 610 + row * 365, attrs, ops, type, col === 0 ? 442 : 390))
   }
   function use(name, col, row, attrs, ops, type = '', field) {
     add(name, col, row, attrs, ops, type)
@@ -38,9 +38,9 @@ async function classes(strategy, personnel) {
     : '|- requireAdministrator()|- result()'))
   add(useCase, 0, -1, '', signature, port)
   edges.push([center, useCase, 'triangle'])
-  use(result, -1, -1, personnel
+  use(result, -1, full ? -1.08 : -1, personnel
     ? '- username : String|- enabled : Boolean|- roleIds : List<Long>'
-    : '- roleId : Long|- parents : List<Parent>|- ancestors : List<Parent>', '')
+    : '- roleId : Long', '')
   if (personnel) {
     use('ReplaceUserRolesCommand', 1, -1, '- expectedIds : List<Long>|- ids : List<Long>', '')
   } else if (domain) {
@@ -51,7 +51,7 @@ async function classes(strategy, personnel) {
 
   if (domain) {
     const write = prefix + 'Write'
-    use(write, 0, 1, '', (personnel ? '+ scoped()' : '+ globalAsActor()') + '|- execute()', '', 'writes')
+    use(write, full ? -2 : 0, full ? -1.07 : 1, '', (personnel ? '+ scoped()' : '+ globalAsActor()') + '|- execute()', '', 'writes')
     const model = personnel ? 'User' : 'Role'
     const repo = model + 'Repository', jpa = model + 'JpaRepository'
     const adapter = (full ? prefix : '') + 'Jpa' + model + 'RepositoryAdapter'
@@ -62,8 +62,14 @@ async function classes(strategy, personnel) {
     add(jpa, 2, 1, '', '+ findById()|+ saveAndFlush(' + model + 'Entity)', port)
     add(model + 'Entity', 2, -1, personnel ? userFields : roleFields, personnel ? userOps : roleOps)
     edges.push([adapter, repo, 'triangle'], [adapter, jpa, 'open', 'rows'], [adapter, model + 'Entity'])
+    if (full) {
+      if (!source('service.fullpower.domain.repository.RoleRepository').includes('extends RoleCatalog'))
+        throw Error('角色仓储未扩展目录接口')
+      add('RoleCatalog', 0, 1, '', personnel ? '+ select()|+ hierarchyFor()' : '+ select()|+ hierarchy()', port)
+      edges.push(['RoleRepository', 'RoleCatalog', 'extends'], [model, 'RoleCatalog'])
+    }
     if (personnel) {
-      use('RoleRepository', 1, 1, '', full ? '+ find()' : '+ select()|+ hierarchyFor()', port, 'roles')
+      use('RoleRepository', 1, 1, '', '+ select()|+ hierarchyFor()', port, 'roles')
       use('UserRoleAssignment', -1, 0, '- editable : boolean', full
         ? '~ requireEditable()|~ canAssign()|~ canRemove()'
         : '+ requireEditable()|+ requireCurrentRoles()|+ replaceWith() : User', service)
@@ -72,10 +78,11 @@ async function classes(strategy, personnel) {
       edges.push(['UserRoleAssignment', 'AuthorizationFacts', 'open', 'target'],
         ['AuthorizationFacts', 'User', 'open', 'user'])
       if (full) {
-        add('RoleCatalog', -2, 1, '', '+ select()|+ hierarchyFor()', port)
-        edges.push(['User', 'RoleCatalog'], ['User', 'UserRoleAssignment'])
+        edges.push(['User', 'UserRoleAssignment'])
       } else {
-        add('RoleAssignmentPolicy', -2, 1, '', '*+ canManage()|*+ canRemove()', 'Domain Policy')
+        add('RoleHierarchy', -2, 1, '', '+ withinPermissionSubset()', view)
+        edges.push(['AuthorizationFacts', 'RoleHierarchy', 'open', 'hierarchy'], ['UserRoleAssignment', 'RoleHierarchy'])
+        add('RoleAssignmentPolicy', -2, -1, '', '*+ canManage()|*+ canRemove()', 'Domain Policy')
         edges.push(['UserRoleAssignment', 'RoleAssignmentPolicy'], ['UserRoleAssignment', 'User'])
       }
     } else {
@@ -86,8 +93,8 @@ async function classes(strategy, personnel) {
       edges.push([full ? 'Role' : 'RoleHierarchy', 'RoleHierarchy.ParentChange'])
       if (full) {
         use('OrganizationRepository', 1, 1, '', '+ trustedRoot()', port, 'organizations')
-        add('RoleCatalog', -2, 1, '', '+ select()|+ hierarchy()', port)
-        edges.push(['Role', 'RoleCatalog'], ['Role', 'RoleHierarchy'])
+        add('User', -2, 1, '- enabled : boolean', '+ canAdministerRoles()', root)
+        edges.push(['Role', 'User'], ['Role', 'RoleHierarchy'])
       } else {
         edges.push(['RoleHierarchy', 'Role', 'open', 'roles'])
       }
@@ -102,6 +109,9 @@ async function classes(strategy, personnel) {
       use('RoleEntity', -1, 1, roleFields, '+ isEnabled()')
       edges.push(['UserEntity', 'RoleEntity', 'open', 'roles', '0..*'])
       if (pure) {
+        use('FunctionalMaintenanceGuard', 2, -1, '', '+ lock()|+ retainOne()', '', 'guard')
+        add('FunctionalConstraintValidator', 2, 0, '', '+ validateCurrent()')
+        edges.push(['FunctionalMaintenanceGuard', 'FunctionalConstraintValidator', 'open', 'constraints'])
         add('RoleAssignments', -2, 1, '', '*+ stale()|*+ difference()|*+ permitsDelegation()|*+ plan() : Plan')
         add('RoleAssignments.Plan', -2, 0, '- added : Set<Long>|- removed : Set<Long>|- status : Status', '', value)
         edges.push(['RoleAssignments', 'RoleAssignments.Plan'], [center, 'RoleAssignments'])
@@ -118,13 +128,6 @@ async function classes(strategy, personnel) {
   }
   const feature = personnel ? 'personnel' : 'role-hierarchy'
   const title = strategy + (personnel ? ' 人员授权类图' : ' 角色继承类图')
-  const width = domain || (pure && personnel) ? 2580 : 1560
-  if (width === 1560) {
-    for (const box of boxes) {
-      box.x -= 510
-      box.body = '<g transform="translate(-510 0)">' + box.body + '</g>'
-    }
-  }
   await diagram('class-' + key + '-' + feature, width, 1220, title,
     center + '.' + method + '  /  实线标出持有的对象，虚线表示使用，空心三角指向实现的接口。', boxes, edges)
 }

@@ -91,8 +91,16 @@ async function aggregate(name, caption, fields, operations, neighbors) {
     if (field && !java.includes(' ' + field)) throw Error(name + '.' + field)
     edges.push(field ? link(name, type, field, count) : [name, type])
   })
-  await diagram('aggregate-' + name.toLowerCase(), 1640, 780, 'FullPower ' + name + ' Aggregate',
-    caption, boxes, edges, board(1640, 780))
+  const usesCatalog = name === 'User' || name === 'Role'
+  if (usesCatalog) {
+    if (!java.includes('RoleCatalog ')) throw Error(name + ' 未使用角色目录')
+    boxes.push(node('RoleCatalog', 820, 794, '', name === 'User'
+      ? '+ select()|+ hierarchyFor()' : '+ select()|+ hierarchy()', 'interface'))
+    edges.push([name, 'RoleCatalog'])
+  }
+  const height = usesCatalog ? 956 : 780
+  await diagram('aggregate-' + name.toLowerCase(), 1640, height, 'FullPower ' + name + ' Aggregate',
+    caption, boxes, edges, board(1640, height))
 }
 
 await aggregate('User', '人员维护直接角色。调动和停用由人员发起，授撤资格由委派对象协助判断。',
@@ -109,7 +117,7 @@ await aggregate('Role', '角色持有直接权限。继承检查通过后，聚�
     ['Permission', permission, '', root, 'permissions', '0..*'],
     ['RoleHierarchy', '', '~ reaches()', view],
     ['RoleHierarchy.ParentChange', '- parentIds : Set<Long>', '', value],
-    ['Role.Delegation', '', '', value],
+    ['Role.Delegation', '- actorLevel : int|- administrator : boolean', '', value],
   ])
 await aggregate('Department', '部门维护名称、类型和软删除标记。跨节点的占用和层级条件来自维护上下文。',
   '- code : String|- name : String|- type : Type|- deleted : boolean',

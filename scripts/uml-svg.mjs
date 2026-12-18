@@ -5,6 +5,10 @@ import { resolve } from 'node:path'
 const require = createRequire(import.meta.url)
 const sharp = require(process.env.UML_SHARP_MODULE || 'sharp')
 export const strategies = ['Structured', 'DDD', 'Functional', 'FullPower']
+export function features(strategy) {
+  const full = strategy === 'FullPower'
+  return { full, domain: full || strategy === 'DDD', pure: strategy === 'Functional' }
+}
 export const javaName = name => name === 'DDD' ? 'Ddd' : name
 export const source = pkg => readFileSync(resolve('backend/src/main/java/com/municipal/rbaccore',
   pkg.replaceAll('.', '/') + '.java'), 'utf8')
@@ -86,7 +90,8 @@ export function connections(boxes, edges) {
       if (other !== a && other !== b && crosses(start, end, other))
         throw Error(from + ' → ' + to + ' 穿过 ' + other.name)
     }
-    let link = path([start, end], kind, !role)
+    const extendsInterface = kind === 'extends'
+    let link = path([start, end], extendsInterface ? 'triangle' : kind, !role && !extendsInterface)
     if (role) {
       const [x, y] = end
       const horizontal = Math.abs(x - b.x) > b.w / 2 - 1
@@ -124,10 +129,11 @@ export function node(name, x, y, attrs = '', ops = '', type = '', w = 360) {
       return v.startsWith('*') ? label.replace('<text ', '<text text-decoration="underline" ') : label
     }).join('')
   }
+  const stereotype = name === 'ConstraintRuleType' ? '«interface»  «Domain Policy»' : '«' + type + '»'
   const body = rect(left, top, w, h, 'white', '#343c4a') +
     rect(left, top, w, head, fill, '#343c4a') +
     (accent ? rect(left, top, 5, h, accent, 'none') : '') +
-    (type ? text(x, top + 23, '«' + type + '»', 15, 'middle', '#405777') : '') +
+    (type ? text(x, top + 23, stereotype, 15, 'middle', '#405777') : '') +
     text(x, top + head - 18, name, 19, 'middle', ink, 700, w - 24) +
     path([[left, top + split], [left + w, top + split]]) + rows(fields, head) + rows(methods, split)
   return { name, x, y, w, h, body }
