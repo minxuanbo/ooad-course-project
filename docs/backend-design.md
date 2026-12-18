@@ -4,7 +4,7 @@
 
 同一后端工程提供 Structured、DDD、Functional 和 FullPower 四套实现，共用 HTTP 契约、Vue 和 MySQL。实际验证范围见[测试与验收](backend-test-cases.md#验证记录)。
 
-[实现选择](#3-四种实现选择方式) · [四套包图](#91-包图) · [概念模型图](#921-概念模型图) · [同一接口对照](#93-同一-api-的四种实现) · [七项设计原则](#94-七项设计原则) · [接口索引](#96-接口索引)
+[实现选择](#3-四种实现选择方式) · [四套包图](#91-包图) · [全局概念模型](#9221-全局概念模型) · [满血模型八个聚合](#9233-聚合根领域类图) · [同一接口对照](#93-四种模型差异最大的-api-设计) · [七项设计原则](#94-七项设计原则) · [接口索引](#95-接口索引)
 
 ## 1. 设计目标
 
@@ -78,7 +78,7 @@ app:
 
 [`StructuredUserManagementService`](../backend/src/main/java/com/municipal/rbaccore/service/structured/user/StructuredUserManagementService.java) · [`DddUserManagementService`](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/user/DddUserManagementService.java) · [`FunctionalUserManagementService`](../backend/src/main/java/com/municipal/rbaccore/service/functional/user/FunctionalUserManagementService.java) · [`FullPowerUserManagementService`](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/user/FullPowerUserManagementService.java)
 
-例如员工当前持有角色 7 和 9，提交 7 和 12。四套都要保留 7、检查能否撤回 9 和新增 12。只要其中一项不允许，回读仍为 7 和 9。对照[人员授权](#人员角色整体替换personnel)可看出，四套实现获取候选、校验授予条件及改变状态的位置各不相同。
+例如员工当前持有角色 7 和 9，提交 7 和 12。四套都要保留 7、检查能否撤回 9 和新增 12。只要其中一项不允许，回读仍为 7 和 9。对照[人员授权](#931-人员角色整体替换)可看出，四套实现获取候选、校验授予条件及改变状态的位置各不相同。
 
 ### 3.2 Functional 的核心与副作用边界
 
@@ -108,7 +108,7 @@ app:
 
 在同一 `PUT /api/roles/{id}/parents` 中，DDD 应用服务读取父图和候选角色，向独立的继承图提交变更。FullPower 应用服务锁后加载带直接父边的 `Role`，调用该实例的 `inheritFrom`，传入锁内可信根事实。角色实例核对操作者直属可信根且具备有效五级，再从 `RoleCatalog` 查询本次候选和全图，检查父角色存在性、自指和间接环；全部通过后修改自身父集合。应用服务保存实例的 `parentChange`，继续执行全局 RBAC2 约束、最后维护者保护及事务提交。 [FullPower 聚合测试](../backend/src/test/java/com/municipal/rbaccore/r41/R41FullPowerRoleAggregateTest.java) · [共享继承 HTTP 测试](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java)
 
-[查看角色继承的四套类图与防环顺序图](#整体替换父角色并防环role-hierarchy-write)
+[查看角色继承的四套类图与防环顺序图](#932-整体替换父角色并防环)
 
 ### 3.4 FullPower 高频身份读取
 
@@ -337,15 +337,21 @@ OpenAPI 定义 56 项操作（47 项管理操作，含4项RBAC2约束操作，�
 
 ### 9.2 领域模型
 
-#### 9.2.1 概念模型图
+#### 9.2.1 共同建模前提
 
-从左上角的员工开始，沿角色、权限和 API 可以追溯一次授权。角色与权限均可共享，撤回关联不能删除另一名员工仍在使用的对象。右下角的继承图与约束检查针对同一组配置事实，运行准入另查当前状态。
+员工通过直接角色和继承关系取得权限，权限映射到同一应用的 API。部门决定任职位置和管理范围。角色、权限、路由可被复用，撤销一条关联不会删除另一方。课程中的教师和学生档案由课程系统管理。
 
-[![人员、组织、授权、应用及约束的领域概念模型](design/domain-concepts.png)](design/domain-concepts.svg)
+DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表示对变更负责的入口，绿色 `«Value Object»` 表示按值使用的对象，灰色 `«Read Model»` 表示读取快照。紫色 `«Domain Service»` 负责跨对象协作，黄色 `«Domain Policy»` 表示可独立说明的判定规则。图中省略了与所述行为无关的字段。
 
-图中的灰框引用同一个概念。比如第一组的 Role 与第二组的 Role 表示同一种共享角色。右下角的 ConstraintMemberships 是为校验规则构造的读模型。图中省略持久化签名、历史异常关联和反向导航。
+#### 9.2.2 DDD 领域模型
 
-#### 9.2.2 聚合边界
+##### 9.2.2.1 全局概念模型
+
+[![人员、角色、权限、应用与配置规则](design/domain-concepts.png)](design/domain-concepts.svg)
+
+上两行描述运行授权所需的关联。底部规则校验的是按编号整理的配置集合，员工和角色无需持有规则实例。一个角色可横跨应用选权，单条权限与其映射的路由必须属于同一应用。
+
+##### 9.2.2.2 聚合根与一致性边界
 
 | 聚合 | 负责的状态和行为 | 写入前还需核对 |
 | --- | --- | --- |
@@ -355,34 +361,34 @@ OpenAPI 定义 56 项操作（47 项管理操作，含4项RBAC2约束操作，�
 | ApiResource | 保持应用、方法和路径不变，只改变启用状态 | 受影响的有效路由与维护资格 |
 | Department | 维护名称、类型、上级与删除状态 | 父子类型、不重名、可信根保护及已有人员或下级引用 |
 | ApplicationSystem | 维护名称、状态和应用准入 | 登录项、受控操作映射、已有引用及维护资格 |
+| ApplicationOnboarding | 以应用编号为入口，成批保存权限树、路由映射和应用内的角色授权 | 配置完整性、当前指纹、启用条件与保留项 |
+| ConstraintRule | 定义员工持有角色或角色持有权限的限制 | 规则类型、成员范围及已有配置是否满足规则 |
 
-DDD 用不可变快照表示聚合。人员引用自己的任职部门和已分配角色，角色引用直接权限，权限引用所属应用和映射的 API。仓储批量装配这些关系，聚合内不保存 JPA 对象。FullPower 在同样的业务边界内改变已加载的对象。
+六个核心对象之外，接入配置与约束规则也有独立的维护入口。`ApplicationOnboarding` 与 `ApplicationSystem` 共用应用标识，前者负责配置整体，后者负责应用本身。聚合边界不要求每个聚合只写一张表。
 
-#### 9.2.3 DDD 领域模型
+##### 9.2.2.3 人员委派与角色来源
 
-应用服务备齐人员、角色、组织和授权事实。委派对象判断实际增删是否合法，人员对象产生新状态，领域仓储负责保存。
+[![DDD 人员委派与角色来源](design/domain-ddd-delegation.png)](design/domain-ddd-delegation.svg)
 
-[![DDD 人员授权领域模型](design/domain-ddd.png)](design/domain-ddd.svg)
+`AuthorizationFacts` 合并人员、祖先部门和继承关系。`UserRoleAssignment` 使用操作者与目标的事实，先判断能否编辑，再核实要增加或撤销的角色。`RoleHierarchy` 计算可达角色，继承权限不复制到员工的直接角色集。
 
-#### 9.2.4 FullPower 领域模型
+##### 9.2.2.4 资源目录和应用接入
 
-人员持有当前角色，通过受限的角色目录主动取得所需事实。角色自行判断能否委派，全部校验通过后人员才替换关联。
+[![DDD 权限目录与路由值](design/domain-ddd-resources.png)](design/domain-ddd-resources.svg)
 
-[![FullPower 人员授权领域模型](design/domain-fullpower.png)](design/domain-fullpower.svg)
+`PermissionTree` 提供整个目录的节点快照，便于校验父项与环路。`ApiResource.Route` 用方法和路径模板识别路由。配置中的 API、权限、操作和授权项按值传递，保存时才解析到目标应用。
 
-外部应用以启用标记和字符串状态共同表达接入状态，保存、启用和停用的合法迁移见[状态转换表](#接入状态与实际迁移)。
+##### 9.2.2.5 组织维护与静态约束
 
-#### 9.2.5 约束和委派
+[![DDD 部门维护与约束规则](design/domain-ddd-governance.png)](design/domain-ddd-governance.svg)
 
-规则约束员工已有角色集或角色已有权限集。直接与继承配置按 ID 去重，启停与部门当前适用性属于运行授权，规则校验包含保留的静态配置。基数、互斥、共现处理器可独立注册，新增处理器不需要在现有处理器或调用方中增加类型分支。DDD 通过 `ConstraintRule`、`ConstraintMemberships` 和领域仓储建模，跨主体读取通过事实网关取得。Structured 通过事务脚本读取相同的配置事实并执行独立的规则处理器。 [约束契约](api-contract.md#rbac2-授权约束)
+`DepartmentMaintenance` 根据组织事实校验可管理范围和节点占用。`ConstraintRuleType` 是规则策略接口，负责解释基数、互斥、共现。`ConstraintMemberships` 按主体提供去重后的直接与继承配置，保留停用配置。运行时仍要核对启用状态与部门适用性。详见[授权约束](api-contract.md#rbac2-授权约束)。
 
-五个系统内置角色带固定管理级别 5/4/3/2/1，按级别、人员范围及权限子集授予。其余角色统一作为自定义角色，包括课程接入创建的教师、学生和课程管理员角色。可信根有效五级管理员可集中授撤自定义角色，也可在部门节点开放分配资格。部门管理者依据目标任职节点、人员保护和权限子集授撤。
+##### 9.2.2.6 命令、并发与状态
 
-数据库来源字段记录初始化来源；角色目录统一呈现业务名称。旧部门类型如有历史归属，继续由其既有适用规则解释。
+命令描述本次请求，值对象描述参与判断的事实或变更结果。例如 `ReplaceUserRolesCommand` 携带预期和目标集合，`RoleHierarchy.ParentChange` 只携带子角色及新的直接父编号。应用服务装配快照，领域对象作出决定，领域仓储写回。共同根锁、锁后复核和事务回滚见[第 7 章](#7-事务与一致性)。这两条写路径同步完成判定，未通过领域事件异步授予权限。
 
-初始受管目录为RBAC及课程，未来通过应用管理登记并配置第三个系统。外部应用停用时为enabled=false、PENDING，启用校验通过后为enabled=true、CONNECTED。运行仍同时核对两项技术事实及用户资格。角色可跨应用选权，Permission—API必须同应用。人员授撤锁后只检查实际差集，自定义角色保持持有人的管理级别和账号状态。
-
-#### 接入状态与实际迁移
+##### 接入状态与实际迁移
 
 [ConnectionStatus](../backend/src/main/java/com/municipal/rbaccore/service/port/resource/ConnectionStatus.java) 的两个名称由 [ApplicationSystemEntity](../backend/src/main/java/com/municipal/rbaccore/infrastructure/persistence/entity/ApplicationSystemEntity.java) 按字符串保存。领域 Connection 也按名称转换。人员和角色启停、部门软删除用布尔字段，管理级别 1 至 5 表示授权级别。上述对象没有符合整数常量规则的生命周期状态，故不画带虚构编号的状态机。外部应用可反复启停，没有终止状态。
 
@@ -396,91 +402,210 @@ DDD 用不可变快照表示聚合。人员引用自己的任职部门和已分�
 
 [目录写入](../backend/src/main/java/com/municipal/rbaccore/service/structured/resource/StructuredResourceService.java) · [配置校验与保存](../backend/src/main/java/com/municipal/rbaccore/service/structured/onboarding/StructuredOnboardingService.java) · [应用用例](backend-test-cases.md)。RBAC 自身走专用分支，不套用外部接入表。课程登录另需本地档案及用户的有效准入资格。
 
-### 9.3 同一 API 的四种实现
+#### 9.2.3 FullPower 领域模型
 
-以下只画改变决策位置、对象协作、控制流或写回方式的片段。HTTP 绑定、JWT、根锁、锁后鉴权、日志和事务提交在四套实现中的共同步骤见第 7、8 章。图中编号从片段入口重新开始。
+##### 9.2.3.1 职责与协作
 
-#### 人员角色整体替换（personnel）
+服务确定事务与操作者，把变更意图送给目标实例。`User` 与 `Role` 通过 `RoleCatalog` 查询角色和父边。该接口没有保存方法，持久化仍由应用服务发起。其余对象可只依赖传入的上下文。
+
+##### 9.2.3.2 一致性与对象生命周期
+
+主动查询发生在当前写事务内。加载后到写回前依赖同一根锁保护。应用服务负责保存与最终维护资格检查，聚合不持有 JPA 实体或事务管理器。
+
+##### 9.2.3.3 聚合根领域类图
+
+###### 9.2.3.3.1 聚合根划分
+
+下列八图分别以一个聚合根为中心。旁边再次出现的蓝色类表示对其他聚合的引用。人员、角色、部门和权限可修改已加载的实例。应用与 API 等记录类型仍返回新值，调用者必须接收返回结果。
+
+###### 9.2.3.3.2 User 聚合
+
+[User](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/User.java) · 人员先核对委派对象绑定的目标和原有角色。新增项按目标任职节点检查，撤回项按原授权事实判断。任一项失败时不替换集合。
+
+[![FullPower User 聚合根及直接协作对象](design/aggregate-user.png)](design/aggregate-user.svg)
+
+###### 9.2.3.3.3 Role 聚合
+
+[Role](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/Role.java) · 角色核实委派所需的级别、可用部门和权限子集。五个内置角色提供固定管理级别，其余自定义角色不提升持有人的管理级别。设置父边还要检查可信根和环路。
+
+[![FullPower Role 聚合根及直接协作对象](design/aggregate-role.png)](design/aggregate-role.svg)
+
+###### 9.2.3.3.4 Department 聚合
+
+[Department](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/Department.java) · 新增下级、改名、删除分别由节点发起。删除前需要确认没有人员、下级或角色占用，并保护可信组织根。
+
+[![FullPower Department 聚合根及直接协作对象](design/aggregate-department.png)](design/aggregate-department.svg)
+
+###### 9.2.3.3.5 Permission 聚合
+
+[Permission](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/Permission.java) · 权限节点校验树位置，替换路由前检查完整选择和所属应用。停用节点保留配置。
+
+[![FullPower Permission 聚合根及直接协作对象](design/aggregate-permission.png)](design/aggregate-permission.svg)
+
+###### 9.2.3.3.6 ApiResource 聚合
+
+[ApiResource](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/ApiResource.java) · 方法和模板组成路由值。启停返回新记录，路由身份和所属应用保持不变。
+
+[![FullPower ApiResource 聚合根及直接协作对象](design/aggregate-apiresource.png)](design/aggregate-apiresource.svg)
+
+###### 9.2.3.3.7 ApplicationSystem 聚合
+
+[ApplicationSystem](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/ApplicationSystem.java) · 应用目录维护名称和准入状态。启用后，员工仍须从有效角色取得该应用登录资格。
+
+[![FullPower ApplicationSystem 聚合根及直接协作对象](design/aggregate-applicationsystem.png)](design/aggregate-applicationsystem.svg)
+
+###### 9.2.3.3.8 ApplicationOnboarding 聚合
+
+[ApplicationOnboarding](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/ApplicationOnboarding.java) · 配置值包含入口、登录项、API、权限、受控操作和角色授权。可以先保存再启用。启用检查不要求已经分配给角色。
+
+[![FullPower ApplicationOnboarding 聚合根及直接协作对象](design/aggregate-applicationonboarding.png)](design/aggregate-applicationonboarding.svg)
+
+###### 9.2.3.3.9 ConstraintRule 聚合
+
+[ConstraintRule](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/constraint/ConstraintRule.java) · 规则将具体判断交给规则类型，再核对配置快照。已有配置冲突时拒绝变更，不能先提交再补救。
+
+[![FullPower ConstraintRule 聚合根及直接协作对象](design/aggregate-constraintrule.png)](design/aggregate-constraintrule.svg)
+
+### 9.3 四种模型差异最大的 API 设计
+
+选择**替换人员角色**和**替换父角色并防环**。前者比较谁判断授撤资格、谁改变对象，后者比较谁加载父边、用什么数据结构判断成环。两者都涉及授权写入，但决策依据不同。
+
+| 实现 | 替换人员角色 | 替换父角色 |
+| --- | --- | --- |
+| Structured | 服务逐项检查并操作托管实体 | 逐个遍历父实体 |
+| DDD | 委派对象判定，人员产生新实例 | 图快照返回父边变更值 |
+| Functional | 纯函数计算增删计划，外壳应用计划 | 不可变编号图返回是否成环 |
+| FullPower | 人员查询角色目录并改变自身 | 子角色查询全图并更新父编号 |
+
+类图以服务为中心，摘录相关成员。顺序图聚焦决策和写回，省略共同的 HTTP 绑定、根锁与锁后鉴权、结果转换和提交。`apply(actor)` 表示执行服务传入的回调。红色异常路径终止本次操作，后续消息只属于成功路径。点击图片可打开矢量图。
+
+#### 9.3.1 人员角色整体替换
 
 入口为 [UserController.replaceRoles](../backend/src/main/java/com/municipal/rbaccore/api/user/UserController.java)，对应 `PUT /api/users/{id}/roles`。例如目标原有角色 7、9，操作者只能撤销 9，可以授予 12。提交 `{"expectedIds":[7,9],"ids":[7,12]}` 时，7 原样保留，9 和 12 分别检查撤回与授予资格。若漏掉 7 且无权撤销，整次拒绝。这里的数字是示例编号。
 
 入口按真实方法与路径鉴权。服务在 MySQL 的 READ_COMMITTED 写事务取得可信组织根锁后，重新校验身份与当前操作权限，再读取目标、范围及现有角色。人员保护优先于角色选择。传入的 expectedIds 已过期时返回 409 USER_ROLES_CHANGED，未传时没有这层乐观检查。新增要核对启用、所在部门可用、管理级别与含父链的权限子集。既有项撤回按当前事实判断。
 
-##### Structured 的人员授权
+##### 9.3.1.1 Structured
 
-[Structured](../backend/src/main/java/com/municipal/rbaccore/service/structured/user/StructuredUserManagementService.java) 在 `replaceRoles` 的写事务中获取根锁并重新鉴权。服务先用 `authority.canManage` 判断能否管理目标人员。新增角色还须启用且适用于目标部门。实际新增和撤回都调用 `canRemove` 核对委派资格与权限子集。校验通过后，服务对受管 `UserEntity` 调用 `removeRole`、`assignRole`，最后调用 `saveAndFlush`。条件直观，规则分散在流程与协作服务中。
+###### 9.3.1.1.1 类图
+
+[StructuredUserManagementService](../backend/src/main/java/com/municipal/rbaccore/service/structured/user/StructuredUserManagementService.java) · 服务持有人员、角色仓储和管理资格组件，直接更新 JPA 实体。
 
 [![Structured 人员授权类图](design/class-structured-personnel.png)](design/class-structured-personnel.svg)
 
-[![Structured 人员授权差异顺序图](design/sequence-personnel-structured.png)](design/sequence-personnel-structured.svg)
+###### 9.3.1.1.2 顺序图
 
-##### DDD 的人员授权
+服务检查新增和撤回，移除不再保留的角色，再对所有选中项调用 `assignRole`。原有角色由集合去重。
 
-[DDD](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/user/DddUserManagementService.java) 通过 `DddWrite.scoped` 进入写事务，读取组织、双方授权事实、候选角色和父图。UserRoleAssignment.requireCurrentRoles 与 replaceWith 执行领域判定。User.replaceRoles 返回新 User，应用服务接收返回值并由 UserRepository.save 保存。领域不查库，应用层必须备齐事实。
+[![Structured 人员授权顺序图](design/sequence-personnel-structured.png)](design/sequence-personnel-structured.svg)
+
+##### 9.3.1.2 DDD
+
+###### 9.3.1.2.1 类图
+
+[DddUserManagementService](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/user/DddUserManagementService.java) · 服务持有领域仓储。`UserRoleAssignment` 持有目标授权事实，通过策略核对授撤资格。适配器负责把新状态写入实体。
 
 [![DDD 人员授权类图](design/class-ddd-personnel.png)](design/class-ddd-personnel.svg)
 
-[![DDD 人员授权差异顺序图](design/sequence-personnel-ddd.png)](design/sequence-personnel-ddd.svg)
+###### 9.3.1.2.2 顺序图
 
-##### FullPower 的人员授权
+服务先加载候选和继承关系。`replaceWith` 校验实际变化，再调用 `User.replaceRoles` 返回新对象。预期集合过期时由 `DddWrite` 将领域异常转换为 409。
 
-[FullPower](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/user/FullPowerUserManagementService.java) 通过 `FullPowerWrite.scoped` 进入写事务，把 RoleChange、委派上下文和 RoleCatalog 交给 [User.changeRoles](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/User.java)。人员主动调用 `select` 和 `hierarchyFor`，Role.permitsDelegation 核对角色规则。委派须绑定同一目标实例。全部通过后 User 在原实例替换 roles，应用服务保存 person。对象可主动获取事实，调用方要控制查询次数与事务寿命。
+[![DDD 人员授权顺序图](design/sequence-personnel-ddd.png)](design/sequence-personnel-ddd.svg)
 
-[![FullPower 人员授权类图](design/class-fullpower-personnel.png)](design/class-fullpower-personnel.svg)
+##### 9.3.1.3 Functional
 
-[![FullPower 人员授权差异顺序图](design/sequence-personnel-fullpower.png)](design/sequence-personnel-fullpower.svg)
+###### 9.3.1.3.1 类图
 
-##### Functional 的人员授权
-
-[FunctionalUserManagementService](../backend/src/main/java/com/municipal/rbaccore/service/functional/user/FunctionalUserManagementService.java) 在 write 内完成锁、鉴权、人员保护和事实读取。外壳把部门、级别、既有与候选编号、每项可授撤资格转成值。[RoleAssignments](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleAssignments.java) 的 stale、difference 和 plan 不访问数据库。上述请求得到 added={12}、removed={9}，只有 ACCEPTED 才由外壳应用到实体并保存。未知角色会先在外壳因候选缺失被拒绝。纯计划便于穷举，外壳仍需集成测试证明资格事实取得正确。
+[FunctionalUserManagementService](../backend/src/main/java/com/municipal/rbaccore/service/functional/user/FunctionalUserManagementService.java) · 事务外壳保留 JPA。`RoleAssignments` 只接收值，`Plan` 记录新增项、移除项和判定状态。
 
 [![Functional 人员授权类图](design/class-functional-personnel.png)](design/class-functional-personnel.svg)
 
-[![Functional 人员授权差异顺序图](design/sequence-personnel-functional.png)](design/sequence-personnel-functional.svg)
+###### 9.3.1.3.2 顺序图
+
+外壳先计算每项的授撤资格。`plan` 对集合求差并检查资格，只有 `ACCEPTED` 才能触发实体增删。
+
+[![Functional 人员授权顺序图](design/sequence-personnel-functional.png)](design/sequence-personnel-functional.svg)
+
+##### 9.3.1.4 FullPower
+
+###### 9.3.1.4.1 类图
+
+[FullPowerUserManagementService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/user/FullPowerUserManagementService.java) · `User` 通过 `RoleCatalog` 查询所选角色与继承图。服务持有的 `RoleRepository` 扩展该接口，保存人员另用 `UserRepository`。
+
+[![FullPower 人员授权类图](design/class-fullpower-personnel.png)](design/class-fullpower-personnel.svg)
+
+###### 9.3.1.4.2 顺序图
+
+`changeRoles` 先确认委派目标和预期版本，再向目录取数。授撤校验全部通过后，服务保存原来的 `person` 实例。
+
+[![FullPower 人员授权顺序图](design/sequence-personnel-fullpower.png)](design/sequence-personnel-fullpower.svg)
 
 ##### 授权提交与回滚
 
 写回后 retainOne 要求同一位启用的可信根直属用户同时具备有效五级、登录和完整 K17，并执行 constraints.validateCurrent。保存或 flush 尚未提交。最后维护者或 RBAC2 约束失败均回滚人员关联。审计记录拒绝不表示业务已提交。提交后原令牌在下一请求依当前授权判断，JWT 不携带权限快照。人员分配不建立课程档案。
 
-核对 [R15 授撤与子集、R16 根锁保护](backend-test-cases.md)、[HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java)、[满血聚合](../backend/src/test/java/com/municipal/rbaccore/r15/R15FullPowerUserAggregateTest.java)、[纯计划](../backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalRoleAssignmentsTest.java)和 [R42 约束](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)。实现沿革见 [Functional #107](https://github.com/minxuanbo/ooad-course-project/pull/107)、[FullPower #108](https://github.com/minxuanbo/ooad-course-project/pull/108)，实测边界见[四套回归与新版课程记录](backend-test-cases.md#验证记录)。
+核对 [R15 授撤与子集、R16 根锁保护](backend-test-cases.md)、[HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java)、[满血聚合](../backend/src/test/java/com/municipal/rbaccore/r15/R15FullPowerUserAggregateTest.java)、[纯计划](../backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalRoleAssignmentsTest.java)和 [R42 约束](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)。
 
-#### 整体替换父角色并防环（role-hierarchy-write）
+#### 9.3.2 整体替换父角色并防环
 
 对 [角色继承入口](../backend/src/main/java/com/municipal/rbaccore/api/role/RoleHierarchyController.java) 提交 `PUT /api/roles/{id}/parents`。假设 B 已继承 A，给 A 设置父角色 B 会产生环。四套实现都应返回 `409 ROLE_INHERITANCE_CYCLE` 并保留原父边。下面按各自判断环的位置阅读，成功路径才会写入。
 
-Structured 直接从 JPA 管理的角色集合读取配置。DDD 将关系和角色事实还原为不可变 RoleHierarchy，应用服务负责取数、锁后复核与提交。运行授权先读取父边 ID，再批量装配已授角色能到达的角色。候选分页前用反向边一次传播超出计划权限子集的编号，保持数据库总数和页内结果一致。
+##### 9.3.2.1 Structured
 
-##### Structured 的角色继承
+###### 9.3.2.1.1 类图
 
-[StructuredRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/structured/role/StructuredRoleHierarchyService.java) 遍历选中的每个父角色，调用 StructuredRoleGraph.reachable 检查是否能回到子角色。全部通过后替换托管实体的父角色。
+[StructuredRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/structured/role/StructuredRoleHierarchyService.java) · 服务持有全局写入组件和 JPA 仓储，静态方法 `StructuredRoleGraph.reachable` 直接遍历托管实体。
 
 [![Structured 角色继承类图](design/class-structured-role-hierarchy.png)](design/class-structured-role-hierarchy.svg)
 
-[![Structured 角色继承差异顺序图](design/sequence-role-hierarchy-write-structured.png)](design/sequence-role-hierarchy-write-structured.svg)
+###### 9.3.2.1.2 顺序图
 
-##### DDD 的角色继承
+服务对每个候选父角色向上查找，若能回到子角色则立即抛出 409。全部通过才替换实体的直接父集合。
 
-[DddRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/role/DddRoleHierarchyService.java) 把子角色、请求编号与候选角色交给 RoleHierarchy.replaceParents。继承图校验后产生变更，仓储保存父边。
+[![Structured 角色继承顺序图](design/sequence-role-hierarchy-write-structured.png)](design/sequence-role-hierarchy-write-structured.svg)
+
+##### 9.3.2.2 DDD
+
+###### 9.3.2.2.1 类图
+
+[DddRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/role/DddRoleHierarchyService.java) · `RoleHierarchy` 持有角色与父边快照。`RoleRepository` 接收 `ParentChange`，适配器负责转换成持久化关联。
 
 [![DDD 角色继承类图](design/class-ddd-role-hierarchy.png)](design/class-ddd-role-hierarchy.svg)
 
-[![DDD 角色继承差异顺序图](design/sequence-role-hierarchy-write-ddd.png)](design/sequence-role-hierarchy-write-ddd.svg)
+###### 9.3.2.2.2 顺序图
 
-##### FullPower 的角色继承
+服务准备快照和候选。`RoleHierarchy.replaceParents` 逐项检查可达性，成功后返回变更值。服务保存并重读继承关系。
 
-[FullPowerRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/role/FullPowerRoleHierarchyService.java) 调用角色实例的 inheritFrom。角色通过 RoleCatalog 取得候选和当前父图，检查资格与环，修改自身父集合。应用层保存 parentChange。
+[![DDD 角色继承顺序图](design/sequence-role-hierarchy-write-ddd.png)](design/sequence-role-hierarchy-write-ddd.svg)
 
-[![FullPower 角色继承类图](design/class-fullpower-role-hierarchy.png)](design/class-fullpower-role-hierarchy.svg)
+##### 9.3.2.3 Functional
 
-[![FullPower 角色继承差异顺序图](design/sequence-role-hierarchy-write-fullpower.png)](design/sequence-role-hierarchy-write-fullpower.svg)
+###### 9.3.2.3.1 类图
 
-##### Functional 的角色继承
-
-[FunctionalRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/functional/role/FunctionalRoleHierarchyService.java) 通过外壳装载父边，纯函数 RoleInheritance.wouldCycle 只依据编号图和候选集合判断。拒绝时外壳停止写入。
+[FunctionalRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/functional/role/FunctionalRoleHierarchyService.java) · `FunctionalRoleGraph` 读取父边投影，`RoleInheritance` 只保留编号关系。核心无需实体或仓储。
 
 [![Functional 角色继承类图](design/class-functional-role-hierarchy.png)](design/class-functional-role-hierarchy.svg)
 
-[![Functional 角色继承差异顺序图](design/sequence-role-hierarchy-write-functional.png)](design/sequence-role-hierarchy-write-functional.svg)
+###### 9.3.2.3.2 顺序图
+
+`wouldCycle` 一次接收全部候选父编号，计算可达集合是否包含子编号。服务根据布尔结果拒绝请求或写入托管实体。
+
+[![Functional 角色继承顺序图](design/sequence-role-hierarchy-write-functional.png)](design/sequence-role-hierarchy-write-functional.svg)
+
+##### 9.3.2.4 FullPower
+
+###### 9.3.2.4.1 类图
+
+[FullPowerRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/role/FullPowerRoleHierarchyService.java) · `Role` 接收操作者、可信根和窄接口 `RoleCatalog`。`findForInheritance` 加载可修改父边的子角色实例。
+
+[![FullPower 角色继承类图](design/class-fullpower-role-hierarchy.png)](design/class-fullpower-role-hierarchy.svg)
+
+###### 9.3.2.4.2 顺序图
+
+子角色在 `inheritFrom` 内核对可信根、加载候选和当前图。逐个调用 `reaches`，没有环才替换自身父编号。服务取得 `parentChange()` 并保存。
+
+[![FullPower 角色继承顺序图](design/sequence-role-hierarchy-write-fullpower.png)](design/sequence-role-hierarchy-write-fullpower.svg)
 
 核对 [R41 继承 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java)与 [R42 约束回归](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)。父边变更还需满足授权约束与最后维护者保护。
 
@@ -496,134 +621,83 @@ Structured 直接从 JPA 管理的角色集合读取配置。DDD 将关系和角
 | 迪米特 | User.changeRoles 委派给 canAssign、canRemove，角色自己判断 permitsDelegation | 调用者无需遍历角色内部结构。跨对象事实仍要在同一事务取得 |
 | 合成复用 | Functional 外壳组合 RoleAssignments 的值计算，满血服务组合 FullPowerWrite | 避免用共同业务基类耦合四套实现。同一规则修改后仍需逐套核对 |
 
-### 9.5 其他模块的类图与差异
+### 9.5 接口索引
 
-图中仅比较会改变决策次序、遍历方式或失败位置的调用。相同先后顺序的认证、读取、保存与返回不分别作图。下方按需打开类图，模块命名不同本身不构成时序差异。
+<details>
+<summary>展开 56 个 HTTP 操作的用例方法与选图依据</summary>
 
-| 模块 | Structured 类图 | DDD 类图 |
+| HTTP 操作 | 用例方法 | 差异图或省略原因 |
 | --- | --- | --- |
-| 身份与准入 | [SVG](design/class-structured-identity.svg) · [PNG](design/class-structured-identity.png) | [SVG](design/class-ddd-identity.svg) · [PNG](design/class-ddd-identity.png) |
-| 人员与部门读取 | [SVG](design/class-structured-query.svg) · [PNG](design/class-structured-query.png) | [SVG](design/class-ddd-query.svg) · [PNG](design/class-ddd-query.png) |
-| 共享角色及直接权限 | [SVG](design/class-structured-role.svg) · [PNG](design/class-structured-role.png) | [SVG](design/class-ddd-role.svg) · [PNG](design/class-ddd-role.png) |
-| 权限树及API映射 | [SVG](design/class-structured-resource.svg) · [PNG](design/class-structured-resource.png) | [SVG](design/class-ddd-resource.svg) · [PNG](design/class-ddd-resource.png) |
-| 部门维护 | [SVG](design/class-structured-department.svg) · [PNG](design/class-structured-department.png) | [SVG](design/class-ddd-department.svg) · [PNG](design/class-ddd-department.png) |
-| 部门可用角色配置 | [SVG](design/class-structured-department-role-policy.svg) · [PNG](design/class-structured-department-role-policy.png) | [SVG](design/class-ddd-department-role-policy.svg) · [PNG](design/class-ddd-department-role-policy.png) |
-| 公司总览 | [SVG](design/class-structured-overview.svg) · [PNG](design/class-structured-overview.png) | [SVG](design/class-ddd-overview.svg) · [PNG](design/class-ddd-overview.png) |
-| 最小鉴权日志查询 | [SVG](design/class-structured-audit.svg) · [PNG](design/class-structured-audit.png) | [SVG](design/class-ddd-audit.svg) · [PNG](design/class-ddd-audit.png) |
-| 新项目组织账号导入 | [SVG](design/class-structured-importing.svg) · [PNG](design/class-structured-importing.png) | [SVG](design/class-ddd-importing.svg) · [PNG](design/class-ddd-importing.png) |
-| 首次批量授权 | [SVG](design/class-structured-bootstrap.svg) · [PNG](design/class-structured-bootstrap.png) | [SVG](design/class-ddd-bootstrap.svg) · [PNG](design/class-ddd-bootstrap.png) |
-| 完整维护者保护 | [SVG](design/class-structured-maintenance.svg) · [PNG](design/class-structured-maintenance.png) | [SVG](design/class-ddd-maintenance.svg) · [PNG](design/class-ddd-maintenance.png) |
-| API资源启停 | [SVG](design/class-structured-api-resource.svg) · [PNG](design/class-structured-api-resource.png) | [SVG](design/class-ddd-api-resource.svg) · [PNG](design/class-ddd-api-resource.png) |
-| 应用目录与生命周期 | [SVG](design/class-structured-systems.svg) · [PNG](design/class-structured-systems.png) | [SVG](design/class-ddd-systems.svg) · [PNG](design/class-ddd-systems.png) |
-| 逐请求有效授权 | [SVG](design/class-structured-authorization.svg) · [PNG](design/class-structured-authorization.png) | [SVG](design/class-ddd-authorization.svg) · [PNG](design/class-ddd-authorization.png) |
-| 实际API与共同根门禁 | [SVG](design/class-structured-management-access.svg) · [PNG](design/class-structured-management-access.png) | [SVG](design/class-ddd-management-access.svg) · [PNG](design/class-ddd-management-access.png) |
-| 应用配置 | [SVG](design/class-structured-onboarding.svg) · [PNG](design/class-structured-onboarding.png) | [SVG](design/class-ddd-onboarding.svg) · [PNG](design/class-ddd-onboarding.png) |
-| RBAC2 授权约束 | [SVG](design/class-structured-role-constraints.svg) · [PNG](design/class-structured-role-constraints.png) | [SVG](design/class-ddd-role-constraints.svg) · [PNG](design/class-ddd-role-constraints.png) |
-| 外部应用身份 | [SVG](design/class-structured-application-identity.svg) · [PNG](design/class-structured-application-identity.png) | [SVG](design/class-ddd-application-identity.svg) · [PNG](design/class-ddd-application-identity.png) |
+| `POST /api/auth/login` | `AuthenticationUseCase.login` | 凭据验证、登录资格校验和签发顺序相同 |
+| `POST /api/auth/logout` | `AuthenticationUseCase.logout` | 共同撤销当前令牌 |
+| `GET /api/me` | `AuthenticationUseCase.me` | 共用准入流程，响应式读取另见第 3.4 节 |
+| `GET /api/me/workbench` | `AuthenticationUseCase.workbench` | 共用工作台投影和历史查询 |
+| `GET /api/me/permissions` | `AuthenticationUseCase.myPermissions` | 共用按应用分组和来源去重的查询流程 |
+| `GET /api/departments/tree` | `UserQueryUseCase.tree` | 共用根节点与子树投影顺序 |
+| `GET /api/users` | `UserQueryUseCase.list` | 复用筛选、计数及分页 |
+| `POST /api/users` | `UserManagementUseCase.create` | 相同校验与保存次序，仅构造对象不同 |
+| `GET /api/users/{id}/roles` | `UserManagementUseCase.roles` | 仅角色读取和锁定标记投影 |
+| `GET /api/users/{id}/permissions` | `UserQueryUseCase.effectivePermissions` | 复用本人权限投影，增加目标读取鉴权 |
+| `PUT /api/users/{id}/roles` | `UserManagementUseCase.replaceRoles` | [人员角色整体替换](#931-人员角色整体替换) |
+| `GET /api/users/{id}/assignable-roles` | `UserManagementUseCase.assignableRoles` | 均先过滤再分页 |
+| `PATCH /api/users/{id}/status` | `UserManagementUseCase.disable` | 相同保护和停用顺序 |
+| `PUT /api/users/{id}/department` | `UserManagementUseCase.move` | 调动核查两个部门范围，人员状态写回已在 9.3.1 对照 |
+| `GET /api/roles` | `RoleUseCase.list` | 共用筛选、计数及分页 |
+| `POST /api/roles` | `RoleUseCase.create` | 差异仅在对象构造 |
+| `PATCH /api/roles/{id}` | `RoleUseCase.patch` | 差异仅在对象更新方式 |
+| `GET /api/roles/{id}/permissions` | `RoleUseCase.selected` | 共同集合读取，不画 |
+| `PUT /api/roles/{id}/permissions` | `RoleUseCase.replacePermissions` | 相同的选权与替换顺序 |
+| `GET /api/roles/{id}/parents` | `RoleHierarchyUseCase.parents` | 读取直接父边与祖先，不执行防环写入 |
+| `PUT /api/roles/{id}/parents` | `RoleHierarchyUseCase.replaceParents` | [整体替换父角色并防环](#932-整体替换父角色并防环) |
+| `GET /api/systems` | `ResourceUseCase.systems` | 共同目录读取，不画 |
+| `GET /api/permissions/tree` | `ResourceUseCase.tree` | 共同只读投影，不画 |
+| `GET /api/api-resources` | `ResourceUseCase.apis` | 分页读仅查询边界不同 |
+| `PATCH /api/permissions/{id}` | `ResourceUseCase.patchPermission` | 父级校验和保存次序一致 |
+| `PATCH /api/api-resources/{id}` | `ResourceUseCase.patchApi` | 仅切换状态，写入对象不同 |
+| `GET /api/permissions/{id}/apis` | `ResourceUseCase.mapping` | 共同集合读取，不画 |
+| `PUT /api/permissions/{id}/apis` | `ResourceUseCase.replaceMapping` | 同应用校验及完整替换顺序一致 |
+| `GET /api/authorization-logs` | `AuditLogUseCase.list` | 复用审计查询网关和游标分页 |
+| `GET /api/authorization-logs/{id}` | `AuditLogUseCase.detail` | 共用审计详情查询网关 |
+| `GET /api/departments` | `DepartmentUseCase.list` | 复用组织树投影 |
+| `POST /api/departments` | `DepartmentUseCase.create` | 父子类型、重名校验和保存顺序一致 |
+| `PATCH /api/departments/{id}` | `DepartmentUseCase.rename` | 按补丁字段分派后复用部门写入 |
+| `DELETE /api/departments/{id}` | `DepartmentUseCase.delete` | 先查引用再逻辑删除，仅查询边界不同 |
+| `GET /api/overview` | `OverviewUseCase.overview` | 同一组织投影，区别在统计装配 |
+| `POST /auth/login` | `ApplicationIdentityUseCase.login` | 凭据、应用准入及签发顺序相同 |
+| `GET /auth/me` | `ApplicationIdentityUseCase.current` | 复用本应用投影，响应式读取见第 3.4 节 |
+| `GET /auth/permissions/{permission}` | `ApplicationIdentityUseCase.allowed` | 复用短码集合后判断成员资格 |
+| `GET /auth/users/{userId}` | `ApplicationIdentityUseCase.user` | 共用准入与最小人员投影 |
+| `POST /auth/logout` | `ApplicationIdentityUseCase.logout` | 共用应用令牌撤销流程 |
+| `GET /auth/departments` | `ApplicationIdentityUseCase.departments` | 共用部门投影与计数 |
+| `GET /auth/departments/{departmentId}/users` | `ApplicationIdentityUseCase.departmentUsers` | 共用直属人员分页网关 |
+| `GET /auth/api-permissions` | `ApplicationIdentityUseCase.apiPermissions` | 复用当前应用投影，仅筛选位置不同 |
+| `GET /auth/api-permissions/{operationId}` | `ApplicationIdentityUseCase.apiAllowed` | 相同登记短码与操作目录分支 |
+| `POST /api/systems` | `ResourceUseCase.createSystem` | 仅登记停用目录，未执行启用流程 |
+| `PATCH /api/systems/{id}` | `ResourceUseCase.patchSystem` | 均先检查启用条件再写状态 |
+| `DELETE /api/systems/{id}` | `ResourceUseCase.removeSystem` | 均先核对引用再移除 |
+| `GET /api/systems/page` | `ResourceUseCase.searchSystems` | 分页读仅查询边界不同 |
+| `GET /api/systems/{id}/onboarding` | `OnboardingUseCase.snapshot` | 共用指纹算法，仅装载方式不同 |
+| `POST /api/systems/{id}/onboarding/import` | `OnboardingUseCase.preview` | 共用 OpenAPI 解析器 |
+| `POST /api/systems/{id}/onboarding/check` | `OnboardingUseCase.check` | 校验与诊断均不写入 |
+| `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.save` | 校验、保存与发布次序一致 |
+| `GET /api/role-constraints` | `RoleConstraintUseCase.list` | 共用分页与类型目录 |
+| `POST /api/role-constraints` | `RoleConstraintUseCase.save` | 规则与快照协作见 9.2.2.5，新增和替换复用校验 |
+| `PUT /api/role-constraints/{id}` | `RoleConstraintUseCase.save` | 规则与快照协作见 9.2.2.5，新增和替换复用校验 |
+| `DELETE /api/role-constraints/{id}` | `RoleConstraintUseCase.remove` | 删除规则不执行新增或替换时的约束重验 |
 
-##### 人员调动的双范围与归属（user-transfer）
-
-[StructuredUserManagementService.move](../backend/src/main/java/com/municipal/rbaccore/service/structured/user/StructuredUserManagementService.java) 逐个核对角色在调动前后的适用性并移除失效关联。
-
-[![Structured 人员调动的双范围与归属差异顺序图](design/sequence-user-transfer-structured.png)](design/sequence-user-transfer-structured.svg)
-
-[DddUserManagementService.move](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/user/DddUserManagementService.java) 人员一次产生新部门及保留角色集合。
-
-[![DDD 人员调动的双范围与归属差异顺序图](design/sequence-user-transfer-ddd.png)](design/sequence-user-transfer-ddd.svg)
-
-##### 校验当前授权约束（role-constraints-validation）
-
-入口为角色页搜索栏上方的[授权约束](frontend-design.md#授权约束)。规则修改与关系修改都可能触发校验。四套实现都会检查规则是否为空，存在规则时都要读取父边。图中省略这些共同步骤。下面用两张图比较成员关系的构造时机和主体遍历的位置。
-
-[FullPower](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/role/FullPowerConstraintValidator.java) 与 DDD 同样提前构造成员关系，随后由规则实例执行 `requireSatisfiedBy`。这段取数流程共用文字说明。[Functional](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintValidator.java) 在外壳读取关系并绑定判定函数，再把规则、父图和两类成员映射交给 [ConstraintRules.firstViolation](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ConstraintRules.java)。核心返回首个冲突，外壳翻译为业务错误。
-
-[StructuredConstraintValidator.validateCurrent](../backend/src/main/java/com/municipal/rbaccore/service/structured/constraint/StructuredConstraintValidator.java) 首次遇到一种关系时建立成员表，服务逐个主体调用规则处理器。
-
-[![Structured 校验当前授权约束差异顺序图](design/sequence-role-constraints-validation-structured.png)](design/sequence-role-constraints-validation-structured.svg)
-
-[DddConstraintValidator.validateCurrent](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/role/DddConstraintValidator.java) 在规则循环前一次构造所需闭包，成员对象返回首个违规主体。
-
-[![DDD 校验当前授权约束差异顺序图](design/sequence-role-constraints-validation-ddd.png)](design/sequence-role-constraints-validation-ddd.svg)
-
-### 9.6 接口索引
-
-以下按 56 项 HTTP 操作列出用例方法。人员授权和角色继承对照四种实现，人员调动和约束检查仅画 Structured 与 DDD 中可以直接比较的算法差异。其他入口写出检查重点或省略原因。
-
-<!-- GENERATED: backend-coverage -->
-| HTTP操作 | 用例方法 | 差异图或省略理由 | 核对结论 |
-| --- | --- | --- | --- |
-| `POST /api/auth/login` | `AuthenticationUseCase.login` | 凭据验证、登录资格校验和签发顺序相同 | 各实现独立校验账号和管理准入；JWT签发共用。 |
-| `POST /api/auth/logout` | `AuthenticationUseCase.logout` | 共同流程，不画 | 两套均调用IdentityTokenStore.revoke；幂等管理退出完全相同。 |
-| `GET /api/me` | `AuthenticationUseCase.me` | 共用准入流程，响应式读取另见第 3.4 节 | 账号与授权按当前数据判断。普通 MVC 查询使用相同的本人响应契约。 |
-| `GET /api/me/workbench` | `AuthenticationUseCase.workbench` | 共用工作台投影和历史查询 | 沿当前有效角色来源取权限编号，按本人查询登录入口与最近记录。两策略共享批量读取投影。 |
-| `GET /api/me/permissions` | `AuthenticationUseCase.myPermissions` | 共用按应用分组和来源去重的查询流程 | 检查当前本人登录资格，随后按应用组织直接有效权限、关联应用与已授角色。 |
-| `GET /api/departments/tree` | `UserQueryUseCase.tree` | 共用根节点与子树投影顺序 | 两策略按可信组织根投影完整目录；标记依当前操作者管理范围和实际API。 |
-| `GET /api/users` | `UserQueryUseCase.list` | 复用筛选、计数及分页 | 按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable；初始化来源管理员在数据库分页前置顶。 |
-| `POST /api/users` | `UserManagementUseCase.create` | 相同校验与保存次序，仅构造对象不同 | 锁后校验实际写权限、部门范围与标识唯一性，口令仅哈希；两策略分别构造实体与领域用户。 |
-| `GET /api/users/{id}/roles` | `UserManagementUseCase.roles` | 仅角色读取和锁定标记投影 | 获准读取全组织人员当前角色；lockedRoleIds保留各自的目标保护和授予资格判断。 |
-| `GET /api/users/{id}/permissions` | `UserQueryUseCase.effectivePermissions` | 复用本人权限投影，增加目标读取鉴权 | 具独立详情读取能力时可查询全组织员工，按应用返回并集与独立状态。 |
-| `PUT /api/users/{id}/roles` | `UserManagementUseCase.replaceRoles` | [人员角色整体替换](#人员角色整体替换personnel) | 只检查新增/删除角色，保留无权改变的现有项。 |
-| `GET /api/users/{id}/assignable-roles` | `UserManagementUseCase.assignableRoles` | 均先过滤再分页 | 完整权限子集、有效级别、自定义资格及范围均在分页前过滤。 |
-| `PATCH /api/users/{id}/status` | `UserManagementUseCase.disable` | 相同保护和停用顺序 | 目标保护后实体修改与领域行为不同，原JWT停用即时拒绝相同。 |
-| `PUT /api/users/{id}/department` | `UserManagementUseCase.move` | [人员调动的双范围与归属](#人员调动的双范围与归属user-transfer) | 原部门和目标部门的双范围及不可变归属修改。 |
-| `GET /api/roles` | `RoleUseCase.list` | 共用筛选、计数及分页 | 全组织角色可按目标部门的可用与未配置关系分别筛选，在数据库计数。 |
-| `POST /api/roles` | `RoleUseCase.create` | 差异仅在对象构造 | 空权限角色构造及唯一约束翻译边界。 |
-| `PATCH /api/roles/{id}` | `RoleUseCase.patch` | 差异仅在对象更新方式 | 字段原地拷贝对领域Role.revise。 |
-| `GET /api/roles/{id}/permissions` | `RoleUseCase.selected` | 共同集合读取，不画 | 实际API读取权核实后查询指定角色的已选完整集合。仓储差异见角色类图。 |
-| `PUT /api/roles/{id}/permissions` | `RoleUseCase.replacePermissions` | 相同的选权与替换顺序 | 直接权限完整集合替换，不按API子集误判。 |
-| `GET /api/roles/{id}/parents` | `RoleHierarchyUseCase.parents` | 读取直接父边与祖先，不执行防环写入 | 独立实际读取权，返回直接父角色和去重的配置祖先，保留停用项。 |
-| `PUT /api/roles/{id}/parents` | `RoleHierarchyUseCase.replaceParents` | [整体替换父角色并防环](#整体替换父角色并防环role-hierarchy-write) | 可信根有效五级在锁后读图并拒绝环。失败保留原边与最后维护者。 |
-| `GET /api/systems` | `ResourceUseCase.systems` | 共同目录读取，不画 | 均按已登记应用及状态读取；ApplicationSystemJpaRepository对领域ApplicationSystemRepository，静态边界见systems类图。 |
-| `GET /api/permissions/tree` | `ResourceUseCase.tree` | 共同只读投影，不画 | 按系统读取并转换权限树；PermissionJpaRepository对领域PermissionRepository，静态边界见resource类图。 |
-| `GET /api/api-resources` | `ResourceUseCase.apis` | 分页读仅查询边界不同 | ApiResourceJpaRepository.count/findAll 对 ApiResourceRepository.search(Apis)；同一范围先筛后分页模式。 |
-| `PATCH /api/permissions/{id}` | `ResourceUseCase.patchPermission` | 父级校验和保存次序一致 | 父级显式null、类型及循环/同系统不变量。 |
-| `PATCH /api/api-resources/{id}` | `ResourceUseCase.patchApi` | 仅切换状态，写入对象不同 | API启停的实体状态对不可变领域值。 |
-| `GET /api/permissions/{id}/apis` | `ResourceUseCase.mapping` | 共同集合读取，不画 | 读取完整映射、包含停用项并排序；不重复画与getRolePermissions相同的关联读取模式。 |
-| `PUT /api/permissions/{id}/apis` | `ResourceUseCase.replaceMapping` | 同应用校验及完整替换顺序一致 | 结构化服务维护关联差集，DDD 由权限对象校验完整请求并生成新映射。 |
-| `GET /api/authorization-logs` | `AuditLogUseCase.list` | 核验可信根 / 按有效路由鉴权 | 日志准入复用；两套都调用同一AuditQueryGateway，游标/快照/脱敏流程相同，不画双份。 |
-| `GET /api/authorization-logs/{id}` | `AuditLogUseCase.detail` | 共用审计详情查询网关 | 按可信根和详情路由鉴权。初始日志菜单已包含详情读取。 |
-| `GET /api/departments` | `DepartmentUseCase.list` | 复用组织树投影 | 与人员部门树采用相同全组织投影，管理操作标记继续单独计算。 |
-| `POST /api/departments` | `DepartmentUseCase.create` | 父子类型、重名校验和保存顺序一致 | 合法父子类型、同父重名及构造。 |
-| `PATCH /api/departments/{id}` | `DepartmentUseCase.rename` | 按补丁字段分派后复用部门写入 | 同一路由按补丁字段分派改名或配置，配置由两套 DepartmentRoleUseCase 实现。 |
-| `DELETE /api/departments/{id}` | `DepartmentUseCase.delete` | 先查引用再逻辑删除，仅查询边界不同 | 可信根和空节点保护后软删除。 |
-| `GET /api/overview` | `OverviewUseCase.overview` | 同一组织投影，区别在统计装配 | 同一全组织快照聚合人数和直接下级分布；两策略投影边界不同。 |
-| `POST /auth/login` | `ApplicationIdentityUseCase.login` | 凭据、应用准入及签发顺序相同 | 各实现均核验本应用授权后签发受众隔离的令牌。 |
-| `GET /auth/me` | `ApplicationIdentityUseCase.current` | 复用本应用投影，响应式读取见第 3.4 节 | 逐请求重算本应用角色/短码/API事实。 |
-| `GET /auth/permissions/{permission}` | `ApplicationIdentityUseCase.allowed` | 复用短码集合后判断成员资格 | current后contains(code)完全相同，不增加重复顺序图。 |
-| `GET /auth/users/{userId}` | `ApplicationIdentityUseCase.user` | 共用准入与最小人员投影 | 实际查人API映射门禁复用投影；按ID读取与最小3字段响应相同，JPA/领域仓储边界见类图。 |
-| `POST /auth/logout` | `ApplicationIdentityUseCase.logout` | 共同流程，不画 | 受众核对及当前会话撤销完全相同，不绘制两张JWT退出图。 |
-| `GET /auth/departments` | `ApplicationIdentityUseCase.departments` | 共用部门投影与计数 | 实际API门禁复用身份投影；可信组织根读取依赖见身份类图，目录投影和计数分页共用IdentityDirectoryGateway。 |
-| `GET /auth/departments/{departmentId}/users` | `ApplicationIdentityUseCase.departmentUsers` | 共用直属人员分页网关 | 实际API门禁复用身份投影；指定有效部门的直属人员查询与五字段投影共用IdentityDirectoryGateway。 |
-| `GET /auth/api-permissions` | `ApplicationIdentityUseCase.apiPermissions` | 复用当前应用投影，仅筛选位置不同 | 复用当前受众的有效投影。Structured 筛选短码，DDD 由 ApplicationAuthorities 取交集。 |
-| `GET /auth/api-permissions/{operationId}` | `ApplicationIdentityUseCase.apiAllowed` | 相同登记短码与操作目录分支 | 先判断登记短码，其他操作由当前应用目录按角色条件和实际映射判断。 |
-| `POST /api/systems` | `ResourceUseCase.createSystem` | 仅登记停用目录，未执行启用流程 | 新应用初始停用，接入状态为 PENDING。 |
-| `PATCH /api/systems/{id}` | `ResourceUseCase.patchSystem` | 均先检查启用条件再写状态 | Structured以事务脚本校验保存的配置后更新实体；DDD以配置聚合生成启用态并保存领域值。 |
-| `DELETE /api/systems/{id}` | `ResourceUseCase.removeSystem` | 均先核对引用再移除 | 存在不允许移除的引用时保留原状态。 |
-| `GET /api/systems/page` | `ResourceUseCase.searchSystems` | 分页读仅查询边界不同 | 同快照筛选分页的技术/领域边界，复用分页模式。 |
-| `GET /api/systems/{id}/onboarding` | `OnboardingUseCase.snapshot` | 共用指纹算法，仅装载方式不同 | Structured从JPA读取配置，DDD从领域仓储读取聚合。指纹算法共用。 |
-| `POST /api/systems/{id}/onboarding/import` | `OnboardingUseCase.preview` | 共用 OpenAPI 解析器 | 两策略各自读取应用事实，OpenAPI解析为共用技术。 |
-| `POST /api/systems/{id}/onboarding/check` | `OnboardingUseCase.check` | 校验与诊断均不写入 | 仅校验及可选诊断，不执行发布写回。 |
-| `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.save` | 校验、保存与发布次序一致 | Structured校验后差量写入JPA。DDD经configure产生新领域值并交领域仓储保存。兼容的complete进入同一写流程。 |
-| `GET /api/role-constraints` | `RoleConstraintUseCase.list` | 共用分页与类型目录 | 分页、输入、授权及类型目录相同，规则模型差异见类图 |
-| `POST /api/role-constraints` | `RoleConstraintUseCase.save` | [校验当前授权约束](#校验当前授权约束role-constraints-validation) | 共同锁内保存，结构化投影和领域规则差异 |
-| `PUT /api/role-constraints/{id}` | `RoleConstraintUseCase.save` | [校验当前授权约束](#校验当前授权约束role-constraints-validation) | 同一规则替换后校验完整配置 |
-| `DELETE /api/role-constraints/{id}` | `RoleConstraintUseCase.remove` | 删除规则不执行新增或替换时的约束重验 | 锁内重新鉴权，确认规则存在后删除。保留已有人员角色、角色权限和继承边。 |
-<!-- END: backend-coverage -->
+</details>
 
 离线导入与首次授权都要先检查来源及回执，再决定是否写入。导入用例 `ImportUseCase.importDirectory` 和授权用例 `AuthorizationBootstrapUseCase.preview/initialize` 的流程相同，见[初始化与重跑](initialization.md)。
 
-### 9.7 图件维护
+### 9.6 图件维护
 
-`docs/design` 保存正文引用的 SVG 和 PNG。四套实现共用一张概念图。类图聚焦服务和依赖。顺序图的自调用短执行条覆盖父条的一半，未捕获异常直接回复调用方。修改图件时先核对实际 Java 方法和分支，更新[模块与接口数据](design/ddd-diagrams.json)，安装 Node 与 sharp 后执行以下命令。若 sharp 不在默认目录，设置 `UML_SHARP_MODULE` 指向它的安装目录。
+在仓库根目录用 Node.js 执行以下命令。生成器使用 `sharp`，可通过 `UML_SHARP_MODULE` 指定本地安装位置。`docs/design` 只保留正文引用的同源 SVG 和 PNG。
 
 ```sh
 node scripts/build-architecture-design.mjs
 node scripts/build-concept-design.mjs
-node scripts/build-ddd-design.mjs
-node scripts/build-structured-design.mjs
-node scripts/build-functional-design.mjs
-node scripts/build-fullpower-design.mjs
 node scripts/build-authorization-design.mjs
+node scripts/build-sequence-design.mjs
 ```
 
-生成后打开 PNG 核对文字、箭头和控制片段。若两侧仅命名或参数不同，同时删除该组的定义、两种格式和正文引用。
+先按源码核实参与者、调用顺序和异常边界。生成后打开 PNG 检查框线、关联端、执行条和控制片段。自调用短条覆盖父条的一半。若一组图只剩名称和参数差异，删除该组定义、产物和正文引用，更新接口索引。

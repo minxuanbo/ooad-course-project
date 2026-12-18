@@ -1,102 +1,143 @@
 import { createRequire } from 'node:module'
-import { dirname, resolve } from 'node:path'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
-// 文档绘图工具，不由产品或测试启动入口加载；SVG与PNG始终同源生成。
 const require = createRequire(import.meta.url)
-const sharp = require(
-  process.env.UML_SHARP_MODULE || resolve(dirname(process.execPath), '../node_modules/sharp'),
-)
-const ink = '#223046'
-const blue = '#245a93'
-export const esc = (value) =>
-  String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-const widthUnits = (value) =>
-  [...String(value)].reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 1 : 0.59), 0)
-export function text(x, y, value, size = 18, anchor = 'start', width = Infinity) {
-  const fitted = Math.min(size, width / Math.max(1, widthUnits(value)))
-  if (fitted < 10) throw Error(`文字过长，须拆图而非裁切：${value}`)
-  return `<text x="${x}" y="${y}" font-size="${fitted}" text-anchor="${anchor}" fill="${ink}">${esc(value)}</text>`
+const sharp = require(process.env.UML_SHARP_MODULE || 'sharp')
+export const strategies = ['Structured', 'DDD', 'Functional', 'FullPower']
+export const javaName = name => name === 'DDD' ? 'Ddd' : name
+export const source = pkg => readFileSync(resolve('backend/src/main/java/com/municipal/rbaccore',
+  pkg.replaceAll('.', '/') + '.java'), 'utf8')
+
+const ink = '#152033'
+const line = '#566070'
+const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+export const measure = s => [...s].reduce((w, ch) => w + (ch.charCodeAt(0) > 255 ? 1 : 0.57), 0)
+
+export function text(x, y, s, size = 17, align = 'start', color = ink, weight = 400, limit = Infinity) {
+  const fontSize = Math.min(size, limit / measure(s))
+  if (fontSize < 13) throw Error('放宽画布或缩短签名 ' + s)
+  return `<text x="${x}" y="${y}" font-size="${fontSize}" font-weight="${weight}" text-anchor="${align}" fill="${color}">${escape(s)}</text>`
 }
-export function svg(width, height, title, subtitle, body) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>
-  <marker id="open" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto"><path d="M1,1 L11,6 L1,11" fill="none" stroke="${ink}" stroke-width="1.5"/></marker>
-  <marker id="triangle" markerWidth="14" markerHeight="14" refX="13" refY="7" orient="auto"><path d="M1,1 L13,7 L1,13 Z" fill="white" stroke="${blue}" stroke-width="1.4"/></marker>
-  <marker id="filled" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto"><path d="M1,1 L11,6 L1,11 Z" fill="${ink}"/></marker></defs>
-  <rect width="100%" height="100%" fill="white"/><g font-family="Microsoft YaHei,Noto Sans CJK SC,Arial,sans-serif">${text(28, 38, title, 26)}${text(28, 70, subtitle, 16, 'start', width - 56)}${body}</g></svg>`
+
+export function rect(x, y, w, h, fill = 'white', stroke = line, r = 0) {
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>`
 }
-export function box(b) {
-  const fields = b.fields?.length ? b.fields : ['—']
-  const methods = b.methods?.length ? b.methods : ['—']
-  const split = b.y + 68 + fields.length * 28
-  if (split + methods.length * 28 + 16 > b.y + b.h) throw Error(`类框高度不足：${b.id}`)
-  return `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="2" fill="${b.center ? '#eef5ff' : 'white'}" stroke="${b.center ? blue : ink}" stroke-width="${b.center ? 2.5 : 1.5}"/>
-  <path d="M${b.x},${b.y + 48}H${b.x + b.w} M${b.x},${split}H${b.x + b.w}" stroke="${ink}"/>
-  ${text(b.x + b.w / 2, b.y + 32, b.title, 23, 'middle', b.w - 30)}
-  ${fields.map((v, i) => text(b.x + 13, b.y + 76 + i * 28, v, 18, 'start', b.w - 26)).join('')}
-  ${methods.map((method, i) => {
-    const suffix = ' {static}'
-    const isStatic = method.endsWith(suffix)
-    const label = text(b.x + 13, split + 26 + i * 28, isStatic ? method.slice(0, -suffix.length) : method,
-      18, 'start', b.w - 26)
-    return isStatic ? label.replace('<text ', '<text text-decoration="underline" ') : label
-  }).join('')}`
+
+export function path(points, end = '', dashed = false, color = line) {
+  return `<polyline points="${points.join(' ')}" fill="none" stroke="${color}" stroke-width="1.8"` +
+    (dashed ? ' stroke-dasharray="8 6"' : '') + (end ? ' marker-end="url(#' + end + ')"' : '') + '/>'
 }
-export function assertGeometry(boxes, edges) {
-  for (let i = 0; i < boxes.length; i++)
+
+const markers = Object.entries({ open: line, triangle: line, filled: line, exception: '#c12a35' })
+  .map(([id, color]) => {
+    const closed = id === 'triangle' || id === 'filled'
+    const fill = id === 'triangle' ? 'white' : closed ? color : 'none'
+    return `<marker id="${id}" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="18" refX="16" refY="9" orient="auto"><path d="M1 2L16 9L1 16${closed ? 'Z' : ''}" stroke="${color}" stroke-width="1.8" fill="${fill}"/></marker>`
+  }).join('')
+
+export async function save(id, width, height, title, subtitle, body) {
+  const file = resolve('docs/design', id)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+<title>${escape(title)}</title><desc>${escape(subtitle)}</desc><defs>${markers}</defs>
+<rect width="100%" height="100%" fill="white"/>
+<g font-family="Segoe UI,Microsoft YaHei,sans-serif">
+${text(36, 45, title, 30, 'start', ink, 700, width - 72)}
+${text(36, 76, subtitle, 17, 'start', '#465b78', 400, width - 72)}
+${body}</g></svg>\n`
+  writeFileSync(file + '.svg', svg)
+  await sharp(Buffer.from(svg)).png().toFile(file + '.png')
+}
+
+// 类图和包图都使用矩形边界交点，逐线段检查是否穿过第三个节点。
+function border(a, b) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const t = 0.5 / Math.max(Math.abs(dx) / a.w, Math.abs(dy) / a.h)
+  return [a.x + dx * t, a.y + dy * t]
+}
+
+function crosses([x, y], [u, v], box) {
+  let start = 0, end = 1
+  for (const [p, delta, half] of [[x - box.x, u - x, box.w / 2], [y - box.y, v - y, box.h / 2]]) {
+    if (delta === 0) {
+      if (Math.abs(p) > half) return false
+    } else {
+      const a = (-half - p) / delta, b = (half - p) / delta
+      start = Math.max(start, Math.min(a, b))
+      end = Math.min(end, Math.max(a, b))
+    }
+  }
+  return start <= end
+}
+
+export function connections(boxes, edges) {
+  for (const [i, a] of boxes.entries()) {
     for (const b of boxes.slice(i + 1)) {
-      const a = boxes[i]
-      if (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y)
-        throw Error(`框重叠：${a.id}/${b.id}`)
+      if (Math.abs(a.x - b.x) * 2 < a.w + b.w + 24 && Math.abs(a.y - b.y) * 2 < a.h + b.h + 24)
+        throw Error('框间距不足 ' + a.name + ' / ' + b.name)
     }
-  for (const e of edges)
-    for (let i = 1; i < e.points.length; i++) {
-      const [x1, y1] = e.points[i - 1],
-        [x2, y2] = e.points[i]
-      if (x1 !== x2 && y1 !== y2) throw Error(`连线须为直角或直线：${e.from}/${e.to}`)
-      for (const b of boxes.filter((v) => v.id !== e.from && v.id !== e.to)) {
-        const cross =
-          x1 === x2
-            ? x1 > b.x && x1 < b.x + b.w && Math.max(y1, y2) > b.y && Math.min(y1, y2) < b.y + b.h
-            : y1 > b.y && y1 < b.y + b.h && Math.max(x1, x2) > b.x && Math.min(x1, x2) < b.x + b.w
-        if (cross) throw Error(`连线${e.from}/${e.to}穿过${b.id}`)
-      }
+  }
+  return edges.map(([from, to, kind = 'open', role, count]) => {
+    const a = boxes.find(b => b.name === from), b = boxes.find(b => b.name === to)
+    if (!a || !b) throw Error(from + ' → ' + to)
+    const start = border(a, b), end = border(b, a)
+    for (const other of boxes) {
+      if (other !== a && other !== b && crosses(start, end, other))
+        throw Error(from + ' → ' + to + ' 穿过 ' + other.name)
     }
+    let link = path([start, end], kind, !role)
+    if (role) {
+      const [x, y] = end
+      const horizontal = Math.abs(x - b.x) > b.w / 2 - 1
+      const dx = Math.sign(a.x - b.x), dy = Math.sign(a.y - b.y)
+      const align = dx < 0 ? 'end' : 'start'
+      const offset = horizontal ? (dy > 0 ? -12 : 23) : dy * 24 + 6
+      const side = horizontal ? dx : dx > 0 ? -1 : 1
+      link += text(x + side * 13, y + offset, role, 16, horizontal ? align : side < 0 ? 'end' : 'start')
+      if (count) link += horizontal
+        ? text(x + dx * 13, y + (dy > 0 ? 31 : -10), count, 15, align)
+        : text(x - side * 15, y + offset, count, 15, side < 0 ? 'start' : 'end')
+    }
+    return link
+  }).join('\n')
 }
-export function edge(e) {
-  if (e.kind !== 'association' && e.role) throw Error('依赖或实现线上不能写文字')
-  const role = e.role ? text(e.role[0], e.role[1], e.role[2], e.role[3] ?? 17, e.role[4], e.role[5]) : ''
-  return `<polyline points="${e.points.map((p) => p.join(',')).join(' ')}" fill="none" stroke="${e.kind === 'realization' ? blue : ink}" stroke-width="1.7" ${['association', 'generalization'].includes(e.kind) ? '' : 'stroke-dasharray="8 5"'} marker-end="url(#${['realization', 'generalization'].includes(e.kind) ? 'triangle' : 'open'})"/>${role}`
+
+const palette = {
+  'Aggregate Root': ['#e5f1ff', '#2375e3'], 'Value Object': ['#e3f6f0', '#188566'],
+  'Domain Policy': ['#fff3d8', '#bd7912'], 'Domain Service': ['#efeaff', '#7453bf'],
+  'Read Model': ['#edf0f5', '#68778e'],
 }
-export async function output(directory, name, value) {
-  writeFileSync(resolve(directory, name + '.svg'), value, 'utf8')
-  await sharp(Buffer.from(value))
-    .png()
-    .toFile(resolve(directory, name + '.png'))
+
+// 成员前的 * 表示静态方法。类图默认只摘录当前用例涉及的成员。
+export function node(name, x, y, attrs = '', ops = '', type = '', w = 360) {
+  const fields = (attrs || '—').split('|'), methods = (ops || '—').split('|')
+  const head = type ? 65 : 50
+  const split = head + 20 + fields.length * 25
+  const h = split + 20 + methods.length * 25
+  const left = x - w / 2, top = y - h / 2
+  const [fill, accent] = palette[type] || ['#f6f7f9']
+  function rows(items, offset) {
+    return items.map((v, i) => {
+      const label = text(left + 19, top + offset + 27 + i * 25, v.replace(/^\*/, ''), 17,
+        'start', ink, 400, w - 34)
+      return v.startsWith('*') ? label.replace('<text ', '<text text-decoration="underline" ') : label
+    }).join('')
+  }
+  const body = rect(left, top, w, h, 'white', '#343c4a') +
+    rect(left, top, w, head, fill, '#343c4a') +
+    (accent ? rect(left, top, 5, h, accent, 'none') : '') +
+    (type ? text(x, top + 23, '«' + type + '»', 15, 'middle', '#405777') : '') +
+    text(x, top + head - 18, name, 19, 'middle', ink, 700, w - 24) +
+    path([[left, top + split], [left + w, top + split]]) + rows(fields, head) + rows(methods, split)
+  return { name, x, y, w, h, body }
 }
-export async function contactSheet(directory, names, target) {
-  const thumbWidth = 600,
-    thumbHeight = 420,
-    columns = 3
-  const tiles = []
-  for (let i = 0; i < names.length; i++)
-    tiles.push({
-      input: await sharp(resolve(directory, names[i] + '.png'))
-        .resize(thumbWidth, thumbHeight, { fit: 'contain', background: 'white' })
-        .png()
-        .toBuffer(),
-      left: (i % columns) * thumbWidth,
-      top: Math.floor(i / columns) * thumbHeight,
-    })
-  await sharp({
-    create: {
-      width: columns * thumbWidth,
-      height: Math.ceil(names.length / columns) * thumbHeight,
-      channels: 3,
-      background: '#e7ebf0',
-    },
-  })
-    .composite(tiles)
-    .png()
-    .toFile(target)
+
+export function diagram(id, width, height, title, subtitle, boxes, edges, backdrop = '') {
+  for (const b of boxes) {
+    if (b.x - b.w / 2 < 12 || b.y - b.h / 2 < 90 || b.x + b.w / 2 > width - 12 || b.y + b.h / 2 > height - 12)
+      throw Error('越界 ' + b.name)
+  }
+  return save(id, width, height, title, subtitle, backdrop +
+    boxes.map(b => b.body).join('\n') + connections(boxes, edges))
 }
