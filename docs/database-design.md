@@ -1,6 +1,6 @@
 # 数据库概念与关系设计
 
-业务依据为[需求](requirements.md)和[领域模型](domain-model.md)。核心ER表达六对象关系，首次建库结构包含角色级别、组织类型和删除墓碑，四套实现共用同一份业务表。
+业务依据为[需求](requirements.md)和[领域模型](backend-design.md#92-领域模型)。核心ER表达六对象关系，首次建库结构包含角色级别、组织类型和删除墓碑，四套实现共用同一份业务表。
 
 ## 1. Chen ER概念模型
 
@@ -72,7 +72,7 @@ RBAC 审计由 MongoDB 持久化，client_ip 可空。新建 MySQL 库不创建 
 
 ## MySQL物理模型与约束字典
 
-字段依据[核心/来源SQL](../deploy/rbac-core-schema.sql)与[运行SQL](../deploy/rbac-core-runtime.sql)，按用户要求直接维护全新部署的首次初始化DDL，不提供旧库升级脚本。概念模型见[数据库设计](database-design.md)。
+字段依据[核心/来源SQL](../deploy/rbac-core-schema.sql)与[运行SQL](../deploy/rbac-core-runtime.sql)，按用户要求直接维护全新部署的首次初始化DDL，不提供旧库升级脚本。业务概念见[领域概念模型](backend-design.md#921-概念模型图)。
 
 <a id="physical-model-1-通用约定"></a>
 
@@ -172,7 +172,7 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 
 <a id="physical-model-6-api_resources：api资源"></a>
 
-[R44 存储与签名边界](requirements/personnel-protection-cases.md)说明 roles.permissions_signature、两类直接授权关系及受保护导入来源。
+[R44 存储与签名边界](backend-test-cases.md)说明 roles.permissions_signature、两类直接授权关系及受保护导入来源。
 
 ### 6. api_resources：API资源
 
@@ -286,7 +286,7 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 
 `authorization_logs` 是 MongoDB 集合。序号集合 `audit_sequences` 的 `authorization_logs` 文档保存 BSON int64 的 `lastId`，同一事务增加序号并插入事件。该序号成为事件文档 `_id`。默认唯一索引支撑倒序分页与详情读取。常用筛选字段 `username`、`user_id`、`app_code`、`event_type`、`allowed`、`occurred_at` 各与 `_id` 组成复合索引，`request_id` 用独立索引追溯。
 
-事件保存 UTC 毫秒时间、工号及内部用户 ID（可空）、应用编码、判定、请求标识、原因、事件种类、HTTP 方法、路径、实际状态和可信来源 IP。协议保留可空 `permissionCode`，当前事件没有采集该字段。课程业务审计继续写独立的课程 MySQL 库。 [故障与留存](backend-design.md#65-rbac-审计存储与故障行为)
+事件保存 UTC 毫秒时间、工号及内部用户 ID（可空）、应用编码、判定、请求标识、原因、事件种类、HTTP 方法、路径、实际状态和可信来源 IP。协议保留可空 `permissionCode`，当前事件没有采集该字段。课程业务审计继续写独立的课程 MySQL 库。 [故障与留存](backend-design.md#53-rbac-审计存储与故障行为)
 
 <a id="physical-model-13-bootstrap_receipts：首次授权回执"></a>
 
@@ -383,4 +383,4 @@ role_department_rules 使用联合主键 (role_id, department_id)，两列分别
 | `authorization_cache_state` | `id` | `TINYINT` | 主键，固定为 1 |
 | `authorization_cache_state` | `version` | `CHAR(36)` | 非空。首次建库及授权表行变更时生成新的 UUID |
 
-人员、组织、应用、角色、权限、资源、授权关联、继承、RBAC2 约束、可信根导入来源和接入元数据的触发器在相同 MySQL 事务更新版本行。相关事务整体回滚时版本也回滚，授权日志不触发更新。读请求使用同一只读快照取版本及投影。该表及触发器随首次建库 SQL 创建。 [缓存策略](cache-policy.md)
+人员、组织、应用、角色、权限、资源、授权关联、继承、RBAC2 约束、可信根导入来源和接入元数据的触发器在相同 MySQL 事务更新版本行。相关事务整体回滚时版本也回滚，授权日志不触发更新。读请求使用同一只读快照取版本及投影。该表及触发器随首次建库 SQL 创建。 [缓存策略](backend-design.md#54-缓存与授权版本)

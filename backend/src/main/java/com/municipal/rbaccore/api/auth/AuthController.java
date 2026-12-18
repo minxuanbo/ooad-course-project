@@ -10,6 +10,10 @@ import com.municipal.rbaccore.api.auth.vo.MeVO;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.auth.LoginCommand;
 import com.municipal.rbaccore.service.port.auth.LoginResult;
+import com.municipal.rbaccore.api.auth.dto.WorkbenchQueryDTO;
+import com.municipal.rbaccore.api.auth.vo.WorkbenchVO;
+import com.municipal.rbaccore.service.port.auth.WorkbenchQuery;
+import com.municipal.rbaccore.service.port.auth.WorkbenchResult;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -47,6 +51,27 @@ public class AuthController {
   @RequestHeader(value = "Authorization", required = false)
   String header) {
     return new MeVO(CloneFactory.copy(new IdentityVO(), service.me(header)));
+  }
+
+  /** 本人入口不接受人员编号，也不开放审计管理接口。 */
+  @GetMapping("/me/workbench")
+  public WorkbenchVO workbench(
+      @RequestHeader(value = "Authorization", required = false)
+      String header,
+      @Valid
+      @ModelAttribute
+      WorkbenchQueryDTO dto) {
+    WorkbenchResult result = service.workbench(header, CloneFactory.copy((WorkbenchQuery) null, dto));
+    return new WorkbenchVO(
+        result.position(),
+        result.applications().stream()
+            .map(entry -> CloneFactory.copy((WorkbenchVO.EntryVO) null, entry)).toList(),
+        result.total(), result.page(), result.size(),
+        result.recent().stream()
+            .map(visit -> CloneFactory.copy((WorkbenchVO.VisitVO) null, visit)).toList(),
+        result.previousLogin() == null ? null
+            : CloneFactory.copy((WorkbenchVO.PreviousVO) null, result.previousLogin()),
+        result.historyAvailable());
   }
 
   /** 跨已登记应用返回本人直接有效权限及来源角色，不补导航祖先。 */

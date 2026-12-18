@@ -15,7 +15,7 @@ class R05FunctionalManagementRouteTest {
   /** 任何单点停用或应用错配都使该授权来源失效。 */
   @Test
   @DisplayName("TC-R05 函数式管理门禁要求同应用且完整启用")
-  void inactiveAndCrossApplicationRelationsDoNotGrantAccess() {
+  void R05_InactiveAndCrossApplicationRelationsDoNotGrantAccess() {
     Route route = new Route("GET", "/api/users");
     List<RouteCandidate> rejected = List.of(
         new RouteCandidate(route, 1L, 2L, true, true, true, true, true),
@@ -30,7 +30,7 @@ class R05FunctionalManagementRouteTest {
   /** 同一路由的另一允许来源仍有效，重复映射不产生重复权限。 */
   @Test
   @DisplayName("TC-R05 仍有任一有效来源时函数式管理权限保留")
-  void effectiveSourcesCombineWithOr() {
+  void R05_EffectiveSourcesCombineWithOr() {
     Route route = new Route("GET", "/api/users");
     RouteCandidate enabled = new RouteCandidate(route, 1L, 1L, true, true, true, true, true);
     RouteCandidate disabled = new RouteCandidate(route, 1L, 1L, true, false, true, true, true);

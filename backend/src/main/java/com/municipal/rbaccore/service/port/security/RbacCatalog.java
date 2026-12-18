@@ -112,7 +112,7 @@ public final class RbacCatalog {
         Map.entry("rbac.systems.page.read", "查询受管应用"),
         Map.entry("rbac.systems.write", "维护应用资料与接入"),
         Map.entry("rbac.systems.remove", "移除受管应用"),
-        Map.entry("rbac.overview.read", "查看总览"),
+        Map.entry("rbac.overview.read", "查询公司统计"),
         Map.entry("rbac.departments.read", "查看部门目录"),
         Map.entry("rbac.departments.write", "修改部门名称"),
         Map.entry("rbac.departments.create", "新增下级部门"),
@@ -148,10 +148,9 @@ public final class RbacCatalog {
         Map.entry("rbac.logs.detail.read", "查看鉴权日志详情"));
   }
 
-  /** 七个页面菜单显式映射自己的读取API，不取得子按钮的写入能力。 */
+  /** 六个页面菜单显式映射自己的读取API，不取得子按钮的写入能力。 */
   public static Map<String, String> menus() {
     Map<String, String> menus = new LinkedHashMap<>();
-    menus.put("rbac.overview.menu", "总览");
     menus.put("rbac.systems.menu", "应用管理");
     menus.put("rbac.workspace", "人员管理");
     menus.put("rbac.roles.menu", "角色与权限");
@@ -164,22 +163,39 @@ public final class RbacCatalog {
   /** 菜单显式映射页面的读取API，不包含该页写按钮，关联不是父子继承。 */
   public static Map<String, List<Route>> menuRoutes() {
     return Map.of(
-        "rbac.overview.menu", List.of(route("GET", "/api/overview")),
         "rbac.workspace",
             List.of(route("GET", "/api/users"), route("GET", "/api/departments/tree")),
         "rbac.departments.menu", List.of(route("GET", "/api/departments")),
-        "rbac.roles.menu", List.of(route("GET", "/api/roles")),
+        "rbac.roles.menu",
+            List.of(route("GET", "/api/roles"), route("GET", "/api/roles/{id}/permissions")),
         "rbac.resources.menu",
-            List.of(route("GET", "/api/permissions/tree"), route("GET", "/api/api-resources")),
+            List.of(route("GET", "/api/permissions/tree"), route("GET", "/api/api-resources"),
+                route("GET", "/api/permissions/{id}/apis")),
         "rbac.systems.menu",
             List.of(route("GET", "/api/systems"), route("GET", "/api/systems/page")),
-        "rbac.logs.menu", List.of(route("GET", "/api/authorization-logs")));
+        "rbac.logs.menu",
+            List.of(route("GET", "/api/authorization-logs"), route("GET", "/api/authorization-logs/{id}")));
+  }
+
+  /** 原始角色回执只复算当时的目录摘要，不参与新库的菜单发布。 */
+  public static Map<String, List<Route>> receiptMenuRoutes() {
+    Map<String, List<Route>> routes = new LinkedHashMap<>();
+    routes.put("rbac.overview.menu", List.of(route("GET", "/api/overview")));
+    routes.put("rbac.systems.menu", List.of(route("GET", "/api/systems"), route("GET", "/api/systems/page")));
+    routes.put("rbac.workspace", List.of(route("GET", "/api/users")));
+    routes.put("rbac.roles.menu", List.of(route("GET", "/api/roles")));
+    routes.put("rbac.resources.menu", List.of(route("GET", "/api/permissions/tree"), route("GET", "/api/api-resources")));
+    routes.put("rbac.logs.menu", List.of(route("GET", "/api/authorization-logs")));
+    routes.put("rbac.departments.menu", List.of(route("GET", "/api/departments")));
+    return java.util.Collections.unmodifiableMap(routes);
   }
 
   /** 标识首次目录中已有对应页面菜单的基础读取编码。 */
   public static boolean isMenuBaseRead(String code, String menuCode) {
     return switch (code) {
-      case "rbac.overview.read",
+      case "rbac.roles.permissions.read",
+          "rbac.resources.apis.read",
+          "rbac.logs.detail.read",
           "rbac.users.read",
           "rbac.departments.tree.read",
           "rbac.departments.read",
@@ -198,6 +214,9 @@ public final class RbacCatalog {
   public static String navigationMenuForRead(
       String code, Predicate<Route> mapsActiveRoute, boolean global) {
     String menu = parentCode(code);
+    // 旧目录中只授详情不会取得页面列表，摘要不能将它显示为完整菜单。
+    if (Set.of("rbac.roles.permissions.read", "rbac.resources.apis.read", "rbac.logs.detail.read")
+        .contains(code)) return null;
     if (!isMenuBaseRead(code, menu) || (!global && GLOBAL_MENUS.contains(menu))) return null;
     return PERMISSION_ROUTES.get(code).stream().allMatch(mapsActiveRoute) ? menu : null;
   }
@@ -205,7 +224,7 @@ public final class RbacCatalog {
   /** 目录父级只组织展示，不参与权限继承或组织管理范围判定。 */
   public static String parentCode(String code) {
     if (LOGIN_CODE.equals(code)) return null;
-    if (code.equals("rbac.overview.read")) return "rbac.overview.menu";
+    if (code.equals("rbac.overview.read")) return "rbac.departments.menu";
     if (code.startsWith("rbac.systems.")) return "rbac.systems.menu";
     if (code.startsWith("rbac.users.") || code.equals("rbac.departments.tree.read"))
       return "rbac.workspace";

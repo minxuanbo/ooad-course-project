@@ -8,6 +8,8 @@ import com.municipal.rbaccore.service.port.auth.*;
 import com.municipal.rbaccore.service.port.cache.AuthorizationVersion;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.security.*;
+import com.municipal.rbaccore.service.fullpower.domain.model.AuthorizationFacts;
+import com.municipal.rbaccore.service.fullpower.domain.repository.AuthorizationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -23,6 +25,8 @@ public class FullPowerAuthenticationService implements AuthenticationUseCase {
   private final IdentityTokenStore tokens;
   private final ManagementAuthorization authorization;
   private final FullPowerAuthorizationSnapshotReader snapshots;
+  private final WorkbenchGateway workbench;
+  private final AuthorizationRepository authorizationFacts;
   private final AuthorizationVersion versions;
   private final RequestContext requests;
 
@@ -75,6 +79,16 @@ public class FullPowerAuthenticationService implements AuthenticationUseCase {
   @Transactional(isolation = Isolation.REPEATABLE_READ)
   public IdentityResult me(String header) {
     return snapshots.identity(require(header).id(), versions.current());
+  }
+
+  /** 逐请求验证本人准入和角色关联，搜索、翻页与最近登录共用本次权限集合。 */
+  @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
+  public WorkbenchResult workbench(String header, WorkbenchQuery query) {
+    CurrentIdentity actor = require(header);
+    AuthorizationFacts facts = authorizationFacts.facts(new User.Key(actor.id()))
+        .orElseThrow(BusinessException::unauthorized);
+    return workbench.read(actor.id(), facts.user().position(), facts.workbenchPermissionIds(), query);
   }
 
   /** 跨已登记应用返回本人直接有效权限及来源角色，按稳定ID排序。 */

@@ -22,7 +22,7 @@ class R23FunctionalApplicationPermissionTest {
   /** 不完整映射不可导出，门禁只接受该应用下的来源和精确方法路径。 */
   @Test
   @DisplayName("TC-R23 函数式外部门禁只使用可见权限与本应用贡献者")
-  void externalDecisionUsesOnlyValidProjectedRoutes() {
+  void R23_ExternalDecisionUsesOnlyValidProjectedRoutes() {
     Route route = new Route("POST", "/terms");
     List<Permission> visible = ApplicationPermissions.visible(List.of(
         new Permission(1L, "LOGIN", true, false, List.of()),

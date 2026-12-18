@@ -23,7 +23,7 @@ class R38RuntimeDatabaseBoundaryTest {
     "core-user-test, rbac_core_t11_test, rbac_core_t09_test"
   })
   @DisplayName("TC-R38 隔离库与测试配置必须匹配")
-  void requiresMatchingIsolatedDatabase(String profile, String database, String otherDatabase) {
+  void R38_RequiresMatchingIsolatedDatabase(String profile, String database, String otherDatabase) {
     assertDoesNotThrow(() -> RuntimeConfiguration.databaseGuard(environment("localhost", database, profile)));
     assertUnsafe(environment("127.0.0.1", "rbac_core", profile));
     assertUnsafe(environment("127.0.0.1", otherDatabase, profile));
@@ -39,7 +39,7 @@ class R38RuntimeDatabaseBoundaryTest {
   /** 生产配置接入明确的产品库，必须关闭自动执行 SQL 和旧初始化。 */
   @Test
   @DisplayName("TC-R38 产品仅校验数据库结构")
-  void productionOnlyValidatesSchema() {
+  void R38_ProductionOnlyValidatesSchema() {
     MockEnvironment production = environment("db.example", "rbac_core");
     assertDoesNotThrow(() -> RuntimeConfiguration.databaseGuard(production));
     assertUnsafe(environment("db.example", "rbac").withProperty("spring.sql.init.mode", "never"));
@@ -53,7 +53,7 @@ class R38RuntimeDatabaseBoundaryTest {
     "rbac.initialize, true"
   })
   @DisplayName("TC-R38 拒绝自动 DDL 和旧初始化")
-  void rejectsAutomaticSchemaChanges(String key, String value) {
+  void R38_RejectsAutomaticSchemaChanges(String key, String value) {
     assertUnsafe(environment("db.example", "rbac_core").withProperty(key, value));
     assertUnsafe(environment("127.0.0.1", "rbac_core_t09_test", "core-role-test")
         .withProperty(key, value));

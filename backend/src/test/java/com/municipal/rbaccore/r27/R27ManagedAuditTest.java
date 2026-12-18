@@ -159,7 +159,7 @@ class R27ManagedAuditTest {
   /** 无HTTP上下文时不能绕开门禁调用控制器，也不能虚构日志主体。 */
   @Test
   @DisplayName("TC-R27 无请求上下文拒绝，401业务拒绝不能记作允许")
-  void missingRequestAndUnauthorizedBusinessRemainDenied() throws Throwable {
+  void R27_MissingRequestAndUnauthorizedBusinessRemainDenied() throws Throwable {
     org.springframework.web.context.request.RequestAttributes previous = RequestContextHolder.getRequestAttributes();
     RequestContextHolder.resetRequestAttributes();
     try {
@@ -179,7 +179,7 @@ class R27ManagedAuditTest {
   /** 显式响应状态和未预期故障都保留授权与业务结果两个维度。 */
   @Test
   @DisplayName("TC-R27 显式401/403响应和内部异常留下准确最终状态")
-  void responseAndUnexpectedFailureAreAudited() throws Throwable {
+  void R27_ResponseAndUnexpectedFailureAreAudited() throws Throwable {
     for (int status : new int[] {200, 401, 403, 500}) {
       AuthenticationUseCase auth = mock(AuthenticationUseCase.class);
       ManagementAuthorization permissions = mock(ManagementAuthorization.class);
@@ -216,7 +216,7 @@ class R27ManagedAuditTest {
   @ParameterizedTest
   @ValueSource(ints = {400, 404, 409, 500})
   @DisplayName("TC-R27 鉴权允许与后续业务错误分别记录")
-  void businessFailureRetainsAllowedDecision(int status) throws Throwable {
+  void R27_BusinessFailureRetainsAllowedDecision(int status) throws Throwable {
     AuditEvent event = invoke(status, true);
     assertTrue(event.allowed(), "业务失败不能冒充鉴权拒绝");
     assertEquals(status, event.httpStatus());
@@ -228,14 +228,14 @@ class R27ManagedAuditTest {
   /** 人员/系统范围拒绝也属于安全拒绝，不能因入口API通过而记为允许。 */
   @Test
   @DisplayName("TC-R27 业务范围拒绝仍记为鉴权拒绝")
-  void scopeFailureRemainsDenied() throws Throwable {
+  void R27_ScopeFailureRemainsDenied() throws Throwable {
     assertFalse(invoke(403, true).allowed());
   }
 
   /** API未获准时不得执行业务，拒绝记录只产生一次。 */
   @Test
   @DisplayName("TC-R27 API权限拒绝不执行业务且只采集一次")
-  void permissionFailureDoesNotExecuteBusiness() throws Throwable {
+  void R27_PermissionFailureDoesNotExecuteBusiness() throws Throwable {
     assertFalse(invoke(403, false).allowed());
   }
 

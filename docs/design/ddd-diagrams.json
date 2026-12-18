@@ -15,10 +15,10 @@
       "model": "User",
       "fields": [
         "- id: Long",
-        "- username, name, phone, passwordHash: String",
-        "- department: Department",
-        "- enabled: boolean",
-        "- roles: Set<Role>"
+        "- username: String",
+        "- name: String",
+        "- position: String",
+        "- enabled: boolean"
       ],
       "methods": [
         "+ level(): int"
@@ -31,7 +31,8 @@
         "+ login(command): LoginResult",
         "+ require(header): CurrentIdentity",
         "+ me(header): IdentityResult",
-        "+ myPermissions(header): EffectivePermissionsResult"
+        "+ myPermissions(header): EffectivePermissionsResult",
+        "+ workbench(header, query): WorkbenchResult"
       ],
       "adapter": "JpaUserRepositoryAdapter",
       "repoRole": "users"
@@ -662,78 +663,6 @@
   ],
   "scenarios": [
     {
-      "id": "authorization",
-      "title": "有效API计算",
-      "source": "service/structured/security/StructuredEffectivePermissionService.java",
-      "anchor": "routes(Long userId)",
-      "structured": {
-        "lifelines": [
-          "permissions: StructuredEffectivePermissionService",
-          "apis: ApiResourceJpaRepository"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "effectiveRoutes = routes(userId)"
-          ],
-          [
-            1,
-            1,
-            "ids = effectivePermissionIds(userId)"
-          ],
-          [
-            1,
-            2,
-            "values = effectiveApis(userId, ids, SYSTEM_CODE)"
-          ]
-        ],
-        "decision": "effectiveApis",
-        "focus": "以有效权限编号查询有效 API"
-      },
-      "ddd": {
-        "lifelines": [
-          "permissions: DddAuthorizationService",
-          "repository: AuthorizationRepository",
-          "AuthorizationPolicy"
-        ],
-        "meta": [
-          3
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "effectiveRoutes = routes(userId)"
-          ],
-          [
-            1,
-            2,
-            "facts = facts(User.Key(userId))"
-          ],
-          [
-            1,
-            3,
-            "effective = routes(facts)"
-          ]
-        ],
-        "loops": [],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "AuthorizationFacts携带当前祖先，Role.applicable过滤归属。",
-              "运行API另查CONNECTED；计划授权仍包含PENDING权限。"
-            ]
-          }
-        ],
-        "decision": "routes",
-        "focus": "从授权事实计算可访问路由"
-      },
-      "dddSource": "DddAuthorizationService",
-      "dddAnchor": "routes"
-    },
-    {
       "id": "personnel",
       "title": "人员角色整体替换",
       "source": "service/structured/user/StructuredUserManagementService.java",
@@ -914,255 +843,6 @@
       "dddAnchor": "replaceRoles"
     },
     {
-      "id": "permission-tree",
-      "title": "权限树修改",
-      "source": "service/structured/resource/StructuredResourceService.java",
-      "anchor": "patchPermission(",
-      "structured": {
-        "lifelines": [
-          "service: StructuredResourceService",
-          "permissions: PermissionJpaRepository",
-          "permission: PermissionEntity"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "patchPermission(…)"
-          ],
-          [
-            1,
-            2,
-            "parent = findById(parentId)"
-          ],
-          [
-            1,
-            3,
-            "changeType(type)"
-          ],
-          [
-            1,
-            3,
-            "moveTo(parent)"
-          ],
-          [
-            1,
-            3,
-            "setEnabled(enabled)"
-          ]
-        ],
-        "opts": [
-          {
-            "first": 1,
-            "last": 1,
-            "text": "parentId明确提供且非null"
-          },
-          {
-            "first": 2,
-            "last": 2,
-            "text": "type != null"
-          },
-          {
-            "first": 3,
-            "last": 3,
-            "text": "parentId明确提供（含null）"
-          },
-          {
-            "first": 4,
-            "last": 4,
-            "text": "enabled != null"
-          }
-        ],
-        "decision": "moveTo",
-        "focus": "服务按输入字段分别修改类型、父节点和启停值"
-      },
-      "ddd": {
-        "lifelines": [
-          "service: DddResourceService",
-          "permissions: PermissionRepository",
-          "current: Permission"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "patchPermission(…)"
-          ],
-          [
-            1,
-            2,
-            "tree = tree(system)"
-          ],
-          [
-            1,
-            3,
-            "changed = reviseNode(tree, parent, type, enabled)"
-          ],
-          [
-            1,
-            3,
-            "changed = changeAvailability(enabled)"
-          ]
-        ],
-        "alts": [
-          {
-            "first": 1,
-            "last": 2,
-            "text": "parentId明确提供或type != null",
-            "elseFirst": 3,
-            "elseLast": 3,
-            "elseText": "仅修改enabled，无需读取整棵树"
-          }
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "Permission 使用 PermissionTree 核对类型、父节点归属和循环。"
-            ]
-          }
-        ],
-        "decision": "reviseNode",
-        "focus": "权限依据树快照校验父节点，单独启停时跳过读树"
-      },
-      "dddSource": "DddResourceService",
-      "dddAnchor": "patchPermission"
-    },
-    {
-      "id": "department-create",
-      "title": "新增合法下级部门",
-      "source": "service/structured/department/StructuredDepartmentService.java",
-      "anchor": "create(String header, CreateDepartmentCommand command)",
-      "structured": {
-        "lifelines": [
-          "service: StructuredDepartmentService",
-          "department: DepartmentEntity"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "create(…)"
-          ],
-          [
-            1,
-            1,
-            "allowsChild(parentType, childType)"
-          ],
-          [
-            1,
-            1,
-            "requireUnique(parentId, name, null)"
-          ],
-          [
-            1,
-            2,
-            "moveTo(parent)"
-          ]
-        ],
-        "decision": "requireUnique",
-        "focus": "服务分别核对下级类型与同级重名"
-      },
-      "ddd": {
-        "lifelines": [
-          "service: DddDepartmentService",
-          "maintenance: DepartmentMaintenance"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "create(…)"
-          ],
-          [
-            1,
-            2,
-            "child = createChild(parent, code, name, type)"
-          ]
-        ],
-        "decision": "createChild",
-        "focus": "部门维护对象校验组织事实并构造子节点"
-      },
-      "dddSource": "DddDepartmentService",
-      "dddAnchor": "create"
-    },
-    {
-      "id": "global-scope",
-      "title": "可信共同根判断",
-      "source": "service/structured/security/StructuredDepartmentScopeService.java",
-      "anchor": "isGlobal(",
-      "dddSource": "DddManagementAccess",
-      "dddAnchor": "require",
-      "structured": {
-        "lifelines": [
-          "service: StructuredDepartmentScopeService",
-          "sources: ImportSourceJpaRepository",
-          "departments: DepartmentJpaRepository"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "isGlobal(…)"
-          ],
-          [
-            1,
-            2,
-            "source = findByKindAndSourceKey(ORGANIZATION, rootKey)"
-          ],
-          [
-            1,
-            3,
-            "ids = subtreeIds(actor.departmentId())"
-          ],
-          [
-            1,
-            3,
-            "total = countByDeletedFalse()"
-          ]
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "核对子树部门数是否等于全部未删除部门数。"
-            ]
-          }
-        ],
-        "decision": "subtreeIds",
-        "focus": "按来源根与子树覆盖量判定全局范围"
-      },
-      "ddd": {
-        "lifelines": [
-          "service: DddManagementAccess",
-          "scope: DddScope",
-          "OrganizationPolicy"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "require(…)"
-          ],
-          [
-            1,
-            2,
-            "facts = facts()"
-          ],
-          [
-            1,
-            3,
-            "global = global(facts, actor.departmentId())"
-          ]
-        ],
-        "meta": [
-          3
-        ],
-        "decision": "global",
-        "focus": "对组织事实执行可信根判断"
-      }
-    },
-    {
       "id": "user-transfer",
       "title": "人员调动的双范围与归属",
       "source": "service/structured/user/StructuredUserManagementService.java",
@@ -1274,866 +954,6 @@
         ],
         "decision": "transfer",
         "focus": "人员一次产生新部门及保留角色集合"
-      }
-    },
-    {
-      "id": "permission-mapping",
-      "title": "权限与API的同系统映射",
-      "source": "service/structured/resource/StructuredResourceService.java",
-      "anchor": "replaceMapping(",
-      "dddSource": "DddResourceService",
-      "dddAnchor": "replaceMapping",
-      "structured": {
-        "lifelines": [
-          "service: StructuredResourceService",
-          "permission: PermissionEntity"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "replaceMapping(…)"
-          ],
-          [
-            1,
-            2,
-            "unmapApi(current)"
-          ],
-          [
-            1,
-            2,
-            "mapApi(selected)"
-          ]
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "Service先检查完整API数量与同系统；仅更改关系差集。"
-            ]
-          }
-        ],
-        "loops": [
-          {
-            "first": 1,
-            "last": 1,
-            "text": "逐项删除不再需要的映射"
-          },
-          {
-            "first": 2,
-            "last": 2,
-            "text": "[逐项关联选中的 API]"
-          }
-        ],
-        "decision": "unmapApi",
-        "focus": "服务核对应用后，实体解除旧映射并关联选中项"
-      },
-      "ddd": {
-        "lifelines": [
-          "service: DddResourceService",
-          "apis: ApiResourceRepository",
-          "current: Permission",
-          "permissions: PermissionRepository"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "replaceMapping(…)"
-          ],
-          [
-            1,
-            2,
-            "selected = select(Set.copyOf(requested))"
-          ],
-          [
-            1,
-            3,
-            "changed = replaceApis(selected, requested)"
-          ],
-          [
-            1,
-            4,
-            "saved = saveMapping(changed)"
-          ]
-        ],
-        "decision": "replaceApis",
-        "focus": "权限自身核对请求全集与同应用约束"
-      }
-    },
-    {
-      "id": "department-delete",
-      "title": "部门空节点与可信根保护",
-      "source": "service/structured/department/StructuredDepartmentService.java",
-      "anchor": "delete(",
-      "dddSource": "DddDepartmentService",
-      "dddAnchor": "delete",
-      "structured": {
-        "lifelines": [
-          "service: StructuredDepartmentService",
-          "users: UserJpaRepository",
-          "departments: DepartmentJpaRepository",
-          "roles: RoleJpaRepository",
-          "node: DepartmentEntity"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "delete(…)"
-          ],
-          [
-            1,
-            2,
-            "occupied = existsByDepartmentId(id)"
-          ],
-          [
-            1,
-            3,
-            "children = existsByParentIdAndDeletedFalse(id)"
-          ],
-          [
-            1,
-            4,
-            "ownedRoles = existsByOwnerDepartmentId(id)"
-          ],
-          [
-            1,
-            5,
-            "setDeleted(true)"
-          ]
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "Service核实可信根，分别检查人员、下级和所属角色占用。"
-            ]
-          }
-        ],
-        "decision": "existsByDepartmentId",
-        "focus": "分别查询人员、下级和角色占用"
-      },
-      "ddd": {
-        "lifelines": [
-          "service: DddDepartmentService",
-          "maintenance: DepartmentMaintenance",
-          "departments: OrganizationRepository"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "delete(…)"
-          ],
-          [
-            1,
-            3,
-            "usage = usage(Department.Key(id))"
-          ],
-          [
-            1,
-            2,
-            "changed = remove(node, usage)"
-          ]
-        ],
-        "decision": "remove",
-        "focus": "部门维护对象基于使用情况决定能否移除"
-      }
-    },
-    {
-      "id": "maintenance",
-      "title": "完整维护者判定",
-      "source": "service/structured/security/StructuredMaintenanceGuard.java",
-      "anchor": "retainOne(",
-      "dddSource": "DddMaintenanceGuard",
-      "dddAnchor": "retainOne",
-      "structured": {
-        "lifelines": [
-          "service: StructuredMaintenanceGuard",
-          "users: UserJpaRepository",
-          "authority: StructuredPersonnelAuthority",
-          "permissions: StructuredEffectivePermissionService"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "retainOne()"
-          ],
-          [
-            1,
-            2,
-            "people = findByDepartmentIdAndEnabledTrue(rootId)"
-          ],
-          [
-            1,
-            4,
-            "canLogin = canEnter(user.id)"
-          ],
-          [
-            1,
-            3,
-            "level = level(user)"
-          ],
-          [
-            1,
-            4,
-            "effective = routes(user.id)"
-          ]
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "同一用户同时满足有效LOGIN、五级和完整K。"
-            ]
-          }
-        ],
-        "loops": [
-          {
-            "first": 2,
-            "last": 4,
-            "text": "[遍历根直属启用人员，发现合格者即停止]"
-          }
-        ],
-        "opts": [
-          {
-            "first": 3,
-            "last": 3,
-            "text": "[可登录RBAC]"
-          },
-          {
-            "first": 4,
-            "last": 4,
-            "text": "[可登录RBAC且有效基础级别为5]"
-          }
-        ],
-        "decision": "canEnter",
-        "focus": "逐人核对准入、级别和完整维护路由"
-      },
-      "ddd": {
-        "lifelines": [
-          "service: DddMaintenanceGuard",
-          "authorization: AuthorizationRepository",
-          "MaintenancePolicy"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "retainOne()"
-          ],
-          [
-            1,
-            2,
-            "facts = rootAccounts(root)"
-          ],
-          [
-            1,
-            3,
-            "qualified = qualifies(facts, rootId, required)"
-          ]
-        ],
-        "meta": [
-          3
-        ],
-        "loops": [
-          {
-            "first": 2,
-            "last": 2,
-            "text": "逐个根直属授权事实，发现合格者即停止"
-          }
-        ],
-        "decision": "qualifies",
-        "focus": "按同一根账号的授权事实判断完整资格"
-      }
-    },
-    {
-      "id": "importing",
-      "title": "来源核对与导入批次",
-      "source": "service/structured/importing/StructuredImportService.java",
-      "anchor": "importDirectory(",
-      "dddSource": "DddImportService",
-      "dddAnchor": "importDirectory",
-      "structured": {
-        "lifelines": [
-          "service: StructuredImportService",
-          "sources: ImportSourceJpaRepository",
-          "LoginIdentifiers"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "importDirectory(…)"
-          ],
-          [
-            1,
-            3,
-            "validate(plannedIdentities)"
-          ],
-          [
-            1,
-            2,
-            "existing = findAll()"
-          ],
-          [
-            1,
-            1,
-            "verifyExisting(plan, credentials, existing)"
-          ],
-          [
-            1,
-            1,
-            "initialize(plan, credentials)"
-          ]
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "新库分支由initialize创建Entity并逐项保存来源；",
-              "重复分支按来源逐项核对，公共Excel及口令编码省略。"
-            ]
-          }
-        ],
-        "opts": [
-          {
-            "first": 3,
-            "last": 3,
-            "text": "已有来源：只核对，不重置"
-          },
-          {
-            "first": 4,
-            "last": 4,
-            "text": "无来源且空库：首次导入"
-          }
-        ],
-        "meta": [
-          3
-        ],
-        "decision": "verifyExisting",
-        "focus": "事务脚本在回执核对和首次写入间选择"
-      },
-      "ddd": {
-        "lifelines": [
-          "service: DddImportService",
-          "ImportPolicy",
-          "initialization: InitializationRepository"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "importDirectory(…)"
-          ],
-          [
-            1,
-            2,
-            "validateIdentifiers(identifiers)"
-          ],
-          [
-            1,
-            3,
-            "state = inspect()"
-          ],
-          [
-            1,
-            2,
-            "receipt = existing(manifest, state, admin)"
-          ],
-          [
-            1,
-            2,
-            "batch = batch(manifest, accounts, admin)"
-          ],
-          [
-            1,
-            3,
-            "receipt = save(batch)"
-          ]
-        ],
-        "meta": [
-          2
-        ],
-        "opts": [
-          {
-            "first": 4,
-            "last": 5,
-            "text": "receipt == null：首次导入"
-          }
-        ],
-        "decision": "batch",
-        "focus": "领域规划导入批次，仓储接收整个批次"
-      }
-    },
-    {
-      "id": "bootstrap",
-      "title": "首次授权规划与发布",
-      "source": "service/structured/bootstrap/StructuredInitialAuthorizationService.java",
-      "anchor": "initialize(",
-      "dddSource": "DddInitialAuthorizationService",
-      "dddAnchor": "initialize",
-      "structured": {
-        "lifelines": [
-          "service: StructuredInitialAuthorizationService",
-          "planner: RoleBootstrapPlanner"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "initialize(…)"
-          ],
-          [
-            1,
-            2,
-            "plan = plan(directory)"
-          ],
-          [
-            1,
-            1,
-            "validateSources(plan)"
-          ],
-          [
-            1,
-            1,
-            "accounts = validateAccounts(plan)"
-          ],
-          [
-            1,
-            1,
-            "catalog = createCatalog()"
-          ]
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "width": 420,
-            "lines": [
-              "由服务创建目录实体、菜单和映射。"
-            ]
-          }
-        ],
-        "decision": "createCatalog",
-        "focus": "服务核对来源与账号后直接创建目录"
-      },
-      "ddd": {
-        "lifelines": [
-          "service: DddInitialAuthorizationService",
-          "InitialAuthorizationPolicy",
-          "initialization: InitializationRepository"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "initialize(…)"
-          ],
-          [
-            1,
-            2,
-            "plan = plan(manifest, RECEIPT_PERMISSIONS, CODES)"
-          ],
-          [
-            1,
-            2,
-            "assignments = validate(plan, state, catalog)"
-          ],
-          [
-            1,
-            3,
-            "publish(publication)"
-          ]
-        ],
-        "meta": [
-          2
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "width": 420,
-            "lines": [
-              "一次交付初始化计划及授权关系。"
-            ]
-          }
-        ],
-        "decision": "publish",
-        "focus": "领域策略校验计划，仓储接收发布对象"
-      }
-    },
-    {
-      "id": "application-projection",
-      "title": "通用应用角色与短码投影",
-      "source": "service/structured/identity/StructuredApplicationViewReader.java",
-      "anchor": "requireAccess(",
-      "dddSource": "DddApplicationViewReader",
-      "dddAnchor": "requireAccess",
-      "structured": {
-        "lifelines": [
-          "views: StructuredApplicationViewReader",
-          "users: UserJpaRepository",
-          "effective: StructuredEffectivePermissionService",
-          "permissions: PermissionJpaRepository"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "access = requireAccess(id, system)"
-          ],
-          [
-            1,
-            2,
-            "user = findById(id)"
-          ],
-          [
-            1,
-            3,
-            "roleSources = activeRoleSources(user)"
-          ],
-          [
-            1,
-            4,
-            "direct = directPermissions(id, applicablePermissions, Set.of(system))"
-          ],
-          [
-            1,
-            1,
-            "exportable(permission)"
-          ]
-        ],
-        "loops": [
-          {
-            "first": 4,
-            "last": 4,
-            "text": "[逐个直接权限检查应用、资源和映射状态]"
-          }
-        ],
-        "decision": "directPermissions",
-        "focus": "按有效角色来源查询权限，再筛选可导出映射"
-      },
-      "ddd": {
-        "lifelines": [
-          "views: DddApplicationViewReader",
-          "authorization: AuthorizationRepository",
-          "ApplicationAuthorizationPolicy"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "access = requireAccess(id, system)"
-          ],
-          [
-            1,
-            2,
-            "facts = facts(User.Key(id))"
-          ],
-          [
-            1,
-            3,
-            "direct = exported(facts, system)"
-          ]
-        ],
-        "meta": [
-          3
-        ],
-        "decision": "exported",
-        "focus": "基于完整授权事实计算应用投影"
-      }
-    },
-    {
-      "id": "application-lifecycle",
-      "title": "应用资料与生命周期",
-      "source": "service/structured/resource/StructuredResourceService.java",
-      "anchor": "patchSystem(",
-      "dddSource": "DddResourceService",
-      "dddAnchor": "patchSystem",
-      "structured": {
-        "lifelines": [
-          "service: StructuredResourceService",
-          "system: ApplicationSystemEntity",
-          "onboarding: StructuredOnboardingService"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "patchSystem(…)"
-          ],
-          [
-            1,
-            3,
-            "requireReady(system)"
-          ],
-          [
-            1,
-            2,
-            "setEnabled(true)"
-          ],
-          [
-            1,
-            2,
-            "setConnectionStatus(CONNECTED)"
-          ],
-          [
-            1,
-            2,
-            "setEnabled(false)"
-          ],
-          [
-            1,
-            2,
-            "setConnectionStatus(PENDING)"
-          ]
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "启用前用事务脚本检查已保存配置，再更新实体状态。",
-              "停用保留应用标识与配置。"
-            ]
-          }
-        ],
-        "decision": "requireReady",
-        "focus": "启用前由配置服务复核，再设置实体状态",
-        "alts": [
-          {
-            "first": 1,
-            "last": 3,
-            "text": "[启用外部应用]",
-            "elseFirst": 4,
-            "elseLast": 5,
-            "elseText": "[停用外部应用]"
-          }
-        ]
-      },
-      "ddd": {
-        "lifelines": [
-          "service: DddResourceService",
-          "onboarding: OnboardingRepository",
-          "current: ApplicationOnboarding",
-          "system: ApplicationSystem"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "patchSystem(…)"
-          ],
-          [
-            1,
-            2,
-            "found = find(key)"
-          ],
-          [
-            1,
-            3,
-            "updated = configure(configuration, true)"
-          ],
-          [
-            1,
-            4,
-            "changed = revise(null, false, PENDING)"
-          ]
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "配置聚合校验后生成启用状态，应用领域值保持稳定id/code。"
-            ]
-          }
-        ],
-        "decision": "configure",
-        "focus": "加载保存的配置，由聚合验证并生成启用状态",
-        "alts": [
-          {
-            "first": 1,
-            "last": 2,
-            "text": "[启用外部应用]",
-            "elseFirst": 3,
-            "elseLast": 3,
-            "elseText": "[停用外部应用]"
-          }
-        ]
-      }
-    },
-    {
-      "id": "onboarding-publication",
-      "title": "应用配置校验与保存",
-      "source": "service/structured/onboarding/StructuredOnboardingService.java",
-      "anchor": "publish(",
-      "dddSource": "DddOnboardingService",
-      "dddAnchor": "publish",
-      "structured": {
-        "lifelines": [
-          "service: StructuredOnboardingService"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "publish(…)"
-          ],
-          [
-            1,
-            1,
-            "errors = problems(before, desired, activate)"
-          ],
-          [
-            1,
-            1,
-            "persist(system, desired, activate)"
-          ]
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "problems 返回非空错误列表时停止。",
-              "校验通过才由 persist 写入配置与关联。"
-            ]
-          }
-        ],
-        "decision": "problems",
-        "focus": "服务在内部校验草稿并写入实体与关联"
-      },
-      "ddd": {
-        "lifelines": [
-          "service: DddOnboardingService",
-          "current: ApplicationOnboarding",
-          "repository: OnboardingRepository"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "publish(…)"
-          ],
-          [
-            1,
-            2,
-            "updated = configure(desired, activate)"
-          ],
-          [
-            1,
-            3,
-            "save(updated)"
-          ]
-        ],
-        "notes": [
-          {
-            "who": 1,
-            "lines": [
-              "configure 失败时抛出领域异常。",
-              "仓储只接收通过校验的新配置聚合。"
-            ]
-          }
-        ],
-        "decision": "configure",
-        "focus": "配置聚合校验草稿并产生新快照，仓储负责写回"
-      }
-    },
-    {
-      "id": "effective-permission-view",
-      "title": "按应用读取权限来源的策略差异",
-      "source": "service/structured/security/StructuredEffectivePermissionService.java",
-      "anchor": "permissionOverview(",
-      "dddSource": "DddResults",
-      "dddAnchor": "permissionOverview",
-      "structured": {
-        "lifelines": [
-          "permissions: StructuredEffectivePermissionService",
-          "source: RoleEntity"
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "result = permissionOverview(user, global)"
-          ],
-          [
-            1,
-            1,
-            "sources = activeRoleSources(user, graph)"
-          ],
-          [
-            1,
-            2,
-            "configured = getPermissions()"
-          ],
-          [
-            1,
-            1,
-            "permissionResult(permission, loginCode, global)"
-          ],
-          [
-            1,
-            1,
-            "roleSource(source, assigned)"
-          ]
-        ],
-        "loops": [
-          {
-            "first": 2,
-            "last": 4,
-            "text": "[每个已授角色及其实际来源]"
-          },
-          {
-            "first": 3,
-            "last": 4,
-            "text": "[该来源的每一项有效权限]"
-          }
-        ],
-        "decision": "activeRoleSources",
-        "focus": "沿有效角色来源逐项组装权限和授予来源",
-        "opts": [
-          {
-            "first": 3,
-            "last": 3,
-            "text": "[首次遇到该权限]"
-          }
-        ]
-      },
-      "ddd": {
-        "lifelines": [
-          "DddResults",
-          "AuthorizationPolicy"
-        ],
-        "meta": [
-          1,
-          2
-        ],
-        "calls": [
-          [
-            0,
-            1,
-            "result = permissionOverview(facts, registered, operations, global)"
-          ],
-          [
-            1,
-            2,
-            "grouped = permissionsWithSources(facts, registered)"
-          ],
-          [
-            1,
-            1,
-            "effectivePermission(permission, grants, loginCode, global)"
-          ]
-        ],
-        "decision": "permissionsWithSources",
-        "focus": "先按权限归并授予事实，再转换展示结果",
-        "loops": [
-          {
-            "first": 2,
-            "last": 2,
-            "text": "[按权限分组，每组转换一次]"
-          }
-        ]
       }
     },
     {
@@ -2328,8 +1148,8 @@
         "method": "POST",
         "path": "/api/auth/login",
         "useCase": "AuthenticationUseCase.login",
-        "fragments": "凭据验证流程相同 / authorization / global-scope",
-        "reason": "两类实现独立校验账号和管理准入；JWT签发共用。"
+        "fragments": "凭据验证、登录资格校验和签发顺序相同",
+        "reason": "各实现独立校验账号和管理准入；JWT签发共用。"
       },
       {
         "operationId": "logout",
@@ -2344,15 +1164,23 @@
         "method": "GET",
         "path": "/api/me",
         "useCase": "AuthenticationUseCase.me",
-        "fragments": "凭据验证流程相同 / authorization / global-scope",
-        "reason": "账号读取和有效能力按上述差异复用；DTO/Result装配相同，不再画。"
+        "fragments": "共用准入流程，响应式读取另见第 3.4 节",
+        "reason": "账号与授权按当前数据判断。普通 MVC 查询使用相同的本人响应契约。"
+      },
+      {
+        "operationId": "getMyWorkbench",
+        "method": "GET",
+        "path": "/api/me/workbench",
+        "useCase": "AuthenticationUseCase.workbench",
+        "fragments": "共用工作台投影和历史查询",
+        "reason": "沿当前有效角色来源取权限编号，按本人查询登录入口与最近记录。两策略共享批量读取投影。"
       },
       {
         "operationId": "getMyPermissions",
         "method": "GET",
         "path": "/api/me/permissions",
         "useCase": "AuthenticationUseCase.myPermissions",
-        "fragments": "effective-permission-view",
+        "fragments": "共用按应用分组和来源去重的查询流程",
         "reason": "检查当前本人登录资格，随后按应用组织直接有效权限、关联应用与已授角色。"
       },
       {
@@ -2360,7 +1188,7 @@
         "method": "GET",
         "path": "/api/departments/tree",
         "useCase": "UserQueryUseCase.tree",
-        "fragments": "组织投影见查询类图",
+        "fragments": "共用根节点与子树投影顺序",
         "reason": "两策略按可信组织根投影完整目录；标记依当前操作者管理范围和实际API。"
       },
       {
@@ -2368,7 +1196,7 @@
         "method": "GET",
         "path": "/api/users",
         "useCase": "UserQueryUseCase.list",
-        "fragments": "范围计算见组织规则 / 分页读仅查询边界不同",
+        "fragments": "复用筛选、计数及分页",
         "reason": "按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable；初始化来源管理员在数据库分页前置顶。"
       },
       {
@@ -2376,7 +1204,7 @@
         "method": "POST",
         "path": "/api/users",
         "useCase": "UserManagementUseCase.create",
-        "fragments": "范围计算见组织规则 / 新增见人员类图",
+        "fragments": "相同校验与保存次序，仅构造对象不同",
         "reason": "锁后校验实际写权限、部门范围与标识唯一性，口令仅哈希；两策略分别构造实体与领域用户。"
       },
       {
@@ -2384,7 +1212,7 @@
         "method": "GET",
         "path": "/api/users/{id}/roles",
         "useCase": "UserManagementUseCase.roles",
-        "fragments": "人员类图与委派说明",
+        "fragments": "仅角色读取和锁定标记投影",
         "reason": "获准读取全组织人员当前角色；lockedRoleIds保留各自的目标保护和授予资格判断。"
       },
       {
@@ -2392,7 +1220,7 @@
         "method": "GET",
         "path": "/api/users/{id}/permissions",
         "useCase": "UserQueryUseCase.effectivePermissions",
-        "fragments": "effective-permission-view",
+        "fragments": "复用本人权限投影，增加目标读取鉴权",
         "reason": "具独立详情读取能力时可查询全组织员工，按应用返回并集与独立状态。"
       },
       {
@@ -2408,7 +1236,7 @@
         "method": "GET",
         "path": "/api/users/{id}/assignable-roles",
         "useCase": "UserManagementUseCase.assignableRoles",
-        "fragments": "范围计算见组织规则 / 候选过滤见人员类图",
+        "fragments": "均先过滤再分页",
         "reason": "完整权限子集、有效级别、自定义资格及范围均在分页前过滤。"
       },
       {
@@ -2416,7 +1244,7 @@
         "method": "PATCH",
         "path": "/api/users/{id}/status",
         "useCase": "UserManagementUseCase.disable",
-        "fragments": "停用见人员类图",
+        "fragments": "相同保护和停用顺序",
         "reason": "目标保护后实体修改与领域行为不同，原JWT停用即时拒绝相同。"
       },
       {
@@ -2432,7 +1260,7 @@
         "method": "GET",
         "path": "/api/roles",
         "useCase": "RoleUseCase.list",
-        "fragments": "分页读仅查询边界不同",
+        "fragments": "共用筛选、计数及分页",
         "reason": "全组织角色可按目标部门的可用与未配置关系分别筛选，在数据库计数。"
       },
       {
@@ -2440,7 +1268,7 @@
         "method": "POST",
         "path": "/api/roles",
         "useCase": "RoleUseCase.create",
-        "fragments": "构造方式见角色类图",
+        "fragments": "差异仅在对象构造",
         "reason": "空权限角色构造及唯一约束翻译边界。"
       },
       {
@@ -2448,7 +1276,7 @@
         "method": "PATCH",
         "path": "/api/roles/{id}",
         "useCase": "RoleUseCase.patch",
-        "fragments": "字段更新见角色类图",
+        "fragments": "差异仅在对象更新方式",
         "reason": "字段原地拷贝对领域Role.revise。"
       },
       {
@@ -2464,7 +1292,7 @@
         "method": "PUT",
         "path": "/api/roles/{id}/permissions",
         "useCase": "RoleUseCase.replacePermissions",
-        "fragments": "相同的选权与替换顺序，见 20.3",
+        "fragments": "相同的选权与替换顺序",
         "reason": "直接权限完整集合替换，不按API子集误判。"
       },
       {
@@ -2472,7 +1300,7 @@
         "method": "GET",
         "path": "/api/roles/{id}/parents",
         "useCase": "RoleHierarchyUseCase.parents",
-        "fragments": "父链读取见继承类图",
+        "fragments": "读取直接父边与祖先，不执行防环写入",
         "reason": "独立实际读取权，返回直接父角色和去重的配置祖先，保留停用项。"
       },
       {
@@ -2512,7 +1340,7 @@
         "method": "PATCH",
         "path": "/api/permissions/{id}",
         "useCase": "ResourceUseCase.patchPermission",
-        "fragments": "permission-tree",
+        "fragments": "父级校验和保存次序一致",
         "reason": "父级显式null、类型及循环/同系统不变量。"
       },
       {
@@ -2520,7 +1348,7 @@
         "method": "PATCH",
         "path": "/api/api-resources/{id}",
         "useCase": "ResourceUseCase.patchApi",
-        "fragments": "启停见 API 资源类图",
+        "fragments": "仅切换状态，写入对象不同",
         "reason": "API启停的实体状态对不可变领域值。"
       },
       {
@@ -2536,15 +1364,15 @@
         "method": "PUT",
         "path": "/api/permissions/{id}/apis",
         "useCase": "ResourceUseCase.replaceMapping",
-        "fragments": "permission-mapping",
-        "reason": "差集关联对完整同系统映射领域策略。"
+        "fragments": "同应用校验及完整替换顺序一致",
+        "reason": "结构化服务维护关联差集，DDD 由权限对象校验完整请求并生成新映射。"
       },
       {
         "operationId": "listAuthorizationLogs",
         "method": "GET",
         "path": "/api/authorization-logs",
         "useCase": "AuditLogUseCase.list",
-        "fragments": "global-scope / authorization",
+        "fragments": "核验可信根 / 按有效路由鉴权",
         "reason": "日志准入复用；两套都调用同一AuditQueryGateway，游标/快照/脱敏流程相同，不画双份。"
       },
       {
@@ -2552,15 +1380,15 @@
         "method": "GET",
         "path": "/api/authorization-logs/{id}",
         "useCase": "AuditLogUseCase.detail",
-        "fragments": "audit（类图）",
-        "reason": "独立操作授权和可信根检查；MongoDB 详情适配由各策略共用。"
+        "fragments": "共用审计详情查询网关",
+        "reason": "按可信根和详情路由鉴权。初始日志菜单已包含详情读取。"
       },
       {
         "operationId": "listDepartmentDirectory",
         "method": "GET",
         "path": "/api/departments",
         "useCase": "DepartmentUseCase.list",
-        "fragments": "组织投影见查询类图",
+        "fragments": "复用组织树投影",
         "reason": "与人员部门树采用相同全组织投影，管理操作标记继续单独计算。"
       },
       {
@@ -2568,7 +1396,7 @@
         "method": "POST",
         "path": "/api/departments",
         "useCase": "DepartmentUseCase.create",
-        "fragments": "department-create",
+        "fragments": "父子类型、重名校验和保存顺序一致",
         "reason": "合法父子类型、同父重名及构造。"
       },
       {
@@ -2576,7 +1404,7 @@
         "method": "PATCH",
         "path": "/api/departments/{id}",
         "useCase": "DepartmentUseCase.rename",
-        "fragments": "改名校验见部门类图 / department-role-policy（类图）",
+        "fragments": "按补丁字段分派后复用部门写入",
         "reason": "同一路由按补丁字段分派改名或配置，配置由两套 DepartmentRoleUseCase 实现。"
       },
       {
@@ -2584,7 +1412,7 @@
         "method": "DELETE",
         "path": "/api/departments/{id}",
         "useCase": "DepartmentUseCase.delete",
-        "fragments": "department-delete",
+        "fragments": "先查引用再逻辑删除，仅查询边界不同",
         "reason": "可信根和空节点保护后软删除。"
       },
       {
@@ -2592,7 +1420,7 @@
         "method": "GET",
         "path": "/api/overview",
         "useCase": "OverviewUseCase.overview",
-        "fragments": "统计装配见总览类图 / 组织投影见查询类图",
+        "fragments": "同一组织投影，区别在统计装配",
         "reason": "同一全组织快照聚合人数和直接下级分布；两策略投影边界不同。"
       },
       {
@@ -2600,15 +1428,15 @@
         "method": "POST",
         "path": "/auth/login",
         "useCase": "ApplicationIdentityUseCase.login",
-        "fragments": "凭据验证流程相同 / application-projection",
-        "reason": "账号准入与 JWT 签发相同，只画应用授权投影。"
+        "fragments": "凭据、应用准入及签发顺序相同",
+        "reason": "各实现均核验本应用授权后签发受众隔离的令牌。"
       },
       {
         "operationId": "applicationIdentityMe",
         "method": "GET",
         "path": "/auth/me",
         "useCase": "ApplicationIdentityUseCase.current",
-        "fragments": "application-projection",
+        "fragments": "复用本应用投影，响应式读取见第 3.4 节",
         "reason": "逐请求重算本应用角色/短码/API事实。"
       },
       {
@@ -2616,7 +1444,7 @@
         "method": "GET",
         "path": "/auth/permissions/{permission}",
         "useCase": "ApplicationIdentityUseCase.allowed",
-        "fragments": "application-projection",
+        "fragments": "复用短码集合后判断成员资格",
         "reason": "current后contains(code)完全相同，不增加重复顺序图。"
       },
       {
@@ -2624,7 +1452,7 @@
         "method": "GET",
         "path": "/auth/users/{userId}",
         "useCase": "ApplicationIdentityUseCase.user",
-        "fragments": "application-projection",
+        "fragments": "共用准入与最小人员投影",
         "reason": "实际查人API映射门禁复用投影；按ID读取与最小3字段响应相同，JPA/领域仓储边界见类图。"
       },
       {
@@ -2640,7 +1468,7 @@
         "method": "GET",
         "path": "/auth/departments",
         "useCase": "ApplicationIdentityUseCase.departments",
-        "fragments": "application-projection",
+        "fragments": "共用部门投影与计数",
         "reason": "实际API门禁复用身份投影；可信组织根读取依赖见身份类图，目录投影和计数分页共用IdentityDirectoryGateway。"
       },
       {
@@ -2648,7 +1476,7 @@
         "method": "GET",
         "path": "/auth/departments/{departmentId}/users",
         "useCase": "ApplicationIdentityUseCase.departmentUsers",
-        "fragments": "application-projection",
+        "fragments": "共用直属人员分页网关",
         "reason": "实际API门禁复用身份投影；指定有效部门的直属人员查询与五字段投影共用IdentityDirectoryGateway。"
       },
       {
@@ -2656,7 +1484,7 @@
         "method": "GET",
         "path": "/auth/api-permissions",
         "useCase": "ApplicationIdentityUseCase.apiPermissions",
-        "fragments": "application-projection",
+        "fragments": "复用当前应用投影，仅筛选位置不同",
         "reason": "复用当前受众的有效投影。Structured 筛选短码，DDD 由 ApplicationAuthorities 取交集。"
       },
       {
@@ -2664,7 +1492,7 @@
         "method": "GET",
         "path": "/auth/api-permissions/{operationId}",
         "useCase": "ApplicationIdentityUseCase.apiAllowed",
-        "fragments": "application-projection",
+        "fragments": "相同登记短码与操作目录分支",
         "reason": "先判断登记短码，其他操作由当前应用目录按角色条件和实际映射判断。"
       },
       {
@@ -2672,15 +1500,15 @@
         "method": "POST",
         "path": "/api/systems",
         "useCase": "ResourceUseCase.createSystem",
-        "fragments": "应用目录类图",
-        "reason": "登记时默认停用。启停顺序图仅用于修改应用。"
+        "fragments": "仅登记停用目录，未执行启用流程",
+        "reason": "新应用初始停用，接入状态为 PENDING。"
       },
       {
         "operationId": "updateApplication",
         "method": "PATCH",
         "path": "/api/systems/{id}",
         "useCase": "ResourceUseCase.patchSystem",
-        "fragments": "application-lifecycle",
+        "fragments": "均先检查启用条件再写状态",
         "reason": "Structured以事务脚本校验保存的配置后更新实体；DDD以配置聚合生成启用态并保存领域值。"
       },
       {
@@ -2688,8 +1516,8 @@
         "method": "DELETE",
         "path": "/api/systems/{id}",
         "useCase": "ResourceUseCase.removeSystem",
-        "fragments": "应用目录类图",
-        "reason": "移除前核查现有引用，不能套用启停顺序图。"
+        "fragments": "均先核对引用再移除",
+        "reason": "存在不允许移除的引用时保留原状态。"
       },
       {
         "operationId": "searchApplications",
@@ -2704,7 +1532,7 @@
         "method": "GET",
         "path": "/api/systems/{id}/onboarding",
         "useCase": "OnboardingUseCase.snapshot",
-        "fragments": "应用配置类图",
+        "fragments": "共用指纹算法，仅装载方式不同",
         "reason": "Structured从JPA读取配置，DDD从领域仓储读取聚合。指纹算法共用。"
       },
       {
@@ -2712,7 +1540,7 @@
         "method": "POST",
         "path": "/api/systems/{id}/onboarding/import",
         "useCase": "OnboardingUseCase.preview",
-        "fragments": "应用配置类图与共用解析",
+        "fragments": "共用 OpenAPI 解析器",
         "reason": "两策略各自读取应用事实，OpenAPI解析为共用技术。"
       },
       {
@@ -2720,7 +1548,7 @@
         "method": "POST",
         "path": "/api/systems/{id}/onboarding/check",
         "useCase": "OnboardingUseCase.check",
-        "fragments": "应用配置类图",
+        "fragments": "校验与诊断均不写入",
         "reason": "仅校验及可选诊断，不执行发布写回。"
       },
       {
@@ -2728,7 +1556,7 @@
         "method": "POST",
         "path": "/api/systems/{id}/onboarding/complete",
         "useCase": "OnboardingUseCase.save",
-        "fragments": "onboarding-publication",
+        "fragments": "校验、保存与发布次序一致",
         "reason": "Structured校验后差量写入JPA。DDD经configure产生新领域值并交领域仓储保存。兼容的complete进入同一写流程。"
       },
       {
@@ -2736,7 +1564,7 @@
         "path": "/api/role-constraints",
         "operationId": "listRoleConstraints",
         "useCase": "RoleConstraintUseCase.list",
-        "fragments": "共同分页读取",
+        "fragments": "共用分页与类型目录",
         "reason": "分页、输入、授权及类型目录相同，规则模型差异见类图"
       },
       {
@@ -2760,15 +1588,15 @@
         "path": "/api/role-constraints/{id}",
         "operationId": "deleteRoleConstraint",
         "useCase": "RoleConstraintUseCase.remove",
-        "fragments": "role-constraints-validation",
-        "reason": "移除后复用保护，保留实际关联"
+        "fragments": "删除规则不执行新增或替换时的约束重验",
+        "reason": "锁内重新鉴权，确认规则存在后删除。保留已有人员角色、角色权限和继承边。"
       }
     ],
     "offline": [
       "ImportUseCase.importDirectory",
       "AuthorizationBootstrapUseCase.preview/initialize"
     ],
-    "scenarioCount": 17,
+    "scenarioCount": 4,
     "classDiagramPairs": 20
   }
 }

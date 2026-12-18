@@ -35,7 +35,7 @@ class R36ArchitectureDependencyTest {
   /** 同一后端中保留两套独立的业务实现。 */
   @Test
   @DisplayName("TC-R36 两套业务实现位于同一个后端")
-  void singleBackendContainsBothStrategies() {
+  void R36_SingleBackendContainsBothStrategies() {
     assertTrue(Files.isDirectory(SOURCE.resolve("service/structured")), "缺少独立backend及结构化业务层");
     assertTrue(Files.isDirectory(SOURCE.resolve("service/ddd/domain/repository")));
     assertTrue(Files.isDirectory(SOURCE.resolve("service/ddd/application")));
@@ -45,7 +45,7 @@ class R36ArchitectureDependencyTest {
   /** 领域和仓储只能依赖领域对象及JDK，应用层不引用持久化和另一策略。 */
   @Test
   @DisplayName("TC-R36 DDD领域、仓储签名及应用依赖保持隔离")
-  void dddUsesDomainBoundary() {
+  void R36_DddUsesDomainBoundary() {
     noClasses().that().resideInAPackage(BASE + ".service.ddd.domain..")
         .should().dependOnClassesThat().resideOutsideOfPackages(
             BASE + ".service.ddd.domain..", "java..")
@@ -64,7 +64,7 @@ class R36ArchitectureDependencyTest {
   /** Controller依赖可替换用例接口，不能引用实体、仓储或结构化实现。 */
   @Test
   @DisplayName("TC-R36 共享Controller只依赖公共用例接口和HTTP模型")
-  void controllersDependOnUseCases() throws Exception {
+  void R36_ControllersDependOnUseCases() throws Exception {
     noClasses()
         .that()
         .resideInAPackage(BASE + ".api..")
@@ -87,7 +87,7 @@ class R36ArchitectureDependencyTest {
   /** 注释声称UseCase不能使错误的注入类型通过边界验证。 */
   @Test
   @DisplayName("TC-R36 注释不能掩盖控制器错误的依赖类型")
-  void commentCannotReplaceInjectedContract() {
+  void R36_CommentCannotReplaceInjectedContract() {
     assertThrows(AssertionError.class, () -> assertControllerContract(MisleadingController.class));
   }
 
@@ -115,7 +115,7 @@ class R36ArchitectureDependencyTest {
   /** 用例契约不含JPA或Web类型，复制注解不能把Entity依赖带回端口。 */
   @Test
   @DisplayName("TC-R36 用例契约只表达命令结果和支撑抽象")
-  void portsContainNoPersistenceOrWebTypes() throws Exception {
+  void R36_PortsContainNoPersistenceOrWebTypes() throws Exception {
     noClasses()
         .that()
         .resideInAPackage(BASE + ".service.port..")
@@ -136,7 +136,7 @@ class R36ArchitectureDependencyTest {
   /** 共享适配器不能调用业务编排，后续DDD持久化适配器仍可实现领域仓储并映射领域模型。 */
   @Test
   @DisplayName("TC-R36 共享基础设施不依赖结构化或DDD应用服务")
-  void sharedInfrastructureDoesNotDependOnBusinessImplementation() throws Exception {
+  void R36_SharedInfrastructureDoesNotDependOnBusinessImplementation() throws Exception {
     noClasses()
         .that()
         .resideInAPackage(BASE + ".infrastructure..")
@@ -150,7 +150,7 @@ class R36ArchitectureDependencyTest {
   /** 所有业务策略独立装配，纯核心只允许 Java 和不可变业务协议值。 */
   @Test
   @DisplayName("TC-R36 函数式核心与其他策略及 IO 适配层隔离")
-  void functionalCoreAndOtherStrategiesAreIsolated() {
+  void R36_FunctionalCoreAndOtherStrategiesAreIsolated() {
     noClasses().that().resideInAPackage(BASE + ".service.functional.core..")
         .should().dependOnClassesThat().resideOutsideOfPackages(
             BASE + ".service.functional.core..", BASE + ".service.port..", "java..")
@@ -168,7 +168,7 @@ class R36ArchitectureDependencyTest {
   /** 满血聚合跨对象经领域协作接口，应用与基础设施单向依赖自身领域。 */
   @Test
   @DisplayName("TC-R36 满血领域、应用、仓储和其他三套策略隔离")
-  void fullPowerHasAnIndependentDomainAndApplication() {
+  void R36_FullPowerHasAnIndependentDomainAndApplication() {
     noClasses().that().resideInAPackage(BASE + ".service.fullpower.domain..")
         .should().dependOnClassesThat(not(resideInAnyPackage(
                 BASE + ".service.fullpower.domain..", "java.."))
@@ -198,7 +198,7 @@ class R36ArchitectureDependencyTest {
   /** 部门类型是HTTP与用例的共同取值，不承载必须由两种实现分别执行的层级策略。 */
   @Test
   @DisplayName("TC-R36 共享部门类型只声明取值，不携带层级策略")
-  void departmentTypeContainsOnlyContractValues() {
+  void R36_DepartmentTypeContainsOnlyContractValues() {
     for (java.lang.reflect.Method method :
         com.municipal.rbaccore.service.port.department.DepartmentType.class.getDeclaredMethods()) {
       if (method.isSynthetic()) continue;
@@ -211,7 +211,7 @@ class R36ArchitectureDependencyTest {
   /** 结构化事务脚本可以直接使用JPA仓储，HTTP及Spring Security细节必须经支撑端口隔离。 */
   @Test
   @DisplayName("TC-R36 结构化服务不依赖HTTP模型及Web安全适配器")
-  void structuredServicesUseSupportPorts() throws Exception {
+  void R36_StructuredServicesUseSupportPorts() throws Exception {
     noClasses()
         .that()
         .resideInAPackage(BASE + ".service.structured..")

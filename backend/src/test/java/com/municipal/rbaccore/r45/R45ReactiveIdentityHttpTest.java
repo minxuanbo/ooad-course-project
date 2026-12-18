@@ -66,7 +66,7 @@ class R45ReactiveIdentityHttpTest extends ExternalIdentityContractFixture {
   /** 已有登录产生的会话访问同端口的响应式入口，跨受众访问仍然拒绝。 */
   @Test
   @DisplayName("TC-R45 满血版真实HTTP走WebFlux并保持两类身份契约")
-  void routesManagementAndExternalMeThroughWebFlux() {
+  void R45_RoutesManagementAndExternalMeThroughWebFlux() {
     String admin = adminLogin();
     String course = courseLogin();
     double beforeManagement = reactiveRequests(RBAC_ME);
@@ -96,7 +96,7 @@ class R45ReactiveIdentityHttpTest extends ExternalIdentityContractFixture {
   /** 命中使用现有加密缓存，提交撤权后的下一次请求按当前域事实拒绝。 */
   @Test
   @DisplayName("TC-R45 暖缓存不能继续使用已撤销的应用登录资格")
-  void revocationInvalidatesWarmExternalIdentity() {
+  void R45_RevocationInvalidatesWarmExternalIdentity() {
     RedisCacheTestFixture.requireAvailable();
     jdbc.update("INSERT INTO application_profiles(system_id,login_permission_code) VALUES(2,'LOGIN')");
     String course = courseLogin();
@@ -112,7 +112,7 @@ class R45ReactiveIdentityHttpTest extends ExternalIdentityContractFixture {
   /** 动态来源由响应式目录读取，应用停用后同一来源不再获准。 */
   @Test
   @DisplayName("TC-R45 已登记来源可跨域读取响应式身份，未登记来源拒绝")
-  void appliesDynamicCorsToReactiveMe() {
+  void R45_AppliesDynamicCorsToReactiveMe() {
     String base = "http://127.0.0.1:5169";
     jdbc.update("INSERT INTO application_profiles(system_id,entry_url) VALUES(2,?)", base + "/portal");
     String course = courseLogin();
@@ -123,7 +123,7 @@ class R45ReactiveIdentityHttpTest extends ExternalIdentityContractFixture {
   /** 分页仍由既有入口执行，边界不因同进程新增 WebFlux 而改变。 */
   @Test
   @DisplayName("TC-R45 外部目录在原 MVC 链保持分页端点及输入边界")
-  void keepsDirectoryOnMvc() {
+  void R45_KeepsDirectoryOnMvc() {
     String admin = courseLogin();
     jdbc.update("INSERT IGNORE INTO role_permissions VALUES(2,108)");
     fixtureData().rolePermissions(2);
@@ -133,7 +133,7 @@ class R45ReactiveIdentityHttpTest extends ExternalIdentityContractFixture {
   /** 独立连接持有表锁时身份读取按 HTTP 截止时间取消，随后恢复正常。 */
   @Test
   @DisplayName("TC-R45 真实 MySQL 等待超时返回稳定错误，解除后连接可继续使用")
-  void timesOutWaitingForMysqlAndReleasesConnection() throws Exception {
+  void R45_TimesOutWaitingForMysqlAndReleasesConnection() throws Exception {
     String admin = adminLogin();
     double before = timeoutCount();
     try (Connection blocker = Objects.requireNonNull(jdbc.getDataSource()).getConnection();
@@ -156,7 +156,7 @@ class R45ReactiveIdentityHttpTest extends ExternalIdentityContractFixture {
   /** 主动取消同一用例的订阅，即使没有 HTTP 截止时间也归还连接。 */
   @Test
   @DisplayName("TC-R45 客户端取消订阅后不用等待 HTTP 超时即可清理事务")
-  void cancelledSubscriptionReleasesConnection() throws Exception {
+  void R45_CancelledSubscriptionReleasesConnection() throws Exception {
     String admin = adminLogin();
     double cancellations = transactionCancellations();
     try (Connection blocker = Objects.requireNonNull(jdbc.getDataSource()).getConnection();

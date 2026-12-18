@@ -34,14 +34,14 @@ test('TC-R30 导航按原型分组，撤权后同时移除入口和空分组，�
   )
   assert.deepEqual(
     [...groups.map((group) => group.label)],
-    ['工作台', '组织管理', '权限管理', '安全审计'],
+    ['个人工作区', '组织管理', '权限管理', '安全审计'],
   )
   assert.ok(groups.flatMap((group) => group.items).every((item) => item.icon))
   const restricted = navigation(['/departments', '/roles', '/authorization-logs'], false)
-  assert.deepEqual([...restricted.map((group) => group.label)], ['工作台', '组织管理', '权限管理'])
+  assert.deepEqual([...restricted.map((group) => group.label)], ['个人工作区', '组织管理', '权限管理'])
   assert.deepEqual(
     [...restricted.flatMap((group) => group.items).map((item) => item.path)],
     ['/', '/departments', '/roles'],
   )
-  assert.deepEqual([...navigation([], false).map((group) => group.label)], ['工作台'])
+  assert.deepEqual([...navigation([], false).map((group) => group.label)], ['个人工作区'])
 })

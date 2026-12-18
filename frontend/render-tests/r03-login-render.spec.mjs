@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { overviewPath, fixture, submitLogin } from './login-render.fixture.mjs'
+import { workbenchPath, fixture, submitLogin } from './login-render.fixture.mjs'
 
 /** 失败时仅记录虚构夹具的渲染异常，便于区分接口和真实DOM故障。 */
 test.afterEach(async ({ page }, info) => {
@@ -12,9 +12,9 @@ test('TC-R03 身份读取延迟时等待验证，返回后显示完整首页', a
   await page.goto('/login')
   await submitLogin(page)
   await expect(page.getByRole('button', { name: '正在验证身份…', exact: true })).toBeDisabled()
-  expect(state.calls.filter((call) => call.path === overviewPath)).toHaveLength(0)
+  expect(state.calls.filter((call) => call.path === workbenchPath)).toHaveLength(0)
   state.releaseIdentity()
-  await expect(page.locator('.overview-welcome')).toBeVisible()
+  await expect(page.locator('.welcome')).toBeVisible()
   await expect(page.locator('#page-actions .page-refresh')).toBeVisible()
   expect(state.errors).toEqual([])
 })

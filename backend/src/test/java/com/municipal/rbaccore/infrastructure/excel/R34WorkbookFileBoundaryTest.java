@@ -25,7 +25,7 @@ class R34WorkbookFileBoundaryTest {
   /** 原始标识摘要不可用时中止稳定编码，不生成占位编码继续导入。 */
   @Test
   @DisplayName("TC-R34 摘要提供者缺失时不生成组织稳定编码")
-  void missingDigestProviderRejectsStableCodes() throws Exception {
+  void R34_MissingDigestProviderRejectsStableCodes() throws Exception {
     java.security.NoSuchAlgorithmException failure = new java.security.NoSuchAlgorithmException("provider unavailable");
     try (MockedStatic<java.security.MessageDigest> digest = mockStatic(java.security.MessageDigest.class)) {
       digest.when(() -> java.security.MessageDigest.getInstance("SHA-256")).thenThrow(failure);
@@ -36,7 +36,7 @@ class R34WorkbookFileBoundaryTest {
   /** 缺文件及两种数量不完整分别报告错误，不返回部分可导入计划。 */
   @Test
   @DisplayName("TC-R34 缺文件和组织或员工数量不完整时拒绝读取")
-  void rejectsMissingFilesAndIncompleteCounts() throws Exception {
+  void R34_RejectsMissingFilesAndIncompleteCounts() throws Exception {
     WorkbookImportPlanner planner = new WorkbookImportPlanner();
     assertEquals("SOURCE_READ_FAILED", assertThrows(ImportException.class, () -> planner.read(directory)).getCode());
     workbook(directory.resolve(WorkbookImportPlanner.ORGANIZATION_FILE), List.of(
@@ -52,7 +52,7 @@ class R34WorkbookFileBoundaryTest {
   /** 在解析刚结束后确定性模拟并发改文件，二次摘要必须发现组织或员工变化。 */
   @Test
   @DisplayName("TC-R34 读取期间任一原件变化均拒绝，绝不读取后继续提交旧计划")
-  void rejectsChangesDuringRead() throws Exception {
+  void R34_RejectsChangesDuringRead() throws Exception {
     for (String name : List.of(WorkbookImportPlanner.ORGANIZATION_FILE, WorkbookImportPlanner.EMPLOYEE_FILE)) {
       Path run = Files.createTempDirectory(directory, "changed-");
       for (String file : List.of(WorkbookImportPlanner.ORGANIZATION_FILE, WorkbookImportPlanner.EMPLOYEE_FILE)) {

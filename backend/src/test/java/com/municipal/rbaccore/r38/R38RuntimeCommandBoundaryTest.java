@@ -34,7 +34,7 @@ class R38RuntimeCommandBoundaryTest {
   /** 口令由环境传入用例，导入报告及命令消息不得包含明文。 */
   @Test
   @DisplayName("TC-R38 离线导入口令和目录正确传入，输出不泄露口令")
-  void importReadsCredentialsAndClosesContext(CapturedOutput output) {
+  void R38_ImportReadsCredentialsAndClosesContext(CapturedOutput output) {
     ImportUseCase service = mock(ImportUseCase.class);
     when(service.importDirectory(any(), any())).thenReturn(new ImportReport(1, 1, 1, 2, 0, 2L, "org", "users"));
     MockEnvironment environment = new MockEnvironment()
@@ -62,7 +62,7 @@ class R38RuntimeCommandBoundaryTest {
   /** 产品入口保持Servlet类型和独立配置，不意外变成离线导入。 */
   @Test
   @DisplayName("TC-R38 产品main以Servlet和运行配置启动")
-  void productMainUsesRuntimeConfiguration() {
+  void R38_ProductMainUsesRuntimeConfiguration() {
     GenericApplicationContext context = new GenericApplicationContext();
     context.refresh();
     try (context; MockedConstruction<SpringApplication> applications = BootstrapLauncherFixture.launcher(context)) {

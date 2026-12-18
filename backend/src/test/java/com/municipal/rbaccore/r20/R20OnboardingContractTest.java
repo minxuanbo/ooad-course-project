@@ -32,6 +32,11 @@ import org.springframework.web.servlet.HandlerMapping;
     })
 @ActiveProfiles("core-user-test")
 class R20OnboardingContractTest extends OnboardingContractFixture {
+  private static final String MISSING_SYSTEM_SETUP = "/api/systems/999999/onboarding";
+  private static final String RBAC_SETUP = "/api/systems/1/onboarding";
+  private static final String INVALID_SYSTEM_SETUP = "/api/systems/bad/onboarding";
+  private static final String API_BY_ID = "/api/api-resources/%s";
+
   private static final String CONFIGURATION = WIZARD + "/complete";
   private static final String APPLICATION = "/api/systems/2";
   private static final String APPLICATION_ME = "/auth/me";
@@ -210,7 +215,7 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
       call(HttpMethod.POST, path, "", Map.of(), 401);
       call(HttpMethod.POST, path, token(2), Map.of(), 403);
     }
-    call(HttpMethod.GET, "/api/systems/999999/onboarding", token(), null, 403);
+    call(HttpMethod.GET, MISSING_SYSTEM_SETUP, token(), null, 403);
     String admin = token();
     Map<String, Object> desired = plan(admin);
     JsonNode missing =
@@ -284,12 +289,12 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
         jdbc.queryForObject(
             "SELECT id FROM api_resources WHERE system_id=2 AND path_template='/documents'",
             Long.class);
-    call(HttpMethod.PATCH, "/api/api-resources/" + api, admin, Map.of("enabled", false), 200);
+    call(HttpMethod.PATCH, API_BY_ID.formatted(api), admin, Map.of("enabled", false), 200);
     assertFalse(
         call(HttpMethod.GET, "/auth/api-permissions/listDocuments", application, null, 200)
             .path("allowed")
             .asBoolean());
-    call(HttpMethod.PATCH, "/api/api-resources/" + api, admin, Map.of("enabled", true), 200);
+    call(HttpMethod.PATCH, API_BY_ID.formatted(api), admin, Map.of("enabled", true), 200);
     assertTrue(
         call(HttpMethod.GET, "/auth/api-permissions/listDocuments", application, null, 200)
             .path("allowed")
@@ -370,8 +375,8 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
         Map.of("plan", plan(admin), "businessConfirmed", true, "revocationConfirmed", false),
         400);
     call(HttpMethod.POST, WIZARD + "/import", admin, Map.of("document", "x".repeat(1048577)), 400);
-    call(HttpMethod.GET, "/api/systems/1/onboarding", admin, null, 409);
-    call(HttpMethod.GET, "/api/systems/bad/onboarding", admin, null, 400);
+    call(HttpMethod.GET, RBAC_SETUP, admin, null, 409);
+    call(HttpMethod.GET, INVALID_SYSTEM_SETUP, admin, null, 400);
 
     Map<String, Object> legacy = mutable(
         Map.of("plan", plan(admin), "businessConfirmed", true, "revocationConfirmed", false));
@@ -449,7 +454,7 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
             .asText());
     assertEquals(
         "ONBOARDING_RBAC_RESERVED",
-        call(HttpMethod.GET, "/api/systems/1/onboarding", admin, null, 409).path("code").asText());
+        call(HttpMethod.GET, RBAC_SETUP, admin, null, 409).path("code").asText());
     Map<String, Object> desired = plan(admin);
     desired.put("loginPermissionCode", "missing");
     JsonNode invalid = call(

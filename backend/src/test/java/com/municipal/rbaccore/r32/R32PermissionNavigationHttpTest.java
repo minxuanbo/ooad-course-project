@@ -31,18 +31,21 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
+  private static final String ROLE_PERMISSIONS = "/api/roles/%d/permissions";
+  private static final String PERMISSION_APIS = PERMISSION_ITEM + "%d/apis";
+  private static final String LOG_DETAIL = LOGS + "/%s";
   private static final String LOGIN_CODE = "rbac.login";
   private static final String PERSONNEL_MENU = "rbac.workspace";
   private static final String DEPARTMENTS = "/api/departments";
   private static final String PERMISSION_TREE = "/api/permissions/tree";
 
-  /** 首次目录的登录资格与七个页面菜单保持同级。 */
+  /** 首次目录的登录资格与六个页面菜单保持同级。 */
   @Test
-  @DisplayName("TC-R32-A 新建 RBAC 权限树的登录资格独立于七个菜单")
+  @DisplayName("TC-R32-A 新建 RBAC 权限树的登录资格独立于六个菜单")
   void R32_SeededRbacTreeHasSiblingLoginAndMenus() throws Exception {
     String admin = token("admin", ADMIN_PASSWORD);
     JsonNode roots = success(request("GET", PERMISSION_TREE, admin, null));
-    assertEquals(8, roots.size());
+    assertEquals(7, roots.size());
     JsonNode login = roots.valueStream()
         .filter(node -> LOGIN_CODE.equals(node.path("code").asText()))
         .findFirst()
@@ -76,7 +79,6 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
             });
     assertEquals(
         Set.of(
-            "rbac.overview.menu",
             "rbac.systems.menu",
             PERSONNEL_MENU,
             "rbac.roles.menu",
@@ -86,7 +88,9 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
         menus);
     assertEquals(
         Set.of(
-            "rbac.overview.read",
+            "rbac.roles.permissions.read",
+            "rbac.resources.apis.read",
+            "rbac.logs.detail.read",
             "rbac.departments.read",
             "rbac.departments.tree.read",
             "rbac.users.read",
@@ -97,6 +101,36 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
             "rbac.roles.read",
             "rbac.logs.read"),
         menuReads);
+  }
+
+  /** 角色、资源、日志各自的详情随菜单读取，写入仍需独立授权。 */
+  @Test
+  @DisplayName("TC-R32 只授菜单可查角色权限、映射及日志详情，不能改配置")
+  void R32_DetailReadsFollowMenu() throws Exception {
+    String role = "r32-details";
+    long roleId = createRole(role, LOGIN_CODE);
+    long userId = fixture("r32-details", "19932000003", role, PASSWORD);
+    try {
+      String bearer = token("r32-details", PASSWORD);
+      String rolePath = ROLE_PERMISSIONS.formatted(roleId);
+      String mappingPath = PERMISSION_APIS.formatted(permissionId(PERSONNEL_MENU));
+      deny(request("GET", rolePath, bearer, null), "PERMISSION_DENIED");
+      grant(roleId, "rbac.roles.menu");
+      success(request("GET", rolePath, bearer, null));
+      deny(request("PUT", rolePath, bearer, Map.of("ids", List.of())), "PERMISSION_DENIED");
+      grant(roleId, "rbac.resources.menu");
+      success(request("GET", mappingPath, bearer, null));
+      deny(request("PUT", mappingPath, bearer, Map.of("ids", List.of())), "PERMISSION_DENIED");
+      grant(roleId, "rbac.logs.menu");
+      JsonNode logs = success(request("GET", LOGS, bearer, null));
+      String detail = LOG_DETAIL.formatted(logs.at("/items/0/id").asText());
+      success(request("GET", detail, bearer, null));
+      revoke(roleId, "rbac.logs.menu");
+      deny(request("GET", detail, bearer, null), "PERMISSION_DENIED");
+    } finally {
+      removeFixture(userId);
+      removeRole(roleId);
+    }
   }
 
   /** 外部应用沿既有保存字段识别登录项，无配置时树节点全部标记为普通权限。 */

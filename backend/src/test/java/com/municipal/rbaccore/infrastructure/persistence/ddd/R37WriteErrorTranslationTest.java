@@ -13,7 +13,7 @@ class R37WriteErrorTranslationTest {
   /** 旧接口要求所有保存冲突为409，其余接口区分未知故障500；响应不能带SQL。 */
   @Test
   @DisplayName("TC-R37 JPA写边界按操作契约翻译未知数据库故障且隐藏内部消息")
-  void unknownDatabaseFailureUsesDeclaredContract() {
+  void R37_UnknownDatabaseFailureUsesDeclaredContract() {
     for (boolean allConflicts : new boolean[] {true, false}) {
       BusinessException failure = assertThrows(BusinessException.class,
           () -> JpaWriteErrors.persist("权限", allConflicts,

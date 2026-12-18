@@ -16,7 +16,7 @@ class R37EntityMutationBoundaryTest {
   /** 非法长输入不能通过截断入库，资料更新失败也不能部分生效。 */
   @Test
   @DisplayName("TC-R37 用户字段超过物理上限时拒绝，失败保留原资料")
-  void rejectsOversizedUserFieldsAtomically() {
+  void R37_RejectsOversizedUserFieldsAtomically() {
     DepartmentEntity department = new DepartmentEntity("department", "部门");
     assertThrows(IllegalArgumentException.class,
         () -> new UserEntity("u".repeat(101), "hash", "姓名", department, true));
@@ -35,7 +35,7 @@ class R37EntityMutationBoundaryTest {
   /** 不同Java实例的自指主键及上游既有循环都要拒绝，防止查询死循环。 */
   @Test
   @DisplayName("TC-R37 部门和权限按数据库身份拒绝自指及损坏的上游循环")
-  void rejectsDetachedIdentityCyclesAndCorruptedParents() {
+  void R37_RejectsDetachedIdentityCyclesAndCorruptedParents() {
     DepartmentEntity current = new DepartmentEntity("current", "当前");
     DepartmentEntity same = new DepartmentEntity("same", "同一持久化记录");
     ReflectionTestUtils.setField(current, "id", 1L);

@@ -19,6 +19,9 @@ import org.springframework.test.context.ActiveProfiles;
     properties = "spring.config.name=application-core-user-test")
 @ActiveProfiles("core-user-test")
 class R05ApplicationManagementContractTest extends ApplicationManagementContractFixture {
+  private static final String USER_LIST = "/api/users";
+  private static final String CURRENT_ACCOUNT = "/api/me";
+
   /** 直接核对本人权限响应，逐个断开有效链并恢复，子权限不补授父菜单。 */
   @Test
   @DisplayName("TC-R05 本人权限逐项排除停用角色权限API及应用")
@@ -34,12 +37,12 @@ class R05ApplicationManagementContractTest extends ApplicationManagementContract
     assertFalse(ids(admin).contains(permission));
     jdbc.update("UPDATE permissions SET enabled=1 WHERE id=?", permission);
     assertTrue(ids(admin).contains(permission));
-    assertTrue(route(admin, "/api/users"));
+    assertTrue(route(admin, USER_LIST));
     jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=?", api);
-    assertFalse(route(admin, "/api/users"));
+    assertFalse(route(admin, USER_LIST));
     assertTrue(ids(admin).contains(permission));
     jdbc.update("UPDATE api_resources SET enabled=1 WHERE id=?", api);
-    assertTrue(route(admin, "/api/users"));
+    assertTrue(route(admin, USER_LIST));
     jdbc.update("DELETE FROM role_permissions WHERE role_id=1 AND permission_id=?", permission);
     jdbc.update("INSERT INTO role_permissions VALUES(4,?)", permission);
     jdbc.update("INSERT INTO user_roles VALUES(1,4)");
@@ -67,7 +70,7 @@ class R05ApplicationManagementContractTest extends ApplicationManagementContract
 
   /** 本人身份当前实际路由用于核对API停用对可执行能力的影响。 */
   private boolean route(String token, String path) {
-    ResponseEntity<JsonNode> response = call(HttpMethod.GET, "/api/me", token, null);
+    ResponseEntity<JsonNode> response = call(HttpMethod.GET, CURRENT_ACCOUNT, token, null);
     assertEquals(200, response.getStatusCode().value());
     for (JsonNode route : response.getBody().path("data").path("user").path("routes")) {
       if (route.get("method").asText().equals("GET") && route.get("path").asText().equals(path))

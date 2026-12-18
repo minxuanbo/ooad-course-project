@@ -16,7 +16,7 @@ class R34SourceCellsJsonTest {
   /** 固定列顺序、前导零和特殊字符往返不变，坏JSON不伪造成正常来源。 */
   @Test
   @DisplayName("TC-R34 来源JSON保留原始列并拒绝损坏内容")
-  void preservesSourceColumnsAndDetectsDamage() {
+  void R34_PreservesSourceColumnsAndDetectsDamage() {
     SourceCellsJson codec = new SourceCellsJson();
     List<String> cells = List.of("张三", "00123", "引号\"和换行\n");
     assertEquals(cells, codec.decode(codec.encode(cells)));
@@ -26,7 +26,7 @@ class R34SourceCellsJsonTest {
   /** 编码异常只翻译稳定错误，不泄漏输入或底层序列化消息。 */
   @Test
   @DisplayName("TC-R34 来源编码故障保留错误契约且隐藏人员资料")
-  void encodingFailureHidesSourceData() throws Exception {
+  void R34_EncodingFailureHidesSourceData() throws Exception {
     ObjectMapper mapper = mock(ObjectMapper.class);
     when(mapper.writeValueAsString(any())).thenThrow(new JsonProcessingException("private-source") {});
     ImportException failure = assertThrows(ImportException.class,

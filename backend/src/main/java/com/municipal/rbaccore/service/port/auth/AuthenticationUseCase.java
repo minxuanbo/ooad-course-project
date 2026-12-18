@@ -22,6 +22,9 @@ public interface AuthenticationUseCase {
   /** 查询本人当前有效权限。 */
   EffectivePermissionsResult myPermissions(String header);
 
+  /** 按当前身份和有效授权返回个人工作台。 */
+  WorkbenchResult workbench(String header, WorkbenchQuery query);
+
   /** 幂等撤销所带身份。 */
   void logout(String header);
 }

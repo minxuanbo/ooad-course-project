@@ -1,3 +1,4 @@
+import { workbench } from './workbench.fixture.mjs'
 import { test, expect } from '@playwright/test'
 
 const systems = [{ id: 1, name: 'RBAC权限管理系统' }, { id: 2, name: '课程项目管理系统' }]
@@ -22,6 +23,7 @@ async function setup(page, { selected = [10, 21, 22] } = {}) {
     const request = route.request(), url = new URL(request.url()), path = url.pathname
     let data
     if (path === '/api/auth/login') data = { token: 'permission-summary-fixture', user, expiresIn: 3600 }
+    else if (path === '/api/me/workbench') data = workbench
     else if (path === '/api/me') data = { user }
     else if (path === '/api/roles') data = { items: [{ id: 7, code: 'summary-role', name: '测试跨系统角色', enabled: true, type: 'GLOBAL_CUSTOM' }], total: 1 }
     else if (path === '/api/roles/7/permissions') {

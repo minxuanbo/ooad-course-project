@@ -22,7 +22,7 @@ class R34ImportPolicyBoundaryTest {
   /** 无来源但已有用户或组织都不能被认领；空库仍可进入首次导入。 */
   @Test
   @DisplayName("TC-R34 空库与无来源旧数据严格区分，标识冲突逐账号核查")
-  void rejectsUnclaimedDataAndIdentifierCollisions() {
+  void R34_RejectsUnclaimedDataAndIdentifierCollisions() {
     assertNull(ImportPolicy.existing(source, new InitializationState(true, List.of(), List.of(), List.of()), "admin"));
     assertCode("TARGET_NOT_EMPTY", () -> ImportPolicy.existing(source,
         new InitializationState(true, List.of(root), List.of(), List.of()), "admin"));
@@ -38,7 +38,7 @@ class R34ImportPolicyBoundaryTest {
   /** 稳定来源键、行号、摘要、原始列及目标身份缺一不可。 */
   @Test
   @DisplayName("TC-R34 来源内容和目标绑定逐项漂移均拒绝")
-  void rejectsSourceAndTargetDrift() {
+  void R34_RejectsSourceAndTargetDrift() {
     InitializationState state = state();
     assertEquals(0, ImportPolicy.existing(source, state, "admin").created());
     for (InitializationState.Source damaged : List.of(
@@ -67,7 +67,7 @@ class R34ImportPolicyBoundaryTest {
   /** 管理账号必须与独立来源相同，额外账号和缺少管理员不能被重复导入掩盖。 */
   @Test
   @DisplayName("TC-R34 重复导入拒绝管理员绑定改变及无来源新增用户")
-  void rejectsAdministratorMismatchAndExtraUsers() {
+  void R34_RejectsAdministratorMismatchAndExtraUsers() {
     InitializationState state = state();
     List<InitializationState.Source> wrong = new ArrayList<>(state.sources());
     wrong.set(3, new InitializationState.Source(InitializationState.Kind.BOOTSTRAP, "admin", null, null, List.of(), null, 1L));
@@ -84,7 +84,7 @@ class R34ImportPolicyBoundaryTest {
   /** 层级可以按依赖重排，缺失父级则整体停止而不是丢掉该节点。 */
   @Test
   @DisplayName("TC-R34 组织种子按父级依赖排序，无法建立的父链拒绝")
-  void ordersParentsAndRejectsUnresolvableHierarchy() {
+  void R34_OrdersParentsAndRejectsUnresolvableHierarchy() {
     ImportManifest reversed = new ImportManifest(source.organizations().reversed(), source.people(), "org", "people");
     assertEquals(List.of("root", "dept"), ImportPolicy.batch(reversed, List.of(), "admin").departments()
         .stream().map(ImportBatch.DepartmentSeed::code).toList());

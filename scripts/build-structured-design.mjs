@@ -1,4 +1,4 @@
-import {readFileSync, readdirSync, writeFileSync} from 'node:fs'
+import {readFileSync, readdirSync} from 'node:fs'
 import {resolve, dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {svg, box, edge, assertGeometry, output, contactSheet} from './uml-svg.mjs'
@@ -67,7 +67,7 @@ const modules={
 const slices={
  onboarding:{repo:['findById','saveAndFlush'],model:['setEnabled','setConnectionStatus'],support:['fingerprint'],fields:['id','code','enabled','connectionStatus'],
    administrator:{role:'authority',type:'StructuredPersonnelAuthority',methods:['level']}},
- identity:{repo:['findByUsernameOrPhone','findById'],model:[],support:['canEnter','permissions'],fields:['id','username','passwordHash','enabled','department']},
+ identity:{repo:['findByUsernameOrPhone','findById'],model:[],support:['canEnter','activeRoleSources'],fields:['id','username','name','position','enabled']},
  personnel:{repo:['findById','saveAndFlush'],model:['assignRole','removeRole','moveTo'],support:['snapshot','canManage','requireManage'],fields:['id','department','enabled','roles']},
  query:{repo:['count','findAll','withRoles'],model:[],support:['directoryIds','allowedIds'],fields:['id','username','name','department']},
  'role-constraints':{repo:['findById','findAll','save','findAllByOrderByIdAsc'],model:['replace'],support:['validateCurrent'],fields:['id','name','relation','type','minimum','maximum']},
@@ -125,6 +125,17 @@ for(const item of design.entries) {
     edges.push({from:'service',to:'administrator',kind:'association',
       points:[[1220,680],[1275,680],[1275,930],[1330,930]],role:[1260,800,administrator.role,16,'end']})
   }
+  if (item.id === 'identity') {
+    boxes.find(box => box.id === 'service').fields = []
+    boxes.find(box => box.id === 'port').methods = [
+      item.serviceMethods[0], item.serviceMethods.find(method => method.startsWith('+ workbench(')),
+    ]
+    if (!source('WorkbenchGateway').includes('WorkbenchResult read(')) throw Error('工作台读端口与源码不一致')
+    boxes.push({ id: 'workbench', x: 1330, y: 105, w: 450, h: 170,
+      title: '«interface» WorkbenchGateway', methods: ['+ read(…): WorkbenchResult'] })
+    edges.push({ from: 'service', to: 'workbench', kind: 'association',
+      points: [[1220,447],[1275,447],[1275,190],[1330,190]], role: [1260,325,'workbench',16,'end'] })
+  }
   if(item.loginCatalog) {
     methods('ApiOperationCatalog',['loginCodeFor'])
     boxes.push({id:'loginCatalog',x:1330,y:105,w:450,h:170,title:'«interface» ApiOperationCatalog',
@@ -137,7 +148,6 @@ for(const item of design.entries) {
   await output(directory,name,svg(1820,1120,'structured · '+item.title+'类图','Service居中；依赖来自当前Java字段，相关实体或读模型不冒充DDD领域对象。',edges.map(edge).join('')+boxes.map(box).join('')))
   manifest.push({id:item.id,name,service,repository,support,model,port:item.port,selected})
 }
-writeFileSync(resolve(directory,'structured-generated-manifest.json'),JSON.stringify(manifest,null,2)+'\n')
 const index=process.argv.indexOf('--contact-sheet')
 if(index>=0)await contactSheet(directory,manifest.map(x=>x.name),resolve(root,process.argv[index+1]))
 console.log(JSON.stringify({structuredClassDiagrams:manifest.length,sourceChecked:true}))

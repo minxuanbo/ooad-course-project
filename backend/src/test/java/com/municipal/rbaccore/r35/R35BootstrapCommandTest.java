@@ -36,7 +36,7 @@ class R35BootstrapCommandTest {
   /** 预检必须转义文本、保留来源行，并在结束后释放上下文。 */
   @Test
   @DisplayName("TC-R35 预检CSV处理引号逗号及独立管理员，完成后关闭上下文")
-  void previewWritesEscapedCsv(CapturedOutput output) throws Exception {
+  void R35_PreviewWritesEscapedCsv(CapturedOutput output) throws Exception {
     AuthorizationBootstrapUseCase service = mock(AuthorizationBootstrapUseCase.class);
     when(service.preview(temporary)).thenReturn(new RoleBootstrapPlan(null,
         List.of(new RoleBootstrapPlan.Assignment("001,\"甲", 7, InitialRole.EMPLOYEE)),
@@ -61,7 +61,7 @@ class R35BootstrapCommandTest {
   /** 已有文件不能覆盖，格式错误也不得生成文件或执行初始化。 */
   @Test
   @DisplayName("TC-R35 预检拒绝覆盖已有清单及非CSV路径，失败仍关闭上下文")
-  void previewProtectsExistingFiles() throws Exception {
+  void R35_PreviewProtectsExistingFiles() throws Exception {
     for (String name : List.of("existing.csv", "wrong.txt")) {
       Path file = temporary.resolve(name);
       Files.writeString(file, "原清单");
@@ -86,7 +86,7 @@ class R35BootstrapCommandTest {
   /** 未指定预检输出时执行首次发布，只输出脱敏报告。 */
   @Test
   @DisplayName("TC-R35 正式初始化分支输出回执且不生成预检文件")
-  void initializeUsesConfirmedDirectory(CapturedOutput output) throws Exception {
+  void R35_InitializeUsesConfirmedDirectory(CapturedOutput output) throws Exception {
     AuthorizationBootstrapUseCase service = mock(AuthorizationBootstrapUseCase.class);
     when(service.initialize(temporary)).thenReturn(new BootstrapReport(Map.of(), 2, false, "confirmed"));
     GenericApplicationContext context = authorizationContext(service, null);

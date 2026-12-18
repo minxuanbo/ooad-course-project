@@ -26,7 +26,7 @@ class R35InitializationAdapterBoundaryTest {
   /** 每个目录都独立影响判空，不靠数据库当前外键关系省掉安全检查。 */
   @Test
   @DisplayName("TC-R35 DDD目录任一计数非零均非空，账号漂移不写完成回执")
-  void catalogCountsAndPublicationDrift() {
+  void R35_CatalogCountsAndPublicationDrift() {
     for (int occupied = -1; occupied < 4; occupied++) {
       Fixture fixture = new Fixture();
       if (occupied == 0) when(fixture.roles.count()).thenReturn(1L);
@@ -49,7 +49,7 @@ class R35InitializationAdapterBoundaryTest {
   /** 首次授权来源读取故障必须转换为冲突，不暴露持久化异常细节。 */
   @Test
   @DisplayName("TC-R35 DDD首次授权转换来源读取故障")
-  void bootstrapReadFailureIsConflict() {
+  void R35_BootstrapReadFailureIsConflict() {
     InitializationRepository repository = mock(InitializationRepository.class);
     when(repository.inspect()).thenThrow(new ImportException("IMPORT_DATABASE_ERROR", "private-sql"));
     DddInitialAuthorizationService service = new DddInitialAuthorizationService(mock(SourceWorkbookReader.class),

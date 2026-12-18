@@ -25,7 +25,7 @@ class R37RequiredEntityFieldsTest {
   /** 必需字段和关联缺失时立即拒绝创建非法持久化记录。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R37 必需字段和关联缺失时立即拒绝创建非法持久化记录。")
-  void requiredFieldsAndAssociationsRejectMissingValues() {
+  void R37_RequiredFieldsAndAssociationsRejectMissingValues() {
     DepartmentEntity department = new DepartmentEntity("d", "部门");
     assertThrows(IllegalArgumentException.class, () -> new DepartmentEntity(" ", "部门"));
     assertThrows(IllegalArgumentException.class, () -> new ApplicationSystemEntity("s", " "));

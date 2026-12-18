@@ -36,7 +36,7 @@ class R05ManagementPreflightTest {
   /** 已匹配资源路由却没有合法对象变量时，只执行入口检查，不伪造目标。 */
   @Test
   @DisplayName("TC-R05 API资源缺少路径变量保持入口鉴权")
-  void apiResourceWithoutPathVariablesKeepsGate() throws Exception {
+  void R05_ApiResourceWithoutPathVariablesKeepsGate() throws Exception {
     ManagementAccessUseCase access = mock(ManagementAccessUseCase.class);
     ResourceUseCase resources = mock(ResourceUseCase.class);
     ManagementPreflight preflight =
@@ -74,7 +74,7 @@ class R05ManagementPreflightTest {
   /** 静态资源与非管理方法不应触发后台权限检查。 */
   @Test
   @DisplayName("TC-R05 预鉴权不干预静态资源和未纳入管理的处理器")
-  void ignoresUnmanagedHandlers() throws Exception {
+  void R05_IgnoresUnmanagedHandlers() throws Exception {
     ManagementAccessUseCase access = mock(ManagementAccessUseCase.class);
     ResourceUseCase resources = mock(ResourceUseCase.class);
     UserManagementUseCase users = mock(UserManagementUseCase.class);
@@ -107,7 +107,7 @@ class R05ManagementPreflightTest {
   /** 没有Spring路径变量时仍检查入口权限，不能从其他属性猜目标ID。 */
   @Test
   @DisplayName("TC-R05 缺少合法路径变量时只检查管理入口，不伪造对象目标")
-  void missingPathVariablesKeepRouteGate() throws Exception {
+  void R05_MissingPathVariablesKeepRouteGate() throws Exception {
     ManagementAccessUseCase access = mock(ManagementAccessUseCase.class);
     ResourceUseCase resources = mock(ResourceUseCase.class);
     RoleUseCase roles = mock(RoleUseCase.class);

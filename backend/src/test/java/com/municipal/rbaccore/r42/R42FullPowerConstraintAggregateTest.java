@@ -20,7 +20,7 @@ class R42FullPowerConstraintAggregateTest {
   /** 停用口径独立的配置边仍导致冲突，断开后可重新验证。 */
   @Test
   @DisplayName("TC-R42 满血规则根据父链向实际主体报告冲突")
-  void ruleRejectsInheritedMembershipAndAcceptsRetry() {
+  void R42_RuleRejectsInheritedMembershipAndAcceptsRetry() {
     ConstraintRule rule = new ConstraintRule(1L, "继承互斥", ConstraintRule.Relation.USER_ROLE,
         "MUTEX", List.of(2L, 3L), List.of(), null, null);
     StandardConstraintTypes.Mutex mutex = new StandardConstraintTypes.Mutex();

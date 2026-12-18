@@ -1,16 +1,14 @@
 import { test, expect } from '@playwright/test'
 import { hidden, fixture } from './permission-actions.fixture.mjs'
 
-test('TC-R32 人员菜单基础读取与侧栏、快捷入口和直达规则保持一致', async ({ page }) => {
+test('TC-R32 人员菜单基础读取与侧栏和直达规则保持一致', async ({ page }) => {
   const state = await fixture(page, [
     'GET /api/overview', 'GET /api/users', 'GET /api/departments/tree',
   ])
   const navigation = page.getByRole('navigation', { name: '管理工作区' })
-  const shortcuts = page.locator('.overview-shortcuts')
-  for (const surface of [navigation, shortcuts]) {
-    await expect(surface.getByRole('link', { name: '人员管理', exact: true })).toBeVisible()
-    await expect(surface.getByRole('link', { name: '部门管理', exact: true })).toHaveCount(0)
-  }
+  await expect(page.locator('.overview-shortcuts')).toHaveCount(0)
+  await expect(navigation.getByRole('link', { name: '人员管理', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('link', { name: '部门管理', exact: true })).toHaveCount(0)
 
   await page.goto('/departments')
   await expect(page).toHaveURL(/\/$/)

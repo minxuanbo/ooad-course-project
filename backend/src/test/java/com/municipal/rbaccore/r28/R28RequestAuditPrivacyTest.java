@@ -15,7 +15,7 @@ class R28RequestAuditPrivacyTest {
   /** 后台调用没有虚假请求身份，未知异常的响应不得泄漏内部消息。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R28 后台调用没有虚假请求身份，未知异常的响应不得泄漏内部消息。")
-  void backgroundCallsHaveNoRequestAndInternalErrorsNeverExposeSecrets() {
+  void R28_BackgroundCallsHaveNoRequestAndInternalErrorsNeverExposeSecrets() {
     org.springframework.web.context.request.RequestAttributes previous =
         RequestContextHolder.getRequestAttributes();
     RequestContextHolder.resetRequestAttributes();

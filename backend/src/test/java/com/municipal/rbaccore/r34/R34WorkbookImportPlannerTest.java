@@ -21,7 +21,7 @@ class R34WorkbookImportPlannerTest {
   /** 空表、稀疏必填列及超长标识不能被清洗成可导入人员。 */
   @Test
   @DisplayName("TC-R34 空表、稀疏必填字段、超长标识及未知公司分别拒绝")
-  void rejectsEmptySparseAndOversizedInputs() {
+  void R34_RejectsEmptySparseAndOversizedInputs() {
     WorkbookImportPlanner planner = new WorkbookImportPlanner();
     assertEquals("SOURCE_HEADER_INVALID", assertThrows(ImportException.class,
         () -> planner.plan(List.of(), employees("001", "002", "财务部"), "org", "people")).getCode());
@@ -41,7 +41,7 @@ class R34WorkbookImportPlannerTest {
   /** 声明范围 A1 不得截断读取，合并节点不能丢失任何来源行。 */
   @Test
   @DisplayName("TC-R34 111个来源组织映射110个目标，保留10000名员工及来源哈希")
-  void plansAllSourceRowsAndMergesLeadershipIntoRoot() {
+  void R34_PlansAllSourceRowsAndMergesLeadershipIntoRoot() {
     ImportPlan plan = new WorkbookImportPlanner().read(TestProjectPaths.sources());
     assertEquals(111, plan.organizations().size());
     assertEquals(
@@ -71,7 +71,7 @@ class R34WorkbookImportPlannerTest {
   /** 稳定编码与来源行序无关，人员的前导零和原始六列不丢失。 */
   @Test
   @DisplayName("TC-R34 字符串工号手机号保留前导零，编码不依赖行序")
-  void preservesLeadingZerosAndStableCodes() {
+  void R34_PreservesLeadingZerosAndStableCodes() {
     WorkbookImportPlanner planner = new WorkbookImportPlanner();
     ImportPlan first =
         planner.plan(organizations(), employees("00001", "00002", "财务部"), "org", "people");
@@ -90,7 +90,7 @@ class R34WorkbookImportPlannerTest {
   /** 不把缺失引用、多个根或循环的部分组织导入数据库。 */
   @Test
   @DisplayName("TC-R34 缺失父节点、多根、循环和重名组织均拒绝")
-  void rejectsInvalidOrganizationTrees() {
+  void R34_RejectsInvalidOrganizationTrees() {
     List<List<WorkbookRow>> cases =
         List.of(
             List.of(orgHeader(), row(2, "总公司", "", ""), row(3, "财务部", "", "不存在")),
@@ -112,7 +112,7 @@ class R34WorkbookImportPlannerTest {
   /** 合并只对明确的总公司领导节点有效，不能吞掉其下级或误合并分公司。 */
   @Test
   @DisplayName("TC-R34 未满足约定的领导节点合并前置条件时拒绝")
-  void rejectsUnapprovedLeadershipMerges() {
+  void R34_RejectsUnapprovedLeadershipMerges() {
     List<WorkbookRow> wrongParent = new ArrayList<>(organizations());
     wrongParent.set(2, row(3, "公司领导", "", "道路工程分公司"));
     List<WorkbookRow> withChild = new ArrayList<>(organizations());
@@ -132,7 +132,7 @@ class R34WorkbookImportPlannerTest {
   /** 无法匹配的部门不得退回公司节点，避免隐藏来源错误。 */
   @Test
   @DisplayName("TC-R34 未知部门、错误表头和缺失字段均拒绝")
-  void rejectsUnresolvedDepartmentsAndInvalidFields() {
+  void R34_RejectsUnresolvedDepartmentsAndInvalidFields() {
     WorkbookImportPlanner planner = new WorkbookImportPlanner();
     assertEquals(
         "DEPARTMENT_UNRESOLVED",

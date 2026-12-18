@@ -13,7 +13,7 @@ class R36DecimalBindingContractTest {
   /** null和带符号的字符串不得通过十进制转换器，而合法输入仍按Long解析。 */
   @Test
   @DisplayName("TC-R36 十进制参数绑定拒绝null和符号且不截断大整数")
-  void decimalBindingRejectsMissingRawText() {
+  void R36_DecimalBindingRejectsMissingRawText() {
     WebDataBinder binder = new WebDataBinder(null);
     new RoleParameterBinding().bindDecimalParameters(binder);
     java.beans.PropertyEditor editor = binder.findCustomEditor(Long.class, null);

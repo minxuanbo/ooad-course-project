@@ -12,7 +12,7 @@ class R34BootstrapCredentialsBoundaryTest {
   /** 管理员名称以字符数限制并清理边界，口令不被同样trim或输出。 */
   @Test
   @DisplayName("TC-R34 管理员名称缺失空白或超长均拒绝，最大长度允许")
-  void administratorNameHasExplicitBoundaries() {
+  void R34_AdministratorNameHasExplicitBoundaries() {
     for (String name : java.util.Arrays.asList(null, " ", "a".repeat(101))) {
       assertEquals("BOOTSTRAP_CONFIG_INVALID", assertThrows(ImportException.class,
           () -> new BootstrapCredentials("employee-test", "admin-test", name)).getCode());

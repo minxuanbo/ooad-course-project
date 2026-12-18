@@ -61,6 +61,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/workbench": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 本人工作台
+         * @description 只要求有效 RBAC 登录。按本人有效角色及继承所得的登录资格筛选已启用且已接入的应用，含 RBAC 自身。最近五个不同应用按本人成功登录倒序，仍受当前授权限制，独立于搜索和分页。上次管理登录仅返回时间和掩码 IP。审计不可用仍返回应用页。
+         */
+        get: operations["getMyWorkbench"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/permissions": {
         parameters: {
             query?: never;
@@ -1321,6 +1341,41 @@ export interface components {
             data: components["schemas"]["LoginVO"];
             requestId: string;
         };
+        WorkbenchEntryVO: {
+            code: string;
+            name: string;
+            entryUrl?: string | null;
+        };
+        WorkbenchVisitVO: {
+            code: string;
+            name: string;
+            entryUrl?: string | null;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        WorkbenchPreviousVO: {
+            /** Format: date-time */
+            occurredAt: string;
+            maskedIp?: string | null;
+        };
+        WorkbenchVO: {
+            position?: string | null;
+            applications: components["schemas"]["WorkbenchEntryVO"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            size: number;
+            recent: components["schemas"]["WorkbenchVisitVO"][];
+            previousLogin?: components["schemas"]["WorkbenchPreviousVO"] | null;
+            historyAvailable: boolean;
+        };
+        WorkbenchVOResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: components["schemas"]["WorkbenchVO"];
+            requestId: string;
+        };
         MeVOResponse: {
             /** @constant */
             code: "OK";
@@ -1907,6 +1962,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeVOResponse"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格或可信根范围 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getMyWorkbench: {
+        parameters: {
+            query?: {
+                /** @description 按应用名称或编码字面匹配 */
+                q?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkbenchVOResponse"];
+                };
+            };
+            /** @description 搜索词或页码、页大小越界 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description 账号/口令或可信身份失败 */

@@ -4,23 +4,22 @@ import { computed, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { session, api, setToken, notify, canRoute, refreshSession } from './api.ts'
 import AppIcon from './components/AppIcon.vue'
-import { canOpenWorkspace, overviewWorkspace, suspendedWorkspaceKey, workspaceNavigation } from './lib/workspaces.ts'
+import { canOpenWorkspace, workbenchWorkspace, suspendedWorkspaceKey, workspaceNavigation } from './lib/workspaces.ts'
 const route = useRoute(),
   router = useRouter()
-const emptyWorkspace = { path: '/', label: '工作台', group: '工作台', icon: 'overview' }
 /** 分组只包含最新服务端能力允许的入口，撤权后不留下空分组。 */
 const navGroups = computed(() => {
   const user = session.authorizationUnavailable ? undefined : session.me?.user
   const visible: { path: string; label: string; group: string; icon: string }[] =
     workspaceNavigation.filter((item) => canOpenWorkspace(item, canRoute, user))
   if (!visible.some((item) => item.path === '/'))
-    visible.unshift(emptyWorkspace)
-  return ['工作台', '组织管理', '权限管理', '安全审计', '个人中心']
+    visible.unshift(workbenchWorkspace)
+  return ['个人工作区', '组织管理', '权限管理', '安全审计', '个人中心']
     .map((label) => ({ label, items: visible.filter((item) => item.group === label) }))
     .filter((group) => group.items.length)
 })
 const currentNavigation = computed(() => route.path === '/'
-  ? (canOpenWorkspace(overviewWorkspace, canRoute) ? overviewWorkspace : emptyWorkspace)
+  ? workbenchWorkspace
   : route.meta.workspace)
 /** 当前入口失权时卸载已读取的数据，保留可返回工作台的管理外壳。 */
 const mayViewWorkspace = computed(() => !route.meta.workspace ||
@@ -49,7 +48,7 @@ async function retryAuthorization() {
   }
 }
 const descriptions: Record<string, string> = {
-  '/': '查看组织概况，从当前管理范围开始。',
+  '/': '访问已授权的应用，查看本人的登录记录。',
   '/departments': '新增下级、修改名称、删除空部门，按组织范围维护。',
   '/users': '查看人员职位与已授角色，按组织范围调整授权。',
   '/my-permissions': '查看当前账号在各应用中的角色、有效权限和来源。',

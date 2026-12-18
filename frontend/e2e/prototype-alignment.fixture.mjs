@@ -1,3 +1,4 @@
+import { workbench } from '../render-tests/workbench.fixture.mjs'
 import { expect, test } from '@playwright/test'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -51,20 +52,8 @@ async function preview(page, allowed = null, eventOverride = null) {
               .map((item) => ({ method: item.method, path: item.path })),
           },
         }
-      else if (path === '/overview') {
-        const value = model.overview()
-        data = {
-          departmentName: value.scope.name,
-          totalUsers: value.total,
-          enabledUsers: value.enabled,
-          disabledUsers: value.disabled,
-          totalDepartments: value.departments,
-          distribution: value.branches.map((item) => ({
-            ...item,
-            totalUsers: item.total,
-            directUsers: model.list({ departmentId: item.id, departmentScope: 'DIRECT' }).total,
-          })),
-        }
+      else if (path === '/me/workbench') {
+        data = workbench
       } else if (path === '/departments' && method === 'GET')
         data = model.departments().map((item) => ({
           ...item,

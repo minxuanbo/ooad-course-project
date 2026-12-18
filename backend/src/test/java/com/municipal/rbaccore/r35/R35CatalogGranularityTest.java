@@ -14,7 +14,7 @@ class R35CatalogGranularityTest {
   /** 原型中的单操作权限落实为真实API一对一映射，维护恢复集合保持不变。 */
   @Test
   @DisplayName("TC-R35 操作与登录独立授权，43个资源不遗漏不重叠且完整K仍为17")
-  void separatesEveryManagementOperation() {
+  void R35_SeparatesEveryManagementOperation() {
     Set<RbacCatalog.Route> unique = new HashSet<>();
     RbacCatalog.definitions()
         .forEach(

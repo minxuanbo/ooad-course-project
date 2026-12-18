@@ -1,3 +1,4 @@
+import { workbench } from './workbench.fixture.mjs'
 import { expect } from '@playwright/test'
 
 /** 通过真实 Vue 操作本地 HTTP 夹具，记录角色建立、目录保存与可选诊断。 */
@@ -39,6 +40,11 @@ async function setup(page, mode = 'admin') {
     operations: [],
     roleGrants: [{ roleId: 3, permissionCodes: mode === 'new' ? [] : ['LOGIN', 'DOC_MENU', 'DOC_READ'] }],
   }
+  if (mode === 'legacy-login') {
+    plan.permissions[0].type = 'MENU'
+    plan.permissions[1].parentCode = 'LOGIN'
+    plan.permissions.push({ code: 'OTHER', name: '备用入口', type: 'BUTTON', parentCode: null, enabled: true, apiKeys: [] })
+  }
   if (mode === 'tree') {
     plan.permissions.push({
       ...plan.permissions.shift(),
@@ -60,6 +66,8 @@ async function setup(page, mode = 'admin') {
     let data, status = 200
     if (path === '/api/auth/login') {
       data = { token: 'fixture-token', user, expiresIn: 3600 }
+    } else if (path === '/api/me/workbench') {
+      data = workbench
     } else if (path === '/api/me') {
       if (mode === 'refresh-failure' && state.writes.length) {
         await route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR', message: '身份刷新暂不可用' } })

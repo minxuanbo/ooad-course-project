@@ -22,6 +22,8 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-role-test")
 @Import(RoleManagementHttpFixture.LockFixtures.class)
 class R09RoleTransferCleanupHttpTest extends RoleManagementHttpFixture {
+  private static final String DEPARTMENT_BY_ID = "/api/departments/%s";
+
   /** 原任职节点未获准的历史关联不能在人员调动后直接生效。 */
   @Test
   @DisplayName("TC-R09 调往允许节点不会恢复原节点已失效的角色")
@@ -35,7 +37,7 @@ class R09RoleTransferCleanupHttpTest extends RoleManagementHttpFixture {
         .path("id").asLong();
     success(request("PUT", selected(role), admin,
         Map.of("ids", List.of(permissionIds.get("rbac.users.read")))), 200);
-    assertEquals(204, request("PATCH", "/api/departments/" + rootId, admin,
+    assertEquals(204, request("PATCH", DEPARTMENT_BY_ID.formatted(rootId), admin,
         Map.of("roleId", role, "roleAllowed", true)).getStatusCode().value());
     jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", userId, role);
     fixtureData().userRoles(userId);
@@ -80,7 +82,7 @@ class R09RoleTransferCleanupHttpTest extends RoleManagementHttpFixture {
                     "DEPARTMENT_CUSTOM")),
             201);
     long role = created.path("id").asLong();
-    assertEquals(204, request("PATCH", "/api/departments/" + childId, admin,
+    assertEquals(204, request("PATCH", DEPARTMENT_BY_ID.formatted(childId), admin,
         Map.of("roleId", role, "roleAllowed", true)).getStatusCode().value());
     long allowed = permissionIds.get("rbac.users.read");
     success(request("PUT", selected(role), admin, Map.of("ids", List.of(allowed))), 200);
@@ -132,7 +134,7 @@ class R09RoleTransferCleanupHttpTest extends RoleManagementHttpFixture {
         rootId);
     long other = jdbc.queryForObject(
         "SELECT id FROM departments WHERE code='transfer-other'", Long.class);
-    assertEquals(204, request("PATCH", "/api/departments/" + other, admin,
+    assertEquals(204, request("PATCH", DEPARTMENT_BY_ID.formatted(other), admin,
         Map.of("roleId", role, "roleAllowed", true)).getStatusCode().value());
     success(request("PUT", USERS + "/" + target + "/department", admin,
         Map.of("departmentId", other)), 200);

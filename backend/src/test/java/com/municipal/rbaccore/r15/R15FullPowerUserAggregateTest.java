@@ -26,7 +26,7 @@ class R15FullPowerUserAggregateTest {
   /** 拒绝旧快照与越权撤回，保留锁定关联时才允许合法变更。 */
   @Test
   @DisplayName("TC-R15 满血人员保留锁定项并在验证通过后才变更直接角色")
-  void invalidChangeNeverPartiallyMutatesUser() {
+  void R15_InvalidChangeNeverPartiallyMutatesUser() {
     Department root = new Department(1L, "root", "总公司", null, Department.Type.HEADQUARTERS, false);
     Department node = new Department(2L, "department", "部门", 1L, Department.Type.DEPARTMENT, false);
     Role manager = new Role(3L, "manager", "管理员", 3, true, Set.of());

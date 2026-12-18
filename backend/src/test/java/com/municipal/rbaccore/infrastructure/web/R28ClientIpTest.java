@@ -11,7 +11,7 @@ class R28ClientIpTest {
   /** 实际过滤器把核实来源附加至最终安全事件，未建立请求上下文时不伪造来源。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R28 实际过滤器把核实来源附加至最终安全事件，未建立请求上下文时不伪造来源")
-  void filterPersistsTrustedSource() throws Exception {
+  void R28_FilterPersistsTrustedSource() throws Exception {
     com.municipal.rbaccore.service.port.audit.AuditWriter writer = org.mockito.Mockito.mock(com.municipal.rbaccore.service.port.audit.AuditWriter.class);
     RequestAuditFilter filter = new RequestAuditFilter(writer, new ClientIpResolver("10.20.0.0/16"));
     MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/login");
@@ -26,7 +26,7 @@ class R28ClientIpTest {
   /** 没有显式可信代理时只接受连接来源，外部转发头均不能改变结果。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R28 没有显式可信代理时只接受连接来源，外部转发头均不能改变结果")
-  void rejectsUntrustedForwarding() {
+  void R28_RejectsUntrustedForwarding() {
     MockHttpServletRequest request = new MockHttpServletRequest();
     request.setRemoteAddr("192.0.2.10");
     request.addHeader("X-Forwarded-For", "203.0.113.4");
@@ -37,7 +37,7 @@ class R28ClientIpTest {
   /** 可信边界只接受单个合法字面量，链式、重复及带端口的来源退回连接地址。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R28 可信边界只接受单个合法字面量，链式、重复及带端口的来源退回连接地址")
-  void acceptsOnlyOneValidatedSource() {
+  void R28_AcceptsOnlyOneValidatedSource() {
     ClientIpResolver resolver = new ClientIpResolver("10.20.0.0/16");
     MockHttpServletRequest request = new MockHttpServletRequest();
     request.setRemoteAddr("10.20.1.2");
@@ -60,7 +60,7 @@ class R28ClientIpTest {
   /** IPv6按地址族及CIDR匹配，不以字符串前缀或主机名判断可信。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R28 IPv6按地址族及CIDR匹配，不以字符串前缀或主机名判断可信")
-  void validatesIpv6AndConfiguration() {
+  void R28_ValidatesIpv6AndConfiguration() {
     ClientIpResolver resolver = new ClientIpResolver("2001:db8::/32");
     MockHttpServletRequest request = new MockHttpServletRequest();
     request.setRemoteAddr("2001:db8:1::2");

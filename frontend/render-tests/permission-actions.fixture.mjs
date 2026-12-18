@@ -1,3 +1,4 @@
+import { workbench } from './workbench.fixture.mjs'
 import { expect } from '@playwright/test'
 
 const people = [
@@ -51,7 +52,8 @@ async function fixture(page, grants, {
     let data
     if (path === '/api/auth/login') {
       data = { token: 'permission-render-fixture', user: { ...user, routes: routes() }, expiresIn: 3600 }
-    } else if (path === '/api/me') data = { user: {
+    } else if (path === '/api/me/workbench') data = workbench
+    else if (path === '/api/me') data = { user: {
       ...user, routes: routes(), managementLevel: state.roleDefinitionRevoked ? 4 : user.managementLevel,
     } }
     else {
@@ -82,9 +84,6 @@ async function fixture(page, grants, {
         const items = state.people.filter((item) => !departmentId || item.departmentId === Number(departmentId))
         data = { items, total: items.length }
       }
-      else if (path === '/api/overview') data = { departmentId: 1, departmentName: '测试总公司',
-        totalUsers: 2, enabledUsers: 2, disabledUsers: 0, totalDepartments: 2,
-        distribution: [{ id: 2, name: '测试下级部门', totalUsers: 2 }] }
       else if (/\/users\/\d+\/roles$/.test(path)) {
         const target = state.people.find((item) => path === `/api/users/${item.id}/roles`)
         if (method === 'PUT') {
@@ -147,8 +146,7 @@ async function fixture(page, grants, {
   await page.getByLabel('工号或手机号', { exact: true }).fill('fixture-reader')
   await page.getByLabel('登录密码', { exact: true }).fill('fixture-only-password')
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  if (grants.includes('GET /api/overview')) await expect(page.locator('.overview-metric')).toHaveCount(4)
-  else await expect(page.getByRole('heading', { name: '已进入权限管理工作区', exact: true })).toBeVisible()
+  await expect(page.getByText('当前系统', { exact: true })).toBeVisible()
   return state
 }
 

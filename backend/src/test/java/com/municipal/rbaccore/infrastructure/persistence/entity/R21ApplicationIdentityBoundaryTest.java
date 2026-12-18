@@ -11,7 +11,7 @@ class R21ApplicationIdentityBoundaryTest {
   /** 同名不代表同实体；不同JPA实例仍按持久化主键判断同一身份。 */
   @Test
   @DisplayName("TC-R21 系统身份按持久化ID比较，null和同名新对象不冒充同实体")
-  void applicationIdentityUsesPersistedId() {
+  void R21_ApplicationIdentityUsesPersistedId() {
     ApplicationSystemEntity first = new ApplicationSystemEntity("rbac", "权限系统");
     ApplicationSystemEntity second = new ApplicationSystemEntity("rbac", "同名来源");
     assertFalse(first.sameIdentity(null));

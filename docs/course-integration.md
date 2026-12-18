@@ -2,7 +2,7 @@
 
 [总体结构图](backend-design.md#2-总体结构)展示 RBAC 内部四种实现。课程原版的三种策略独立选择。使用 Functional 的联调组合应在 RBAC 一端设置该值，课程端继续使用其支持的实现。
 
-RBAC与老师课程工程是两个独立业务系统。RBAC提供通用授权目录和身份协议；课程系统保留教师/学生业务身份、user_id绑定、课程对象规则及生产Vue。本文说明接入职责与执行边界；实测版本和成绩见[测试与验收](testing-acceptance.md)。
+RBAC与老师课程工程是两个独立业务系统。RBAC提供通用授权目录和身份协议；课程系统保留教师/学生业务身份、user_id绑定、课程对象规则及生产Vue。本文说明接入职责与执行边界；实测版本和成绩见[测试与验收](backend-test-cases.md#验证记录)。
 
 课程来源固定为老师提交 `64ef8e8176729e7110f42c532095c1172f90e4ff`。准备脚本校验提交和干净工作树后导出原版。课程 Java、Vue、构建文件和迁移脚本均保持原样。适配在 RBAC 与独立接入层完成。
 
@@ -21,13 +21,13 @@ RBAC与老师课程工程是两个独立业务系统。RBAC提供通用授权目
 | --- | --- |
 | [catalog.json](../integrations/course/catalog.json) | 应用、角色、中文权限名、短码与全部必要路由 |
 | [operations.json](../integrations/course/operations.json) | operationId、方法/模板及全局门禁适用角色；由独立首次脚本导入api_operations，后续在应用配置中维护 |
-| [initialization.json](../integrations/course/initialization.json) | `roles` 定义首次接入使用的 `teacher`、`student`、`course-admin` 稳定角色编码，`admissionPermission` 定义课程应用准入短码 `LOGIN`。`permissionParents` 定义首次接入时 RBAC 权限目录中的菜单与下级。 |
+| [initialization.json](../integrations/course/initialization.json) | `roles` 定义首次接入使用的 `teacher`、`student`、`course-admin` 稳定角色编码，`admissionPermission` 定义课程应用准入短码 `LOGIN`。`permissionParents` 仅登记业务菜单与下级操作。首次接入时 LOGIN 与课程、学期、教师、日志四个菜单及 IDR、IDU 同级。旧回执不触发重写。 |
 
 ## 2. 身份与授权链
 
 RBAC实现9项统一身份鉴权，清单和字段见[OpenAPI](../api/openapi.yaml)及[业务契约](api-contract.md)。管理`/api/auth/login`与外部`/auth/login`均签发HS256身份JWT，仅含sub/aud/iss/iat/exp/jti。Bearer是HTTP携带方式；管理aud=rbac，课程aud为登记的课程应用编码，不能交叉使用。签名秘密外置，无固定默认值。
 
-每次请求按当前User→Role→Permission→ApiResource及应用状态重算，JWT不缓存角色权限。原JWT在授撤权提交后的下一请求立即体现变化；退出只撤当前会话，RBAC重启须重新登录。课程角色不自动提供RBAC登录资格。管理端另要求有效RBAC登录权限，只授登录进入空工作台，业务读取与操作仍分别授权。
+每次请求按当前User→Role→Permission→ApiResource及应用状态重算，JWT不缓存角色权限。原JWT在授撤权提交后的下一请求立即体现变化；退出只撤当前会话，RBAC重启须重新登录。课程角色不自动提供RBAC登录资格。管理端另要求有效RBAC登录权限，只授登录进入个人工作台，业务读取与操作仍分别授权。
 
 `/auth/me`返回subject、roles、permissions、system、permissionApis。API类型权限必须有非空且全部同应用启用的映射才导出短码；菜单/按钮可表达无API的展示资格。接入层再按catalog核查老师同一粗粒度短码所需的路由全集，任一必要映射缺失即关闭整个短码，防止部分撤权后借其他路由继续放行。
 
@@ -48,7 +48,7 @@ RBAC实现9项统一身份鉴权，清单和字段见[OpenAPI](../api/openapi.ya
 | GET /auth/departments、GET /auth/departments/{departmentId}/users、GET /auth/users/{userId} | 分别核对目录、直属员工和最小身份的实际路由。分页从 1 开始。无权 403，授权后目标不存在 404。 |
 | POST /auth/audit-logs、GET /auth/audit-logs | 由独立网关按已认证主体写入和按 AV 查询课程审计，课程对象过滤归课程系统。 |
 
-教师登录通过 `SpringSecurityLoginContextGateway.authenticate` 写入本次安全上下文。学生入口不调用集合接口。后续请求由原版 `BearerAuthenticationFilter` 重新取得身份，`ApiPermissionInterceptor` 和业务授权按需再单查。JWT 不存权限。CRS 对应退回申请状态，课程状态是否允许退回仍由课程服务判断。详见[用例](requirements/course-login-cases.md)和[老师契约](https://s.apifox.cn/775094d6-9f5f-4b75-9600-2332c43948d3)。
+教师登录通过 `SpringSecurityLoginContextGateway.authenticate` 写入本次安全上下文。学生入口不调用集合接口。后续请求由原版 `BearerAuthenticationFilter` 重新取得身份，`ApiPermissionInterceptor` 和业务授权按需再单查。JWT 不存权限。CRS 对应退回申请状态，课程状态是否允许退回仍由课程服务判断。详见[用例](backend-test-cases.md)和[老师契约](https://s.apifox.cn/775094d6-9f5f-4b75-9600-2332c43948d3)。
 
 ### 身份日志与课程业务日志
 
@@ -119,4 +119,4 @@ python scripts/verify_course_integration.py --fixture --r25-only --rbac http://1
 
 ## 6. 验证范围
 
-旧版缺少的五个操作已在新版 OpenAPI 中登记。新的操作目录纳入退回申请、修改课程描述、查询小组、个人口试记录和评语摘要。仅退回申请增加全局权限 CRS。其余操作有各自的课程对象限制。登记操作不代表业务全流程已经验收。原版课程的教师里程碑列表拒绝学生访问，学生可使用本人选课入口。历史补丁和运行结果见[验收记录](testing-acceptance.md)。
+旧版缺少的五个操作已在新版 OpenAPI 中登记。新的操作目录纳入退回申请、修改课程描述、查询小组、个人口试记录和评语摘要。仅退回申请增加全局权限 CRS。其余操作有各自的课程对象限制。登记操作不代表业务全流程已经验收。原版课程的教师里程碑列表拒绝学生访问，学生可使用本人选课入口。历史补丁和运行结果见[验收记录](backend-test-cases.md#验证记录)。

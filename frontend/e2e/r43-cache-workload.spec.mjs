@@ -19,7 +19,7 @@ for (const account of ['ui-admin', 'ui-manager']) {
     loopbackOrigin(baseURL)
 
     await login(page, account)
-    await expect(page.getByRole('heading', { name: '总览', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '工作台', level: 1 })).toBeVisible()
     await nav(page, '人员管理')
     await expect(page.locator('tbody tr').first()).toBeVisible()
     await nav(page, '部门管理')

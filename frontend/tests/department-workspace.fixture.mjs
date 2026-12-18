@@ -7,7 +7,7 @@ import {
   errorText,
 } from '../src/lib/presentation.ts'
 import {
-  canOpenWorkspace, overviewWorkspace, suspendedWorkspaceKey, workspaceNavigation,
+  canOpenWorkspace, workbenchWorkspace, suspendedWorkspaceKey, workspaceNavigation,
 } from '../src/lib/workspaces.ts'
 
 /** 运行真实部门页面脚本，用受控响应验证选中节点与授权变化，避免复制页面算法。 */
@@ -105,7 +105,7 @@ function navigation(permissions, globalScope) {
     session: {},
     canRoute: (method, path, global) => allowed.has(path) && (!global || globalScope),
     canOpenWorkspace,
-    overviewWorkspace,
+    workbenchWorkspace,
     suspendedWorkspaceKey,
     workspaceNavigation,
   })

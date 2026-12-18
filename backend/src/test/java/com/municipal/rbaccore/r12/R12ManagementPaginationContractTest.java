@@ -75,7 +75,7 @@ class R12ManagementPaginationContractTest {
   @ParameterizedTest(name = "{0}")
   @ValueSource(strings = {USERS, ROLES, ASSIGNABLE_ROLES, API_RESOURCES, APPLICATIONS})
   @DisplayName("TC-R12 各管理入口返回缺省页、末页及超末页")
-  void validPagesUseSameFilteredTotal(String path) {
+  void R12_ValidPagesUseSameFilteredTotal(String path) {
     HttpEntity<Void> request = authenticatedRequest();
     JsonNode first = page(path + SEARCH, request, 21, 20);
     assertEquals(0, first.path("page").asInt(-1));
@@ -106,7 +106,7 @@ class R12ManagementPaginationContractTest {
   @ParameterizedTest(name = "{0}")
   @ValueSource(strings = {USERS, ROLES, ASSIGNABLE_ROLES, API_RESOURCES, APPLICATIONS})
   @DisplayName("TC-R12 各管理入口拒绝非法范围或格式")
-  void invalidPagesReturnBadRequest(String path) {
+  void R12_InvalidPagesReturnBadRequest(String path) {
     HttpEntity<Void> request = authenticatedRequest();
     for (String query : List.of(
         "page=-1", "page=2147483648", "page=1.5", "page=second",

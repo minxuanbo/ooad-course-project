@@ -337,6 +337,22 @@ for (const item of design.entries) {
       points: [[1220, 680], [1275, 680], [1275, 930], [1330, 930]],
       role: [1260, 800, administrator.role, 16, 'end'] })
   }
+  if (item.id === 'identity') {
+    boxes.find(box => box.id === 'service').fields = []
+    boxes.find(box => box.id === 'port').methods = [
+      item.serviceMethods[0], item.serviceMethods.find(method => method.startsWith('+ workbench(')),
+    ]
+    if (!requireJava('AuthorizationRepository').includes('facts(')) throw Error('缺少授权事实查询')
+    boxes.push({ id: 'facts', x: 20, y: 105, w: 450, h: 170,
+      title: '«interface» AuthorizationRepository', methods: ['+ facts(key): Optional<AuthorizationFacts>'] })
+    edges.push({ from: 'service', to: 'facts', kind: 'association',
+      points: [[580,447],[524,447],[524,190],[470,190]], role: [508,329,'authorizationFacts',16,'end'] })
+    if (!requireJava('WorkbenchGateway').includes('WorkbenchResult read(')) throw Error('工作台读端口与源码不一致')
+    boxes.push({ id: 'workbench', x: 1330, y: 105, w: 450, h: 170,
+      title: '«interface» WorkbenchGateway', methods: ['+ read(…): WorkbenchResult'] })
+    edges.push({ from: 'service', to: 'workbench', kind: 'association',
+      points: [[1220,447],[1275,447],[1275,190],[1330,190]], role: [1260,325,'workbench',16,'end'] })
+  }
   if (item.loginCatalog) {
     boxes.push({ id: 'loginCatalog', x: 1330, y: 105, w: 450, h: 170,
       title: '«interface» ApiOperationCatalog', methods: ['+ loginCodeFor(system): Optional<String>'] })
@@ -558,10 +574,6 @@ for (const scenario of design.scenarios) {
     )
   }
 }
-writeFileSync(
-  resolve(directory, 'ddd-generated-manifest.json'),
-  JSON.stringify({ status: design.status, generated }, null, 2) + '\n',
-)
 if (process.env.UML_CONTACT_SHEET)
   await contactSheet(directory, generated, process.env.UML_CONTACT_SHEET)
 process.stdout.write(

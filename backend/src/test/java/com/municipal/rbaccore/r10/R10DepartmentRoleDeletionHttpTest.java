@@ -20,6 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("core-role-test")
 @Import(RoleManagementHttpFixture.LockFixtures.class)
 class R10DepartmentRoleDeletionHttpTest extends RoleManagementHttpFixture {
+  private static final String DEPARTMENT_BY_ID = "/api/departments/%s";
+
   /** 旧角色历史归属仍阻止删除空节点。 */
   @Test
   @DisplayName("TC-R10 旧角色历史归属仍需有效且保护所属部门")
@@ -35,7 +37,7 @@ class R10DepartmentRoleDeletionHttpTest extends RoleManagementHttpFixture {
                 });
     legacyDepartmentRole("owned", "历史定义", owner);
     assertError(
-        request("DELETE", "/api/departments/" + owner, admin, null), 409, "DEPARTMENT_NOT_EMPTY");
+        request("DELETE", DEPARTMENT_BY_ID.formatted(owner), admin, null), 409, "DEPARTMENT_NOT_EMPTY");
     assertFalse(departments.findById(owner).orElseThrow().isDeleted());
   }
 }

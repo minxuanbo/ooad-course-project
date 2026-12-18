@@ -26,7 +26,7 @@ class R44ProtectedCacheTest {
   /** 用虚构姓名检查存储边界，并通过真实保护组件回读。 */
   @Test
   @DisplayName("TC-R44 Redis 身份投影保存密文并可正常回读")
-  void protectsProjectionBeforeRedisWrite() {
+  void R44_ProtectsProjectionBeforeRedisWrite() {
     byte[] aes = new byte[32];
     byte[] hmac = new byte[32];
     hmac[0] = 1;

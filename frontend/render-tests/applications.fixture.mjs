@@ -1,3 +1,4 @@
+import { workbench } from './workbench.fixture.mjs'
 import { expect } from '@playwright/test'
 
 /** 只替换HTTP，界面真实执行登录、分页、弹窗、权限按钮和提交。 */
@@ -19,6 +20,7 @@ async function setup(page, mode = 'admin') {
     state.calls.push(method + ' ' + path)
     let data, status = 200
     if (path === '/api/auth/login') data = { token: 'application-fixture-token', user, expiresIn: 3600 }
+    else if (path === '/api/me/workbench') data = workbench
     else if (path === '/api/me') data = { user }
     else if (method === 'GET' && path === '/api/systems/page') {
       const pageNumber = Number(url.searchParams.get('page') || 0), size = Number(url.searchParams.get('size') || 20)
@@ -66,7 +68,7 @@ async function setup(page, mode = 'admin') {
   await page.getByLabel('工号或手机号', { exact: true }).fill('application-fixture')
   await page.getByLabel('登录密码', { exact: true }).fill('fixture-only-password')
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '已进入权限管理工作区', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '工作台', exact: true })).toBeVisible()
   return state
 }
 

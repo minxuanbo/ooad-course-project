@@ -1,3 +1,4 @@
+import { workbench } from './workbench.fixture.mjs'
 import { expect, test } from '@playwright/test'
 import { openConfiguration } from './onboarding.fixture.mjs'
 
@@ -11,6 +12,8 @@ test('TC-R32 角色授权先显示登录，搜索保留祖先且勾选父级不�
   const read = grants.getByRole('checkbox', { name: '查询文档（DOC_READ）', exact: true })
   await expect(grants.getByRole('checkbox').first()).toHaveAccessibleName('登录应用（ENTER_DOC）')
   await expect(grants).not.toContainText('GET /documents')
+  await expect(grants.getByRole('button', { name: '折叠登录应用' })).toHaveCount(0)
+  expect((await login.boundingBox()).x).toBe((await menu.boundingBox()).x)
   await login.check()
   await expect(menu).not.toBeChecked()
   await expect(read).not.toBeChecked()
@@ -18,7 +21,7 @@ test('TC-R32 角色授权先显示登录，搜索保留祖先且勾选父级不�
   await expect(read).toBeHidden()
   const search = grants.getByRole('textbox', { name: '搜索角色授权', exact: true })
   await search.fill('查询文档')
-  await expect(login).toBeVisible()
+  await expect(login).toHaveCount(0)
   await expect(menu).toBeVisible()
   await expect(read).toBeVisible()
   await search.clear()
@@ -45,6 +48,7 @@ async function openRoleEditor(page, assigned, tree) {
   const responses = {
     '/api/auth/login': { token: 'fixture-token', user, expiresIn: 3600 },
     '/api/me': { user },
+    '/api/me/workbench': workbench,
     '/api/roles': { items: [{ id: 3, name: '观察角色', type: 'GLOBAL_CUSTOM', enabled: true }], total: 1 },
     '/api/roles/3/permissions': { roleId: 3, ...assigned },
     '/api/permissions/tree': tree,
@@ -126,22 +130,150 @@ test('TC-R32 菜单基础读取不重复列为候选，撤销旧授权不勾选�
 
   await page.getByRole('navigation').getByRole('link', { name: '资源与API', exact: true }).click()
   const directory = page.getByRole('list', { name: '权限目录节点' })
-  await expect(directory.getByRole('button', { name: '查询人员 接口', exact: true })).toBeVisible()
+  await expect(directory.getByRole('button', { name: '查询人员 接口', exact: true })).toHaveCount(0)
+  await directory.getByRole('button', { name: '人员管理 菜单', exact: true }).click()
+  await expect(page.getByRole('group', { name: '菜单包含的查看权限' })).toContainText('查询人员')
 })
 
-/** 新应用能从编辑表单将菜单保存到登录资格下。 */
-test('TC-R32 新应用生成的登录资格可作为菜单的上级', async ({ page }) => {
+/** 独立登录资格不承担业务菜单的父级。 */
+test('TC-R32 新应用登录资格不能作为菜单的上级', async ({ page }) => {
   const state = await openConfiguration(page, 'new')
   await page.getByRole('button', { name: '菜单与权限', exact: true }).click()
   await page.getByRole('button', { name: '新增权限', exact: true }).click()
   await page.getByRole('combobox', { name: '权限类型', exact: true }).selectOption('MENU')
   const parent = page.getByRole('combobox', { name: '上级菜单', exact: true })
-  await expect(parent.getByRole('option', { name: '登录应用 · LOGIN', exact: true })).toBeAttached()
-  await parent.selectOption('LOGIN')
+  await expect(parent.getByRole('option', { name: '登录应用 · LOGIN', exact: true })).toHaveCount(0)
+  await expect(parent.getByRole('option', { name: '无上级' })).toBeAttached()
   await page.getByRole('button', { name: '保存配置', exact: true }).click()
   await expect.poll(() => state.writes.length).toBe(1)
   expect(state.writes[0].plan.permissions).toMatchObject([
     { code: 'LOGIN', type: 'MENU', parentCode: null },
-    { code: 'permission-1', type: 'MENU', parentCode: 'LOGIN' },
+    { code: 'permission-1', type: 'MENU', parentCode: null },
   ])
+})
+
+/** 使用真实目录短码，区分菜单自带的读取与普通独立操作。 */
+test('TC-R32 资源目录与角色授权按页面展示菜单，基础读取可追溯', async ({ page }) => {
+  const item = (id, code, name, type = 'BUTTON', children = []) =>
+    ({ id, code, name, type, enabled: true, children, systemId: 1 })
+  const read = (...args) => ({ ...item(...args), includedInMenu: true })
+  const tree = [
+    item(1, 'rbac.login', '登录RBAC', 'MENU'),
+    item(2, 'rbac.workspace', '人员管理', 'MENU', [
+      read(3, 'rbac.users.read', '查询人员'),
+      read(4, 'rbac.departments.tree.read', '查看部门树'),
+      item(5, 'rbac.users.create', '新增员工'),
+      item(6, 'rbac.users.roles.candidates.read', '查询可授予角色', 'API'),
+    ]),
+    item(7, 'rbac.departments.menu', '部门管理', 'MENU', [read(8, 'rbac.departments.read', '查看部门目录')]),
+  ]
+  const { dialog, writes } = await openRoleEditor(page, { ids: [] }, tree)
+  const candidates = dialog.getByRole('list', { name: '候选权限树' })
+  await candidates.getByRole('checkbox', { name: '人员管理菜单 菜单', exact: true }).check()
+  await expect(dialog.locator('.selection-chip')).toHaveText('人员管理菜单 ×')
+  await candidates.getByRole('button', { name: '展开人员管理菜单' }).click()
+  await expect(candidates.getByRole('checkbox', { name: '新增员工 按钮' })).not.toBeChecked()
+  await expect(candidates.getByRole('checkbox', { name: /查询人员|查看部门树/ })).toHaveCount(0)
+  await dialog.getByRole('button', { name: '保存完整集合', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toEqual([[2]])
+  await page.getByRole('navigation').getByRole('link', { name: '资源与API' }).click()
+  const directory = page.getByRole('list', { name: '权限目录节点' })
+  const entries = directory.locator('.permission-choice')
+  await expect(entries.first()).toContainText('登录RBAC')
+  await expect(entries.nth(1)).toContainText('部门管理菜单')
+  await expect(entries.nth(2)).toContainText('人员管理菜单')
+  await expect(entries.filter({ hasText: /查询人员|查看部门树|查看总览|查看部门目录/ })).toHaveCount(0)
+  await expect(entries).toHaveCount(3)
+  await directory.getByRole('button', { name: '展开人员管理菜单' }).click()
+  await expect(directory.getByRole('button', { name: '查询可授予角色 接口' })).toBeVisible()
+  await expect(directory.getByRole('button', { name: '新增员工 按钮' })).toBeVisible()
+  await page.getByRole('textbox', { name: '搜索权限名称或编码' }).fill('查看部门树')
+  await directory.getByRole('button', { name: '人员管理菜单 菜单', exact: true }).click()
+  const reads = page.getByRole('group', { name: '菜单包含的查看权限' })
+  await expect(reads).toContainText('查询人员')
+  await reads.getByRole('button', { name: '查看部门树' }).click()
+  await expect(page.locator('.permission-fields')).toContainText('rbac.departments.tree.read')
+  await page.getByRole('button', { name: '返回人员管理菜单' }).click()
+  await expect(page.locator('.permission-fields')).toContainText('rbac.workspace')
+})
+
+/** 已有课程的原始父级不影响选权展示、搜索、保存和资源目录。 */
+test('TC-R32 课程登录与菜单同级，折叠课程管理菜单后学期管理菜单仍可见', async ({ page }) => {
+  const tree = [{ id: 7, name: '应用登录资格', code: 'LOGIN', login: true, enabled: true, type: 'MENU', children: [
+    { id: 8, name: '课程管理菜单', code: 'MCO', type: 'MENU', enabled: true, children: [
+      { id: 9, name: '审核课程', code: 'MCOR', type: 'BUTTON', enabled: true },
+    ] },
+    { id: 10, name: '学期管理菜单', code: 'MTR', type: 'MENU', enabled: true },
+  ] }]
+  const { dialog, writes } = await openRoleEditor(page, { ids: [7] }, tree)
+  const candidates = dialog.getByRole('list', { name: '候选权限树' })
+  const login = candidates.getByRole('checkbox', { name: '应用登录资格 登录资格' })
+  const menu = candidates.getByRole('checkbox', { name: '课程管理菜单 菜单' })
+  await expect(login).toBeChecked()
+  await expect(candidates.getByRole('button', { name: /应用登录资格/ })).toHaveCount(0)
+  expect((await login.boundingBox()).x).toBe((await menu.boundingBox()).x)
+  await candidates.getByRole('button', { name: '折叠课程管理菜单' }).click()
+  await expect(candidates.getByRole('checkbox', { name: /学期管理菜单/ })).toBeVisible()
+  await menu.check()
+  await dialog.getByRole('button', { name: '保存完整集合', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toEqual([[7, 8]])
+  await page.getByRole('navigation').getByRole('link', { name: '资源与API' }).click()
+  await page.getByRole('button', { name: '课程管理菜单 菜单', exact: true }).click()
+  await expect(page.locator('.permission-fields')).toContainText('无上级')
+})
+
+test('TC-R32 旧登录项临时切换后可以恢复，保存不改写原业务关联', async ({ page }) => {
+  const state = await openConfiguration(page, 'legacy-login')
+  await page.getByRole('button', { name: '菜单与权限', exact: true }).click()
+  const login = page.getByRole('combobox', { name: '独立登录资格', exact: true })
+  await login.selectOption('OTHER')
+  await expect(login.locator('option[value="LOGIN"]')).toHaveCount(1)
+  await login.selectOption('LOGIN')
+  await page.getByRole('button', { name: '新增权限', exact: true }).click()
+  await page.getByRole('button', { name: '保存配置', exact: true }).click()
+  await expect.poll(() => state.writes.length).toBe(1)
+  const { plan } = state.writes[0]
+  expect(plan.loginPermissionCode).toBe('LOGIN')
+  expect(plan.permissions.find(item => item.code === 'DOC_MENU').parentCode).toBe('LOGIN')
+})
+
+/** 复现本地演示目录的全平铺响应，菜单展开与实际授权独立。 */
+test('TC-R32 平铺目录在资源页和角色页都可展开，独立操作保留原编号', async ({ page }) => {
+  const tree = [
+    [1, 'rbac.overview.read', '查看总览'], [2, 'rbac.departments.read', '查看部门目录'],
+    [3, 'rbac.departments.create', '新增下级部门'], [6, 'rbac.departments.tree.read', '查看部门树'],
+    [7, 'rbac.users.read', '查询人员'], [8, 'rbac.users.create', '新增员工'], [29, 'rbac.login', '登录RBAC'],
+  ].map(([id, code, name]) => ({
+    id, code, name, type: 'BUTTON', systemId: 1, parentId: null, login: id === 29,
+    enabled: true, includedInMenu: false, children: [],
+  }))
+  const { dialog, writes } = await openRoleEditor(page, { ids: [29] }, tree)
+  const list = dialog.getByRole('list', { name: '候选权限树' })
+  await list.getByRole('button', { name: '展开人员管理菜单' }).click({ timeout: 2500 })
+  await list.getByRole('checkbox', { name: '新增员工 按钮' }).check()
+  await expect(list.getByRole('checkbox', { name: '人员管理菜单 菜单' })).not.toBeChecked()
+  await expect(list.getByRole('checkbox', { name: '查看部门树 独立查看项' })).not.toBeChecked()
+  await dialog.getByRole('button', { name: '保存完整集合', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes.map(ids => ids.sort((a, b) => a - b))).toEqual([[8, 29]])
+  await page.getByRole('navigation').getByRole('link', { name: '资源与API' }).click()
+  const directory = page.getByRole('list', { name: '权限目录节点' })
+  await expect(directory.getByRole('button', { name: /展开总览|展开登录/ })).toHaveCount(0)
+  await expect(directory.getByRole('button', { name: '新增下级部门 按钮' })).toHaveCount(0)
+  await directory.getByRole('button', { name: '展开部门管理菜单' }).click()
+  await directory.getByRole('button', { name: '新增下级部门 按钮' }).click()
+  await expect(page.locator('.permission-fields')).toContainText('rbac.departments.create')
+  await expect(page.locator('.permission-fields')).toContainText('无上级')
+  await directory.getByRole('button', { name: '折叠部门管理菜单' }).click()
+  const search = page.getByRole('textbox', { name: '搜索权限名称或编码' })
+  await search.fill('新增员工')
+  await expect(directory.getByRole('button', { name: '人员管理菜单 菜单' })).toBeVisible()
+  await expect(directory.getByRole('button', { name: '新增员工 按钮' })).toBeVisible()
+  await search.clear()
+  await expect(directory.getByRole('button', { name: '新增员工 按钮' })).toHaveCount(0)
 })

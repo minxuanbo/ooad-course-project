@@ -24,6 +24,7 @@ function menuItems(items: Permission[], systemCode: string) {
   for (const item of items) {
     const menu = item.login ? undefined : rbacMenuForPermission(item.code)
     const isMenu = item.code === menu?.code && item.type === 'MENU'
+    // 独立详情不能单凭来源角色相同推断已被菜单覆盖。
     if (!menu || (!isMenu && item.navigationMenu !== menu.code)) {
       result.set(item.code, item)
       continue

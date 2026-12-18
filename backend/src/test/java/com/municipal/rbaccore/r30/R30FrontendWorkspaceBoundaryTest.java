@@ -16,7 +16,7 @@ class R30FrontendWorkspaceBoundaryTest {
   /** 旧前端失效入口删除，归档按钮与登录后提示假设不再出现。 */
   @Test
   @DisplayName("TC-R30 正式前端保留整改入口并排除旧演示业务入口")
-  void frontendExcludesLegacyBusinessWorkspaces() {
+  void R30_FrontendExcludesLegacyBusinessWorkspaces() {
     for (String absent :
         List.of(
             "frontend/src/pages/Portal.vue",

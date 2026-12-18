@@ -1,10 +1,11 @@
+import { workbench } from './workbench.fixture.mjs'
 import { test } from '@playwright/test'
 
 const loginPath = '/api/auth/login'
 
 const identityPath = '/api/me'
 
-const overviewPath = '/api/overview'
+const workbenchPath = '/api/me/workbench'
 
 const activityPath = '/api/authorization-logs'
 
@@ -13,7 +14,7 @@ const departmentPath = '/api/departments'
 const logoutPath = '/api/auth/logout'
 
 /** 只替换HTTP响应；登录、Vue挂载、路由切换和Teleport均执行正式页面代码。 */
-async function fixture(page, { holdIdentity = false, failOverview = false } = {}) {
+async function fixture(page, { holdIdentity = false, failWorkbench = false } = {}) {
   const calls = []
   const errors = []
   page.renderErrors = errors
@@ -22,7 +23,7 @@ async function fixture(page, { holdIdentity = false, failOverview = false } = {}
   const user = {
     id: 1, username: 'fixture-admin', name: '测试管理员', enabled: true,
     departmentId: 1, departmentName: '测试总公司', globalScope: true, managementLevel: 5,
-    routes: [overviewPath, activityPath, departmentPath].map((path) => ({ method: 'GET', path })),
+    routes: [departmentPath].map((path) => ({ method: 'GET', path })),
   }
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => {
@@ -46,15 +47,12 @@ async function fixture(page, { holdIdentity = false, failOverview = false } = {}
       if (path === identityPath) {
         if (holdIdentity) await identityGate
         data = { user }
-      } else if (path === overviewPath) {
-        if (failOverview) {
-          await route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR', message: '测试统计暂不可用' } })
+      } else if (path === workbenchPath) {
+        if (failWorkbench) {
+          await route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR', message: '测试工作台暂不可用' } })
           return
         }
-        data = {
-          departmentId: 1, departmentName: '测试总公司', totalUsers: 4,
-          enabledUsers: 3, disabledUsers: 1, totalDepartments: 1, distribution: [],
-        }
+        data = workbench
       } else if (path === activityPath) {
         data = { items: [], total: 0, hasMore: false, systems: [] }
       } else if (path === departmentPath) {
@@ -74,4 +72,4 @@ async function submitLogin(page) {
   await page.getByRole('button', { name: '登录', exact: true }).click()
 }
 
-export { identityPath, overviewPath, fixture, submitLogin }
+export { identityPath, workbenchPath, fixture, submitLogin }

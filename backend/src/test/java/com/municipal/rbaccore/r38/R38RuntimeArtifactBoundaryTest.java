@@ -18,7 +18,7 @@ class R38RuntimeArtifactBoundaryTest {
   /** 旧建表脚本、旧默认配置与触发器安装脚本删除，新链路产物在位。 */
   @Test
   @DisplayName("TC-R38 旧脚本与配置删除且新链路产物在位")
-  void legacyArtifactsAreAbsentAndCoreArtifactsPresent() {
+  void R38_LegacyArtifactsAreAbsentAndCoreArtifactsPresent() {
     for (String absent :
         List.of(
             "backend/src/main/resources/schema.sql",
@@ -41,7 +41,7 @@ class R38RuntimeArtifactBoundaryTest {
   /** 默认打包入口为整改HTTP命令，构建不再依赖旧JDBC starter或丢失MySQL驱动。 */
   @Test
   @DisplayName("TC-R38 构建与部署入口切换到整改链路")
-  void buildAndDeploymentSwitchToCoreRuntime() throws IOException {
+  void R38_BuildAndDeploymentSwitchToCoreRuntime() throws IOException {
     String pom = Files.readString(ROOT.resolve("backend/pom.xml"), StandardCharsets.UTF_8);
     assertTrue(
         pom.contains("<mainClass>com.municipal.rbaccore.bootstrap.RbacApplication</mainClass>"));

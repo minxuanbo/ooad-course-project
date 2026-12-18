@@ -44,7 +44,7 @@ test('TC-R33 可查看不同部门人员的有效权限和来源角色', async (
   ])
   const navigation = page.getByRole('navigation', { name: '管理工作区' })
   const groups = navigation.locator('.nav-group')
-  await expect(navigation.locator('.nav-label')).toHaveText(['工作台', '组织管理', '权限管理', '安全审计', '个人中心'])
+  await expect(navigation.locator('.nav-label')).toHaveText(['个人工作区', '组织管理', '权限管理', '安全审计', '个人中心'])
   await expect(groups.last().getByRole('link')).toHaveText(['我的权限'])
   const organization = groups.filter({ hasText: '组织管理' })
   await organization.getByRole('link', { name: '人员管理', exact: true }).click()
@@ -74,6 +74,10 @@ test('TC-R33 可查看不同部门人员的有效权限和来源角色', async (
 test('TC-R33 人员菜单和独立部门树读取分别显示实际来源', async ({ page }) => {
   const permission = { systemId: 1, systemCode: 'rbac', type: 'BUTTON', navigationMenu: 'rbac.workspace' }
   await fixture(page, BASE_GRANTS, { selfPermissionItems: [
+    { ...permission, id: 112, code: 'rbac.logs.menu', name: '鉴权日志菜单', type: 'MENU',
+      sources: [{ roleId: 21, roleName: '人员角色', roleEnabled: true }] },
+    { ...permission, id: 113, code: 'rbac.logs.detail.read', name: '查看日志详情', navigationMenu: null,
+      sources: [{ roleId: 21, roleName: '人员角色', roleEnabled: true }] },
     { ...permission, id: 110, code: 'rbac.users.read', name: '查询人员',
       sources: [{ roleId: 21, roleName: '人员角色', roleEnabled: true }] },
     { ...permission, id: 111, code: 'rbac.departments.tree.read', name: '查看部门树',
@@ -85,8 +89,10 @@ test('TC-R33 人员菜单和独立部门树读取分别显示实际来源', asyn
   await expect(menu).toContainText('人员角色')
   await expect(menu).not.toContainText('组织接口角色')
   const tree = details.getByRole('listitem').filter({ hasText: '查看部门树' })
-  await expect(tree).toContainText('接口')
+  await expect(tree).toContainText('独立查看项 · rbac.departments.tree.read')
   await expect(tree).toContainText('组织接口角色')
+  await expect(details).toContainText('鉴权日志菜单')
+  await expect(details).toContainText('独立查看项 · rbac.logs.detail.read')
 })
 
 /** 缺读取权时隐藏按钮且不发起人员权限请求。 */

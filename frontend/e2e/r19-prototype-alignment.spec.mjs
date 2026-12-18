@@ -5,7 +5,9 @@ test('TC-R19 权限详情显示单操作真实映射并使用居中弹窗配置'
   await preview(page)
   await page.goto('/resources')
   const tree = page.getByRole('list', { name: '权限目录节点' })
-  await tree.getByRole('button', { name: '查询人员 接口', exact: true }).click()
+  // 原型中的菜单未映射查询人员，独立读取保留在展开后的目录中。
+  await tree.getByRole('button', { name: '展开人员管理菜单', exact: true }).click()
+  await tree.getByRole('button', { name: '查询人员 独立查看项', exact: true }).click()
   await expect(page.locator('.permission-fields')).toContainText('rbac.users.read')
   await expect(page.locator('.mapped-api')).toHaveCount(1)
   await expect(page.locator('.mapped-api')).toContainText('/api/users')

@@ -21,7 +21,7 @@ class R34ExcelImportTest {
   /** inlineStr不用sharedStrings，错误dimension仍不得截断实际单元格。 */
   @Test
   @DisplayName("TC-R34 inlineStr、前导零、稀疏列及源行号保持完整")
-  void readsInlineStringsAndRealRowReferences() throws Exception {
+  void R34_ReadsInlineStringsAndRealRowReferences() throws Exception {
     Path file = directory.resolve("inline.xlsx");
     try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file))) {
       zip.putNextEntry(new ZipEntry("xl/worksheets/sheet1.xml"));

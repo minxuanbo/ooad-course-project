@@ -12,7 +12,7 @@ class R02PasswordHashingBoundaryTest {
   /** BCrypt会拒绝null明文，适配器应将其收敛为匹配失败。 */
   @Test
   @DisplayName("TC-R02 BCrypt非法明文输入失败关闭且合法匹配仍使用真实摘要")
-  void illegalRawPasswordFailsClosed() {
+  void R02_IllegalRawPasswordFailsClosed() {
     BCryptPasswordHashing hashing = new BCryptPasswordHashing(new BCryptPasswordEncoder(4));
     String encoded = hashing.encode("test-password");
     assertFalse(hashing.matches(null, encoded));
