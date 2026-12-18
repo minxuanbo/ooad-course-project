@@ -18,5 +18,5 @@
 <polyline points="1116,595 1290,595" fill="none" stroke="#566070" stroke-width="1.8" marker-end="url(#open)"/><text x="1277" y="618" font-size="16" font-weight="400" text-anchor="end" fill="#152033">roles</text>
 <polyline points="684,595 510,595" fill="none" stroke="#566070" stroke-width="1.8" marker-end="url(#open)"/><text x="523" y="618" font-size="16" font-weight="400" text-anchor="start" fill="#152033">permissions</text>
 <polyline points="900,690 900,850" fill="none" stroke="#566070" stroke-width="1.8" stroke-dasharray="8 6" marker-end="url(#open)"/>
-<polyline points="1116,945 1290,945" fill="none" stroke="#566070" stroke-width="1.8" marker-end="url(#open)"/><text x="1277" y="968" font-size="16" font-weight="400" text-anchor="end" fill="#152033">permissions</text>
+<polyline points="1116,945 1290,945" fill="none" stroke="#566070" stroke-width="1.8" marker-end="url(#open)"/><text x="1277" y="968" font-size="16" font-weight="400" text-anchor="end" fill="#152033">permissions</text><text x="1277" y="935" font-size="15" font-weight="400" text-anchor="end" fill="#152033">0..*</text>
 <polyline points="735.5142857142857,690 428.1857142857143,867.5" fill="none" stroke="#566070" stroke-width="1.8" marker-end="url(#open)"/><text x="415.1857142857143" y="849.5" font-size="16" font-weight="400" text-anchor="end" fill="#152033">applications</text></g></svg>

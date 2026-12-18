@@ -621,7 +621,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 ###### 9.3.3.2.1 类图
 
-[DddRoleService](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/role/DddRoleService.java) · 领域仓储按选择值加载权限，角色负责判定完整性与可选性。
+[DddRoleService](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/role/DddRoleService.java) · 领域仓储按选择值 `Permission.Selection requested` 加载权限，角色负责判定完整性与可选性。
 
 [![DDD 角色权限整体替换类图](design/class-ddd-permissions.png)](design/class-ddd-permissions.svg)
 
@@ -661,7 +661,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 #### 9.3.4 应用接入配置
 
-`POST /api/systems/{id}/onboarding/complete` 对应 `OnboardingUseCase.save`。仅修改入口地址与同时更改角色授权的鉴权要求不同。后者还需要角色选权权限，否则返回 403，配置和启用状态均不提交。
+`POST /api/systems/{id}/onboarding/complete` 显式传入布尔型 `activate` 时调用 `OnboardingUseCase.save`，下图选择该路径。缺省或为 null 时走旧入口 `OnboardingUseCase.complete`，需要两项确认。仅修改入口地址与同时更改角色授权的鉴权要求不同。后者还需要角色选权权限，否则返回 403，配置和启用状态均不提交。
 
 ##### 9.3.4.1 Structured
 
@@ -849,7 +849,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | `GET /api/systems/{id}/onboarding` | `OnboardingUseCase.snapshot` | 共用指纹算法，仅装载方式不同 |
 | `POST /api/systems/{id}/onboarding/import` | `OnboardingUseCase.preview` | 共用 OpenAPI 解析器 |
 | `POST /api/systems/{id}/onboarding/check` | `OnboardingUseCase.check` | 校验与诊断均不写入 |
-| `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.save` | [应用接入配置](#934-应用接入配置) |
+| `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.save` | [应用接入配置](#934-应用接入配置)，缺省 activate 走 `OnboardingUseCase.complete` 双确认 |
 | `GET /api/role-constraints` | `RoleConstraintUseCase.list` | 共用分页与类型目录 |
 | `POST /api/role-constraints` | `RoleConstraintUseCase.save` | [RBAC2 授权约束](#935-rbac2-授权约束) |
 | `PUT /api/role-constraints/{id}` | `RoleConstraintUseCase.save` | [RBAC2 授权约束](#935-rbac2-授权约束) |

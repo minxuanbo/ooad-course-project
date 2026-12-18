@@ -292,8 +292,8 @@ async function permissionSelection(strategy) {
     notes[strategy], () => {
       if (domain) {
         call(1, 2, 'globalAsActor(header, change)', () => call(2, 1, 'apply(actor)', () => {
-          call(1, 3, 'items = select(ids)')
-          call(1, 4, (full ? 'same' : 'next') + ' = replacePermissions(items, ids, apps)', () => {
+          call(1, 3, 'items = select(requested)')
+          call(1, 4, (full ? 'same' : 'next') + ' = replacePermissions(items, requested, apps)', () => {
             fragment('loop', '候选完整，逐项核实可选性', 4, 5, () => call(4, 5, 'selectableIn(systems)'))
             fragment('opt', '存在不可选的候选权限', 0, 4, () => {
               exception(4, 2, 'DomainRuleViolation')
@@ -305,8 +305,9 @@ async function permissionSelection(strategy) {
           call(1, 7, full ? 'saved = save(same)' : 'saved = save(next)')
         }))
       } else {
-        if (pure) call(1, 3, 'ok = registered(existing, systems)')
+        if (pure) call(1, 3, 'registered = registered(existing, systems)')
         else call(1, 4, 'existing = getPermissions()')
+        fragment('opt', '已有权限所属应用未登记', 0, 1, () => exception(1, 0, 'BusinessException (400)'))
         call(1, 2, 'selected = findAllById(ids)')
         if (pure) call(1, 3, 'ok = validReplacement(size, facts, systems)')
         else fragment('loop', '数量匹配后逐项检查', 1, 3, () => {
@@ -336,6 +337,12 @@ async function onboarding(strategy) {
     DDD: '应用服务比较旧配置与新请求。即使 configure 已生成新对象，未通过附加授权也不会保存。',
     FullPower: '接入聚合发现授予变化才调用传入的授权函数。拒绝时尚未替换内部配置，写保护组件负责错误翻译。',
   }
+  function requireGrantAccess(auth) {
+    fragment('opt', 'changed', 0, auth, () => {
+      call(1, auth, 'allowed = allows(actorId, method, route)')
+      fragment('opt', '!allowed', 0, 1, () => exception(1, 0, 'BusinessException (403)'))
+    })
+  }
   await draw('sequence-onboarding-' + strategy.toLowerCase(),
     '应用接入配置  /  选择指纹一致、配置有效的请求，聚焦角色授权变更。', notes[strategy], () => {
       if (domain) {
@@ -357,10 +364,7 @@ async function onboarding(strategy) {
           } else {
             call(1, 3, 'updated = configure(desired, activate)', () => call(3, 3, 'errors = problems(desired, activate)'))
             call(1, 1, 'changed = grantsChanged(before, desired)')
-            fragment('opt', 'changed', 0, 4, () => {
-              call(1, 4, 'allowed = allows(actorId, method, route)')
-              fragment('opt', '!allowed', 0, 1, () => exception(1, 0, 'BusinessException (403)'))
-            })
+            requireGrantAccess(4)
             call(1, 5, 'save(updated)')
           }
         }))
@@ -375,10 +379,7 @@ async function onboarding(strategy) {
           call(1, 1, 'errors = problems(before, desired, activate)')
           call(1, 1, 'changed = grantsChanged(plan, desired)')
         }
-        fragment('opt', 'changed', 0, auth, () => {
-          call(1, auth, 'allowed = allows(actorId, method, route)')
-          fragment('opt', '!allowed', 0, 1, () => exception(1, 0, 'BusinessException (403)'))
-        })
+        requireGrantAccess(auth)
         call(1, 1, 'persist(system, desired, activate)', () => {
           fragment('loop', '待保存权限节点，节选', 1, auth + 1, () => call(1, auth + 1, 'save(row)'))
           call(1, 2, 'saveAndFlush(system)')

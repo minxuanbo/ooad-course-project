@@ -151,9 +151,9 @@ async function comparison(strategy, topic) {
   const java = source(pkg + cls)
   if (!java.includes('implements ' + contract) || !java.includes(' ' + operation + '(')) throw Error(cls)
   const boxes = [], edges = [[cls, contract, 'triangle']]
-  function place(name, x, y, fields, methods, type = '', from, field) {
+  function place(name, x, y, fields, methods, type = '', from, field, count) {
     boxes.push(node(name, 900 + x * 606, 595 + y * 350, fields, methods, type, 432))
-    if (from) edges.push([from, name, 'open', field])
+    if (from) edges.push([from, name, 'open', field, count])
     if (from === cls && field && !java.includes(name + ' ' + field + ';')) throw Error(cls + '.' + field)
   }
   function member(name, x, y, field, methods, type = port) {
@@ -172,7 +172,7 @@ async function comparison(strategy, topic) {
     const role = domain ? 'Role' : 'RoleEntity'
     place(role, 0, 1, roleFields, method + (domain ? ' : Role' : ''), domain ? root : '', cls)
     place(domain ? 'Permission' : 'PermissionEntity', 1, 1, '- enabled : boolean',
-      domain ? '+ selectableIn()' : '+ isEnabled()', domain ? root : '', role, 'permissions')
+      domain ? '+ selectableIn()' : '+ isEnabled()', domain ? root : '', role, 'permissions', '0..*')
     if (pure) place('PermissionAssignments', -1, 1, '', '*+ registered()|*+ validReplacement()', '', cls)
     else if (domain) member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
     else member('ManagedApplications', -1, 1, 'applications', '+ codes()')
@@ -217,7 +217,7 @@ async function comparison(strategy, topic) {
     } else if (pure) {
       place('ConstraintRules', 1, 1, '', '*+ firstViolation()', '', validator)
     } else {
-      place('StructuredConstraintType', 1, 1, '', '+ permits()', port, validator, 'types')
+      place('StructuredConstraintType', 1, 1, '', '+ permits()', port, validator, 'types', '0..*')
     }
   }
   await diagram('class-' + key + '-' + topic, 1800, 1190, strategy + ' ' + title + '类图',
