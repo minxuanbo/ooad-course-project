@@ -324,7 +324,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 登录后从侧栏末尾的个人中心打开“我的权限”。有、无员工有效权限读取权的账号分别查看另一分支员工。
 
-**验收**　本人可查自己的角色与权限。获权者可查全公司员工，未获权者看不到按钮且请求返回 403。按应用去重并保留来源及状态，跨应用同名项分开。空权限、停用和加载失败分别提示。
+**验收**　本人可查自己的角色与权限。获权者可查全公司员工，未获权者看不到按钮且请求返回 403。按应用去重并保留来源及状态，跨应用同名项分开。直接来源只显示角色名，继承来源在同一标签显示“已授角色 继承自 来源角色”。空权限、停用和加载失败分别提示。
 
 [测试用例](backend-test-cases.md) · [有效权限 HTTP](../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionHttpTest.java) · [本人及人员权限渲染](../frontend/render-tests/r33-effective-permissions.spec.mjs) · [真实浏览器](../frontend/e2e/r33-structured.spec.mjs)
 

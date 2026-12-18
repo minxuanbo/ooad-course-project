@@ -40,8 +40,14 @@ const rbac = { id: 1, code: 'rbac', name: '权限管理系统', enabled: true, c
 const stoppedCourse = { id: 2, code: 'course', name: '课程系统', enabled: false, connectionStatus: 'PENDING' }
 const stoppedRole = { roleId: 8, roleCode: 'course-role', roleName: '课程角色', roleEnabled: false }
 function response(permissions, applications, extraRoles = []) {
-  const sources = permissions.flatMap(item => item.sources)
-  return { permissions, applications, roles: [...new Map([...sources, ...extraRoles].map(role => [role.roleId, role])).values()] }
+  // 已授角色列举员工持有的角色，继承来的父角色仅出现在权限来源中。
+  const assigned = permissions.flatMap(item => item.sources).map(source => ({
+    roleId: source.assignedRoleId ?? source.roleId,
+    roleName: source.assignedRoleName ?? source.roleName,
+    roleEnabled: source.roleEnabled,
+  }))
+  const roles = new Map([...assigned, ...extraRoles].map(role => [role.roleId, role]))
+  return { permissions, applications, roles: [...roles.values()] }
 }
 
 /** 执行正式Vue页面，HTTP仅用虚构夹具；未授权的请求直接记为越权测试失败。 */
