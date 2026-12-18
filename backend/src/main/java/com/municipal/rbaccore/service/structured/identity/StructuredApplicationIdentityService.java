@@ -39,12 +39,13 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
   /** 凭据正确、应用启用且已有有效授权时签发独立受众令牌。 */
   @Override
   public ApplicationLoginResult login(LoginCommand command, String system) {
+    IdentityTokenStore.LoginAttempt login = tokens.beginLogin();
     requireSystem(system);
     requests.application(system);
     CurrentIdentity actor = authentication.verify(command);
     views.requireAccess(actor.id(), system);
     return new ApplicationLoginResult(
-        tokens.issueForSystem(actor.id(), system), "Bearer", tokens.expiresIn());
+        login.issue(actor.id(), system), "Bearer", tokens.expiresIn());
   }
 
   /** 当前角色和权限由最新授权链计算，令牌只定位账号与受众。 */

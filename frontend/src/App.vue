@@ -3,6 +3,7 @@ import { errorMessage } from './lib/http-error.ts'
 import { computed, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { session, api, setToken, notify, canRoute, refreshSession } from './api.ts'
+import AccountMenu from './components/AccountMenu.vue'
 import AppIcon from './components/AppIcon.vue'
 import { canOpenWorkspace, workbenchWorkspace, suspendedWorkspaceKey, workspaceNavigation } from './lib/workspaces.ts'
 const route = useRoute(),
@@ -111,14 +112,7 @@ async function logout() {
     <div class="workspace">
       <header class="topbar">
         <span> {{ currentNavigation?.group }}<i>›</i>{{ currentNavigation?.label }} </span>
-        <div class="profile">
-          <span class="avatar">{{ session.me.user.name?.[0] }}</span>
-          <div>
-            {{ session.me.user.name }}
-            <small>{{ session.me.user.username }}</small>
-          </div>
-          <button class="text-button" @click="logout">退出</button>
-        </div>
+        <AccountMenu @logout="logout" />
       </header>
       <section class="content">
         <div class="page-heading">

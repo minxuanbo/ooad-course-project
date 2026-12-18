@@ -3,6 +3,8 @@ package com.municipal.rbaccore.service.fullpower.domain.model;
 import com.municipal.rbaccore.service.fullpower.domain.collaboration.RoleCatalog;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.Getter;
 import lombok.experimental.Accessors;
@@ -13,7 +15,7 @@ import lombok.experimental.Accessors;
 public final class User {
   private final Long id;
   private final String username;
-  private final String passwordHash;
+  private String passwordHash;
   private final String name;
   private final String phone;
   private final String position;
@@ -127,5 +129,25 @@ public final class User {
     department = target;
     roles = retained;
     return this;
+  }
+
+  /** 改密失败时指出哪项约束未满足，由应用层映射响应。 */
+  public enum PasswordResult {
+    INCORRECT,
+    UNCHANGED,
+    CHANGED
+  }
+
+  /** 使用当前哈希核实旧密码并拒绝复用，均通过后才生成新哈希。 */
+  public PasswordResult changePassword(
+      Predicate<String> matches, boolean samePassword, Supplier<String> encode) {
+    if (!matches.test(passwordHash)) {
+      return PasswordResult.INCORRECT;
+    }
+    if (samePassword) {
+      return PasswordResult.UNCHANGED;
+    }
+    passwordHash = encode.get();
+    return PasswordResult.CHANGED;
   }
 }

@@ -64,4 +64,9 @@ public record User(
             .collect(Collectors.toUnmodifiableSet());
     return new User(id, username, passwordHash, name, phone, position, target, enabled, retained);
   }
+
+  /** 保留身份、任职与角色，在验证通过后生成包含新哈希的不可变人员。 */
+  public User withPasswordHash(String hash) {
+    return new User(id, username, hash, name, phone, position, department, enabled, roles);
+  }
 }

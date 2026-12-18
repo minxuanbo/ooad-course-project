@@ -2,7 +2,7 @@
 
 同一接口在四套实现中的字段和错误保持一致。由[接口索引](backend-design.md#95-接口索引)进入差异图或省略理由。角色页的授权约束区域沿用 `GET /api/role-constraints` 的读取条件，打开弹窗才加载规则，新增、替换和删除分别检查对应操作。
 
-版本 1.18.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 47 项 RBAC 操作和 9 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
+版本 1.19.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 48 项 RBAC 操作和 9 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
 
 管理协议包含授予级别、人员目标保护、部门增删改名、公司总览及只读职位/角色摘要。GET /me增加最新实际routes、managementLevel、globalScope和departmentName，前端按路由能力与范围显示入口，不额外查询日志来探测权限。
 
@@ -29,6 +29,10 @@ account/password是一个入口，工号或手机号定位唯一用户，共用�
 受保护人员或直接授权数据校验失败时返回 HTTP 500 和 `PERSONNEL_DATA_INVALID`。拒绝按本次请求标识审计。工号、手机号和姓名查询的请求字段保持现有契约。 [R44 用例及数据边界](backend-test-cases.md)
 
 管理登录与外部应用登录统一签发HS256身份JWT，通过Authorization: Bearer携带。仅含sub/aud/iss/iat/exp/jti，无角色权限快照；管理aud为rbac，外部aud为单个登记应用。两类登录沿原token/accessToken字段及响应包装，受众不能混用。签名、issuer、严格到期及当前会话索引均须通过，所有业务授权继续逐请求读库。进程内会话支持单令牌退出，重启后旧JWT失效；共享签名秘密不等于多实例共享会话。
+
+本人改密使用 `PUT /api/me/password`，只接受具备当前登录资格的管理端 Bearer。无需人员管理权限，不接收目标员工 ID。三个字段均为只写字符串，保留首尾空白。旧密码 `oldPassword` 为 1 至 200 个字符。新密码 `newPassword` 不得全为空白，最多 72 个 UTF-8 字节，须与 `confirmPassword` 完全相同。旧密码错误返回 400 `OLD_PASSWORD_INCORRECT`，复用原密码返回 400 `PASSWORD_UNCHANGED`，缺字段、两次不一致或超限返回 400。无效令牌或外部受众返回 401，撤回管理登录资格返回 403。
+
+成功返回 200，`data` 为空。事务提交后撤销本账号在 RBAC 和外部应用的既有身份令牌。回滚保留原令牌，其他账号不受影响。外部应用自行维护的会话由该应用处理。
 
 本人及本人权限每次还检查有效RBAC登录资格；撤回登录权限后旧JWT的管理请求、本人查询及再次登录均403 MANAGEMENT_ACCESS_DENIED，幂等退出仍允许。只撤业务API但保留登录资格，仍可读取本人并进入个人工作台。退出沿现有幂等行为，缺失/未知/重复/非Bearer头成功空操作，携带有效Bearer则撤销；不创建新身份。
 
@@ -202,6 +206,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | --- | --- | --- | --- | --- |
 | 认证与本人 | `POST /api/auth/login` | 工号或手机号登录 | LoginDTO | LoginVO |
 | 认证与本人 | `POST /api/auth/logout` | 退出当前身份 | 路径/query/无body，见规范 | null |
+| 认证与本人 | `PUT /api/me/password` | 修改本人密码 | ChangePasswordDTO | null |
 | 认证与本人 | `GET /api/me` | 本人身份 | 路径/query/无body，见规范 | MeVO |
 | 工作台 | `GET /api/me/workbench` | 本人应用与登录摘要 | q、page、size | WorkbenchVO |
 | 我的权限 | `GET /api/me/permissions` | 本人跨应用有效权限及状态 | 路径/query/无body，见规范 | 有效权限明细 |

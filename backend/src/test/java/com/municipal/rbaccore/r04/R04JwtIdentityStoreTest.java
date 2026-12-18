@@ -27,7 +27,7 @@ class R04JwtIdentityStoreTest {
   void R04_ManagementIssuesIdentityOnlyJwt() throws Exception {
     JwtIdentityCodec codec = codec();
     JwtIdentityStore store = new JwtIdentityStore(CLOCK, codec);
-    String token = store.issue(7L);
+    String token = store.beginLogin().issue(7L, "rbac");
     String[] parts = token.split("\\.");
     assertEquals(3, parts.length, "管理端也必须返回JWT紧凑格式");
     JsonNode header = json.readTree(Base64.getUrlDecoder().decode(parts[0]));
@@ -55,9 +55,9 @@ class R04JwtIdentityStoreTest {
   @DisplayName("TC-R04 同格式JWT保持管理受众隔离与单会话退出")
   void R04_PreservesAudienceAndSingleSessionRevocation() {
     JwtIdentityStore store = new JwtIdentityStore(CLOCK, codec());
-    String first = "Bearer " + store.issue(7L);
-    String second = "Bearer " + store.issue(7L);
-    String external = "Bearer " + store.issueForSystem(7L, "application-a");
+    String first = "Bearer " + store.beginLogin().issue(7L, "rbac");
+    String second = "Bearer " + store.beginLogin().issue(7L, "rbac");
+    String external = "Bearer " + store.beginLogin().issue(7L, "application-a");
     assertNotEquals(first, second);
     assertThrows(BusinessException.class, () -> store.require(external));
     assertThrows(BusinessException.class, () -> store.requireForSystem(first, "application-a"));
@@ -74,7 +74,7 @@ class R04JwtIdentityStoreTest {
     JwtIdentityCodec codec = codec();
     JwtIdentityStore first = new JwtIdentityStore(CLOCK, codec);
     JwtIdentityStore restarted = new JwtIdentityStore(CLOCK, codec);
-    String token = first.issue(7L);
+    String token = first.beginLogin().issue(7L, "rbac");
     assertThrows(BusinessException.class, () -> restarted.require("Bearer " + token));
     assertThrows(BusinessException.class, () -> first.require("Bearer " + token + "invalid"));
     assertEquals(7L, first.require("Bearer " + token));
@@ -89,15 +89,15 @@ class R04JwtIdentityStoreTest {
     org.mockito.Mockito.when(moving.instant()).thenAnswer(invocation -> time.get());
     JwtIdentityCodec codec = new JwtIdentityCodec(moving, "", ISSUER);
     JwtIdentityStore store = new JwtIdentityStore(moving, codec);
-    String oldest = "Bearer " + store.issue(7L);
+    String oldest = "Bearer " + store.beginLogin().issue(7L, "rbac");
     time.set(NOW.plusSeconds(1));
-    String recent = "Bearer " + store.issue(8L);
+    String recent = "Bearer " + store.beginLogin().issue(8L, "rbac");
     time.set(NOW.plusSeconds(store.expiresIn()));
     assertThrows(BusinessException.class, () -> store.require(oldest));
     assertEquals(8L, store.require(recent));
-    String prune = "Bearer " + store.issue(9L);
+    String prune = "Bearer " + store.beginLogin().issue(9L, "rbac");
     time.set(time.get().plusSeconds(store.expiresIn()));
-    String fresh = "Bearer " + store.issue(10L);
+    String fresh = "Bearer " + store.beginLogin().issue(10L, "rbac");
     assertThrows(BusinessException.class, () -> store.require(recent));
     assertThrows(BusinessException.class, () -> store.require(prune));
     assertEquals(10L, store.require(fresh));

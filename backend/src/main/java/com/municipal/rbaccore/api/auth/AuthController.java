@@ -1,17 +1,19 @@
 package com.municipal.rbaccore.api.auth;
 
 import cn.edu.xmu.clonefactory.util.CloneFactory;
+import com.municipal.rbaccore.api.auth.dto.ChangePasswordDTO;
 import com.municipal.rbaccore.api.auth.dto.LoginDTO;
+import com.municipal.rbaccore.api.auth.dto.WorkbenchQueryDTO;
 import com.municipal.rbaccore.api.auth.vo.EffectivePermissionsMapping;
 import com.municipal.rbaccore.api.auth.vo.EffectivePermissionsVO;
 import com.municipal.rbaccore.api.auth.vo.IdentityVO;
 import com.municipal.rbaccore.api.auth.vo.LoginVO;
 import com.municipal.rbaccore.api.auth.vo.MeVO;
+import com.municipal.rbaccore.api.auth.vo.WorkbenchVO;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
+import com.municipal.rbaccore.service.port.auth.ChangePasswordCommand;
 import com.municipal.rbaccore.service.port.auth.LoginCommand;
 import com.municipal.rbaccore.service.port.auth.LoginResult;
-import com.municipal.rbaccore.api.auth.dto.WorkbenchQueryDTO;
-import com.municipal.rbaccore.api.auth.vo.WorkbenchVO;
 import com.municipal.rbaccore.service.port.auth.WorkbenchQuery;
 import com.municipal.rbaccore.service.port.auth.WorkbenchResult;
 import jakarta.validation.Valid;
@@ -80,5 +82,16 @@ public class AuthController {
       @RequestHeader(value = "Authorization", required = false)
       String header) {
     return EffectivePermissionsMapping.view(service.myPermissions(header));
+  }
+
+  /** 从管理会话确定本人，确认值在 DTO 校验后丢弃。 */
+  @PutMapping("/me/password")
+  public void changePassword(
+      @RequestHeader(value = "Authorization", required = false)
+      String header,
+      @Valid
+      @RequestBody
+      ChangePasswordDTO dto) {
+    service.changePassword(header, CloneFactory.copy(new ChangePasswordCommand(), dto));
   }
 }

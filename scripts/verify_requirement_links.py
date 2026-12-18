@@ -10,7 +10,7 @@ SUITES = (
     "backend/src/test/java", "frontend/tests", "frontend/render-tests",
     "frontend/e2e", "backend/scripts/tests", "scripts/tests",
 )
-LAST_REQUIREMENT = 45
+LAST_REQUIREMENT = 46
 TEST_NAME = re.compile(r"(?:test_)?[rR](\d{2})(?!\d)")
 LINK = re.compile(r"\]\(([^)]+)\)")
 
@@ -57,7 +57,7 @@ def verify():
     coverage = sections(DOCS / "backend-test-cases.md", r"^### R(\d{2}) · ")
     errors = []
     if set(rows) != {f"{i:02}" for i in range(1, LAST_REQUIREMENT + 1)}:
-        errors.append("需求编号应完整覆盖 R01 至 R45")
+        errors.append(f"需求编号应完整覆盖 R01 至 R{LAST_REQUIREMENT:02}")
     if rows.keys() != coverage.keys():
         errors.append(f"覆盖说明编号差异 {sorted(rows.keys() ^ coverage.keys())}")
     linked = set()

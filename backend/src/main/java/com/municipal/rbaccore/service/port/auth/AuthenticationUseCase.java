@@ -27,4 +27,7 @@ public interface AuthenticationUseCase {
 
   /** 幂等撤销所带身份。 */
   void logout(String header);
+
+  /** 管理端本人验证原口令并修改密码，提交后撤销本人旧会话。 */
+  void changePassword(String header, ChangePasswordCommand command);
 }

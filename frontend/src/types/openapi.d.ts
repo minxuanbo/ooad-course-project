@@ -81,6 +81,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 验证旧密码并修改本人密码
+         * @description 仅接受当前 RBAC 管理会话。旧密码正确且两次新密码相同、新旧不同才更新。提交后撤销本人在所有应用的已签发会话。
+         */
+        put: operations["changeMyPassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/permissions": {
         parameters: {
             query?: never;
@@ -1176,6 +1196,14 @@ export interface components {
             snapshotId: number;
             total: number;
         };
+        ChangePasswordDTO: {
+            /** @description 当前密码，保留首尾空白 */
+            oldPassword: string;
+            /** @description 新密码不能与旧密码相同，最多 72 个 UTF-8 字节 */
+            newPassword: string;
+            /** @description 必须与新密码逐字符相同 */
+            confirmPassword: string;
+        };
         LoginDTO: {
             /** @description 一个工号或手机号输入；按字符串匹配，忽略首尾空白；输入上限100字符 */
             account: string;
@@ -2017,6 +2045,66 @@ export interface operations {
                 };
             };
             /** @description 搜索词或页码、页大小越界 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 缺少实际操作权限、登录资格或可信根范围 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changeMyPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordDTO"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyResponse"];
+                };
+            };
+            /** @description 字段不合法、旧密码错误或新旧密码相同 */
             400: {
                 headers: {
                     [name: string]: unknown;
