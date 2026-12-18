@@ -1,16 +1,22 @@
 package com.municipal.rbaccore.service.structured.auth;
 
+import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
+import com.municipal.rbaccore.service.port.auth.ChangePasswordCommand;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
 import com.municipal.rbaccore.service.port.auth.IdentityResult;
 import com.municipal.rbaccore.service.port.auth.LoginCommand;
 import com.municipal.rbaccore.service.port.auth.LoginResult;
+import com.municipal.rbaccore.service.port.auth.WorkbenchGateway;
+import com.municipal.rbaccore.service.port.auth.WorkbenchQuery;
+import com.municipal.rbaccore.service.port.auth.WorkbenchResult;
 import com.municipal.rbaccore.service.port.cache.AuthorizationVersion;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.IdentityTokenStore;
+import com.municipal.rbaccore.service.port.security.MaintenanceProtection;
 import com.municipal.rbaccore.service.port.security.PasswordHashing;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import com.municipal.rbaccore.service.port.security.RequestContext;
@@ -19,10 +25,6 @@ import com.municipal.rbaccore.service.structured.security.StructuredEffectivePer
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
-import com.municipal.rbaccore.service.port.auth.WorkbenchGateway;
-import com.municipal.rbaccore.service.port.auth.WorkbenchQuery;
-import com.municipal.rbaccore.service.port.auth.WorkbenchResult;
-import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -33,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class StructuredAuthenticationService implements AuthenticationUseCase {
+  private final MaintenanceProtection maintenance;
   private final UserJpaRepository users;
   private final StructuredEffectivePermissionService permissions;
   private final StructuredAuthorizationSnapshotReader snapshots;
@@ -45,13 +48,14 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
   /** 两个字段定位同一用户；歧义不选第一条，不为手机号另建口令或授权。 */
   @Transactional(isolation = Isolation.REPEATABLE_READ)
   public LoginResult login(LoginCommand command) {
+    IdentityTokenStore.LoginAttempt login = identities.beginLogin();
     CurrentIdentity actor = verify(command);
     UserEntity user = users.findById(actor.id()).orElseThrow(BusinessException::unauthorized);
     if (!permissions.canEnter(user.getId())) {
       throw new BusinessException(403, "MANAGEMENT_ACCESS_DENIED", "该账号没有本权限系统的有效管理权限");
     }
     return new LoginResult(
-        identities.issue(user.getId()), snapshots.identity(user.getId(), null), identities.expiresIn());
+        login.issue(user.getId(), RbacCatalog.SYSTEM_CODE), snapshots.identity(user.getId(), null), identities.expiresIn());
   }
 
   /** 账号凭据验证复用于外部应用入口，但不在这里授予任何应用准入。 */
@@ -119,5 +123,26 @@ public class StructuredAuthenticationService implements AuthenticationUseCase {
   /** 保留既有退出端点行为，不创建新的认证流程。 */
   public void logout(String header) {
     identities.revoke(header);
+  }
+
+  /** 仅允许本人改密。先拒绝无效受众，取得共同根锁后重新核实当前账号及登录资格。 */
+  @Override
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public void changePassword(String header, ChangePasswordCommand command) {
+    identities.require(header);
+    maintenance.lock();
+    Long id = require(header).id();
+    String previous = command.getOldPassword();
+    String next = command.getNewPassword();
+    UserEntity user = users.findById(id).orElseThrow(BusinessException::unauthorized);
+    if (!encoder.matches(previous, user.getPasswordHash())) {
+      throw BusinessException.bad("OLD_PASSWORD_INCORRECT", "旧密码不正确");
+    }
+    if (previous.equals(next)) {
+      throw BusinessException.bad("PASSWORD_UNCHANGED", "新密码不能与旧密码相同");
+    }
+    user.changePasswordHash(encoder.encode(next));
+    users.save(user);
+    identities.revokeUserAfterCommit(id);
   }
 }

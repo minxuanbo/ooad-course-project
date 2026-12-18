@@ -18,7 +18,8 @@ test('TC-R04 登录与退出重登直接显示首页数据及下一菜单，无�
     await page.getByRole('navigation').getByRole('link', { name: '部门管理', exact: true }).click()
     await expect(page.getByRole('heading', { name: '部门管理', level: 1, exact: true })).toBeVisible()
     await expect(page.locator('#page-actions .page-refresh')).toBeVisible()
-    await page.getByRole('button', { name: '退出', exact: true }).click()
+    await page.getByRole('button', { name: /账号菜单/ }).press('Enter')
+    await page.getByRole('button', { name: '退出登录', exact: true }).click()
     await expect(page.getByRole('button', { name: '登录', exact: true })).toBeVisible()
   }
   expect(state.calls.filter((call) => call.path === workbenchPath)).toHaveLength(2)

@@ -19,7 +19,8 @@ test('TC-R33 获授可查看跨部门有效权限，未获授则隐藏入口', a
   await expect(drawer).toContainText('系统管理员')
   await page.keyboard.press('Escape')
 
-  await page.getByRole('button', { name: '退出', exact: true }).click()
+  await page.getByRole('button', { name: /账号菜单/ }).press('Enter')
+  await page.getByRole('button', { name: '退出登录', exact: true }).click()
   await login(page, 'ui-project')
   await nav(page, '人员管理')
   await search(page, '搜索人员', 'ui-admin')

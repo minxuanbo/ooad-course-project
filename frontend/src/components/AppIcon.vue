@@ -16,6 +16,8 @@ const paths: Record<string, string[] | undefined> = {
   shield: ['m12 3 8 4v5c0 5-8 9-8 9s-8-4-8-9V7l8-4Z', 'm8.5 12 2.5 2.5 4.5-5'],
   resource: ['m12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5'],
   history: ['M3 4v5h5M3.5 9A9 9 0 1 1 3 16M12 7v5l3 2'],
+  password: ['M6 10h12a2 2 0 0 1 2 2v8H4v-8a2 2 0 0 1 2-2ZM8 10V7a4 4 0 1 1 8 0v3M12 14v2'],
+  logout: ['M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M10 12h11m-5-5 5 5-5 5'],
   chevron: ['m9 5 7 7-7 7'],
   check: ['m5 12 4 4L19 6'],
   plus: ['M12 5v14M5 12h14'],

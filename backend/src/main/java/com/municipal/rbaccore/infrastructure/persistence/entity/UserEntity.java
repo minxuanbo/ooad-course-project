@@ -155,13 +155,11 @@ public class UserEntity {
       boolean enabled) {
     Assert.hasText(username, "工号不能为空");
     Assert.isTrue(username.trim().length() <= 100, "工号不能超过100字符");
-    Assert.hasText(passwordHash, "必须提供口令哈希");
-    Assert.isTrue(passwordHash.length() <= 100, "口令哈希不能超过100字符");
     Assert.hasText(name, "姓名不能为空");
     Assert.isTrue(name.trim().length() <= 100, "姓名不能超过100字符");
     Assert.notNull(department, "用户必须属于一个部门");
     this.username = username.trim();
-    this.passwordHash = passwordHash;
+    changePasswordHash(passwordHash);
     this.name = name.trim();
     this.department = department;
     this.enabled = enabled;
@@ -223,5 +221,12 @@ public class UserEntity {
   private List<String> protectedFields() {
     return Arrays.asList(passwordHash, name, phone, phoneLookup, position,
         department.getId().toString(), enabled ? "1" : "0");
+  }
+
+  /** 仅替换密码哈希，资料签名由原有的更新回调在同一事务刷新。 */
+  public void changePasswordHash(String hash) {
+    Assert.hasText(hash, "必须提供口令哈希");
+    Assert.isTrue(hash.length() <= 100, "口令哈希不能超过100字符");
+    this.passwordHash = hash;
   }
 }

@@ -26,4 +26,7 @@ public interface UserRepository {
 
   /** 聚合范围内全部账号、启用账号以及每个直属部门的人数。 */
   OrganizationFacts.Statistics statistics(OrganizationFacts.Scope scope);
+
+  /** 仅写回已验证人员的密码哈希，不重建关联。 */
+  void savePassword(User user);
 }

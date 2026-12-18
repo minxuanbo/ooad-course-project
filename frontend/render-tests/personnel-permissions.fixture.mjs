@@ -40,14 +40,18 @@ const rbac = { id: 1, code: 'rbac', name: '权限管理系统', enabled: true, c
 const stoppedCourse = { id: 2, code: 'course', name: '课程系统', enabled: false, connectionStatus: 'PENDING' }
 const stoppedRole = { roleId: 8, roleCode: 'course-role', roleName: '课程角色', roleEnabled: false }
 function response(permissions, applications, extraRoles = []) {
-  const sources = permissions.flatMap(item => item.sources)
-  return { permissions, applications, roles: [...new Map([...sources, ...extraRoles].map(role => [role.roleId, role])).values()] }
+  // 继承权限不等于直接持有父角色。额外的已授角色由场景显式提供。
+  const direct = permissions.flatMap(item => item.sources).filter(source => !source.inherited)
+  const roles = new Map([...direct, ...extraRoles].map(role => [role.roleId, role]))
+  return { permissions, applications, roles: [...roles.values()] }
 }
 
 /** 执行正式Vue页面，HTTP仅用虚构夹具；未授权的请求直接记为越权测试失败。 */
 async function fixture(page, grants, {
   selfPermissionItems = selfPermissions,
   targetPermissionItems = targetPermissions,
+  selfExtraRoles = [],
+  targetExtraRoles = [],
   permissionStatus = 200,
   managementLevel = 5,
   roleConflict = false,
@@ -83,7 +87,7 @@ async function fixture(page, grants, {
       return
     }
     if (path === '/api/me/permissions') {
-      await route.fulfill({ json: { code: 'OK', data: response(selfPermissionItems, [rbac, stoppedCourse], [stoppedRole]) } })
+      await route.fulfill({ json: { code: 'OK', data: response(selfPermissionItems, [rbac, stoppedCourse], [stoppedRole, ...selfExtraRoles]) } })
       return
     }
     const template = path.replace(/\/users\/\d+/g, '/users/{id}')
@@ -148,7 +152,7 @@ async function fixture(page, grants, {
             : { code: 'INTERNAL_ERROR', message: '测试服务器读取失败' } })
         return
       }
-      await route.fulfill({ json: { code: 'OK', data: response(targetPermissionItems, [rbac]) } })
+      await route.fulfill({ json: { code: 'OK', data: response(targetPermissionItems, [rbac], targetExtraRoles) } })
       return
     }
     throw Error('夹具缺少已授权的响应：' + method + ' ' + path)

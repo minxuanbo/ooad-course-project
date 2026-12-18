@@ -1,15 +1,15 @@
 package com.municipal.rbaccore.service.fullpower.application.auth;
 
 import com.municipal.rbaccore.service.fullpower.application.support.FullPowerAuthorizationSnapshotReader;
+import com.municipal.rbaccore.service.fullpower.domain.model.AuthorizationFacts;
 import com.municipal.rbaccore.service.fullpower.domain.model.User;
 import com.municipal.rbaccore.service.fullpower.domain.model.policy.AuthenticationPolicy;
+import com.municipal.rbaccore.service.fullpower.domain.repository.AuthorizationRepository;
 import com.municipal.rbaccore.service.fullpower.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.auth.*;
 import com.municipal.rbaccore.service.port.cache.AuthorizationVersion;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.security.*;
-import com.municipal.rbaccore.service.fullpower.domain.model.AuthorizationFacts;
-import com.municipal.rbaccore.service.fullpower.domain.repository.AuthorizationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class FullPowerAuthenticationService implements AuthenticationUseCase {
+  private final MaintenanceProtection maintenance;
   private final UserRepository users;
   private final PasswordHashing passwords;
   private final IdentityTokenStore tokens;
@@ -34,13 +35,14 @@ public class FullPowerAuthenticationService implements AuthenticationUseCase {
   @Override
   @Transactional(isolation = Isolation.REPEATABLE_READ)
   public LoginResult login(LoginCommand command) {
+    IdentityTokenStore.LoginAttempt login = tokens.beginLogin();
     CurrentIdentity actor = verify(command);
     if (!authorization.canEnter(actor.id())) {
       throw new BusinessException(403, "MANAGEMENT_ACCESS_DENIED", "该账号没有本权限系统的有效管理权限");
     }
     User user = active(actor.id());
     return new LoginResult(
-        tokens.issue(user.id()), snapshots.identity(user.id(), null), tokens.expiresIn());
+        login.issue(user.id(), RbacCatalog.SYSTEM_CODE), snapshots.identity(user.id(), null), tokens.expiresIn());
   }
 
   /** 使用领域匹配和口令端口核实身份，不在凭据校验时签发应用身份。 */
@@ -110,5 +112,28 @@ public class FullPowerAuthenticationService implements AuthenticationUseCase {
         .find(new User.Key(id))
         .filter(User::enabled)
         .orElseThrow(BusinessException::unauthorized);
+  }
+
+  /** 仅允许本人改密。先拒绝无效受众，取得共同根锁后重新核实当前账号及登录资格。 */
+  @Override
+  @Transactional(isolation = Isolation.READ_COMMITTED)
+  public void changePassword(String header, ChangePasswordCommand command) {
+    tokens.require(header);
+    maintenance.lock();
+    Long id = require(header).id();
+    String previous = command.getOldPassword();
+    String next = command.getNewPassword();
+    User user = active(id);
+    User.PasswordResult result =
+        user.changePassword(
+            hash -> passwords.matches(previous, hash), previous.equals(next), () -> passwords.encode(next));
+    if (result == User.PasswordResult.INCORRECT) {
+      throw BusinessException.bad("OLD_PASSWORD_INCORRECT", "旧密码不正确");
+    }
+    if (result == User.PasswordResult.UNCHANGED) {
+      throw BusinessException.bad("PASSWORD_UNCHANGED", "新密码不能与旧密码相同");
+    }
+    users.savePassword(user);
+    tokens.revokeUserAfterCommit(id);
   }
 }

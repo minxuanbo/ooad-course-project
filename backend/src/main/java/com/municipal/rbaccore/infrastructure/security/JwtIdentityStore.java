@@ -8,10 +8,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** 管理端与外部应用统一使用身份JWT，并以进程内索引支持即时撤销。 */
 @Component
@@ -22,25 +25,24 @@ public class JwtIdentityStore implements IdentityTokenStore {
   private final JwtIdentityCodec jwt;
   private final SecureRandom random = new SecureRandom();
   private final Map<String, Entry> identities = new ConcurrentHashMap<>();
+  // 每个改过密码的账号只保留最后一次版本。进程重启时与令牌索引一起清空。
+  private final Map<Long, Long> passwordVersions = new HashMap<>();
+  private volatile long version;
 
   /** 身份有效期沿原12小时约定。 */
   public long expiresIn() {
     return EXPIRES_IN;
   }
 
-  /** 只有账号、口令、状态及管理准入全部通过后才能调用。 */
-  public String issue(Long userId) {
-    return issueToken(userId, RbacCatalog.SYSTEM_CODE);
-  }
-
-  /** 同一JWT机制按应用区分受众，权限仍只在请求时计算。 */
+  /** 在读取账号之前记录版本。耗时的密码验证和 JWT 编码不占用索引锁。 */
   @Override
-  public String issueForSystem(Long userId, String system) {
-    return issueToken(userId, system);
+  public LoginAttempt beginLogin() {
+    long started = version;
+    return (userId, system) -> issueToken(userId, system, started);
   }
 
   /** 所有令牌只签身份与单受众，随机jti使同一账号的不同会话可独立撤销。 */
-  private String issueToken(Long userId, String system) {
+  private String issueToken(Long userId, String system, long started) {
     Instant now = clock.instant();
     identities.entrySet().removeIf(entry -> !entry.getValue().expiresAt().isAfter(now));
     byte[] bytes = new byte[32];
@@ -53,7 +55,12 @@ public class JwtIdentityStore implements IdentityTokenStore {
             now,
             expiresAt,
             Base64.getUrlEncoder().withoutPadding().encodeToString(bytes));
-    identities.put(token, new Entry(userId, expiresAt, system));
+    synchronized (passwordVersions) {
+      if (passwordVersions.getOrDefault(userId, 0L) > started) {
+        throw BusinessException.unauthorized();
+      }
+      identities.put(token, new Entry(userId, expiresAt, system));
+    }
     return token;
   }
 
@@ -100,4 +107,20 @@ public class JwtIdentityStore implements IdentityTokenStore {
 
   /** 身份索引仅为运行支撑，不进入核心ER或数据库。 */
   private record Entry(Long userId, Instant expiresAt, String system) {}
+
+  /** 回滚时保留原会话。普通退出仍只撤销请求携带的单个令牌。 */
+  @Override
+  public void revokeUserAfterCommit(Long userId) {
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          /** 已提交的改密对当前进程的管理端和外部受众一起生效。 */
+          @Override
+          public void afterCommit() {
+            synchronized (passwordVersions) {
+              passwordVersions.put(userId, ++version);
+              identities.values().removeIf(entry -> entry.userId().equals(userId));
+            }
+          }
+        });
+  }
 }

@@ -1,99 +1,150 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { assertGeometry, edge, output, svg, text } from './uml-svg.mjs'
+import { diagram, node, rect, source } from './uml-svg.mjs'
 
-const root = fileURLToPath(new URL('../', import.meta.url))
-const domain = 'backend/src/main/java/com/municipal/rbaccore/service'
-const boxes = [], links = []
-const colors = ['#365cca', '#0f786d', '#9d530d', '#7453aa']
-const panels = [
-  ['人员与组织', '一名员工只在一个部门任职。可管理范围与角色授予分开判断。'],
-  ['角色与权限', '角色可以共享。父链提供权限来源，不改变任职部门或基础管理级别。'],
-  ['应用与 API', '应用登记登录资格。权限只能映射到同一应用的 API。'],
-  ['继承与约束', '规则检查两类配置集合。停用关系仍计入约束，运行鉴权另查启用状态。'],
-]
+const root = 'Aggregate Root', value = 'Value Object', view = 'Read Model'
+const service = 'Domain Service', policy = 'Domain Policy'
+const person = '- id : Long|- username : String|- enabled : boolean'
+const role = '- code : String|- managementLevel : Integer|- enabled : boolean'
+const permission = '- code : String|- type : Type|- enabled : boolean'
+const system = '- code : String|- enabled : boolean|- connectionStatus : Connection'
+const rule = '- name : String|- relation : Relation|- type : String|- minimum : Integer|- maximum : Integer'
+const route = '- method : String|- path : String'
+const link = (a, b, name, count = '1') => [a, b, 'open', name, count]
+const board = (w, h) => rect(26, 106, w - 52, h - 132, '#f5f6f8', '#e1e5ea', 22)
 
-/** 灰色引用复用其他组的概念及构造型，避免用跨组长线连接同一对象。 */
-function concept(id, group, x, y, name, fields, kind = 'Aggregate Root', operations = []) {
-  const ref = !fields.length && !operations.length
-  const w = ref ? 212 : 276
-  const h = ref ? 72 : 102 + (fields.length + operations.length) * 24
-  const file = name === 'Route' ? 'ApiResource.java' : (name.startsWith('Constraint') ? 'constraint/' : '') + name + '.java'
-  for (const variant of ['ddd', 'fullpower']) {
-    const source = readFileSync(resolve(root, domain, variant, 'domain/model', file), 'utf8')
-    for (const field of [...fields, ...operations]) {
-      if (!source.includes(field.split(/[:(]/)[0])) throw Error(variant + '/' + name + ' 缺少 ' + field)
-    }
+// 总图只给出共享概念。配置规则以编号集合校验，不持有人员、角色实例。
+await diagram('domain-concepts', 2050, 1030, 'RBAC 领域模型  /  授权关系与应用边界',
+  '蓝色是独立的聚合根。沿第一行读出直接授权，沿第二行读出应用归属。底部规则对配置快照做判断。', [
+    node('User', 255, 260, person, '+ level()', root),
+    node('Role', 770, 260, role, '+ applicable()', root),
+    node('Permission', 1280, 260, permission, '+ replaceApis()', root),
+    node('ApiResource', 1795, 260, '- enabled : boolean', '+ changeAvailability()', root),
+    node('Department', 255, 575, '- code : String|- type : Type|- deleted : boolean', '', root),
+    node('ApplicationOnboarding', 770, 575, '', '+ problems()|+ configure()', root),
+    node('ApplicationSystem', 1280, 575, system, '+ connected()', root),
+    node('ApiResource.Route', 1795, 575, route, '', value),
+    node('ConstraintMemberships', 770, 865, '', '+ violation()', view),
+    node('ConstraintRule', 1280, 865, '- relation : Relation|- type : String', '+ rejects()', root),
+  ], [
+    link('User', 'Department', 'department'), link('User', 'Role', 'roles', '0..*'),
+    link('Role', 'Permission', 'permissions', '0..*'), link('Permission', 'ApiResource', 'apis', '0..*'),
+    link('Permission', 'ApplicationSystem', 'system'), link('ApiResource', 'ApplicationSystem', 'system'),
+    link('ApplicationOnboarding', 'ApplicationSystem', 'application'), link('ApiResource', 'ApiResource.Route', 'route'),
+    ['ConstraintMemberships', 'ConstraintRule'],
+  ], board(2050, 1030))
+
+async function focus(key, title, summary, boxes, edges) {
+  await diagram('domain-ddd-' + key, 1630, 765, 'DDD  /  ' + title, summary, boxes, edges, board(1630, 765))
+}
+
+await focus('delegation', '人员委派与角色来源', '授权事实记录人员和继承图。委派对象持有目标事实，按实际变化调用策略。', [
+  node('UserRoleAssignment', 270, 272, '- editable : boolean', '+ requireEditable()|+ replaceWith()', service),
+  node('AuthorizationFacts', 815, 272, '', '+ applicableRoles()|+ roleSources()', view),
+  node('User', 1360, 272, person, '~ replaceRoles()', root),
+  node('RoleAssignmentPolicy', 270, 590, '', '*+ canManage()|*+ canRemove()', policy),
+  node('RoleHierarchy', 815, 590, '', '+ activeSources()|+ replaceParents()', view),
+  node('Role', 1360, 590, role, '+ applicable()', root),
+], [
+  link('UserRoleAssignment', 'AuthorizationFacts', 'target'), link('AuthorizationFacts', 'User', 'user'),
+  link('AuthorizationFacts', 'RoleHierarchy', 'hierarchy'), link('RoleHierarchy', 'Role', 'roles', '0..*'),
+  link('User', 'Role', 'roles', '0..*'), ['UserRoleAssignment', 'RoleAssignmentPolicy'],
+  ['UserRoleAssignment', 'RoleHierarchy'],
+])
+
+await focus('resources', '权限目录与路由', '目录提供父节点校验的上下文。权限节点与路由各自指向所属应用，方法和模板组成一个路由值。', [
+  node('PermissionTree', 270, 272, '', '~ checkPlacement()', view),
+  node('Permission', 815, 272, permission, '+ reviseNode()|+ replaceApis()', root),
+  node('ApiResource', 1360, 272, '- enabled : boolean', '+ changeAvailability()', root),
+  node('ApplicationOnboarding', 270, 590, '', '+ configure()|+ problems()', root),
+  node('ApplicationSystem', 815, 590, system, '+ revise()', root),
+  node('ApiResource.Route', 1360, 590, route, '', value),
+], [
+  link('PermissionTree', 'Permission', 'nodes', '0..*'), link('Permission', 'ApiResource', 'apis', '0..*'),
+  link('ApiResource', 'ApiResource.Route', 'route'), link('Permission', 'ApplicationSystem', 'system'),
+  link('ApiResource', 'ApplicationSystem', 'system'), link('ApplicationOnboarding', 'ApplicationSystem', 'application'),
+])
+
+await focus('governance', '组织维护与授权约束', '上排核实部门的组织位置和已有引用。下排按主体集合与指定规则类型检查静态配置。', [
+  node('DepartmentMaintenance', 270, 272, '- manager : boolean', '+ createChild()|+ rename()|+ remove()', service),
+  node('OrganizationFacts', 815, 272, '', '', view),
+  node('Department', 1360, 272, '- code : String|- type : Type|- deleted : boolean', '', root),
+  node('ConstraintMemberships', 270, 590, '', '+ violation()', view),
+  node('ConstraintRule', 815, 590, rule, '+ rejects()', root),
+  node('ConstraintRuleType', 1360, 590, '', '+ accepts()|+ permits()', policy),
+], [
+  link('DepartmentMaintenance', 'OrganizationFacts', 'facts'), link('OrganizationFacts', 'Department', 'departments', '0..*'),
+  ['ConstraintMemberships', 'ConstraintRule'], ['ConstraintRule', 'ConstraintRuleType'],
+])
+
+// 每张 FullPower 图聚焦一个根。左右只放它直接使用的值、规则或共享对象。
+async function aggregate(name, caption, fields, operations, neighbors) {
+  const java = source('service.fullpower.domain.model.' + (name === 'ConstraintRule' ? 'constraint.' : '') + name)
+  for (const match of operations.matchAll(/(\w+)\(/g)) {
+    if (!java.includes(' ' + match[1] + '(')) throw Error(name + '.' + match[1])
   }
-  boxes.push({ id, x, y, w, h, name, group, fields, operations, kind, ref })
-}
-
-concept('person', 0, 72, 224, 'User', ['id: Long', 'username: String', 'name: String', 'enabled: boolean'])
-concept('unit', 0, 556, 224, 'Department', ['id: Long', 'code: String', 'name: String', 'type: Type', 'deleted: boolean'])
-concept('assigned', 0, 104, 536, 'Role', [])
-concept('role', 1, 972, 224, 'Role', ['id: Long', 'code: String', 'name: String', 'managementLevel: Integer', 'enabled: boolean'])
-concept('grant', 1, 1456, 224, 'Permission', ['id: Long', 'code: String', 'name: String', 'type: Type', 'enabled: boolean'])
-concept('allowed', 1, 1004, 536, 'Department', [])
-concept('appRef', 1, 1488, 536, 'ApplicationSystem', [])
-concept('system', 2, 72, 814, 'ApplicationSystem', ['id: Long', 'code: String', 'name: String', 'enabled: boolean', 'connectionStatus: Connection'])
-concept('api', 2, 556, 814, 'ApiResource', ['id: Long', 'enabled: boolean'])
-concept('permission', 2, 104, 1110, 'Permission', [])
-concept('route', 2, 556, 1088, 'Route', ['method: String', 'path: String'], 'Value Object')
-concept('rule', 3, 972, 814, 'ConstraintRule', ['id: Long', 'name: String', 'relation: Relation', 'type: String', 'minimum: Integer', 'maximum: Integer'])
-concept('members', 3, 1456, 814, 'ConstraintMemberships', [], 'Read Model', ['violation(rule, type)'])
-concept('graph', 3, 972, 1104, 'RoleHierarchy', [], 'Value Object', ['parents(id)'])
-concept('parent', 3, 1488, 1120, 'Role', [])
-
-function connect(from, to, points, role, count, pos) {
-  links.push({ from, to, points, kind: role ? 'association' : 'dependency', label: role, count, pos })
-}
-connect('person', 'unit', [[348, 314], [556, 314]], 'department', '1', [542, 302, 'end'])
-connect('person', 'assigned', [[210, 422], [210, 536]], 'roles', '0..*', [210, 519])
-connect('role', 'grant', [[1248, 314], [1456, 314]], 'permissions', '0..*', [1442, 302, 'end'])
-connect('role', 'allowed', [[1110, 446], [1110, 536]], 'departmentRules', '0..*', [1110, 519])
-connect('grant', 'appRef', [[1594, 446], [1594, 536]], 'system', '1', [1594, 519])
-connect('api', 'system', [[556, 874], [348, 874]], 'system', '1', [362, 862, 'start'])
-connect('permission', 'system', [[210, 1110], [210, 1036]], 'system', '1', [210, 1069])
-connect('permission', 'api', [[316, 1146], [454, 1146], [454, 916], [556, 916]], 'apis', '0..*', [542, 904, 'end'])
-connect('api', 'route', [[694, 964], [694, 1088]], 'route', '1', [694, 1070])
-connect('members', 'rule', [[1456, 875], [1248, 875]])
-connect('graph', 'parent', [[1248, 1158], [1488, 1158]], 'roles', '0..*', [1474, 1146, 'end'])
-assertGeometry(boxes, links)
-
-let body = panels.map(([title, note], index) => {
-  const x = 24 + (index % 2) * 900, y = 98 + Math.floor(index / 2) * 590
-  return `<rect x="${x}" y="${y}" width="856" height="560" rx="18" fill="#f8fafc" stroke="#d5dce6"/>
-    <rect x="${x + 25}" y="${y + 25}" width="5" height="58" rx="2" fill="${colors[index]}"/>` +
-    text(x + 46, y + 46, '0' + (index + 1) + '   ' + title, 23) + text(x + 46, y + 78, note, 17)
-}).join('')
-for (const { x, y, w, h, name, fields, operations, kind, ref, group } of boxes) {
-  body += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" stroke="#7b8ba1"
-    fill="${ref ? '#edf1f6' : 'white'}" stroke-dasharray="${ref ? '6 5' : 'none'}"/>`
-  body += text(x + w / 2, y + 25, '«' + kind + '»', 16, 'middle').replace('#223046', colors[group])
-  body += text(x + w / 2, y + 53, name, 20, 'middle', w - 16)
-  if (ref) continue
-  body += `<path d="M${x},${y + 67}h${w}" stroke="#a7b5c7"/>`
-  const divider = y + 84 + fields.length * 24
-  body += `<path d="M${x},${divider}h${w}" stroke="#a7b5c7"/>`
-  operations.forEach((operation, i) => {
-    body += text(x + 14, divider + 29 + 24 * i, '+ ' + operation, 16, 'start', w - 28)
+  const boxes = [node(name, 820, 430, fields, operations, root, 456)]
+  const edges = []
+  neighbors.forEach(([type, attrs, methods, stereotype, field, count], i) => {
+    const x = i % 2 ? 252 : 1388
+    const paired = neighbors.length > (i % 2) + 2
+    const y = paired ? (i < 2 ? 270 : 600) : 430
+    boxes.push(node(type, x, y, attrs, methods, stereotype, 354))
+    if (field && !java.includes(' ' + field)) throw Error(name + '.' + field)
+    edges.push(field ? link(name, type, field, count) : [name, type])
   })
-  fields.forEach((field, i) => {
-    body += text(x + 14, y + 92 + 24 * i, '- ' + field, 16, 'start', w - 28)
-  })
+  const usesCatalog = name === 'User' || name === 'Role'
+  if (usesCatalog) {
+    if (!java.includes('RoleCatalog ')) throw Error(name + ' 未使用角色目录')
+    boxes.push(node('RoleCatalog', 820, 794, '', name === 'User'
+      ? '+ select()|+ hierarchyFor()' : '+ select()|+ hierarchy()', 'interface'))
+    edges.push([name, 'RoleCatalog'])
+  }
+  const height = usesCatalog ? 956 : 780
+  await diagram('aggregate-' + name.toLowerCase(), 1640, height, 'FullPower ' + name + ' Aggregate',
+    caption, boxes, edges, board(1640, height))
 }
-for (const link of links) {
-  body += edge(link)
-  if (!link.label) continue
-  const [x, y, side] = link.pos
-  body += text(side ? x : x - 12, y, link.label, 17, side || 'end')
-  body += text(side ? x : x + 12, side ? y + 36 : y, link.count, 17, side || 'start')
-}
-body += text(393, 527, '任职部门决定可管理的子树。', 18)
-body += text(393, 562, '分配角色不会改变员工的部门。', 18)
-body += text(393, 597, '撤回角色也不会删除共享角色。', 18)
-body += text(1334, 1012, 'USER_ROLE   员工持有的角色', 17)
-body += text(1334, 1048, 'ROLE_PERMISSION   角色持有的权限', 17)
-await output(resolve(root, 'docs/design'), 'domain-concepts', svg(1804, 1272,
-  'RBAC   ·   领域概念模型', '实线表示关联，箭头指向被引用对象。虚线箭头表示依赖。灰色虚框引用其他分组的同一概念。', body))
+
+await aggregate('User', '人员核验旧密码后更新哈希，维护直接角色、调动和停用。委派对象协助判断授撤资格。',
+  person + '|- passwordHash : String|- name : String|- phone : String|- position : String',
+  '+ level()|+ canManage()|+ changeRoles()|+ changePassword()|+ transfer()|+ disable()', [
+    ['Role', role, '+ permitsDelegation()', root, 'roles', '0..*'],
+    ['Department', '- name : String', '', root, 'department'],
+    ['UserRoleAssignment', '- editable : boolean', '~ canAssign()|~ canRemove()', service],
+    ['User.RoleChange', '- expected : List<Long>|- requested : List<Long>', '', value],
+  ])
+await aggregate('Role', '角色持有直接权限。继承检查通过后，聚合把新父边导出为变更值交给仓储。',
+  role + '|- name : String|- type : Type',
+  '+ revise()|+ inheritFrom()|+ parentChange()|+ replacePermissions()|+ changeDepartmentAvailability()|+ permitsDelegation()', [
+    ['Permission', permission, '', root, 'permissions', '0..*'],
+    ['RoleHierarchy', '', '~ reaches()', view],
+    ['RoleHierarchy.ParentChange', '- parentIds : Set<Long>', '', value],
+    ['Role.Delegation', '- actorLevel : int|- administrator : boolean', '', value],
+  ])
+await aggregate('Department', '部门维护名称、类型和软删除标记。跨节点的占用和层级条件来自维护上下文。',
+  '- code : String|- name : String|- type : Type|- deleted : boolean',
+  '+ openChild()|+ renameTo()|+ retire()', [
+    ['DepartmentMaintenance', '', '~ requireChild()|~ requireName()|~ requireRemoval()', service],
+    ['OrganizationFacts.Usage', '- hasUsers : boolean|- hasChildren : boolean|- hasRoles : boolean', '', value],
+  ])
+await aggregate('Permission', '权限维护节点位置与 API 集合。目录快照只参与校验，映射的路由可以被其他权限复用。',
+  permission + '|- name : String', '+ reviseNode()|+ replaceApis()|+ activeIn()|+ changeAvailability()', [
+    ['ApiResource', '- enabled : boolean', '', root, 'apis', '0..*'],
+    ['PermissionTree', '', '~ checkPlacement()', view],
+    ['ApplicationSystem', system, '', root, 'system'],
+  ])
+await aggregate('ApiResource', '路由由 HTTP 方法和模板识别。切换启用状态时保留所属应用与路由值。',
+  '- id : Long|- enabled : boolean', '+ changeAvailability()', [
+    ['ApiResource.Route', route, '', value, 'route'], ['ApplicationSystem', system, '', root, 'system'],
+  ])
+await aggregate('ApplicationSystem', '应用独立维护名称、启用标记与接入状态，配置明细由接入聚合负责。',
+  '- id : Long|- name : String|' + system, '+ connected()|+ isRbac()|+ revise()', [])
+await aggregate('ApplicationOnboarding', '以应用为单位核实待保存的配置。可选角色是读取快照，配置保存不改变员工的直接角色。',
+  '', '+ problems()|+ configure()|+ activateSaved()', [
+    ['ApplicationSystem', system, '+ revise()', root, 'application'],
+    ['Configuration', '- entryUrl : String|- loginPermissionCode : String', '', value, 'configuration'],
+    ['RoleOption', '- code : String|- name : String|- enabled : Boolean', '', view, 'roles', '0..*'],
+  ])
+await aggregate('ConstraintRule', '规则负责适用性和拒绝判断，处理器解释类型语义，成员快照提供各主体的静态配置。',
+  rule, '+ accepts()|+ rejects()|+ requireSatisfiedBy()|+ omitsBounds()', [
+    ['ConstraintRuleType', '', '+ accepts()|+ permits()', policy],
+    ['ConstraintMemberships', '', '+ violation()', view],
+  ])

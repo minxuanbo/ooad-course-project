@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "市政公司统一权限管理系统 API",
-    "version": "1.18.0",
-    "description": "四策略共用47项RBAC管理操作及9项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部9项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。"
+    "version": "1.19.0",
+    "description": "四策略共用48项RBAC管理操作及9项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部9项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。"
   },
   "servers": [
     {
@@ -284,8 +284,72 @@
               }
             }
           },
+          "500": {
+            "description": "安全内部错误，requestId可追踪",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
             "description": "缺少实际操作权限、登录资格或可信根范围",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-management-scope": "self",
+        "x-maintenance-member": false
+      }
+    },
+    "/api/me/password": {
+      "put": {
+        "operationId": "changeMyPassword",
+        "tags": [
+          "认证与本人"
+        ],
+        "summary": "验证旧密码并修改本人密码",
+        "description": "仅接受当前 RBAC 管理会话。旧密码正确且两次新密码相同、新旧不同才更新。提交后撤销本人在所有应用的已签发会话。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "字段不合法、旧密码错误或新旧密码相同",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmptyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "账号/口令或可信身份失败",
             "content": {
               "application/json": {
                 "schema": {
@@ -296,6 +360,16 @@
           },
           "500": {
             "description": "安全内部错误，requestId可追踪",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "缺少实际操作权限、登录资格或可信根范围",
             "content": {
               "application/json": {
                 "schema": {
@@ -6207,6 +6281,40 @@
           "total",
           "systems"
         ]
+      },
+      "ChangePasswordDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "oldPassword",
+          "newPassword",
+          "confirmPassword"
+        ],
+        "properties": {
+          "oldPassword": {
+            "type": "string",
+            "writeOnly": true,
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "当前密码，保留首尾空白"
+          },
+          "newPassword": {
+            "type": "string",
+            "writeOnly": true,
+            "minLength": 1,
+            "maxLength": 72,
+            "pattern": "\\S",
+            "description": "新密码不能与旧密码相同，最多 72 个 UTF-8 字节"
+          },
+          "confirmPassword": {
+            "type": "string",
+            "writeOnly": true,
+            "minLength": 1,
+            "maxLength": 72,
+            "pattern": "\\S",
+            "description": "必须与新密码逐字符相同"
+          }
+        }
       },
       "LoginDTO": {
         "type": "object",

@@ -1,6 +1,6 @@
 # 市政公司统一权限管理系统
 
-[总体结构图](docs/backend-design.md#2-总体结构) · [四套实现对照](docs/backend-design.md#93-同一-api-的四种实现) · [授权约束入口](docs/frontend-design.md#授权约束) · [全部现行文档](docs/README.md)
+[总体结构图](docs/backend-design.md#2-总体结构) · [四套实现对照](docs/backend-design.md#93-四种模型差异最大的-api-设计) · [授权约束入口](docs/frontend-design.md#授权约束) · [全部现行文档](docs/README.md)
 
 以组织树限定人员管理范围，统一管理用户、角色、菜单、按钮及 API 的授权。工号和手机号定位同一账号；实际有效授权决定操作能力，基础角色级别约束人员管理与授予范围。
 

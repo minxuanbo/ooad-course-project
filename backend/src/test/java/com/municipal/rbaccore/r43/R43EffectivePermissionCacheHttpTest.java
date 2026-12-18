@@ -222,7 +222,7 @@ class R43EffectivePermissionCacheHttpTest extends PersonnelManagementHttpFixture
             "--r43.redis.port=" + environment.getRequiredProperty("r43.redis.port"))) {
       int port = ((ServletWebServerApplicationContext) second).getWebServer().getPort();
       HttpHeaders headers = new HttpHeaders();
-      headers.setBearerAuth(second.getBean(IdentityTokenStore.class).issue(rootUserId));
+      headers.setBearerAuth(second.getBean(IdentityTokenStore.class).beginLogin().issue(rootUserId, "rbac"));
       success(new TestRestTemplate().exchange(
           "http://127.0.0.1:" + port + ROLE_PERMISSIONS.formatted(source),
           HttpMethod.PUT, new HttpEntity<>(Map.of("ids", List.of(permissionIds.get("rbac.login"))), headers), String.class), 200);

@@ -156,4 +156,12 @@ public class JpaUserRepositoryAdapter implements UserRepository {
         rows.countByDepartmentIdInAndEnabledTrue(ids),
         counts);
   }
+
+  /** 使用事务内受管实体的签名回调，不触碰人员的角色和组织。 */
+  @Override
+  public void savePassword(User user) {
+    UserEntity row = rows.findById(user.id()).orElseThrow();
+    row.changePasswordHash(user.passwordHash());
+    rows.save(row);
+  }
 }

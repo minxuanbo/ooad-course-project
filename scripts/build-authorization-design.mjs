@@ -1,184 +1,231 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { assertGeometry, box, edge, output, svg, text } from './uml-svg.mjs'
+import { diagram, features, javaName, node, source, strategies } from './uml-svg.mjs'
 
-const directory = resolve('docs/design')
-const base = 'backend/src/main/java/com/municipal/rbaccore/service/'
-function verify(file, names) {
-  const source = readFileSync(base + file + '.java', 'utf8')
-  for (const name of names) {
-    if (!source.includes(name)) throw Error(file + ' 缺少 ' + name)
+const root = 'Aggregate Root'
+const service = 'Domain Service'
+const view = 'Read Model'
+const value = 'Value Object'
+const port = 'interface'
+const userFields = '- id : Long|- username : String|- enabled : boolean'
+const roleFields = '- code : String|- managementLevel : Integer|- enabled : boolean'
+const userOps = '+ removeRole(RoleEntity)|+ assignRole(RoleEntity)'
+const roleOps = '+ replaceParents(Collection<RoleEntity>)'
+
+// 以具体服务为中心。外围只展开此用例执行所需的类型和持久化路径。
+async function classes(strategy, personnel) {
+  const prefix = javaName(strategy), key = strategy.toLowerCase()
+  const { full, domain, pure } = features(strategy)
+  const subject = personnel ? 'UserManagement' : 'RoleHierarchy'
+  const center = prefix + subject + 'Service'
+  const method = personnel ? 'replaceRoles' : 'replaceParents'
+  const pkg = 'service.' + key + (domain ? '.application' : '') + (personnel ? '.user.' : '.role.')
+  const java = source(pkg + center)
+  const width = domain || (pure && personnel) ? 2580 : 1560
+  const boxes = [], edges = []
+  function add(name, col, row, attrs, ops, type = '') {
+    boxes.push(node(name, width / 2 + col * 530, 610 + row * 365, attrs, ops, type, col === 0 ? 442 : 390))
   }
+  function use(name, col, row, attrs, ops, type = '', field) {
+    add(name, col, row, attrs, ops, type)
+    if (field && !java.includes(name + ' ' + field + ';')) throw Error(center + ' 缺少 ' + field)
+    edges.push([center, name, 'open', field])
+  }
+  const useCase = subject + 'UseCase'
+  if (!java.includes('implements ' + useCase) || !java.includes(' ' + method + '(')) throw Error(center)
+  const result = personnel ? 'UserWithRolesResult' : 'RoleHierarchyResult'
+  const signature = '+' + method + '() : ' + result
+  add(center, 0, 0, '', signature + (personnel
+    ? '|- target()' + (domain ? '|- operator()' : '|- write()|- ' + (pure ? 'canChange()' : 'canRemove()'))
+    : '|- requireAdministrator()|- result()'))
+  add(useCase, 0, -1, '', signature, port)
+  edges.push([center, useCase, 'triangle'])
+  use(result, -1, full ? -1.08 : -1, personnel
+    ? '- username : String|- enabled : Boolean|- roleIds : List<Long>'
+    : '- roleId : Long', '')
+  if (personnel) {
+    use('ReplaceUserRolesCommand', 1, -1, '- expectedIds : List<Long>|- ids : List<Long>', '')
+  } else if (domain) {
+    use('UserRepository', 1, -1, '', '+ find(User.Key) : Optional<User>', port, 'users')
+  } else {
+    use(prefix + 'PersonnelAuthority', 1, -1, '', '+ level(CurrentIdentity) : int', '', 'authority')
+  }
+
+  if (domain) {
+    const write = prefix + 'Write'
+    use(write, full ? -2 : 0, full ? -1.07 : 1, '', (personnel ? '+ scoped()' : '+ globalAsActor()') + '|- execute()', '', 'writes')
+    const model = personnel ? 'User' : 'Role'
+    const repo = model + 'Repository', jpa = model + 'JpaRepository'
+    const adapter = (full ? prefix : '') + 'Jpa' + model + 'RepositoryAdapter'
+    const persist = personnel ? '+ save(User) : User' : '+ saveParents(ParentChange)'
+    const lookup = full ? '+ findForInheritance()' : '+ find()|+ hierarchy()|+ select()'
+    use(repo, 1, 0, '', (personnel ? '+ find()' : lookup) + '|' + persist, port, personnel ? 'users' : 'roles')
+    add(adapter, 2, 0, '', persist)
+    add(jpa, 2, 1, '', '+ findById()|+ saveAndFlush(' + model + 'Entity)', port)
+    add(model + 'Entity', 2, -1, personnel ? userFields : roleFields, personnel ? userOps : roleOps)
+    edges.push([adapter, repo, 'triangle'], [adapter, jpa, 'open', 'rows'], [adapter, model + 'Entity'])
+    if (full) {
+      if (!source('service.fullpower.domain.repository.RoleRepository').includes('extends RoleCatalog'))
+        throw Error('角色仓储未扩展目录接口')
+      add('RoleCatalog', 0, 1, '', personnel ? '+ select()|+ hierarchyFor()' : '+ select()|+ hierarchy()', port)
+      edges.push(['RoleRepository', 'RoleCatalog', 'extends'], [model, 'RoleCatalog'])
+    }
+    if (personnel) {
+      use('RoleRepository', 1, 1, '', '+ select()|+ hierarchyFor()', port, 'roles')
+      use('UserRoleAssignment', -1, 0, '- editable : boolean', full
+        ? '~ requireEditable()|~ canAssign()|~ canRemove()'
+        : '+ requireEditable()|+ requireCurrentRoles()|+ replaceWith() : User', service)
+      use('User', -1, 1, userFields, full ? '+ changeRoles() : User' : '~ replaceRoles() : User', root)
+      add('AuthorizationFacts', -2, 0, '', '+ applicableRoles()|+ roleSources()', view)
+      edges.push(['UserRoleAssignment', 'AuthorizationFacts', 'open', 'target'],
+        ['AuthorizationFacts', 'User', 'open', 'user'])
+      if (full) {
+        edges.push(['User', 'UserRoleAssignment'])
+      } else {
+        add('RoleHierarchy', -2, 1, '', '+ withinPermissionSubset()', view)
+        edges.push(['AuthorizationFacts', 'RoleHierarchy', 'open', 'hierarchy'], ['UserRoleAssignment', 'RoleHierarchy'])
+        add('RoleAssignmentPolicy', -2, -1, '', '*+ canManage()|*+ canRemove()', 'Domain Policy')
+        edges.push(['UserRoleAssignment', 'RoleAssignmentPolicy'], ['UserRoleAssignment', 'User'])
+      }
+    } else {
+      use('Role', -1, 0, roleFields, full ? '+ inheritFrom()|+ parentChange()' : '+ applicable()', root)
+      use('RoleHierarchy', -1, 1, '', full ? '~ reaches()|+ ancestors()' :
+        '+ replaceParents() : ParentChange|- reachable()|+ ancestors()', view)
+      add('RoleHierarchy.ParentChange', -2, 0, '- roleId : Long|- parentIds : Set<Long>', '', value)
+      edges.push([full ? 'Role' : 'RoleHierarchy', 'RoleHierarchy.ParentChange'])
+      if (full) {
+        use('OrganizationRepository', 1, 1, '', '+ trustedRoot()', port, 'organizations')
+        add('User', -2, 1, '- enabled : boolean', '+ canAdministerRoles()', root)
+        edges.push(['Role', 'User'], ['Role', 'RoleHierarchy'])
+      } else {
+        edges.push(['RoleHierarchy', 'Role', 'open', 'roles'])
+      }
+    }
+  } else {
+    use('RoleJpaRepository', 1, 0, '', '+ findAllById()' + (personnel ? '' :
+      '|+ findById()|+ saveAndFlush(RoleEntity)' + (pure ? '|+ parentLinks()' : '')), port, 'roles')
+    if (personnel) {
+      use('UserJpaRepository', 1, 1, '', '+ findById()|+ saveAndFlush(UserEntity)', port, 'users')
+      use(prefix + 'PersonnelAuthority', -1, 0, '', '+ snapshot()|+ canManage()', '', 'authority')
+      use('UserEntity', 0, 1, userFields, userOps)
+      use('RoleEntity', -1, 1, roleFields, '+ isEnabled()')
+      edges.push(['UserEntity', 'RoleEntity', 'open', 'roles', '0..*'])
+      if (pure) {
+        use('FunctionalMaintenanceGuard', 2, -1, '', '+ lock()|+ retainOne()', '', 'guard')
+        add('FunctionalConstraintValidator', 2, 0, '', '+ validateCurrent()')
+        edges.push(['FunctionalMaintenanceGuard', 'FunctionalConstraintValidator', 'open', 'constraints'])
+        add('RoleAssignments', -2, 1, '', '*+ stale()|*+ difference()|*+ permitsDelegation()|*+ plan() : Plan')
+        add('RoleAssignments.Plan', -2, 0, '- added : Set<Long>|- removed : Set<Long>|- status : Status', '', value)
+        edges.push(['RoleAssignments', 'RoleAssignments.Plan'], [center, 'RoleAssignments'])
+      }
+    } else {
+      use(prefix + 'GlobalManagementAccess', -1, 0, '', '+ writeAsActor()|+ require()', '', 'access')
+      use('RoleEntity', 1, 1, roleFields, roleOps)
+      use(prefix + 'RoleGraph', 0, 1, '', pure ? '*+ configured() : RoleInheritance' : '*+ reachable() : Set<RoleEntity>')
+      if (pure) {
+        use('RoleInheritance', -1, 1, '- edges : Map<Long, Set<Long>>', '+ wouldCycle()|+ configured()|- walk()', value)
+        edges.push(['FunctionalRoleGraph', 'RoleInheritance'], ['FunctionalRoleGraph', 'RoleJpaRepository'])
+      } else edges.push(['StructuredRoleGraph', 'RoleEntity'])
+    }
+  }
+  const feature = personnel ? 'personnel' : 'role-hierarchy'
+  const title = strategy + (personnel ? ' 人员授权类图' : ' 角色继承类图')
+  await diagram('class-' + key + '-' + feature, width, 1220, title,
+    center + '.' + method + '  /  实线标出持有的对象，虚线表示使用，空心三角指向实现的接口。', boxes, edges)
 }
 
-// 以人员授权为切面，画跨聚合引用，不把共享角色画成人员的组成部分。
-function model(id, x, y, type, title, fields, methods) {
-  return { id, x, y, w: 380, h: 180, title: '«' + type + '» ' + title,
-    fields, methods, center: id === 'user' }
-}
-function association(from, to, points, name, count) {
-  const [x, y] = points.at(-1)
-  const [a, b] = points.at(-2)
-  const vertical = a === x
-  const offset = Math.sign(b - y) * 31 + 5
-  const anchor = a < x ? 'end' : 'start'
-  const labelX = x + Math.sign(a - x) * 22
-  return {
-    from, to, kind: 'association', points,
-    role: vertical ? [x - 12, y + offset, name, 16, 'end'] : [labelX, y - 10, name, 16, anchor],
-    count: vertical ? text(x + 12, y + offset, count, 16) : text(labelX, y + 23, count, 16, anchor),
-  }
-}
-async function draw(name, title, boxes, edges) {
-  assertGeometry(boxes, edges)
-  const body = edges.map(e => edge(e) + (e.count ?? '')).join('') + boxes.map(box).join('')
-  await output(directory, name, svg(1580, 920, title,
-    '实线标注引用名和目标端数量，虚线表示方法依赖。仅列本用例涉及的成员。', body))
-}
-for (const kind of ['ddd', 'fullpower']) {
-  const full = kind === 'fullpower'
-  const prefix = full ? 'FullPower' : 'DDD'
-  const path = kind + '/domain/model/'
-  const boxes = [
-    model('policy', 30, 108, 'Domain Policy', 'UserRoleAssignment', ['- editable: boolean'],
-      full ? ['~ requireEditable(user): void', '~ canAssign(role, additions): boolean']
-        : ['+ requireEditable(): void', '+ replaceWith(selected, ids, additions): User']),
-    model('facts', 600, 108, 'Read Model', 'AuthorizationFacts', [],
-      ['+ applicableRoles(): Stream<Role>']),
-    model('graph', 1170, 108, 'Value Object', 'RoleHierarchy', [],
-      ['+ withinPermissionSubset(role, ids, systems): boolean']),
-    model('department', 30, 406, 'Aggregate Root', 'Department', ['- id: Long', '- deleted: boolean'], []),
-    model('user', 600, 406, 'Aggregate Root', 'User', ['- id: Long'],
-      ['+ level(): int', full ? '+ changeRoles(change, delegation, catalog): User' : '~ replaceRoles(selected): User']),
-    model('role', 1170, 406, 'Aggregate Root', 'Role', ['- enabled: boolean'],
-      ['+ applicable(departmentId, ancestors): boolean',
-        ...(full ? ['+ permitsDelegation(delegation, hierarchy): boolean'] : [])]),
-    model('api', 30, 704, 'Aggregate Root', 'ApiResource', ['- enabled: boolean'],
-      ['+ changeAvailability(value): ApiResource']),
-    model('system', 600, 704, 'Aggregate Root', 'ApplicationSystem', ['- code: String'], ['+ connected(): boolean']),
-    model('permission', 1170, 704, 'Aggregate Root', 'Permission', ['- enabled: boolean'],
-      ['+ replaceApis(selected, requested): Permission']),
-  ]
-  for (const item of boxes) {
-    verify(path + item.title.split(' ').at(-1), item.methods.map(m => m.slice(2, m.indexOf('(') + 1)))
-  }
-  const edges = [
-    association('policy', 'facts', [[410, 200], [600, 200]], 'target', '1'),
-    association('facts', 'graph', [[980, 200], [1170, 200]], 'hierarchy', '1'),
-    association('facts', 'user', [[790, 288], [790, 406]], 'user', '1'),
-    association('graph', 'role', [[1360, 288], [1360, 406]], 'roles', '0..*'),
-    association('user', 'role', [[980, 485], [1170, 485]], 'roles', '0..*'),
-    association('user', 'department', [[600, 485], [410, 485]], 'department', '1'),
-    association('role', 'permission', [[1360, 586], [1360, 704]], 'permissions', '0..*'),
-    association('permission', 'system', [[1170, 800], [980, 800]], 'system', '1'),
-    association('api', 'system', [[410, 800], [600, 800]], 'system', '1'),
-    association('permission', 'api', [[1190, 704], [1190, 650], [340, 650], [340, 704]], 'apis', '0..*'),
-    { from: full ? 'user' : 'policy', to: full ? 'policy' : 'user', kind: 'dependency',
-      points: full ? [[635, 406], [635, 342], [360, 342], [360, 288]]
-        : [[360, 288], [360, 342], [635, 342], [635, 406]] },
-  ]
-  await draw('domain-' + kind, prefix + ' · 人员授权的聚合与协作', boxes, edges)
+for (const strategy of strategies) {
+  await classes(strategy, true)
+  await classes(strategy, false)
 }
 
-for (const full of [true, false]) {
-  const kind = full ? 'fullpower' : 'functional'
-  const prefix = full ? 'FullPower' : 'Functional'
-  const service = prefix + 'UserManagementService'
-  const source = kind + (full ? '/application' : '') + '/user/' + service
-  verify(source, ['replaceRoles(', ...(full ? ['person.changeRoles(', 'users.save(']
-    : ['RoleAssignments.plan(', 'users.saveAndFlush('])])
-  if (full) verify('fullpower/domain/model/User', ['catalog.select(', 'catalog.hierarchyFor('])
-  else verify('functional/core/RoleAssignments', ['stale(', 'difference(', 'plan('])
-  const boxes = [
-    { id: 'port', x: 600, y: 110, w: 380, h: 160, title: '«interface» UserManagementUseCase',
-      methods: ['+ replaceRoles(header, id, command)'] },
-    { id: 'service', x: 552, y: 360, w: 476, h: 180, center: true, title: service,
-      methods: ['+ replaceRoles(header, id, command)'] },
-    { id: 'users', x: 30, y: 360, w: 340, h: 180,
-      title: '«interface» ' + (full ? 'UserRepository' : 'UserJpaRepository'),
-      methods: [full ? '+ save(user): User' : '+ saveAndFlush(entity)'] },
-    { id: 'roles', x: 1210, y: 360, w: 340, h: 180,
-      title: '«interface» ' + (full ? 'RoleRepository' : 'RoleJpaRepository'),
-      methods: full ? ['+ select(selection)', '+ hierarchyFor(selection)'] : ['+ findAllById(ids)'] },
-    { id: 'decision', x: 552, y: 687, w: 476, h: 180, title: full ? 'User' : 'RoleAssignments',
-      methods: full ? ['+ changeRoles(change, delegation, catalog): User']
-        : ['+ stale(current, expected): boolean {static}', '+ plan(current, wanted, eligibility): Plan {static}'] },
-  ]
-  const edges = [
-    { from: 'service', to: 'port', kind: 'realization', points: [[790, 360], [790, 270]] },
-    association('service', 'users', [[552, 455], [370, 455]], 'users', '1'),
-    association('service', 'roles', [[1028, 455], [1210, 455]], 'roles', '1'),
-    { from: 'service', to: 'decision', kind: 'dependency', points: [[790, 540], [790, 687]] },
-  ]
-  if (full) {
-    boxes.push({ id: 'catalog', x: 1210, y: 687, w: 340, h: 180, title: '«interface» RoleCatalog',
-      methods: ['+ select(selection)', '+ hierarchyFor(selection)'] })
-    edges.push({ from: 'decision', to: 'catalog', kind: 'dependency', points: [[1028, 770], [1210, 770]] },
-      { from: 'roles', to: 'catalog', kind: 'generalization', points: [[1380, 540], [1380, 687]] })
+// 每个服务显示一层直接依赖。底部展开负责决策的对象，右侧展开持久化或权限端口。
+async function comparison(strategy, topic) {
+  const prefix = javaName(strategy), key = strategy.toLowerCase()
+  const { domain, full, pure } = features(strategy)
+  const [title, folder, subject, contract, operation] = {
+    permissions: ['角色选权', 'role', 'Role', 'RoleUseCase', 'replacePermissions'],
+    onboarding: ['应用接入配置', 'onboarding', 'Onboarding', 'OnboardingUseCase', 'save'],
+    constraints: ['授权约束', domain ? 'role' : 'constraint', 'Constraint', 'RoleConstraintUseCase', 'save'],
+  }[topic]
+  const cls = prefix + subject + 'Service'
+  const pkg = 'service.' + key + (domain ? '.application.' : '.') + folder + '.'
+  const java = source(pkg + cls)
+  if (!java.includes('implements ' + contract) || !java.includes(' ' + operation + '(')) throw Error(cls)
+  const boxes = [], edges = [[cls, contract, 'triangle']]
+  function place(name, x, y, fields, methods, type = '', from, field, count) {
+    boxes.push(node(name, 900 + x * 606, 595 + y * 350, fields, methods, type, 432))
+    if (from) edges.push([from, name, 'open', field, count])
+    if (from === cls && field && !java.includes(name + ' ' + field + ';')) throw Error(cls + '.' + field)
   }
-  await draw('class-' + kind + '-personnel', prefix + ' · 人员角色替换', boxes, edges)
+  function member(name, x, y, field, methods, type = port) {
+    place(name, x, y, '', methods, type, cls, field)
+  }
+  const method = '+' + operation + '()'
+  place(contract, 0, -1, '', method, port)
+  if (topic === 'permissions') {
+    place(cls, 0, 0, '', method + '|- requireDefinition()|- role()')
+    place('ReplaceRolePermissionsCommand', -1, -1, '- ids : List<Long>', '', '', cls)
+    place('RolePermissionsResult', 1, -1, '- roleId : Long', '', '', cls)
+    member(domain ? 'RoleRepository' : 'RoleJpaRepository', 1, 0, 'roles',
+      domain ? '+ save(Role) : Role' : '+ saveAndFlush(RoleEntity)')
+    member(domain ? 'PermissionRepository' : 'PermissionJpaRepository', -1, 0, 'permissions',
+      domain ? '+ select() : Set<Permission>' : '+ findAllById()')
+    const role = domain ? 'Role' : 'RoleEntity'
+    place(role, 0, 1, roleFields, method + (domain ? ' : Role' : ''), domain ? root : '', cls)
+    place(domain ? 'Permission' : 'PermissionEntity', 1, 1, '- enabled : boolean',
+      domain ? '+ selectableIn()' : '+ isEnabled()', domain ? root : '', role, 'permissions', '0..*')
+    if (pure) place('PermissionAssignments', -1, 1, '', '*+ registered()|*+ validReplacement()', '', cls)
+    else if (domain) member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
+    else member('ManagedApplications', -1, 1, 'applications', '+ codes()')
+  } else if (topic === 'onboarding') {
+    const checks = full || pure ? '' : '|- grantsChanged()'
+    place(cls, 0, 0, '', method + '|- publish()|- match()' + checks + (domain ? '' : '|- persist()') +
+      (domain || pure ? '' : '|- problems()'))
+    place('OnboardingPlan', -1, -1, '- baseFingerprint : String|- entryUrl : String|- loginPermissionCode : String', '', '', cls)
+    place('OnboardingSnapshot', 1, -1, '', '', '', cls)
+    member('ManagementAuthorization', 1, 0, 'authorization', '+ allows() : boolean')
+    if (domain) {
+      member('OnboardingRepository', -1, 0, 'repository', '+ find()|+ save(ApplicationOnboarding)')
+      member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
+      place('ApplicationOnboarding', 0, 1, '', '+ configure()|+ problems()' + (full ? '|- changesGrants()' : ''), root, cls)
+      place(full ? 'BooleanSupplier' : 'ApplicationOnboarding.Configuration', 1, 1,
+        full ? '' : '- entryUrl : String', full ? '+ getAsBoolean()' : '', full ? port : value,
+        'ApplicationOnboarding', full ? undefined : 'configuration')
+    } else {
+      member('ApplicationSystemJpaRepository', -1, 0, 'systems', '+ findById()')
+      member('ApiResourceJpaRepository', -1, 1, 'apis', '+ findBySystemIdOrderByIdAsc()')
+      member('PermissionJpaRepository', 0, 1, 'permissions', '+ save()')
+      if (pure) place('OnboardingDecision', 1, 1, '', '*+ problems()|*+ changesGrants()', '', cls)
+      else member('RoleJpaRepository', 1, 1, 'roles', '+ findById()')
+    }
+  } else {
+    const validator = prefix + 'ConstraintValidator'
+    const guard = prefix + 'MaintenanceGuard'
+    const rule = domain ? 'ConstraintRule' : 'RoleConstraintEntity'
+    const repo = domain ? 'ConstraintRuleRepository' : 'RoleConstraintJpaRepository'
+    place(cls, 0, 0, '', method + '|- existing()')
+    place('RoleConstraintUseCase.Definition', -1, -1, '- name : String|- type : String|- minimum : Integer|- maximum : Integer', '', '', cls)
+    member(repo, 1, 0, 'rules', domain ? '+ membersExist()|+ save()|+ all()' : '+ save()|+ findAllByOrderByIdAsc()')
+    place(rule, 1, -1, '- name : String|- type : String', domain ? '+ rejects()' +
+      (full ? '|+ requireSatisfiedBy()' : '') : '+ replace()', domain ? root : '', cls)
+    member(validator, 0, 1, 'validator', '~ validateDefinition()|+ validateCurrent()', '')
+    place(guard, -1, 0, '', '+ retainOne()')
+    edges.push([guard, validator, 'open', 'constraints'], [validator, repo, 'open', 'rules'])
+    place(domain ? 'ConstraintMembershipGateway' : 'ConstraintRelationQueries', -1, 1, '',
+      '+ roleParents()|+ userRoles()|+ rolePermissions()', domain ? port : '', validator, 'queries')
+    if (domain) {
+      place('ConstraintMemberships', 1, 1, '', '+ violation()', view, validator)
+    } else if (pure) {
+      place('ConstraintRules', 1, 1, '', '*+ firstViolation()', '', validator)
+    } else {
+      place('StructuredConstraintType', 1, 1, '', '+ permits()', port, validator, 'types', '0..*')
+    }
+  }
+  await diagram('class-' + key + '-' + topic, 1800, 1190, strategy + ' ' + title + '类图',
+    cls + '.' + operation + '  /  ' + (topic === 'constraints'
+      ? '规则定义由服务校验。维护者保护组件在提交前再次调用校验器。'
+      : '实线标注持有的对象，虚线表示使用，空心三角指向用例接口。'), boxes, edges)
+}
 
-  // 只绘制成功分支的差异，时间区间由每次调用各自声明。
-  const heads = ['obj: 调用者', 'service: ' + service, full ? 'person: User' : ': RoleAssignments',
-    full ? 'roles: RoleRepository' : 'roles: RoleJpaRepository',
-    full ? 'users: UserRepository' : 'users: UserJpaRepository']
-  const positions = [125, 467, 880, 1250, 1620]
-  const calls = full ? [
-    [0, 1, 235, 770, 'replaceRoles(header, id, command)'],
-    [1, 2, 318, 617, 'changeRoles(change, delegation, roles)'],
-    [2, 3, 404, 460, 'selected = select(selection)'],
-    [2, 3, 516, 566, 'sources = hierarchyFor(selection)'],
-    [1, 4, 690, 735, 'saved = save(person)'],
-  ] : [
-    [0, 1, 235, 770, 'replaceRoles(header, id, command)'],
-    [1, 2, 311, 350, 'stale(existingIds, expected)'],
-    [1, 3, 400, 438, 'selected = findAllById(wanted)'],
-    [1, 2, 491, 530, 'changed = difference(existingIds, wanted)'],
-    [1, 2, 589, 625, 'plan = plan(existingIds, wanted, eligibility)'],
-    [1, 4, 690, 735, 'saveAndFlush(target)'],
-  ]
-  const receivers = [null, source, full ? 'fullpower/domain/model/User' : 'functional/core/RoleAssignments',
-    full ? 'fullpower/domain/repository/RoleRepository' : '../infrastructure/persistence/repository/RoleJpaRepository',
-    full ? 'fullpower/domain/repository/UserRepository' : '../infrastructure/persistence/repository/UserJpaRepository']
-  const widths = [196, 438, 280, 320, 320]
-  for (const [from, to, , , label] of calls) {
-    const method = label.match(/(?:^|= )(\w+)\(/)?.[1]
-    const receiver = receivers[to]
-    if (!method || !receiver.endsWith('/' + heads[to].split(': ')[1])) throw Error(label)
-    if (from) verify(receivers[from], [method + '('])
-    const java = readFileSync(base + receiver + '.java', 'utf8')
-    if (java.includes('extends JpaRepository<') &&
-        ['findAllById', 'saveAndFlush'].includes(method)) continue
-    const owner = java.includes('extends RoleCatalog') ? 'fullpower/domain/collaboration/RoleCatalog' : receiver
-    const declaration = readFileSync(base + owner + '.java', 'utf8').split(/\r?\n/)
-      .find(line => line.startsWith('  ') && !line.startsWith('   ') && line.includes(' ' + method + '('))
-    if (!declaration || declaration.includes(' static ') !== heads[to].startsWith(': ')) throw Error(label)
-  }
-  const bars = [[0, 194, 799]]
-  const lifelines = heads.map((head, i) => {
-    const x = positions[i]
-    const w = widths[i]
-    if (i && x - w / 2 <= positions[i - 1] + widths[i - 1] / 2) throw Error(head)
-    const meta = head.startsWith(': ')
-    return '<path d="M' + x + ',166V820" stroke="#95a5bc" stroke-dasharray="6 5"/>' +
-      '<rect x="' + (x - w / 2) + '" y="98" width="' + w + '" height="68" fill="#eef5ff" stroke="#223046"/>' +
-      (meta ? text(x, 125, '«MetaClass»', 16, 'middle') : '') +
-      text(x, meta ? 150 : 139, head, 18, 'middle', w - 22)
-  }).join('')
-  const messages = calls.map(([from, to, top, end, label], i) => {
-    if (!bars.some(([id, a, b]) => id === from && a < top && end < b) ||
-        bars.some(([id, a, b]) => id === to && a < end && top < b)) throw Error(label)
-    bars.push([to, top, end])
-    const left = positions[from] + 7
-    const right = positions[to] - 7
-    return '<path d="M' + left + ',' + top + 'H' + right + '" stroke="#223046" marker-end="url(#filled)"/>' +
-      text(left + 11, top - 12, (i + 1) + ' ' + label, 17, 'start', right - left - 22)
-  }).join('')
-  const activations = bars.map(([id, start, end]) =>
-    '<rect x="' + (positions[id] - 7) + '" y="' + start + '" width="14" height="' + (end - start) +
-      '" fill="white" stroke="#223046"/>').join('')
-  await output(directory, 'sequence-personnel-' + kind, svg(1810, 849, prefix + ' · 人员角色替换差异',
-    full ? '授权范围已复核。人员自行向角色目录取得候选和继承图，改变自身后由应用层保存。'
-      : '外壳准备资格事实。纯函数返回差集计划，外壳应用计划并写回。省略共同的锁、保护与事务结束。',
-    lifelines + activations + messages))
+for (const strategy of strategies) {
+  for (const topic of ['permissions', 'onboarding', 'constraints']) await comparison(strategy, topic)
 }

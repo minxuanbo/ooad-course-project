@@ -8,7 +8,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 ## 功能与验收
 
-每条按一组条件执行。不同标识、边界值和失败原因要分别验证。下方链接打开[整份测试用例](backend-test-cases.md)或对应编号的完整源码。用例按 R01 至 R45 排列。四套实现使用相同的业务验收条件，R45 专门核对 FullPower 的响应式路径。
+每条按一组条件执行。不同标识、边界值和失败原因要分别验证。下方链接打开[整份测试用例](backend-test-cases.md)或对应编号的完整源码。R01 至 R46 按业务主题归类。四套实现使用相同的业务验收条件，R45 专门核对 FullPower 的响应式路径。
 
 ## 1. 认证与会话
 
@@ -38,11 +38,19 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 ### R04 验证会话与退出
 
-持有效 Bearer 令牌读取本人，再退出并重放。另试伪造、过期、签发者或受众错误的令牌。
+持有效 Bearer 令牌读取本人，再从右上角账号菜单选择「退出登录」并重放原令牌。另试伪造、过期、签发者或受众错误的令牌。
 
 **验收**　退出前可读，退出后原令牌和所有无效令牌都不能读取受控数据。管理令牌不能代替外部应用令牌。
 
 [测试用例](backend-test-cases.md) · [退出 HTTP](../backend/src/test/java/com/municipal/rbaccore/r04/R04ManagementSessionHttpTest.java) · [JWT 校验](../backend/src/test/java/com/municipal/rbaccore/r04/R04JwtCodecTest.java) · [会话存储](../backend/src/test/java/com/municipal/rbaccore/r04/R04JwtIdentityStoreTest.java) · [页面渲染](../frontend/render-tests/r04-login-render.spec.mjs) · [真实浏览器](../frontend/e2e/r04-structured.spec.mjs)
+
+### R46 修改本人密码
+
+仅有 RBAC 登录资格的员工打开右上角账号菜单，选择「修改密码」，输入旧密码、新密码和确认新密码。分别尝试旧密码错误、两次输入不一致、复用旧密码、空白新密码以及 72 和 73 个 UTF-8 字节的新密码。
+
+**验收**　旧密码正确，两次新密码完全相同、与旧密码不同、非空且不全为空白、最多 72 字节时保存。成功后返回登录页，旧密码和本人原有的管理端、外部应用令牌均失效，新密码可登录，其他账号不受影响。输入有误时提示原因，密码与原会话保持不变。取消后再次打开，三个输入框均为空。
+
+[测试用例](backend-test-cases.md) · [改密 HTTP 和事务](../backend/src/test/java/com/municipal/rbaccore/r46/R46ChangePasswordHttpTest.java) · [账号菜单和弹窗](../frontend/render-tests/r46-account.spec.mjs)
 
 ### R05 提交后立即重验权限
 
@@ -316,7 +324,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 登录后从侧栏末尾的个人中心打开“我的权限”。有、无员工有效权限读取权的账号分别查看另一分支员工。
 
-**验收**　本人可查自己的角色与权限。获权者可查全公司员工，未获权者看不到按钮且请求返回 403。按应用去重并保留来源及状态，跨应用同名项分开。空权限、停用和加载失败分别提示。
+**验收**　本人可查自己的角色与权限。获权者可查全公司员工，未获权者看不到按钮且请求返回 403。按应用去重并保留来源及状态，跨应用同名项分开。直接来源只显示角色名，继承来源在同一标签显示“已授角色 继承自 来源角色”。空权限、停用和加载失败分别提示。
 
 [测试用例](backend-test-cases.md) · [有效权限 HTTP](../backend/src/test/java/com/municipal/rbaccore/r33/R33EffectivePermissionHttpTest.java) · [本人及人员权限渲染](../frontend/render-tests/r33-effective-permissions.spec.mjs) · [真实浏览器](../frontend/e2e/r33-structured.spec.mjs)
 

@@ -26,7 +26,7 @@ test('TC-R33 我的权限从侧栏进入独立页面，显示角色和来源', a
   // 停用应用与停用来源角色分别标注停用。
   await expect(details.getByText('停用', { exact: true })).toBeVisible()
   await expect(details.getByText('课程角色 · 停用', { exact: true })).toBeVisible()
-  await expect(details.getByText('登录资格', { exact: false })).toBeVisible()
+  await expect(details.getByRole('cell', { name: '登录资格', exact: true })).toBeVisible()
   expect(state.denied).toEqual([])
   expect(state.errors).toEqual([])
 
@@ -52,13 +52,15 @@ test('TC-R33 可查看不同部门人员的有效权限和来源角色', async (
   await row.getByRole('button', { name: '有效权限', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '测试下级 · 有效权限', exact: true })
   await expect(dialog).toBeVisible()
-  const personnelMenu = dialog.getByRole('listitem').filter({ hasText: '人员管理菜单' })
+  const personnelMenu = dialog.getByRole('row').filter({ hasText: '人员管理菜单' })
   await expect(personnelMenu).toHaveCount(1)
   await expect(personnelMenu.locator('.badge')).toHaveCount(1)
   await expect(dialog.getByText('查询人员', { exact: true })).toHaveCount(0)
   await expect(dialog.getByText('查看部门树', { exact: true })).toHaveCount(0)
-  await expect(dialog.getByText('按钮 · rbac.users.permissions.read', { exact: true })).toBeVisible()
-  await expect(dialog.getByText('接口 · rbac.users.roles.candidates.read', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('row').filter({ hasText: 'rbac.users.permissions.read' })
+    .getByRole('cell', { name: '按钮', exact: true })).toBeVisible()
+  await expect(dialog.getByRole('row').filter({ hasText: 'rbac.users.roles.candidates.read' })
+    .getByRole('cell', { name: '接口', exact: true })).toBeVisible()
   await expect(dialog).toContainText('测试角色')
   await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
   const other = page.getByRole('row').filter({ hasText: 'outside-member' })
@@ -85,14 +87,16 @@ test('TC-R33 人员菜单和独立部门树读取分别显示实际来源', asyn
   ] })
   await page.getByRole('link', { name: '我的权限', exact: true }).click()
   const details = page.getByRole('region', { name: '权限详情', exact: true })
-  const menu = details.getByRole('listitem').filter({ hasText: '人员管理菜单' })
+  const menu = details.getByRole('row').filter({ hasText: '人员管理菜单' })
   await expect(menu).toContainText('人员角色')
   await expect(menu).not.toContainText('组织接口角色')
-  const tree = details.getByRole('listitem').filter({ hasText: '查看部门树' })
-  await expect(tree).toContainText('独立查看项 · rbac.departments.tree.read')
+  const tree = details.getByRole('row').filter({ hasText: '查看部门树' })
+  await expect(tree.getByRole('cell', { name: '独立查看项' })).toBeVisible()
+  await expect(tree.getByRole('cell', { name: 'rbac.departments.tree.read' })).toBeVisible()
   await expect(tree).toContainText('组织接口角色')
   await expect(details).toContainText('鉴权日志菜单')
-  await expect(details).toContainText('独立查看项 · rbac.logs.detail.read')
+  await expect(details.getByRole('row').filter({ hasText: 'rbac.logs.detail.read' })
+    .getByRole('cell', { name: '独立查看项' })).toBeVisible()
 })
 
 /** 缺读取权时隐藏按钮且不发起人员权限请求。 */
@@ -196,4 +200,59 @@ test('TC-R33 未登录时直达我的权限回到登录页', async ({ page }) =>
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('region', { name: '权限详情', exact: true })).toHaveCount(0)
   expect(requested).toBe(false)
+})
+
+/** 每条来源只占一个标签，直接配置与继承可以同时提供同一项权限。 */
+test('TC-R33-A 本人页和人员弹窗按来源显示完整角色标签，窄屏可查看权限编码', async ({ page }) => {
+  const supervisor = {
+    roleId: 3, roleCode: 'supervisor', roleName: '业务主管', roleEnabled: true,
+    assignedRoleId: 3, assignedRoleName: '业务主管', inherited: false,
+  }
+  const permission = {
+    id: 110, code: 'rbac.departments.menu', name: '部门管理菜单',
+    systemId: 1, systemCode: 'rbac', systemName: '权限管理系统', systemEnabled: true,
+    parentId: null, type: 'MENU', login: false,
+    sources: [
+      { assignedRoleId: 1, assignedRoleName: '系统管理员', roleId: 1, roleCode: 'admin', roleName: '系统管理员',
+        inherited: false, roleEnabled: true },
+      { assignedRoleId: supervisor.roleId, assignedRoleName: supervisor.roleName,
+        roleId: 2, roleCode: 'org-reader', roleName: '组织查询员',
+        inherited: true, roleEnabled: true },
+    ],
+  }
+  const state = await fixture(page, [...BASE_GRANTS, 'GET /api/users/{id}/permissions'], {
+    selfPermissionItems: [permission], targetPermissionItems: [permission],
+    selfExtraRoles: [supervisor], targetExtraRoles: [supervisor],
+  })
+  await page.getByRole('link', { name: '我的权限', exact: true }).click()
+  const details = page.getByRole('region', { name: '权限详情', exact: true })
+  const sources = details.getByRole('row').filter({ hasText: permission.name }).locator('.badge.blue')
+  const labels = ['系统管理员', '业务主管 继承自 组织查询员']
+  await expect(details.getByRole('columnheader')).toHaveText(['权限名称', '类型', '权限编码', '来源角色'])
+  await expect(sources).toHaveText(labels)
+  const roles = details.getByRole('region', { name: '已授角色' })
+  await expect(roles).toContainText('业务主管')
+  await expect(roles).not.toContainText('组织查询员')
+  const count = details.getByText('共 1 项有效权限')
+  await expect(count).toBeVisible()
+  await count.click()
+  await expect(sources.first()).toBeHidden()
+  await count.click()
+  await expect(sources.first()).toBeVisible()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(sources).toHaveText(labels)
+  await expect(sources.last()).toBeInViewport()
+  await details.getByLabel('查看部门管理菜单的权限编码').click()
+  await expect(details.locator('code')).toHaveText(permission.code)
+  await expect(details.locator('code')).toBeVisible()
+  expect(await details.evaluate(region => region.scrollWidth <= region.clientWidth)).toBe(true)
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.getByRole('link', { name: '人员管理', exact: true }).click()
+  await page.getByRole('row').filter({ hasText: 'fixture-member' })
+    .getByRole('button', { name: '有效权限', exact: true }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(sources).toHaveText(labels)
+  expect(state.errors).toEqual([])
 })

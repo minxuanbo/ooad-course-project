@@ -37,12 +37,13 @@ public class FullPowerApplicationIdentityService implements ApplicationIdentityU
   /** 外部应用的角色资格来自登记授权，与管理端准入分开。 */
   @Override
   public ApplicationLoginResult login(LoginCommand command, String system) {
+    IdentityTokenStore.LoginAttempt login = tokens.beginLogin();
     requireSystem(system);
     requests.application(system);
     CurrentIdentity actor = authentication.verify(command);
     views.requireAccess(actor.id(), system);
     return new ApplicationLoginResult(
-        tokens.issueForSystem(actor.id(), system), "Bearer", tokens.expiresIn());
+        login.issue(actor.id(), system), "Bearer", tokens.expiresIn());
   }
 
   /** 每次重新装配领域事实，撤权不等待令牌过期。 */

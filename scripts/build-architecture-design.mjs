@@ -1,157 +1,141 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { assertGeometry, edge, output, svg, text } from './uml-svg.mjs'
+import { diagram, javaName, path, rect, save, source, strategies, text } from './uml-svg.mjs'
 
-const directory = resolve('docs/design')
-const javaRoot = resolve('backend/src/main/java/com/municipal/rbaccore')
-const strategies = [
-  ['Structured', 'structured-current', '事务脚本', '直接校验并更新托管实体'],
-  ['DDD', 'ddd-design', '应用服务与领域对象', '备齐事实，领域返回新状态'],
-  ['FullPower', 'fullpower', '应用服务与主动聚合', '对象通过窄接口查询并改变自身'],
-  ['Functional', 'functional', '事务外壳与纯函数', '核心返回计划，外壳执行写入'],
-]
+const accents = ['#296dc6', '#7550b6', '#137c72', '#b76a21']
+const centers = [260, 720, 1180, 1640]
 
-function usesDomainRepository(strategy) {
-  return ['DDD', 'FullPower'].includes(strategy)
-}
-
-function rect(x, y, w, h, fill, stroke = 'none', radius = 12) {
-  return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h +
-    '" fill="' + fill + '" stroke="' + stroke + '" rx="' + radius + '"/>'
-}
-
-// 总体图表示运行关系。跨层箭头沿列对齐，编译依赖单独见包图。
+// 运行路径和 Java 包依赖分开画。部署时只有一个业务实现接收请求。
 async function architecture() {
-  const rows = [
-    [100, 115, '#e7f3ff', '01   Vue 3 前端'],
-    [235, 130, '#f2ebff', '02   共享接口'],
-    [385, 345, '#fff6de', '03   业务实现'],
-    [750, 275, '#e8f6ef', '04   基础设施'],
+  let body = ''
+  function card(x, y, w, name, detail, accent) {
+    body += rect(x - w / 2, y, w, 100, 'white', '#bac7d6', 9) +
+      rect(x - w / 2 + 1, y + 12, 5, 76, accent, 'none') +
+      text(x, y + 39, name, 22, 'middle', accent, 700) +
+      text(x, y + 74, detail, 17, 'middle', '#34465d', 400, w - 30)
+  }
+  const down = (x, y, end) => { body += path([[x, y], [x, end]], 'filled') }
+  card(490, 116, 860, 'RBAC 管理端  /  Vue 3', 'Bearer JWT   ·   /api/*', accents[0])
+  card(1410, 116, 860, '课程后端与其他受管应用', '课程后端通过接入服务使用统一身份协议   ·   /auth/*', accents[0])
+  for (const x of [490, 1410]) down(x, 216, 270)
+  card(950, 270, 1780, 'Controller   →   service.port', '输入校验、用例命令与返回契约共用。启动时由 APP_BACKEND_STRATEGY 选择一种实现。', accents[1])
+  body += rect(32, 436, 1836, 342, '#f5f7fa', '#dce3eb', 16)
+  body += path([[950, 370], [950, 402]]) + path([[260, 402], [1640, 402]])
+  const pairs = [
+    ['事务脚本检查范围和授撤资格', 'JPA 托管实体', '逐项修改人员与角色的关联'],
+    ['应用服务装配事实，领域返回新状态', '领域仓储与 DDD 适配器', '将新对象映射到持久化实体'],
+    ['外壳获取快照，纯函数返回变更计划', '事务外壳', '执行计划中的增删并写入 JPA'],
+    ['人员和角色向 RoleCatalog 查询', '领域仓储与 FullPower 适配器', '保存聚合变更或父边变更值'],
   ]
-  let body = rows.map(([y, h, color, label]) =>
-    rect(20, y, 1790, h, color) + text(46, y + 42, label, 22)).join('')
-  function node(x, y, w, title, caption) {
-    body += rect(x, y, w, 78, 'white', '#b7c5d3', 9)
-    body += text(x + w / 2, y + 31, title, 21, 'middle', w - 28)
-    body += text(x + w / 2, y + 59, caption, 16, 'middle', w - 28)
-  }
-  function down(x, y, end) {
-    body += '<path d="M' + x + ',' + y + 'V' + end +
-      '" stroke="#4e617a" stroke-width="1.6" marker-end="url(#filled)"/>'
-  }
-  node(560, 118, 710, 'Vue 3 · TypeScript · Vue Router', '管理端通过 Bearer JWT 调用 /api/*')
-  node(560, 260, 710, 'Controller · DTO / VO · 管理预检', 'API 契约与错误处理共用，外部应用独立调用 /auth/*')
-  node(560, 408, 710, 'service.port · 用例接口与输入输出', 'APP_BACKEND_STRATEGY 启动时只装配一套业务实现')
-  down(915, 196, 260)
-  down(915, 338, 408)
-  down(915, 486, 517)
-  body += '<path d="M305,517H1520" stroke="#4e617a" stroke-width="1.6"/>'
-  strategies.forEach(([name, , title, summary], i) => {
-    const x = 125 + i * 405
-    const rich = usesDomainRepository(name)
-    down(x + 180, 517, 550)
-    node(x, 550, 360, name + ' · ' + title, summary)
-    body += text(x + 180, 675, rich ? '领域仓储接口' : '直接使用 JPA 仓储', 18, 'middle')
-    down(x + 180, 691, 810)
-    node(x, 810, 360, rich ? name + ' · JPA 适配器' : 'Spring Data JPA',
-      name === 'Functional' ? '只有外壳执行持久化' : '实体与关系写入同一套表')
+  strategies.forEach((name, i) => {
+    const x = centers[i], [logic, store, detail] = pairs[i]
+    down(x, 402, 470)
+    card(x, 470, 404, name, logic, accents[i])
+    down(x, 570, 640)
+    card(x, 640, 404, store, detail, accents[i])
+    down(x, 740, 830)
   })
-  node(125, 920, 360, 'MySQL', '组织、授权、配置与版本')
-  node(530, 920, 360, 'Redis · 可选', '按版本复用身份投影')
-  node(935, 920, 360, 'MongoDB', '独立的 RBAC 审计事件')
-  node(1340, 920, 360, 'FullPower · WebFlux / R2DBC', '可选的两个身份 GET 读取 MySQL')
-  body += text(46, 1065, '箭头为典型管理写入方向。底行列出共用存储与满血模型的读路径，横向位置不表示各策略独占。', 18)
-  await output(directory, 'overall-architecture', svg(1830, 1100, 'RBAC · 总体结构',
-    '同一份接口和前端，四种业务实现。图示主路径为人员授权，身份读取与审计的实际数据流见第 17.1 节。', body))
+  card(950, 830, 1780, '共享基础设施', '持久化、身份校验、缓存与审计各自使用对应的存储。授权写入在数据库事务内完成。', accents[2])
+  for (const [i, [name, desc]] of [
+    ['MySQL', '业务事实与授权版本在同一事务提交'],
+    ['Redis（可选）', '只缓存带版本的加密身份投影'],
+    ['MongoDB', 'RBAC 审计记录'],
+  ].entries()) {
+    const x = 350 + i * 600
+    down(x, 930, 990)
+    card(x, 990, 540, name, desc, accents[2])
+  }
+  await save('overall-architecture', 1900, 1130, 'RBAC 后端总体结构',
+    '请求从上向下读取。中间四列是实现选项，每次运行只启用一列。', body)
 }
 
-// 每张包图追踪同一条人员写入路径，框中列出源码类型，箭头根据实际导入和接口实现绘制。
-async function packages([name, file]) {
-  const strategy = name.toLowerCase()
-  const rich = usesDomainRepository(name)
-  const prefix = 'service.' + strategy
-  const domain = prefix + '.domain'
-  const persistence = 'infrastructure.persistence'
-  const label = name === 'DDD' ? 'Ddd' : name
-  const layers = ['API', 'SERVICE.PORT', strategy.toUpperCase() + (rich ? ' · APPLICATION' : '')]
-  if (rich) layers.push(strategy.toUpperCase() + ' · DOMAIN')
-  layers.push('INFRASTRUCTURE')
-  const colors = ['#3486ed', '#6254dc', '#dd871b', '#14917e', '#9956d8']
-  const column = 450
-  const width = layers.length * column + 20
-  const boxes = []
-  const edges = []
-  let body = layers.map((layer, i) => {
-    const x = 18 + column * i
-    return rect(x, 102, column - 16, 880, '#f8fafd', '#d7dfea') +
-      rect(x + 15, 124, 5, 44, colors[i], 'none', 2) +
-      text(x + 32, 139, '«layer»', 15) + text(x + 32, 166, layer, 21)
-  }).join('')
-  function folder(id, col, row, pkg, type, purpose) {
-    const x = 43 + col * column
-    const y = 212 + row * 193
-    const java = readFileSync(resolve(javaRoot, pkg.replaceAll('.', '/'), type + '.java'), 'utf8')
-    const qualified = 'com.municipal.rbaccore.' + pkg
-    if (!java.includes('package ' + qualified + ';')) throw Error('包名不符 ' + type)
-    const item = { id, x, y, w: 384, h: 142, qualified, type, java }
-    boxes.push(item)
-    body += '<path d="M' + x + ',' + y + 'h128v32h256v110h-384Z" fill="white" stroke="#aabbcd"/>'
-    body += rect(x, y + 32, 5, 110, colors[col], 'none', 0) +
-      text(x + 13, y + 22, '«package»', 15) +
-      text(x + 16, y + 62, pkg, 19, 'start', 352) +
-      text(x + 16, y + 94, type, 17, 'start', 352) +
-      text(x + 16, y + 122, purpose, 16, 'start', 352)
-    return item
+async function packages(strategy) {
+  const label = javaName(strategy), key = strategy.toLowerCase()
+  const rich = ['DDD', 'FullPower'].includes(strategy)
+  const prefix = 'service.' + key
+  const persistence = 'infrastructure.persistence.'
+  const boxes = [], edges = []
+  function folder(name, column, row, pkg, type, purpose) {
+    const x = 300 + column * 610, y = 208 + row * 285
+    const java = source(pkg + '.' + type)
+    if (!java.includes('package com.municipal.rbaccore.' + pkg + ';')) throw Error(pkg)
+    const color = accents[row]
+    const body = rect(x - 250, y - 84, 162, 35, '#edf2f9', '#8696ad') +
+      text(x - 234, y - 60, '«package»', 16, 'start', color) +
+      rect(x - 250, y - 50, 500, 134, 'white', '#8696ad') +
+      rect(x - 250, y - 50, 6, 134, color, 'none') +
+      text(x - 230, y - 12, pkg, 20, 'start', '#162740', 700, 460) +
+      text(x - 230, y + 25, type, 19, 'start', color, 500) +
+      text(x - 230, y + 59, purpose, 17)
+    boxes.push({ name, x, y: y + 17, w: 500, h: 134, body, java, type, pkg })
   }
-  function link(from, to, points, kind = 'dependency') {
-    if (![to.type, '*'].some(t => from.java.includes('import ' + to.qualified + '.' + t + ';')) ||
-        !from.java.includes(to.type)) throw Error('未找到导入或使用 ' + from.type + ' → ' + to.type)
-    if (kind === 'realization' && !from.java.includes('implements ' + to.type))
-      throw Error('未找到接口实现 ' + from.type)
-    edges.push({ from: from.id, to: to.id, points, kind })
+  // 依赖指向被导入的包。实现接口的关系在第 9.3 节类图中展开。
+  function uses(from, to) {
+    const a = boxes.find(b => b.name === from), b = boxes.find(b => b.name === to)
+    const imported = 'import com.municipal.rbaccore.' + b.pkg + '.'
+    if (![b.type, '*'].some(t => a.java.includes(imported + t + ';')) || !a.java.includes(b.type))
+      throw Error(a.type + ' 未使用 ' + b.type)
+    edges.push([from, to])
   }
-  const api = folder('api', 0, 0, 'api.user', 'UserController', '接收人员角色替换请求')
-  const port = folder('port', 1, 0, 'service.port.user', 'UserManagementUseCase', '共享人员管理用例')
-  const service = folder('service', 2, 0, prefix + (rich ? '.application' : '') + '.user',
-    label + 'UserManagementService', '根锁后重新鉴权并处理角色变更')
-  const last = layers.length - 1
-  const jpa = folder('jpa', last, 2, persistence + '.repository', 'UserJpaRepository', '查询和持久化人员')
-  const entity = folder('entity', last, 3, persistence + '.entity', 'UserEntity', '人员与已授角色关联')
-  link(api, port, [[api.x + api.w, 288], [port.x, 288]])
-  link(service, port, [[service.x, 288], [port.x + port.w, 288]], 'realization')
-  link(jpa, entity, [[jpa.x + 65, 740], [entity.x + 65, 791]])
+  folder('api', 0, 0, 'api.user', 'UserController', '接收人员角色替换请求')
+  folder('port', 1, 0, 'service.port.user', 'UserManagementUseCase', '定义参数与结果')
+  folder('service', 2, 0, prefix + (rich ? '.application' : '') + '.user',
+    label + 'UserManagementService', '实现用例，在事务内处理角色变更')
+  folder('jpa', rich ? 0 : 1, 1, persistence + 'repository', 'UserJpaRepository', '持久化人员')
+  folder('entity', rich ? 0 : 1, 2, persistence + 'entity', 'UserEntity', '保存人员与直接角色的关联')
+  uses('api', 'port')
+  uses('service', 'port')
+  uses('jpa', 'entity')
   if (rich) {
-    const model = folder('model', 3, 0, domain + '.model', name === 'DDD' ? 'UserRoleAssignment' : 'User',
-      name === 'DDD' ? '依据传入的授权事实判定' : '主动获取角色事实并改变自身')
-    const repo = folder('repo', 3, 2, domain + '.repository', 'UserRepository', '保存领域人员')
-    const adapter = folder('adapter', last, 1, persistence + '.' + strategy,
-      (name === 'DDD' ? '' : 'FullPower') + 'JpaUserRepositoryAdapter', '将领域人员映射到持久化实体')
-    link(service, model, [[service.x + service.w, 288], [model.x, 288]])
-    link(service, repo, [[service.x + 65, 354], [service.x + 65, 678], [repo.x, 678]])
-    link(adapter, repo, [[adapter.x, 485], [adapter.x - 34, 485], [adapter.x - 34, 678], [repo.x + repo.w, 678]], 'realization')
-    link(adapter, jpa, [[jpa.x + 65, 547], [jpa.x + 65, 598]])
-    if (name === 'FullPower') {
-      const catalog = folder('catalog', 3, 1, domain + '.collaboration', 'RoleCatalog', '对聚合只提供角色查询')
-      link(model, catalog, [[model.x + 65, 354], [catalog.x + 65, 405]])
+    folder('adapter', 1, 1, persistence + key, (key === 'ddd' ? '' : label) +
+      'JpaUserRepositoryAdapter', '实现领域仓储，转换人员与实体')
+    folder('repo', 2, 1, prefix + '.domain.repository', 'UserRepository', '只暴露领域签名')
+    folder('model', 2, 2, prefix + '.domain.model', 'User', '维护人员与已授角色')
+    uses('service', 'repo')
+    uses('adapter', 'repo')
+    uses('adapter', 'jpa')
+    uses('repo', 'model')
+    if (key === 'fullpower') {
+      folder('catalog', 1, 2, prefix + '.domain.collaboration', 'RoleCatalog', '人员变更时查询角色及继承关系')
+      uses('model', 'catalog')
     }
   } else {
-    const pure = name === 'Functional'
-    const rules = folder('rules', 2, 1, prefix + (pure ? '.core' : '.security'),
+    const pure = key === 'functional'
+    folder('rules', 2, 1, prefix + (pure ? '.core' : '.security'),
       pure ? 'RoleAssignments' : 'StructuredPersonnelAuthority',
-      pure ? '只依赖输入值，输出授撤计划' : '检查是否有权管理目标人员')
-    link(service, rules, [[rules.x + 65, 354], [rules.x + 65, 405]])
-    link(service, jpa, [[service.x + service.w, 288], [service.x + 418, 288],
-      [service.x + 418, 678], [jpa.x, 678]])
+      pure ? '从值计算授撤计划，无 JPA 依赖' : '检查操作者能否管理目标人员')
+    uses('service', 'rules')
+    uses('service', 'jpa')
   }
-  assertGeometry(boxes, edges)
-  body += edges.map(edge).join('')
-  body += text(54, 524, '读图说明', 21) +
-    text(54, 564, '虚线开口箭头指向被使用的包。', 18) +
-    text(54, 598, '空心三角指向框内列出的被实现接口。', 18) +
-    text(54, 632, '仅列人员授权的代表类，不展开全部导入。', 18)
-  await output(directory, 'package-' + file, svg(width, 1000, name + ' · 人员授权包图',
-    'PUT /api/users/{id}/roles   ·   包名均相对于 com.municipal.rbaccore，按编译依赖阅读。', body))
+  const suffix = { structured: 'structured-current', ddd: 'ddd-design' }[key] || key
+  await diagram('package-' + suffix, 1820, 905, strategy + ' 包图  /  人员角色替换',
+    '虚线指向被依赖的包。每个包列出本路径的代表类，只展示选取的直接导入。', boxes, edges)
+}
+
+// 同一 Tomcat 进程的两个读入口与普通 MVC 请求分别使用各自的连接池。
+async function routing() {
+  let body = ''
+  function step(x, y, title, description, color) {
+    body += rect(x - 230, y, 460, 110, 'white', '#a6b6c9', 8) +
+      text(x, y + 41, title, 21, 'middle', color, 700, 434) +
+      text(x, y + 80, description, 17, 'middle', '#34465d', 400, 434)
+  }
+  step(850, 110, 'FullPower  /  同一 Tomcat 端口', '按请求方法和路径分流', accents[0])
+  body += path([[850, 220], [850, 253], [300, 253], [300, 300]], 'filled') +
+    path([[850, 253], [1400, 253], [1400, 300]], 'filled')
+  step(300, 300, 'Spring WebFlux 函数式路由', 'GET /api/me  与  GET /auth/me', accents[2])
+  step(1400, 300, 'Spring MVC', '其余业务请求', accents[1])
+  step(300, 506, 'FullPowerReactiveIdentity', 'R2DBC 专用池 · 同一快照校验授权与版本', accents[2])
+  step(1400, 506, 'FullPower 应用服务', 'JPA 连接池 · 查询与业务写事务', accents[1])
+  for (const x of [300, 1400]) body += path([[x, 410], [x, 506]], 'filled')
+  step(850, 506, 'Redis  /  可选投影缓存', '鉴权后按版本查键，失败回退当前快照', accents[3])
+  body += path([[530, 561], [620, 561]], 'filled') + path([[1170, 561], [1080, 561]], 'filled')
+  body += rect(70, 724, 1560, 108, '#f1f6fd', '#a6b6c9', 8)
+  for (const x of [300, 1400]) body += path([[x, 616], [x, 724]], 'filled')
+  body += text(850, 766, '同一 MySQL 业务库', 22, 'middle', accents[0], 700) +
+    text(850, 801, '授权关系与版本一起提交或回滚。缓存未命中时从当前快照装配投影。', 18, 'middle')
+  await save('fullpower-routing', 1700, 886, 'FullPower 身份读取与普通业务请求',
+    '两个身份 GET 复用现有会话索引。图中 Redis 箭头仅表示涉及缓存投影的读取。', body)
 }
 
 await architecture()
+await routing()
 for (const strategy of strategies) await packages(strategy)

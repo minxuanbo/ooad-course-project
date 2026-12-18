@@ -4,7 +4,7 @@ Java21、Spring Boot3.5.6、Spring Data JPA、MySQL8.4及老师真实CloneFactor
 
 CloneFactory当前固定0.0.2，源码提交40583ff94764d2e758bcb13be17f5c05ea4d6352；按[本机依赖安装](../deploy/README.md#本机依赖安装)构建老师真实源码，依赖及处理器版本由同一个Maven属性维护。
 
-组员从[完整本地复现](../docs/initialization.md#reproduction)开始，记录实际检出分支及提交。四套实现的依赖方向见[分层包图](../docs/backend-design.md#91-包图)。跟踪一次人员授权时，比较[函数式纯计划](../docs/backend-design.md#functional-的人员授权)与[满血人员聚合](../docs/backend-design.md#fullpower-的人员授权)。
+组员从[完整本地复现](../docs/initialization.md#reproduction)开始，记录实际检出分支及提交。四套实现的依赖方向见[分层包图](../docs/backend-design.md#91-包图)。跟踪一次人员授权时，比较[函数式纯计划](../docs/backend-design.md#9313-functional)与[满血人员聚合](../docs/backend-design.md#9314-fullpower)。
 
 ## 1. 目录与构建
 
