@@ -43,7 +43,8 @@ def verify_java(path, text, key, errors):
         if not re.search(annotation, attributes):
             continue
         count += 1
-        if not name.startswith(key) or f'DisplayName("TC-{key}' not in attributes:
+        number = rf"{key}(?!\d)"
+        if not re.search(number, name) or not re.search(rf'DisplayName\("TC-{number}', attributes):
             errors.append(f"{path.name} 的 {name} 需要同编号方法名和显示名")
     if not count or count != len(re.findall(annotation, text)):
         errors.append(f"{path.name} 有未识别的测试声明，请核对注解和方法")

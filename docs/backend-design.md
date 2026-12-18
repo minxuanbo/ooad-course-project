@@ -347,16 +347,16 @@ OpenAPI 定义 56 项操作（47 项管理操作，含4项RBAC2约束操作，�
 
 #### 9.2.2 聚合边界
 
-| 类型 | 自身状态与行为 | 跨聚合所需事实 |
+| 聚合 | 负责的状态和行为 | 写入前还需核对 |
 | --- | --- | --- |
-| User | 内部ID、工号/手机号、哈希、姓名、只读职位、Department快照、启用、Set<Role>；replaceRoles/disable/transfer | 操作者/目标级别与范围、角色有效权限、K |
-| Role | code稳定、name、enabled、managementLevel、type、ownerDepartment（历史）、application、departmentRules、Set<Permission>；applicable/revise/replacePermissions/changeDepartmentAvailability | 权限存在/启用/已登记应用、编码唯一、K |
-| Permission | ApplicationSystem、parentId、type、enabled、Set<ApiResource>；reviseNode/changeAvailability/replaceApis | 同系统树无环、BUTTON无子、映射同系统、K |
-| ApiResource | 系统、方法/模板只读、enabled；changeAvailability | 系统状态和K |
-| Department | 稳定code、parentId、type、name、deleted；由 DepartmentMaintenance 根据操作者及组织事实创建、改名和删除 | 可信根与范围、同父名称、人员/下级存在性 |
-| ApplicationSystem | 稳定code、名称、启用与接入事实；revise返回新值 | 目录登记、逻辑移除/恢复、有效授权链同系统边界及维护者保护 |
+| User | 维护员工身份、任职部门、启停状态和直接角色 | 本人及级别保护、管理范围、角色委派和最后维护者 |
+| Role | 保持角色编码稳定，调整权限、部门可用性及父角色 | 应用登记、有效授权子集、继承环和约束 |
+| Permission | 维护资源的类型、父节点及 API 映射 | 父项为菜单、树无环、资源与路由同属一个应用 |
+| ApiResource | 保持应用、方法和路径不变，只改变启用状态 | 受影响的有效路由与维护资格 |
+| Department | 维护名称、类型、上级与删除状态 | 父子类型、不重名、可信根保护及已有人员或下级引用 |
+| ApplicationSystem | 维护名称、状态和应用准入 | 登录项、受控操作映射、已有引用及维护资格 |
 
-领域record保存只读领域快照：User含Department与Set<Role>，Role含Set<Permission>，Permission含ApplicationSystem与Set<ApiResource>，不嵌入JPA对象。关系集合保存为不可变快照，不通过公开setter任意修改权限关系。来源导入通过受控reconstitute或factory建立完整快照，不调用运行时HTTP补造数据。User只包含自身已分配角色快照，不包含全公司员工；Role不持有所有用户。关联事实由仓储批量装配，跨对象不变量仍由策略和应用用例协调。
+DDD 用不可变快照表示聚合。人员引用自己的任职部门和已分配角色，角色引用直接权限，权限引用所属应用和映射的 API。仓储批量装配这些关系，聚合内不保存 JPA 对象。FullPower 在同样的业务边界内改变已加载的对象。
 
 #### 9.2.3 DDD 领域模型
 
@@ -552,62 +552,62 @@ Structured 直接从 JPA 管理的角色集合读取配置。DDD 将关系和角
 <!-- GENERATED: backend-coverage -->
 | HTTP操作 | 用例方法 | 差异图或省略理由 | 核对结论 |
 | --- | --- | --- | --- |
-| `POST /api/auth/login` | `AuthenticationUseCase.login` | 凭据验证流程相同 / 按有效路由鉴权 / 核验可信根 | 各实现独立校验账号和管理准入；JWT签发共用。 |
+| `POST /api/auth/login` | `AuthenticationUseCase.login` | 凭据验证、登录资格校验和签发顺序相同 | 各实现独立校验账号和管理准入；JWT签发共用。 |
 | `POST /api/auth/logout` | `AuthenticationUseCase.logout` | 共同流程，不画 | 两套均调用IdentityTokenStore.revoke；幂等管理退出完全相同。 |
-| `GET /api/me` | `AuthenticationUseCase.me` | 凭据验证流程相同 / 按有效路由鉴权 / 核验可信根 | 账号读取和有效能力按相同计算复用；DTO/Result装配相同，不再画。 |
-| `GET /api/me/workbench` | `AuthenticationUseCase.workbench` | 身份与准入类图 / 按有效路由鉴权 | 沿当前有效角色来源取权限编号，按本人查询登录入口与最近记录。两策略共享批量读取投影。 |
-| `GET /api/me/permissions` | `AuthenticationUseCase.myPermissions` | 按来源合并权限 | 检查当前本人登录资格，随后按应用组织直接有效权限、关联应用与已授角色。 |
-| `GET /api/departments/tree` | `UserQueryUseCase.tree` | 组织投影见查询类图 | 两策略按可信组织根投影完整目录；标记依当前操作者管理范围和实际API。 |
-| `GET /api/users` | `UserQueryUseCase.list` | 范围计算见组织规则 / 分页读仅查询边界不同 | 按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable；初始化来源管理员在数据库分页前置顶。 |
-| `POST /api/users` | `UserManagementUseCase.create` | 范围计算见组织规则 / 新增见人员类图 | 锁后校验实际写权限、部门范围与标识唯一性，口令仅哈希；两策略分别构造实体与领域用户。 |
-| `GET /api/users/{id}/roles` | `UserManagementUseCase.roles` | 人员类图与委派说明 | 获准读取全组织人员当前角色；lockedRoleIds保留各自的目标保护和授予资格判断。 |
-| `GET /api/users/{id}/permissions` | `UserQueryUseCase.effectivePermissions` | 按来源合并权限 | 具独立详情读取能力时可查询全组织员工，按应用返回并集与独立状态。 |
+| `GET /api/me` | `AuthenticationUseCase.me` | 共用准入流程，响应式读取另见第 3.4 节 | 账号与授权按当前数据判断。普通 MVC 查询使用相同的本人响应契约。 |
+| `GET /api/me/workbench` | `AuthenticationUseCase.workbench` | 共用工作台投影和历史查询 | 沿当前有效角色来源取权限编号，按本人查询登录入口与最近记录。两策略共享批量读取投影。 |
+| `GET /api/me/permissions` | `AuthenticationUseCase.myPermissions` | 共用按应用分组和来源去重的查询流程 | 检查当前本人登录资格，随后按应用组织直接有效权限、关联应用与已授角色。 |
+| `GET /api/departments/tree` | `UserQueryUseCase.tree` | 共用根节点与子树投影顺序 | 两策略按可信组织根投影完整目录；标记依当前操作者管理范围和实际API。 |
+| `GET /api/users` | `UserQueryUseCase.list` | 复用筛选、计数及分页 | 按所选部门筛选全组织目录；UserJpaRepository.count/findAll 对 UserRepository.search(Users)。管理子树用于计算writable；初始化来源管理员在数据库分页前置顶。 |
+| `POST /api/users` | `UserManagementUseCase.create` | 相同校验与保存次序，仅构造对象不同 | 锁后校验实际写权限、部门范围与标识唯一性，口令仅哈希；两策略分别构造实体与领域用户。 |
+| `GET /api/users/{id}/roles` | `UserManagementUseCase.roles` | 仅角色读取和锁定标记投影 | 获准读取全组织人员当前角色；lockedRoleIds保留各自的目标保护和授予资格判断。 |
+| `GET /api/users/{id}/permissions` | `UserQueryUseCase.effectivePermissions` | 复用本人权限投影，增加目标读取鉴权 | 具独立详情读取能力时可查询全组织员工，按应用返回并集与独立状态。 |
 | `PUT /api/users/{id}/roles` | `UserManagementUseCase.replaceRoles` | [人员角色整体替换](#人员角色整体替换personnel) | 只检查新增/删除角色，保留无权改变的现有项。 |
-| `GET /api/users/{id}/assignable-roles` | `UserManagementUseCase.assignableRoles` | 范围计算见组织规则 / 候选过滤见人员类图 | 完整权限子集、有效级别、自定义资格及范围均在分页前过滤。 |
-| `PATCH /api/users/{id}/status` | `UserManagementUseCase.disable` | 停用见人员类图 | 目标保护后实体修改与领域行为不同，原JWT停用即时拒绝相同。 |
+| `GET /api/users/{id}/assignable-roles` | `UserManagementUseCase.assignableRoles` | 均先过滤再分页 | 完整权限子集、有效级别、自定义资格及范围均在分页前过滤。 |
+| `PATCH /api/users/{id}/status` | `UserManagementUseCase.disable` | 相同保护和停用顺序 | 目标保护后实体修改与领域行为不同，原JWT停用即时拒绝相同。 |
 | `PUT /api/users/{id}/department` | `UserManagementUseCase.move` | [人员调动的双范围与归属](#人员调动的双范围与归属user-transfer) | 原部门和目标部门的双范围及不可变归属修改。 |
-| `GET /api/roles` | `RoleUseCase.list` | 分页读仅查询边界不同 | 全组织角色可按目标部门的可用与未配置关系分别筛选，在数据库计数。 |
-| `POST /api/roles` | `RoleUseCase.create` | 构造方式见角色类图 | 空权限角色构造及唯一约束翻译边界。 |
-| `PATCH /api/roles/{id}` | `RoleUseCase.patch` | 字段更新见角色类图 | 字段原地拷贝对领域Role.revise。 |
+| `GET /api/roles` | `RoleUseCase.list` | 共用筛选、计数及分页 | 全组织角色可按目标部门的可用与未配置关系分别筛选，在数据库计数。 |
+| `POST /api/roles` | `RoleUseCase.create` | 差异仅在对象构造 | 空权限角色构造及唯一约束翻译边界。 |
+| `PATCH /api/roles/{id}` | `RoleUseCase.patch` | 差异仅在对象更新方式 | 字段原地拷贝对领域Role.revise。 |
 | `GET /api/roles/{id}/permissions` | `RoleUseCase.selected` | 共同集合读取，不画 | 实际API读取权核实后查询指定角色的已选完整集合。仓储差异见角色类图。 |
 | `PUT /api/roles/{id}/permissions` | `RoleUseCase.replacePermissions` | 相同的选权与替换顺序 | 直接权限完整集合替换，不按API子集误判。 |
-| `GET /api/roles/{id}/parents` | `RoleHierarchyUseCase.parents` | 父链读取见继承类图 | 独立实际读取权，返回直接父角色和去重的配置祖先，保留停用项。 |
+| `GET /api/roles/{id}/parents` | `RoleHierarchyUseCase.parents` | 读取直接父边与祖先，不执行防环写入 | 独立实际读取权，返回直接父角色和去重的配置祖先，保留停用项。 |
 | `PUT /api/roles/{id}/parents` | `RoleHierarchyUseCase.replaceParents` | [整体替换父角色并防环](#整体替换父角色并防环role-hierarchy-write) | 可信根有效五级在锁后读图并拒绝环。失败保留原边与最后维护者。 |
 | `GET /api/systems` | `ResourceUseCase.systems` | 共同目录读取，不画 | 均按已登记应用及状态读取；ApplicationSystemJpaRepository对领域ApplicationSystemRepository，静态边界见systems类图。 |
 | `GET /api/permissions/tree` | `ResourceUseCase.tree` | 共同只读投影，不画 | 按系统读取并转换权限树；PermissionJpaRepository对领域PermissionRepository，静态边界见resource类图。 |
 | `GET /api/api-resources` | `ResourceUseCase.apis` | 分页读仅查询边界不同 | ApiResourceJpaRepository.count/findAll 对 ApiResourceRepository.search(Apis)；同一范围先筛后分页模式。 |
-| `PATCH /api/permissions/{id}` | `ResourceUseCase.patchPermission` | 校验父级与可用性 | 父级显式null、类型及循环/同系统不变量。 |
-| `PATCH /api/api-resources/{id}` | `ResourceUseCase.patchApi` | 启停见 API 资源类图 | API启停的实体状态对不可变领域值。 |
+| `PATCH /api/permissions/{id}` | `ResourceUseCase.patchPermission` | 父级校验和保存次序一致 | 父级显式null、类型及循环/同系统不变量。 |
+| `PATCH /api/api-resources/{id}` | `ResourceUseCase.patchApi` | 仅切换状态，写入对象不同 | API启停的实体状态对不可变领域值。 |
 | `GET /api/permissions/{id}/apis` | `ResourceUseCase.mapping` | 共同集合读取，不画 | 读取完整映射、包含停用项并排序；不重复画与getRolePermissions相同的关联读取模式。 |
-| `PUT /api/permissions/{id}/apis` | `ResourceUseCase.replaceMapping` | 校验同应用后整体替换 | 差集关联对完整同系统映射领域策略。 |
+| `PUT /api/permissions/{id}/apis` | `ResourceUseCase.replaceMapping` | 同应用校验及完整替换顺序一致 | 结构化服务维护关联差集，DDD 由权限对象校验完整请求并生成新映射。 |
 | `GET /api/authorization-logs` | `AuditLogUseCase.list` | 核验可信根 / 按有效路由鉴权 | 日志准入复用；两套都调用同一AuditQueryGateway，游标/快照/脱敏流程相同，不画双份。 |
-| `GET /api/authorization-logs/{id}` | `AuditLogUseCase.detail` | 最小鉴权日志查询类图 | 独立操作授权和可信根检查；MongoDB 详情适配由各策略共用。 |
-| `GET /api/departments` | `DepartmentUseCase.list` | 组织投影见查询类图 | 与人员部门树采用相同全组织投影，管理操作标记继续单独计算。 |
-| `POST /api/departments` | `DepartmentUseCase.create` | 校验下级类型和重名 | 合法父子类型、同父重名及构造。 |
-| `PATCH /api/departments/{id}` | `DepartmentUseCase.rename` | 改名校验见部门类图 / 部门可用角色配置类图 | 同一路由按补丁字段分派改名或配置，配置由两套 DepartmentRoleUseCase 实现。 |
-| `DELETE /api/departments/{id}` | `DepartmentUseCase.delete` | 检查引用后删除空节点 | 可信根和空节点保护后软删除。 |
-| `GET /api/overview` | `OverviewUseCase.overview` | 统计装配见总览类图 / 组织投影见查询类图 | 同一全组织快照聚合人数和直接下级分布；两策略投影边界不同。 |
-| `POST /auth/login` | `ApplicationIdentityUseCase.login` | 凭据验证流程相同 / 导出当前应用短码 | 账号准入与 JWT 签发相同，只画应用授权投影。 |
-| `GET /auth/me` | `ApplicationIdentityUseCase.current` | 导出当前应用短码 | 逐请求重算本应用角色/短码/API事实。 |
-| `GET /auth/permissions/{permission}` | `ApplicationIdentityUseCase.allowed` | 导出当前应用短码 | current后contains(code)完全相同，不增加重复顺序图。 |
-| `GET /auth/users/{userId}` | `ApplicationIdentityUseCase.user` | 导出当前应用短码 | 实际查人API映射门禁复用投影；按ID读取与最小3字段响应相同，JPA/领域仓储边界见类图。 |
+| `GET /api/authorization-logs/{id}` | `AuditLogUseCase.detail` | 共用审计详情查询网关 | 按可信根和详情路由鉴权。初始日志菜单已包含详情读取。 |
+| `GET /api/departments` | `DepartmentUseCase.list` | 复用组织树投影 | 与人员部门树采用相同全组织投影，管理操作标记继续单独计算。 |
+| `POST /api/departments` | `DepartmentUseCase.create` | 父子类型、重名校验和保存顺序一致 | 合法父子类型、同父重名及构造。 |
+| `PATCH /api/departments/{id}` | `DepartmentUseCase.rename` | 按补丁字段分派后复用部门写入 | 同一路由按补丁字段分派改名或配置，配置由两套 DepartmentRoleUseCase 实现。 |
+| `DELETE /api/departments/{id}` | `DepartmentUseCase.delete` | 先查引用再逻辑删除，仅查询边界不同 | 可信根和空节点保护后软删除。 |
+| `GET /api/overview` | `OverviewUseCase.overview` | 同一组织投影，区别在统计装配 | 同一全组织快照聚合人数和直接下级分布；两策略投影边界不同。 |
+| `POST /auth/login` | `ApplicationIdentityUseCase.login` | 凭据、应用准入及签发顺序相同 | 各实现均核验本应用授权后签发受众隔离的令牌。 |
+| `GET /auth/me` | `ApplicationIdentityUseCase.current` | 复用本应用投影，响应式读取见第 3.4 节 | 逐请求重算本应用角色/短码/API事实。 |
+| `GET /auth/permissions/{permission}` | `ApplicationIdentityUseCase.allowed` | 复用短码集合后判断成员资格 | current后contains(code)完全相同，不增加重复顺序图。 |
+| `GET /auth/users/{userId}` | `ApplicationIdentityUseCase.user` | 共用准入与最小人员投影 | 实际查人API映射门禁复用投影；按ID读取与最小3字段响应相同，JPA/领域仓储边界见类图。 |
 | `POST /auth/logout` | `ApplicationIdentityUseCase.logout` | 共同流程，不画 | 受众核对及当前会话撤销完全相同，不绘制两张JWT退出图。 |
-| `GET /auth/departments` | `ApplicationIdentityUseCase.departments` | 导出当前应用短码 | 实际API门禁复用身份投影；可信组织根读取依赖见身份类图，目录投影和计数分页共用IdentityDirectoryGateway。 |
-| `GET /auth/departments/{departmentId}/users` | `ApplicationIdentityUseCase.departmentUsers` | 导出当前应用短码 | 实际API门禁复用身份投影；指定有效部门的直属人员查询与五字段投影共用IdentityDirectoryGateway。 |
-| `GET /auth/api-permissions` | `ApplicationIdentityUseCase.apiPermissions` | 导出当前应用短码 | 复用当前受众的有效投影。Structured 筛选短码，DDD 由 ApplicationAuthorities 取交集。 |
-| `GET /auth/api-permissions/{operationId}` | `ApplicationIdentityUseCase.apiAllowed` | 导出当前应用短码 | 先判断登记短码，其他操作由当前应用目录按角色条件和实际映射判断。 |
-| `POST /api/systems` | `ResourceUseCase.createSystem` | 应用目录类图 | 登记时默认停用。启停顺序图仅用于修改应用。 |
-| `PATCH /api/systems/{id}` | `ResourceUseCase.patchSystem` | 核验启用条件 | Structured以事务脚本校验保存的配置后更新实体；DDD以配置聚合生成启用态并保存领域值。 |
-| `DELETE /api/systems/{id}` | `ResourceUseCase.removeSystem` | 应用目录类图 | 移除前核查现有引用，不能套用启停顺序图。 |
+| `GET /auth/departments` | `ApplicationIdentityUseCase.departments` | 共用部门投影与计数 | 实际API门禁复用身份投影；可信组织根读取依赖见身份类图，目录投影和计数分页共用IdentityDirectoryGateway。 |
+| `GET /auth/departments/{departmentId}/users` | `ApplicationIdentityUseCase.departmentUsers` | 共用直属人员分页网关 | 实际API门禁复用身份投影；指定有效部门的直属人员查询与五字段投影共用IdentityDirectoryGateway。 |
+| `GET /auth/api-permissions` | `ApplicationIdentityUseCase.apiPermissions` | 复用当前应用投影，仅筛选位置不同 | 复用当前受众的有效投影。Structured 筛选短码，DDD 由 ApplicationAuthorities 取交集。 |
+| `GET /auth/api-permissions/{operationId}` | `ApplicationIdentityUseCase.apiAllowed` | 相同登记短码与操作目录分支 | 先判断登记短码，其他操作由当前应用目录按角色条件和实际映射判断。 |
+| `POST /api/systems` | `ResourceUseCase.createSystem` | 仅登记停用目录，未执行启用流程 | 新应用初始停用，接入状态为 PENDING。 |
+| `PATCH /api/systems/{id}` | `ResourceUseCase.patchSystem` | 均先检查启用条件再写状态 | Structured以事务脚本校验保存的配置后更新实体；DDD以配置聚合生成启用态并保存领域值。 |
+| `DELETE /api/systems/{id}` | `ResourceUseCase.removeSystem` | 均先核对引用再移除 | 存在不允许移除的引用时保留原状态。 |
 | `GET /api/systems/page` | `ResourceUseCase.searchSystems` | 分页读仅查询边界不同 | 同快照筛选分页的技术/领域边界，复用分页模式。 |
-| `GET /api/systems/{id}/onboarding` | `OnboardingUseCase.snapshot` | 应用配置类图 | Structured从JPA读取配置，DDD从领域仓储读取聚合。指纹算法共用。 |
-| `POST /api/systems/{id}/onboarding/import` | `OnboardingUseCase.preview` | 应用配置类图与共用解析 | 两策略各自读取应用事实，OpenAPI解析为共用技术。 |
-| `POST /api/systems/{id}/onboarding/check` | `OnboardingUseCase.check` | 应用配置类图 | 仅校验及可选诊断，不执行发布写回。 |
-| `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.save` | 校验并保存配置 | Structured校验后差量写入JPA。DDD经configure产生新领域值并交领域仓储保存。兼容的complete进入同一写流程。 |
-| `GET /api/role-constraints` | `RoleConstraintUseCase.list` | 共同分页读取 | 分页、输入、授权及类型目录相同，规则模型差异见类图 |
+| `GET /api/systems/{id}/onboarding` | `OnboardingUseCase.snapshot` | 共用指纹算法，仅装载方式不同 | Structured从JPA读取配置，DDD从领域仓储读取聚合。指纹算法共用。 |
+| `POST /api/systems/{id}/onboarding/import` | `OnboardingUseCase.preview` | 共用 OpenAPI 解析器 | 两策略各自读取应用事实，OpenAPI解析为共用技术。 |
+| `POST /api/systems/{id}/onboarding/check` | `OnboardingUseCase.check` | 校验与诊断均不写入 | 仅校验及可选诊断，不执行发布写回。 |
+| `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.save` | 校验、保存与发布次序一致 | Structured校验后差量写入JPA。DDD经configure产生新领域值并交领域仓储保存。兼容的complete进入同一写流程。 |
+| `GET /api/role-constraints` | `RoleConstraintUseCase.list` | 共用分页与类型目录 | 分页、输入、授权及类型目录相同，规则模型差异见类图 |
 | `POST /api/role-constraints` | `RoleConstraintUseCase.save` | [校验当前授权约束](#校验当前授权约束role-constraints-validation) | 共同锁内保存，结构化投影和领域规则差异 |
 | `PUT /api/role-constraints/{id}` | `RoleConstraintUseCase.save` | [校验当前授权约束](#校验当前授权约束role-constraints-validation) | 同一规则替换后校验完整配置 |
-| `DELETE /api/role-constraints/{id}` | `RoleConstraintUseCase.remove` | [校验当前授权约束](#校验当前授权约束role-constraints-validation) | 移除后复用保护，保留实际关联 |
+| `DELETE /api/role-constraints/{id}` | `RoleConstraintUseCase.remove` | 删除规则不执行新增或替换时的约束重验 | 锁内重新鉴权，确认规则存在后删除。保留已有人员角色、角色权限和继承边。 |
 <!-- END: backend-coverage -->
 
 离线导入与首次授权都要先检查来源及回执，再决定是否写入。导入用例 `ImportUseCase.importDirectory` 和授权用例 `AuthorizationBootstrapUseCase.preview/initialize` 的流程相同，见[初始化与重跑](initialization.md)。

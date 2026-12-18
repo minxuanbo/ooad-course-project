@@ -376,7 +376,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 用相同请求量分别读取冷、暖缓存，跨实例撤权、停用应用、回滚写入，再断开 Redis。
 
-**验收**　本人身份、本人权限与外部身份按版本和主体隔离，外部投影另分应用。命中前重验准入。授权和版本同事务提交或回滚，旧令牌下一请求按新事实判断。Redis 失联回退数据库，旧键按 TTL 回收。
+**验收**　本人身份、本人权限与外部身份按版本和主体隔离，外部投影另分应用。命中前重验准入。版本与授权事实取自同一数据库快照，并发撤权时旧请求不能把旧权限写进新版本缓存。授权和版本同事务提交或回滚，旧令牌下一请求按新事实判断。Redis 失联回退数据库，旧键按 TTL 回收。
 
 [测试用例](backend-test-cases.md) · [有效权限缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java) · [应用身份缓存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java) · [Redis 故障回退](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheRedisUnavailableHttpTest.java) · [冷暖基线](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheBaselineHttpTest.java) · [业务调用量抽样](../frontend/e2e/r43-cache-workload.spec.mjs) · [Swarm 缓存配置](../backend/scripts/tests/test_r43_swarm_cache.py)
 

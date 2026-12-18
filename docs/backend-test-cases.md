@@ -524,7 +524,7 @@
 
 分开记录 RBAC 策略和课程策略。RBAC 可选 Functional，老师原版课程端没有该选项。用同一账号核对应用准入及本地档案匹配，不能从登录成功推断可以访问具体课程。
 
-使用[独立夹具](../scripts/course_integration_fixture.py)和老师原版 `64ef8e8`。课程入口 `POST /login` 接收 `role`、`account`、`password`。校验顺序与 [RBAC 自身应用准入](backend-test-cases.md)分开。
+使用[独立夹具](../scripts/course_integration_fixture.py)和老师原版 `64ef8e8`。课程入口 `POST /login` 接收 `role`、`account`、`password`。校验顺序与 R03 的 RBAC 应用准入分开。
 
 | 编号 | 前置和操作 | 可观察结果 |
 | --- | --- | --- |
@@ -893,7 +893,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 - **FullPower 领域测试。** 规则实例从当前闭包判定冲突并保留违规主体标识。 [满血规则判定](../backend/src/test/java/com/municipal/rbaccore/r42/R42FullPowerConstraintAggregateTest.java)
 
-- **TC-R42-A–G、K–N。** 两类关系各三种规则，覆盖配置与读回、阈值边界、既有冲突、父链、批量原子性、锁内并发、拒绝后重试和新类型注册。 [用例](backend-test-cases.md) · [HTTP 回归](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r42/R42ConstraintOnboardingHttpTest.java)
+- **TC-R42-A–G、K–N。** 两类关系各三种规则，覆盖配置与读回、阈值边界、既有冲突、父链、批量原子性、锁内并发、拒绝后重试和新类型注册。 [HTTP 回归](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r42/R42ConstraintOnboardingHttpTest.java)
 - **TC-R42-H–J、O。** 渲染核对局部范围、缺少读取权、390 像素窄屏、草稿和跨应用候选，真实浏览器核对人员授予失败、规则移除后重试和服务器回读。 [渲染](../frontend/render-tests/r42-role-constraints.spec.mjs) · [浏览器](../frontend/e2e/r42-role-constraints.spec.mjs)
 
 </details>
@@ -961,7 +961,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 - **TC-R44-04 至 07，完整性、审计、回滚及并发。** 管理登录拒绝不可信人员或授权关系，按请求标识回读审计。角色筛选分页和部门角色配置也需校验关联。验证并发新增冲突、RBAC2 写入回滚及成功授权更新与登录并发。 [签名](../backend/src/test/java/com/municipal/rbaccore/r44/R44FactIntegrityTest.java) · [真实 HTTP](../backend/src/test/java/com/municipal/rbaccore/r44/R44ProtectedHttpTest.java) · [关联查询与写入](../backend/src/test/java/com/municipal/rbaccore/r44/R44RoleMembershipHttpTest.java)
 - **TC-R44-08，契约与部署。** 真实完整性错误码属于 OpenAPI，YAML 和派生 JSON 语义一致。首次部署生成独立密钥，校验并渲染保护版本。 [真实 HTTP](../backend/src/test/java/com/municipal/rbaccore/r44/R44ProtectedHttpTest.java) · [契约同源](../backend/src/test/java/com/municipal/rbaccore/r36/R36OpenApiSourceContractTest.java) · [部署入口](../backend/scripts/tests/test_r44_swarm_protection.py)
 
-[完整用例及数据边界](backend-test-cases.md)
+输入和数据边界见本节前面的验收场景。
 
 </details>
 

@@ -72,7 +72,7 @@ RBAC 审计由 MongoDB 持久化，client_ip 可空。新建 MySQL 库不创建 
 
 ## MySQL物理模型与约束字典
 
-字段依据[核心/来源SQL](../deploy/rbac-core-schema.sql)与[运行SQL](../deploy/rbac-core-runtime.sql)，按用户要求直接维护全新部署的首次初始化DDL，不提供旧库升级脚本。概念模型见[数据库设计](database-design.md)。
+字段依据[核心/来源SQL](../deploy/rbac-core-schema.sql)与[运行SQL](../deploy/rbac-core-runtime.sql)，按用户要求直接维护全新部署的首次初始化DDL，不提供旧库升级脚本。业务概念见[领域概念模型](backend-design.md#921-概念模型图)。
 
 <a id="physical-model-1-通用约定"></a>
 
