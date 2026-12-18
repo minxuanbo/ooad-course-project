@@ -127,3 +127,26 @@ test('TC-R32 旧课程目录的登录资格与业务菜单平级，保留业务�
   assert.deepEqual(rows.map(row => row.ancestors), [[], [], [2], []])
   assert.deepEqual(nodes.map(node => node.parentId), [null, 1, 2, 1])
 })
+
+test('TC-R32 平铺目录按业务菜单展开，不覆盖已保存父级或推断外部应用层级', () => {
+  const item = (id, code, parentId = null) => ({ id, code, name: code, type: 'BUTTON', parentId, systemId: 1 })
+  const input = [
+    item(1, 'rbac.login'), item(2, 'rbac.departments.read'), item(3, 'rbac.departments.create'),
+    item(4, 'rbac.users.read'), item(5, 'rbac.departments.tree.read'), item(6, 'rbac.users.create'),
+    item(7, 'rbac.roles.read'), item(8, 'rbac.roles.hierarchy.write'), item(9, 'rbac.resources.read'),
+    item(10, 'rbac.apis.write'), item(11, 'rbac.systems.page.read'), item(12, 'rbac.systems.create'),
+    item(13, 'rbac.logs.read'), item(14, 'rbac.logs.detail.read'), item(15, 'rbac.overview.read'),
+    { ...item(16, 'manual'), type: 'MENU' }, item(17, 'rbac.users.disable', 16), item(18, 'unrelated'),
+  ]
+  const directory = permissionDirectory(input, 'rbac')
+  const rows = permissionRows(directory)
+  const ancestors = id => rows.find(row => row.node.id === id).ancestors
+  for (const [id, parent] of [[3, 2], [5, 4], [6, 4], [8, 7], [10, 9], [12, 11], [14, 13], [17, 16]]) {
+    assert.deepEqual(ancestors(id), [parent])
+  }
+  assert.deepEqual(ancestors(18), [])
+  assert.deepEqual(rows.filter(row => row.hasChildren).map(row => row.node.id), [2, 4, 7, 9, 11, 13, 16])
+  assert.equal(directory.find(node => node.id === 3).parentId, null)
+  assert.equal(permissionRows(permissionDirectory(input, 'course')).filter(row => row.hasChildren).length, 1)
+  assert.equal(menuReadParents(directory, 'rbac').size, 0)
+})

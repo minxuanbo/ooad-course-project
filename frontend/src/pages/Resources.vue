@@ -381,13 +381,17 @@ onUnmounted(() => {
             </button>
           </div>
           <p v-if="selected.legacyReadName" class="resource-hint">
-            页面入口对应「{{ selected.legacyReadName }}」。此目录单独保存查看权限，授权范围以实际映射为准。
+            页面入口对应「{{ selected.legacyReadName }}」。同页操作需单独授权。
           </p>
           <dl class="permission-fields">
             <dt>权限编码</dt>
             <dd class="mono">{{ selected.code }}</dd>
             <dt>所属系统</dt>
             <dd>{{ selectedSystem?.name || '当前RBAC系统' }}</dd>
+            <template v-if="selected.displayParentId !== undefined">
+              <dt>页面分组</dt>
+              <dd>{{ nodes.find(item => item.id === selected?.displayParentId)?.name }}（仅展示）</dd>
+            </template>
             <dt>上级权限</dt>
             <dd>{{ businessParent?.name || '无上级' }}</dd>
             <dt>启用状态</dt>

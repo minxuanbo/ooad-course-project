@@ -280,7 +280,7 @@
 ### R32 · 菜单与登录资格选权
 
 - **TC-R32-A/B/C。** HTTP 验证新目录登录与业务菜单同级、外部登录编码、未配置登录标记、旧回执复用、人员和部门菜单基础路由、细粒度只读兼容、缺按钮和越界拒绝。回读越界目标的角色集合确认无写入。 [目录、登录和菜单 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32PermissionNavigationHttpTest.java)
-- **TC-R32-D/E/G。** HTTP 验证只读角色摘要的名称、类型及跨应用登录标记。浏览器渲染使用固定响应验证旧课程目录与自定义登录编码均独立置顶、菜单对齐、业务祖先保留、折叠、显式选择、只读兼容、授权刷新和失权数据清除。资源目录和角色选权渲染用例核对基础查看项不重复列出、按查看名称搜索菜单、读取详情往返及只提交人员菜单 ID。树与导航单元测试核对七个菜单的顺序、旧平铺目录、失效映射、跨应用显示和实际读取判定。 [角色已选名称 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32RolePermissionLabelsHttpTest.java) · [权限树渲染](../../frontend/render-tests/r32-permission-tree.spec.mjs) · [导航渲染](../../frontend/render-tests/r32-navigation.spec.mjs) · [树单元](../../frontend/tests/r32-permission-tree.test.mjs) · [导航单元](../../frontend/tests/r32-navigation.test.mjs)
+- **TC-R32-D/E/G。** HTTP 验证只读角色摘要的名称、类型及跨应用登录标记。浏览器渲染使用固定响应验证旧课程目录与自定义登录编码均独立置顶、菜单对齐、业务祖先保留、折叠、显式选择、只读兼容、授权刷新和失权数据清除。资源目录和角色选权渲染用例核对基础查看项不重复列出、按查看名称搜索菜单、读取详情往返及只提交人员菜单 ID。平铺目录渲染用例验证操作可展开和搜索，单独勾选操作只添加其原 ID。树与导航单元测试核对七个菜单的顺序、旧平铺目录的六组操作与已有父级保留、失效映射、跨应用显示和实际读取判定。 [角色已选名称 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r32/R32RolePermissionLabelsHttpTest.java) · [权限树渲染](../../frontend/render-tests/r32-permission-tree.spec.mjs) · [导航渲染](../../frontend/render-tests/r32-navigation.spec.mjs) · [树单元](../../frontend/tests/r32-permission-tree.test.mjs) · [导航单元](../../frontend/tests/r32-navigation.test.mjs)
 - **TC-R32-F。** 离线测试核对首次 SQL 中 `LOGIN` 与四个业务菜单、两个独立操作均无上级，登录资格没有子项。逐项检查业务父级、角色授予与 API 映射，验证非法父级、环和旧回执复用。不连接数据库。 [课程首次目录](../../scripts/tests/test_r32_course_permission_tree.py)
 
 ### R33 · 查本人及人员有效权限

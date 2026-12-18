@@ -240,3 +240,40 @@ test('TC-R32 旧登录项临时切换后可以恢复，保存不改写原业务�
   expect(plan.loginPermissionCode).toBe('LOGIN')
   expect(plan.permissions.find(item => item.code === 'DOC_MENU').parentCode).toBe('LOGIN')
 })
+
+/** 复现本地演示目录的全平铺响应，菜单展开与实际授权独立。 */
+test('TC-R32 平铺目录在资源页和角色页都可展开，独立操作保留原编号', async ({ page }) => {
+  const tree = [
+    [1, 'rbac.overview.read', '查看总览'], [2, 'rbac.departments.read', '查看部门目录'],
+    [3, 'rbac.departments.create', '新增下级部门'], [6, 'rbac.departments.tree.read', '查看部门树'],
+    [7, 'rbac.users.read', '查询人员'], [8, 'rbac.users.create', '新增员工'], [29, 'rbac.login', '登录RBAC'],
+  ].map(([id, code, name]) => ({
+    id, code, name, type: 'BUTTON', systemId: 1, parentId: null, login: id === 29,
+    enabled: true, includedInMenu: false, children: [],
+  }))
+  const { dialog, writes } = await openRoleEditor(page, { ids: [29] }, tree)
+  const list = dialog.getByRole('list', { name: '候选权限树' })
+  await list.getByRole('button', { name: '展开人员管理菜单' }).click({ timeout: 2500 })
+  await list.getByRole('checkbox', { name: '新增员工 按钮' }).check()
+  await expect(list.getByRole('checkbox', { name: '人员管理菜单 菜单' })).not.toBeChecked()
+  await expect(list.getByRole('checkbox', { name: '查看部门树 独立查看项' })).not.toBeChecked()
+  await dialog.getByRole('button', { name: '保存完整集合', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(writes.map(ids => ids.sort((a, b) => a - b))).toEqual([[8, 29]])
+  await page.getByRole('navigation').getByRole('link', { name: '资源与API' }).click()
+  const directory = page.getByRole('list', { name: '权限目录节点' })
+  await expect(directory.getByRole('button', { name: /展开总览|展开登录/ })).toHaveCount(0)
+  await expect(directory.getByRole('button', { name: '新增下级部门 按钮' })).toHaveCount(0)
+  await directory.getByRole('button', { name: '展开部门管理菜单' }).click()
+  await directory.getByRole('button', { name: '新增下级部门 按钮' }).click()
+  await expect(page.locator('.permission-fields')).toContainText('rbac.departments.create')
+  await expect(page.locator('.permission-fields')).toContainText('无上级')
+  await directory.getByRole('button', { name: '折叠部门管理菜单' }).click()
+  const search = page.getByRole('textbox', { name: '搜索权限名称或编码' })
+  await search.fill('新增员工')
+  await expect(directory.getByRole('button', { name: '人员管理菜单 菜单' })).toBeVisible()
+  await expect(directory.getByRole('button', { name: '新增员工 按钮' })).toBeVisible()
+  await search.clear()
+  await expect(directory.getByRole('button', { name: '新增员工 按钮' })).toHaveCount(0)
+})

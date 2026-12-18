@@ -1,6 +1,6 @@
 import type { PermissionNode } from '../types/contracts'
 
-type MenuDisplay = { pageMenu?: boolean; legacyReadName?: string }
+type MenuDisplay = { pageMenu?: boolean; legacyReadName?: string; displayParentId?: number }
 export type DirectoryNode = PermissionNode & MenuDisplay
 type PermissionLabel = MenuDisplay & Pick<PermissionNode, 'type'> & Partial<Pick<PermissionNode, 'code' | 'login' | 'includedInMenu'>>
   & { systemCode?: string }
@@ -60,12 +60,21 @@ export function isMenuPermission(node: PermissionLabel) {
   return !isLoginPermission(node) && (node.pageMenu || node.type === 'MENU')
 }
 
-/** 仅规范 RBAC 内置菜单的名称和顺序。 */
+/** 旧平铺目录沿用 RbacCatalog 的业务分组。部门树供人员筛选，API 与权限同页。 */
+function legacyMenuCode(code: string) {
+  if (code === 'rbac.departments.tree.read' || code.startsWith('rbac.users.')) return 'rbac.workspace'
+  if (code.startsWith('rbac.apis.')) return 'rbac.resources.menu'
+  const [system, area] = code.split('.')
+  return system === 'rbac' ? `rbac.${area}.menu` : ''
+}
+
+/** 仅规范 RBAC 内置菜单的名称、顺序和旧目录的展示分组。 */
 export function permissionDirectory(roots: PermissionNode[], systemCode: string) {
   const nodes: DirectoryNode[] = flattenPermissions(roots)
   if (systemCode !== 'rbac') return nodes
   const byCode = new Map(nodes.map(node => [node.code, node]))
   const ordered: DirectoryNode[] = []
+  const legacy = new Map<string, DirectoryNode>()
   for (const menu of rbacMenus) {
     const registered = byCode.get(menu.code)
     // 旧平铺目录只有读取项。只标识打开页面的那一项，不能合并授权或改写真实类型。
@@ -76,10 +85,19 @@ export function permissionDirectory(roots: PermissionNode[], systemCode: string)
     } else {
       if (entry.type !== 'BUTTON' || entry.parentId !== null) continue
       entry.legacyReadName = entry.name
+      legacy.set(menu.code, entry)
     }
     entry.name = menu.name
     entry.pageMenu = true
     ordered.push(entry)
+  }
+  // 只补缺少正式菜单的旧页面。展示关系不参与属性编辑、API 映射或角色授权。
+  if (legacy.size) {
+    for (const node of nodes) {
+      if (node.pageMenu || node.parentId !== null || node.type === 'MENU' || isLoginPermission(node)) continue
+      const entry = legacy.get(legacyMenuCode(node.code))
+      if (entry && entry.systemId === node.systemId) node.displayParentId = entry.id
+    }
   }
   return [...ordered, ...nodes.filter(node => !node.pageMenu)]
 }
@@ -120,8 +138,9 @@ export function permissionRows<Node extends PermissionTreeItem>(nodes: Node[]): 
   const ids = new Set(nodes.map(node => node.id))
   const children = new Map<PermissionKey | null, Node[]>()
   for (const node of nodes) {
-    const parent = node !== login && node.parentId !== null &&
-      node.parentId !== login?.id && ids.has(node.parentId) ? node.parentId : null
+    const parentId = node.parentId ?? node.displayParentId
+    const parent = node !== login && parentId !== undefined &&
+      parentId !== login?.id && ids.has(parentId) ? parentId : null
     const siblings = children.get(parent)
     if (siblings) siblings.push(node)
     else children.set(parent, [node])
