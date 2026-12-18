@@ -1,5 +1,7 @@
 """R32 覆盖课程首次发布的独立登录资格、业务分组和旧回执。"""
 import json
+import os
+import re
 from pathlib import Path
 import sys
 import unittest
@@ -58,6 +60,34 @@ class R32CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
         self.assertEqual(route_count, sql.count('INSERT INTO api_resources('))
         self.assertEqual(sum(map(len, self.catalog['routes'].values())), sql.count('INSERT INTO permission_apis'))
         self.assertIn('VALUES(@course_system,' + sql_text('LOGIN') + ');', sql)
+
+    def test_tc_r32_browser_fixture_keeps_actual_menu_hierarchy_and_read_mappings(self):
+        """浏览器演示库的业务操作应可展开，登录独立，菜单只映射自身读取。"""
+        from course_integration_fixture import rbac_sql
+
+        with patch.dict(os.environ, {'UI_FIXTURE_PASSWORD': 'R32-synthetic-only'}):
+            sql = rbac_sql(r25=True, protection=self.protection)
+        rows = re.findall(r"INSERT INTO permissions VALUES\((\d+),[12],(NULL|\d+),'([^']+)'", sql)
+        ids = {code: ident for ident, _, code in rows}
+        parents = {code: parent for _, parent, code in rows}
+        self.assertEqual('NULL', parents['rbac.login'])
+        self.assertEqual('NULL', parents['LOGIN'])
+        for menu in ('rbac.overview.menu', 'rbac.departments.menu', 'rbac.workspace', 'rbac.roles.menu',
+                     'rbac.resources.menu', 'rbac.systems.menu', 'rbac.logs.menu', *self.configuration['menuCodes']):
+            self.assertEqual('NULL', parents[menu])
+            if menu.startswith('rbac.'):
+                self.assertIn(f'INSERT INTO role_permissions VALUES(1,{ids[menu]});', sql)
+        for code, menu in self.configuration['permissionParents'].items():
+            self.assertEqual(ids[menu], parents[code])
+        for code, menu in [('rbac.departments.create', 'rbac.departments.menu'),
+                           ('rbac.users.create', 'rbac.workspace'), ('rbac.departments.tree.read', 'rbac.workspace'),
+                           ('rbac.roles.hierarchy.write', 'rbac.roles.menu'), ('rbac.apis.write', 'rbac.resources.menu'),
+                           ('rbac.systems.create', 'rbac.systems.menu'), ('rbac.logs.detail.read', 'rbac.logs.menu')]:
+            self.assertEqual(ids[menu], parents[code])
+        routes = dict(re.findall(r"INSERT INTO api_resources VALUES\((\d+),1,'GET','([^']+)'", sql))
+        grants = re.findall(r"INSERT INTO permission_apis VALUES\((\d+),(\d+)\)", sql)
+        self.assertCountEqual(['/api/users', '/api/departments/tree'],
+                              [routes[api] for permission, api in grants if permission == ids['rbac.workspace']])
 
     def test_tc_r32_bootstrap_reuses_receipt_generated_before_tree_configuration(self):
         """旧回执匹配时跳过两库写入，避免既有目录和授权被重置。"""

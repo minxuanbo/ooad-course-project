@@ -61,7 +61,8 @@ test('TC-R08 保留候选读取权限但撤去角色写入后，候选只读可�
   await login(admin)
   const { ids: permissions } = await api(admin, managerPermissionsPath)
   const permissionTree = await api(admin, '/permissions/tree')
-  const assignment = permissionTree.find((item) => item.code === 'rbac.users.roles.write')
+  const personnel = permissionTree.find(item => item.code === 'rbac.workspace')
+  const assignment = personnel?.children.find(item => item.code === 'rbac.users.roles.write')
   expect(assignment).toBeDefined()
   expect(permissions).toContain(assignment.id)
   const role = await api(admin, '/roles', 'POST', {

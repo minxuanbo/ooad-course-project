@@ -102,6 +102,29 @@ class FixtureProtection:
         return statements + ['COMMIT;']
 
 
+def fixture_menu_catalog(source):
+    """读取与正式初始化相同的菜单名和页面读取路由，使用独立的演示编号段。"""
+    menus = re.findall(r'menus\.put\("([^"]+)", "([^"]+)"\)', source)
+    menu_ids = {code: index for index, (code, _) in enumerate(menus, 201)}
+    mapping = source.split('menuRoutes() {', 1)[1].split(');', 1)[0]
+    routes = {}
+    for code, body in re.findall(r'"(rbac[^"]+)",\s*List\.of\((.*?)\)\)', mapping, re.S):
+        routes[code] = re.findall(r'route\("GET", "([^"]+)"', body)
+    if (len(menu_ids) != 7 or routes.keys() != menu_ids.keys() or not all(routes.values())
+            or sum(map(len, routes.values())) != 10):
+        raise ValueError('RBAC 演示菜单与正式目录不匹配')
+    return dict(menus), menu_ids, routes
+
+
+def fixture_parent(code):
+    """沿用 RbacCatalog.parentCode 的业务分组，部门树用于人员筛选。"""
+    if code == 'rbac.departments.tree.read' or code.startswith('rbac.users.'):
+        return 'rbac.workspace'
+    if code.startswith(('rbac.apis.', 'rbac.resources.')):
+        return 'rbac.resources.menu'
+    return '.'.join(code.split('.')[:2]) + '.menu'
+
+
 def fixture_sql(seed=None):
     """生成固定ID虚构夹具，主键冲突使误用非空库失败，不清理已有数据。"""
     standalone = seed is None
@@ -126,9 +149,17 @@ def fixture_sql(seed=None):
         seed.role(3, 'project-manager', '项目经理', 2, 'SYSTEM_BUILTIN'),
         seed.role(4, 'employee', '普通员工', 1, 'SYSTEM_BUILTIN'),
     ]
+    menus, menu_ids, menu_routes = fixture_menu_catalog(source)
+    for code, ident in menu_ids.items():
+        statements.append(f"INSERT INTO permissions VALUES({ident},1,NULL,'{code}','{menus[code]}','MENU',1);")
+        statements.append(seed.link_permissions((1, ident)))
     api_id = 0
-    for permission_id,(code,definition) in enumerate(entries,1):
-        statements += [f"INSERT INTO permissions VALUES({permission_id},1,NULL,'{code}','{names[code]}','BUTTON',1);", seed.link_permissions((1, permission_id))]
+    reads = {}
+    for permission_id, (code, definition) in enumerate(entries, 1):
+        parent = 'NULL' if code == login_code else menu_ids[fixture_parent(code)]
+        kind = 'MENU' if code == login_code else 'BUTTON'
+        statements.append(f"INSERT INTO permissions VALUES({permission_id},1,{parent},'{code}','{names[code]}','{kind}',1);")
+        statements.append(seed.link_permissions((1, permission_id)))
         personnel_code = code.startswith(('rbac.users.', 'rbac.departments.', 'rbac.overview.'))
         personnel_read = code in {'rbac.login', 'rbac.roles.read', 'rbac.roles.permissions.read'}
         if code == 'rbac.users.permissions.read':
@@ -139,8 +170,13 @@ def fixture_sql(seed=None):
         definition = definition.replace('LOGIN_ROUTE', 'route("POST", "/api/auth/login")')
         for method,path in re.findall(r'route\("([^"]+)", "([^"]+)"\)',definition):
             api_id += 1
+            if method == 'GET':
+                reads[path] = api_id
             statements += [f"INSERT INTO api_resources VALUES({api_id},1,'{method}','{path}',1);",f"INSERT INTO permission_apis VALUES({permission_id},{api_id});"]
     assert len(entries) == 43 and api_id == 43
+    for code, paths in menu_routes.items():
+        for path in paths:
+            statements.append(f"INSERT INTO permission_apis VALUES({menu_ids[code]},{reads[path]});")
     password = os.environ['UI_FIXTURE_PASSWORD'].encode('utf-8')
     if not 1 <= len(password) <= 72:
         raise ValueError('验收口令须为1至72字节')

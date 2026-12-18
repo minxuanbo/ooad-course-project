@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 
-from initialize_course_integration import operation_catalog_sql
+from initialize_course_integration import operation_catalog_sql, permission_parents
 from personnel_protection import PersonnelProtection
 from ui_acceptance_fixture import FixtureProtection, FixtureUser, fixture_sql
 
@@ -40,16 +40,19 @@ def rbac_sql(*, r25=False, protection=None):
     all_codes = codes + sorted(routes)
     ids = {code: 1000 + index for index, code in enumerate(all_codes)}
     titles = json.loads((ROOT / 'integrations/course/catalog.json').read_text(encoding='utf-8'))['names']
-    operator = set(all_codes) - {'LOGIN'}
+    configuration = json.loads((ROOT / 'integrations/course/initialization.json').read_text(encoding='utf-8'))
+    parents = permission_parents(configuration, all_codes, routes)
+    login = configuration['admissionPermission']
+    menus = set(configuration['menuCodes']) | {login}
     for code in all_codes:
         ident = ids[code]
-        enabled = 1
-        kind = 'API' if code in routes else 'MENU' if code in {'MCO', 'MTR', 'MTE', 'MLG'} else 'BUTTON'
-        statements.append(f"INSERT INTO permissions VALUES({ident},2,NULL,'{code}','{titles.get(code, '课程权限 ' + code)}','{kind}',{enabled});")
+        parent = ids[parents[code]] if code in parents else 'NULL'
+        kind = 'API' if code in routes else 'MENU' if code in menus else 'BUTTON'
+        statements.append(f"INSERT INTO permissions VALUES({ident},2,{parent},'{code}','{titles[code]}','{kind}',1);")
         statements.append(seed.link_permissions((1, ident)))
-        if code == 'LOGIN':
+        if code == login:
             statements.append(seed.link_permissions((50, ident), (52, ident)))
-        if code in operator:
+        else:
             statements.append(seed.link_permissions((51, ident)))
     next_api = 1000
     api_ids = {}
@@ -65,8 +68,8 @@ def rbac_sql(*, r25=False, protection=None):
     if r25:
         system = 'course-project-management'
         operations = json.loads((ROOT / 'integrations/course/operations.json').read_text(encoding='utf-8'))
-        statements.extend(operation_catalog_sql('2', system, operations['operations'], 'LOGIN'))
-        login_id = ids['LOGIN']
+        statements.extend(operation_catalog_sql('2', system, operations['operations'], login))
+        login_id = ids[login]
         inherited_user = seed.users[18]
         statements.extend([
             seed.role(53, 'course-login-only', '课程通用登录资格', None, 'GLOBAL_CUSTOM'),

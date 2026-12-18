@@ -106,6 +106,30 @@ Java离线任务使用tasks.mysql直达唯一MySQL任务，避免万人BCrypt计
 
 有效身份应为190名本部员工+admin共191名教师、9810名学生、同一admin兼1名课程管理员。老师dump另有1教师和1学生演示记录，保留但不自动授RBAC角色；因此物理表行为192教师、9811学生，不能用物理人数冒充有效授权人数。相同回执重跑保留后续维护；课程绑定先成功但RBAC提交中断时可安全重试，两个数据库不伪装成分布式原子事务。
 
+**首次开放前核对权限目录**
+
+正式环境只使用本节的 `base-apply` 和 `course-apply` 初始化授权。禁止导入 `scripts/ui_acceptance_fixture.py` 或 `scripts/course_integration_fixture.py` 生成的虚构演示数据。两次初始化完成后，在 RBAC 库执行以下只读查询，按编码检查实际授权，不能只看前端能否展开。
+
+```sql
+SELECT s.code AS app, p.code, p.type, p.enabled+0 AS enabled, p.parent_id,
+       (SELECT COUNT(*) FROM permissions c WHERE c.parent_id=p.id) AS children,
+       EXISTS (SELECT 1 FROM role_permissions rp JOIN roles r ON r.id=rp.role_id
+               WHERE rp.permission_id=p.id AND r.code='system-admin' AND r.enabled=1) AS admin_grant,
+       (SELECT GROUP_CONCAT(CONCAT(a.http_method,' ',a.path_template) ORDER BY a.path_template)
+        FROM permission_apis pa JOIN api_resources a ON a.id=pa.api_id
+        WHERE pa.permission_id=p.id AND a.enabled=1 AND a.system_id=p.system_id) AS routes
+FROM permissions p JOIN systems s ON s.id=p.system_id
+WHERE s.code IN ('rbac','course-project-management')
+  AND (p.parent_id IS NULL OR p.type='MENU')
+ORDER BY s.code,p.code;
+```
+
+- 两个应用的登录资格 `rbac.login` 和 `LOGIN` 与各自业务菜单同级，均启用，`parent_id` 为空且 `children=0`。
+- RBAC 的七个一级业务菜单均启用，系统管理员直接持有全部七项（`admin_grant=1`）。按 [RbacCatalog.menuRoutes](../backend/src/main/java/com/municipal/rbaccore/service/port/security/RbacCatalog.java) 核对十条 GET 映射。人员管理 `rbac.workspace` 只含 `GET /api/users` 和 `GET /api/departments/tree`。新增员工、查看员工有效权限等仍须单独授权。
+- 课程的 `MCO`、`MTR`、`MTE`、`MLG` 分别有 11、8、9、1 个直接子项，`IDR`、`IDU` 为独立根节点。课程角色按[课程接入配置](../integrations/course/initialization.json)核对，不套用 RBAC 系统管理员的判据。
+
+结果不符时先暂停开放，核对初始化版本、回执和授权。复用旧库时先备份，另行比对已有菜单、接口映射、角色授权及签名。已有回执会保留原目录，重放首次初始化无法修复缺项。不要直接改写角色关联表绕过签名维护。
+
 仅在全新环境首发且获发布授权时，确认预览和apply结果后，在C设置APP_REPLICAS=1重新stack deploy。数据库首次脚本只对全新卷执行，不把此流程作为旧库升级工具。
 
 Docker20以restart-condition=none的普通Swarm服务承载一次性任务，完成后仍显示0/1；须查看任务Complete/Failed与退出码区分结果。验收后先归档服务Spec、任务详情和日志并核验，再按明确名称删除终态临时服务，保留正式服务、卷、Secrets及初始化结果。已完成清理的原服务列表和归档位置统一见[清理证据](../docs/history/verification/release-evidence.md#beijing-time-and-service-cleanup)，不将终态0/1当作正式服务故障。
