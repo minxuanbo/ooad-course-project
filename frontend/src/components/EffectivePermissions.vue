@@ -13,13 +13,16 @@ const loading = ref(true)
 const error = ref('')
 const denied = ref(false)
 const details = ref<ApiData<'/me/permissions', 'GET'> | null>(null)
+
+/** 同一来源由已授角色和实际提供权限的角色共同确定。 */
+const sourceKey = (source: Permission['sources'][number]) =>
+  `${source.assignedRoleId ?? source.roleId}-${source.roleId}`
+
 /** 合并当前能提供同一菜单入口的授权，独立辅助接口保留自己的来源。 */
 function menuItems(items: Permission[], systemCode: string) {
   if (systemCode !== 'rbac') return items
   const result = new Map<string, Permission>()
   const supportingReads: { item: Permission; menuCode: string }[] = []
-  const sourceKey = (source: Permission['sources'][number]) =>
-    `${source.assignedRoleId ?? source.roleId}-${source.roleId}`
 
   for (const item of items) {
     const menu = item.login ? undefined : rbacMenuForPermission(item.code)
@@ -151,7 +154,7 @@ onUnmounted(() => generation.cancel())
                   <span class="source-label">来源</span>
                   <span
                     v-for="source in item.sources"
-                    :key="`${source.assignedRoleId ?? source.roleId}-${source.roleId}`"
+                    :key="sourceKey(source)"
                     class="badge"
                     :class="source.roleEnabled ? 'blue' : 'red'"
                   >

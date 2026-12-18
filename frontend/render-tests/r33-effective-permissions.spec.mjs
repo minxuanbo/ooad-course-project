@@ -204,18 +204,25 @@ test('TC-R33 未登录时直达我的权限回到登录页', async ({ page }) =>
 
 /** 每条来源只占一个标签，直接配置与继承可以同时提供同一项权限。 */
 test('TC-R33-A 本人页和人员弹窗按来源显示完整角色标签，窄屏可查看权限编码', async ({ page }) => {
+  const supervisor = {
+    roleId: 3, roleCode: 'supervisor', roleName: '业务主管', roleEnabled: true,
+    assignedRoleId: 3, assignedRoleName: '业务主管', inherited: false,
+  }
   const permission = {
     id: 110, code: 'rbac.departments.menu', name: '部门管理菜单',
-    systemId: 1, systemCode: 'rbac', type: 'MENU', login: false,
+    systemId: 1, systemCode: 'rbac', systemName: '权限管理系统', systemEnabled: true,
+    parentId: null, type: 'MENU', login: false,
     sources: [
-      { assignedRoleId: 1, assignedRoleName: '系统管理员', roleId: 1, roleName: '系统管理员',
+      { assignedRoleId: 1, assignedRoleName: '系统管理员', roleId: 1, roleCode: 'admin', roleName: '系统管理员',
         inherited: false, roleEnabled: true },
-      { assignedRoleId: 3, assignedRoleName: '业务主管', roleId: 2, roleName: '组织查询员',
+      { assignedRoleId: supervisor.roleId, assignedRoleName: supervisor.roleName,
+        roleId: 2, roleCode: 'org-reader', roleName: '组织查询员',
         inherited: true, roleEnabled: true },
     ],
   }
   const state = await fixture(page, [...BASE_GRANTS, 'GET /api/users/{id}/permissions'], {
     selfPermissionItems: [permission], targetPermissionItems: [permission],
+    selfExtraRoles: [supervisor], targetExtraRoles: [supervisor],
   })
   await page.getByRole('link', { name: '我的权限', exact: true }).click()
   const details = page.getByRole('region', { name: '权限详情', exact: true })
