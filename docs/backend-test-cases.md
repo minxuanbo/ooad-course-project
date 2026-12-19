@@ -1135,6 +1135,23 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ## 验证记录
 
+**2026-12-19 · RBAC 后端四策略合并覆盖率**
+
+测试源码与实现对应 [091df8b](https://github.com/minxuanbo/ooad-course-project/commit/091df8ba6f20f5ed71077c3ddc2d247abbcdecfd)。使用 JDK 21、真实 CloneFactory 0.0.2、测试堆 1 GiB、本机隔离 MySQL、MongoDB 副本集和 Redis，按策略在全新目录中串行运行 Maven 全量测试。每套发现相同的 668 项。
+
+| 实现 | 通过 | 失败 | 错误 | 条件跳过 |
+| --- | ---: | ---: | ---: | ---: |
+| Structured | 661 | 0 | 0 | 7 |
+| DDD | 661 | 0 | 0 | 7 |
+| Functional | 661 | 0 | 0 | 7 |
+| FullPower | 668 | 0 | 0 | 0 |
+
+合计通过 2,651 次。21 次条件跳过均为 R45 的 7 项 FullPower 专用 HTTP 测试，均在 FullPower 实际执行通过。每套重复执行的场景按次数统计。
+
+四份生产及测试源码、POM 与 757 份生产字节码分别核对 SHA-256 一致。使用 JaCoCo 0.8.14 合并四份原始执行数据，覆盖 71,142 条指令、5,824 个分支、13,516 行、6,100 个圈复杂度计数、3,172 个方法和 625 个可测类。六项遗漏均为 0，原 POM 的 `coverage-check` 通过。详见[跨策略复现](../backend/README.md#7-jacoco-跨策略复现)。
+
+本记录只覆盖上述提交的 RBAC 后端。未把前端、老师课程工程或线上部署计入本次覆盖率，也未用历史执行数据补算。
+
 **2026-12-18 需求与测试命名整理**
 
 基于 `5734a49` 更新测试方法名和路径常量，未修改业务实现。在 JDK 21、独立 MySQL、Redis、MongoDB 环境运行 Maven 全量测试。Structured、DDD、Functional 各 550 项，分别通过 544 项，跳过 FullPower 专用的 R45 六项。FullPower 首次用 384 MiB 测试堆运行至 R45 时内存不足，单独改用 1024 MiB 测试堆重跑，全套 550 项通过。最终各套失败和错误均为零。本次未生成覆盖率，不重计此前浏览器或线上成绩。
