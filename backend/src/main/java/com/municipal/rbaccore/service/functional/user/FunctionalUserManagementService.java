@@ -389,7 +389,7 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
   private boolean canChange(
       RoleEntity role, RoleAssignments.Delegation delegation, Set<Long> ownIds, Set<String> systems) {
     Integer level = role.getManagementLevel();
-    RoleAccess.Scope scope = level == null && role.isCustom() && !delegation.administrator()
+    RoleAccess.Scope scope = role.isCustom() && !delegation.administrator()
         ? FunctionalEffectivePermissionService.roleScope(role, delegation.department()) : null;
     return RoleAssignments.permitsDelegation(delegation, level, role.isCustom(), scope)
         && withinPermissionSubset(role, ownIds, systems);

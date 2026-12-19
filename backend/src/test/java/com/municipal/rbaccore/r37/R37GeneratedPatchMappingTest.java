@@ -1,5 +1,7 @@
 package com.municipal.rbaccore.r37;
 
+import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
+import com.municipal.rbaccore.service.port.resource.UpdateSystemCommand;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -32,5 +34,24 @@ class R37GeneratedPatchMappingTest {
     assertEquals("stable", department.getCode());
     assertEquals("原名称", department.getName());
     assertEquals(com.municipal.rbaccore.service.port.department.DepartmentType.DEPARTMENT, department.getType());
+  }
+
+  /** 应用补丁允许只改名称，显式停用及待接入值都要保留。 */
+  @Test
+  @DisplayName("TC-R37 应用补丁保留缺省字段且传递显式停用")
+  void R37_applicationPatchPreservesMissingFields() {
+    ApplicationSystemEntity system = new ApplicationSystemEntity("external", "原名");
+    UpdateSystemCommand patch = new UpdateSystemCommand();
+    patch.setName("新名");
+    CloneFactory.copyNotNull(system, patch);
+    assertTrue(system.isEnabled());
+    assertEquals(ConnectionStatus.CONNECTED, system.getConnectionStatus());
+    patch.setName(null);
+    patch.setEnabled(false);
+    patch.setConnectionStatus(ConnectionStatus.PENDING);
+    CloneFactory.copyNotNull(system, patch);
+    assertEquals("新名", system.getName());
+    assertFalse(system.isEnabled());
+    assertEquals(ConnectionStatus.PENDING, system.getConnectionStatus());
   }
 }

@@ -31,6 +31,47 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
+  /** 同名读取项只有在父菜单有效、按钮类型正确且 API 全部属于菜单时才能随菜单授权。 */
+  @Test
+  @DisplayName("TC-R32 父菜单停用、非按钮、空映射和非 GET 映射均不属于默认读取")
+  void R32_rejectsInconsistentMenuReadMetadata() throws Exception {
+    String admin = token("admin", ADMIN_PASSWORD);
+    long menu = permissionId(PERSONNEL_MENU);
+    long read = permissionId("rbac.users.read");
+    List<Long> apis = jdbc.queryForList(
+        "SELECT api_id FROM permission_apis WHERE permission_id=?", Long.class, read);
+    assertFalse(apis.isEmpty());
+    try {
+      jdbc.update("UPDATE permissions SET enabled=0 WHERE id=?", menu);
+      assertSeparate(admin, read);
+      jdbc.update("UPDATE permissions SET enabled=1 WHERE id=?", menu);
+      jdbc.update("UPDATE permissions SET type='API' WHERE id=?", read);
+      assertSeparate(admin, read);
+      jdbc.update("UPDATE permissions SET type='BUTTON' WHERE id=?", read);
+      jdbc.update("DELETE FROM permission_apis WHERE permission_id=?", read);
+      assertSeparate(admin, read);
+      jdbc.update("INSERT INTO permission_apis(permission_id,api_id) "
+          + "SELECT ?,id FROM api_resources WHERE http_method='POST' AND system_id="
+          + "(SELECT system_id FROM permissions WHERE id=?) LIMIT 1", read, read);
+      assertSeparate(admin, read);
+    } finally {
+      jdbc.update("UPDATE permissions SET enabled=1 WHERE id=?", menu);
+      jdbc.update("UPDATE permissions SET type='BUTTON' WHERE id=?", read);
+      jdbc.update("DELETE FROM permission_apis WHERE permission_id=?", read);
+      for (Long api : apis) {
+        jdbc.update("INSERT INTO permission_apis(permission_id,api_id) VALUES(?,?)", read, api);
+      }
+    }
+  }
+
+  /** 按实际子项标识检查明确的布尔值，缺失字段不能算通过。 */
+  private void assertSeparate(String admin, long id) throws Exception {
+    JsonNode item = success(request("GET", PERMISSION_TREE, admin, null)).valueStream()
+        .filter(node -> PERSONNEL_MENU.equals(node.path("code").asText()))
+        .flatMap(node -> node.path("children").valueStream())
+        .filter(node -> node.path("id").asLong() == id).findFirst().orElseThrow();
+    assertEquals("false", item.path("includedInMenu").asText());
+  }
   private static final String ROLE_PERMISSIONS = "/api/roles/%d/permissions";
   private static final String PERMISSION_APIS = PERMISSION_ITEM + "%d/apis";
   private static final String LOG_DETAIL = LOGS + "/%s";

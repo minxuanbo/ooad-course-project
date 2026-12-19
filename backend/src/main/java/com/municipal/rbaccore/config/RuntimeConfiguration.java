@@ -92,9 +92,9 @@ public class RuntimeConfiguration {
       throw new ImportException("IMPORT_DATABASE_UNSAFE", "审计测试 MongoDB 配置无效");
     }
     if (!database.equals(expected)
+        || connection.getHosts().size() != 1
         || !Boolean.TRUE.equals(connection.isDirectConnection())
         || !"rbac-audit".equals(connection.getRequiredReplicaSetName())
-        || connection.getHosts().size() != 1
         || !connection.getHosts().getFirst().matches("(?:127\\.0\\.0\\.1|localhost):[0-9]{1,5}")) {
       throw new ImportException("IMPORT_DATABASE_UNSAFE", "审计测试只允许使用匹配的本机 MongoDB 专库");
     }

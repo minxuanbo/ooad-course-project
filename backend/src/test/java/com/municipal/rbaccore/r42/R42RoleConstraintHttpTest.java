@@ -502,4 +502,64 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
   private void grant(String admin, long role, List<Long> ids) throws Exception {
     success(request("PUT", selected(role), admin, Map.of("ids", ids)), 200);
   }
+
+  /** 分别核对 DTO 唯一性和三类处理器的参数约束，拒绝后不能留下规则。 */
+  @Test
+  @DisplayName("TC-R42 规则必须具备本类型参数，且不可混用其他类型的参数")
+  void R42_rejectsMixedConstraintParameters() throws Exception {
+    String admin = token("t09-admin");
+    long first = create(admin, "r42-param-a", "规则甲");
+    long second = create(admin, "r42-param-b", "规则乙");
+    long third = create(admin, "r42-param-c", "规则丙");
+    List<Long> pair = List.of(first, second);
+    List<Long> other = List.of(third);
+    for (Map<String, Object> invalid : List.of(
+        definition("USER_ROLE", "CARDINALITY", pair, List.of(), null, null),
+        definition("USER_ROLE", "CARDINALITY", pair, List.of(), null, 3),
+        definition("USER_ROLE", "CARDINALITY", pair, other, null, 1),
+        definition("USER_ROLE", "MUTEX", List.of(first), List.of(), null, null),
+        definition("USER_ROLE", "MUTEX", pair, other, null, null),
+        definition("USER_ROLE", "MUTEX", pair, List.of(), 0, null),
+        definition("USER_ROLE", "MUTEX", pair, List.of(), null, 1),
+        definition("USER_ROLE", "COREQUISITE", pair, List.of(), null, null),
+        definition("USER_ROLE", "COREQUISITE", pair, List.of(first), null, null),
+        definition("USER_ROLE", "COREQUISITE", pair, other, 1, null))) {
+      assertError(request("POST", CONSTRAINTS, admin, invalid), 400, "INVALID_ARGUMENT");
+    }
+    Map<String, Object> body = definition("USER_ROLE", "CARDINALITY", pair, List.of(), null, 1);
+    body.remove("memberIds");
+    assertError(request("POST", CONSTRAINTS, admin, body), 400, "INVALID_ARGUMENT");
+    assertEquals(0, count(admin));
+    body.put("memberIds", pair);
+    body.remove("requiredIds");
+    account("r42-no-min", childId, List.of());
+    assignments(admin, user("r42-no-min"), List.of(first));
+    success(request("POST", CONSTRAINTS, admin, body), 201);
+    rejectedAssignments(admin, user("r42-no-min"), pair);
+  }
+
+  /** 共同祖先只能计入一次，根部门内有路由授权的非管理员仍无权维护。 */
+  @Test
+  @DisplayName("TC-R42 菱形继承按唯一成员计数，维护约束另查五级资格")
+  void R42_countsSharedAncestorOnce() throws Exception {
+    String admin = token("t09-admin");
+    long root = create(admin, "rule-root", "共同父角色");
+    long left = create(admin, "rule-left", "左父角色");
+    long right = create(admin, "rule-right", "右父角色");
+    long leaf = create(admin, "rule-leaf", "直接角色");
+    for (long parent : List.of(left, right)) {
+      success(request("PUT", role(parent) + "/parents", admin, Map.of("ids", List.of(root))), 200);
+    }
+    success(request("PUT", role(leaf) + "/parents", admin, Map.of("ids", List.of(left, right))), 200);
+    account("diamond", childId, List.of());
+    assignments(admin, user("diamond"), List.of(leaf));
+    long outsider = create(admin, "rule-other", "另一角色");
+    long reader = account("root-reader", rootId, List.of(permissionIds.get("rbac.roles.constraints.create")));
+    jdbc.update("UPDATE roles SET management_level=3 WHERE id=?", reader);
+    List<Long> members = List.of(root, outsider);
+    assertError(submit(token("root-reader"), "USER_ROLE", "CARDINALITY", members, List.of(), null, 1),
+        403, "MANAGEMENT_SCOPE_DENIED");
+    rule(admin, "USER_ROLE", "CARDINALITY", members, List.of(), null, 1);
+    rejectedAssignments(admin, user("diamond"), List.of(leaf, outsider));
+  }
 }
