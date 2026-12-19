@@ -12,12 +12,14 @@ import org.junit.jupiter.api.Test;
 
 /** 人员维护根据全局或局部范围控制目标存在性提示。 */
 class R11PersonnelTargetVisibilityTest extends PersonnelWriteFixture {
+  private static final String STATUS = "/api/users/{id}/status";
+
   /** 全局与局部操作员收到不同响应，局部身份不能试探人员是否存在。 */
   @Test
   @DisplayName("TC-R11 四策略停用不存在的人员只对全局范围返回未找到")
   void R11_onlyGlobalManagementSeesMissingEmployee() {
     when(requests.operation())
-        .thenReturn(new RequestContext.Operation("PATCH", "/api/users/{id}/status"));
+        .thenReturn(new RequestContext.Operation("PATCH", STATUS));
     List<UserManagementUseCase> services = personnelServices();
     for (UserManagementUseCase service : services) {
       assertCode("RESOURCE_NOT_FOUND", () -> service.disable(HEADER, 99L));

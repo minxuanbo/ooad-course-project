@@ -11,12 +11,14 @@ import org.junit.jupiter.api.Test;
 
 /** 调动时按最新归属事实排除已删除的目的部门。 */
 class R09FullPowerPersonnelTransferBoundaryTest extends PersonnelWriteFixture {
+  private static final String TRANSFER = "/api/users/{id}/department";
+
   /** 部门变为删除状态后不能把人员移入，归属和角色保持不变。 */
   @Test
   @DisplayName("TC-R09 FullPower 调动拒绝锁内发现的部门墓碑")
   void R09_transferRejectsRetiredDestination() {
     when(requests.operation())
-        .thenReturn(new RequestContext.Operation("PUT", "/api/users/{id}/department"));
+        .thenReturn(new RequestContext.Operation("PUT", TRANSFER));
     retireTarget();
     TransferUserCommand move = new TransferUserCommand();
     move.setDepartmentId(2L);

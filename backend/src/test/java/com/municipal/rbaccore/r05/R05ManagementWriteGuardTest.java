@@ -70,6 +70,18 @@ class R05ManagementWriteGuardTest {
     order.verify(scope).isGlobal(actor);
     order.verify(change).get();
     order.verify(guard).retainOne();
+
+    // 同一有效身份在下一次写入取锁后已失权，不能复用上一次的允许决定。
+    when(permissions.allows(7L, operation.method(), PATH)).thenReturn(false);
+    BusinessException denied =
+        assertThrows(BusinessException.class, () -> access.write(HEADER, change));
+    assertThat(denied.getStatus()).isEqualTo(403);
+    assertThat(denied.getCode()).isEqualTo("PERMISSION_DENIED");
+    order.verify(guard).lock();
+    order.verify(auth).require(HEADER);
+    order.verify(context).operation();
+    order.verify(permissions).allows(7L, "PATCH", PATH);
+    order.verifyNoMoreInteractions();
   }
 
   /** 结构化无参入口同样需要在变更后执行完整维护能力检查。 */
@@ -98,6 +110,18 @@ class R05ManagementWriteGuardTest {
     order.verify(scope).isGlobal(actor);
     order.verify(change).get();
     order.verify(guard).retainOne();
+
+    // 同一有效身份在下一次写入取锁后已失权，不能复用上一次的允许决定。
+    when(permissions.allows(7L, operation.method(), PATH)).thenReturn(false);
+    BusinessException denied =
+        assertThrows(BusinessException.class, () -> access.write(HEADER, change));
+    assertThat(denied.getStatus()).isEqualTo(403);
+    assertThat(denied.getCode()).isEqualTo("PERMISSION_DENIED");
+    order.verify(guard).lock();
+    order.verify(auth).require(HEADER);
+    order.verify(context).operation();
+    order.verify(permissions).allows(7L, "PATCH", PATH);
+    order.verifyNoMoreInteractions();
   }
 
   /** 将业务变更作为顺序校验的明确边界，保留其返回值。 */

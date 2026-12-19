@@ -20,12 +20,14 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /** 已有角色能否撤回，取决于管理范围、明确委派与完整父链权限。 */
 class R15PersonnelDelegationBoundaryTest extends FunctionalOrganizationFixture {
+  private static final String USER_ROLES = "/api/users/{id}/roles";
+
   /** 同一人有基础管理级别也不得给自己改角色，缺实际请求时提前拒绝。 */
   @Test
   @DisplayName("TC-R15 函数式人员候选和整组替换都保护非管理员本人")
   void R15_protectSelfAndRejectMissingOperation() {
     when(requests.operation())
-        .thenReturn(new RequestContext.Operation("PUT", "/api/users/{id}/roles"));
+        .thenReturn(new RequestContext.Operation("PUT", USER_ROLES));
     base.setManagementLevel(3);
     assertCode(
         "MANAGEMENT_SCOPE_DENIED",

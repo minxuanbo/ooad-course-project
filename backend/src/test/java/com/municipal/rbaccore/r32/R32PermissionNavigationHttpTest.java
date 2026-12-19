@@ -31,6 +31,14 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
+  private static final String ROLE_PERMISSIONS = "/api/roles/%d/permissions";
+  private static final String PERMISSION_APIS = PERMISSION_ITEM + "%d/apis";
+  private static final String LOG_DETAIL = LOGS + "/%s";
+  private static final String LOGIN_CODE = "rbac.login";
+  private static final String PERSONNEL_MENU = "rbac.workspace";
+  private static final String DEPARTMENTS = "/api/departments";
+  private static final String PERMISSION_TREE = "/api/permissions/tree";
+
   /** 同名读取项只有在父菜单有效、按钮类型正确且 API 全部属于菜单时才能随菜单授权。 */
   @Test
   @DisplayName("TC-R32 父菜单停用、非按钮、空映射和非 GET 映射均不属于默认读取")
@@ -72,13 +80,6 @@ class R32PermissionNavigationHttpTest extends ManagementHttpFixture {
         .filter(node -> node.path("id").asLong() == id).findFirst().orElseThrow();
     assertEquals("false", item.path("includedInMenu").asText());
   }
-  private static final String ROLE_PERMISSIONS = "/api/roles/%d/permissions";
-  private static final String PERMISSION_APIS = PERMISSION_ITEM + "%d/apis";
-  private static final String LOG_DETAIL = LOGS + "/%s";
-  private static final String LOGIN_CODE = "rbac.login";
-  private static final String PERSONNEL_MENU = "rbac.workspace";
-  private static final String DEPARTMENTS = "/api/departments";
-  private static final String PERMISSION_TREE = "/api/permissions/tree";
 
   /** 首次目录的登录资格与六个页面菜单保持同级。 */
   @Test

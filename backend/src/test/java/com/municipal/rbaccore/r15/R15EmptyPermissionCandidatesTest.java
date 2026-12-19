@@ -39,11 +39,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("core-user-test")
 @Import(PersonnelManagementHttpFixture.LockFixtures.class)
 class R15EmptyPermissionCandidatesTest extends PersonnelManagementHttpFixture {
-  @Autowired private RoleJpaRepository roleRows;
-  @Autowired private UserJpaRepository userRows;
-  @Autowired private PermissionJpaRepository permissionRows;
-  @Autowired private ImportSourceJpaRepository sources;
-  @Autowired private ApiResourceJpaRepository apiRows;
+  @Autowired
+  private RoleJpaRepository roleRows;
+  @Autowired
+  private UserJpaRepository userRows;
+  @Autowired
+  private PermissionJpaRepository permissionRows;
+  @Autowired
+  private ImportSourceJpaRepository sources;
+  @Autowired
+  private ApiResourceJpaRepository apiRows;
 
   /** 直接测试准入后的候选查询，空权限不匹配任何携带有效权限的角色。 */
   @Test

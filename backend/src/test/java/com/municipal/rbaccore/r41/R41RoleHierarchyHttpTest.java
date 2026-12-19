@@ -32,6 +32,14 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-role-test")
 @Import(RoleManagementHttpFixture.LockFixtures.class)
 class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
+  private static final String USER_LIST = "/api/users";
+  private static final String CURRENT_ACCOUNT = "/api/me";
+  private static final String CURRENT_PERMISSIONS = "/api/me/permissions";
+  private static final String DEPARTMENT_BY_ID = "/api/departments/%s";
+  private static final String USER_PERMISSIONS = "/api/users/%s/permissions";
+  private static final String USER_ROLES = "/api/users/%s/roles";
+  private static final String CANDIDATE_ROLES = "/api/users/%s/assignable-roles?q=scoped-candidate";
+
   /** 全局范围和当前操作授权都不能替代写继承边的五级资格。 */
   @Test
   @DisplayName("TC-R41 总部普通管理者不可写继承，缺少读取权不可查父角色")
@@ -47,14 +55,6 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
         404, "RESOURCE_NOT_FOUND");
     assertError(request("PUT", parents(reader), admin, Map.of()), 400, "INVALID_ARGUMENT");
   }
-
-  private static final String USER_LIST = "/api/users";
-  private static final String CURRENT_ACCOUNT = "/api/me";
-  private static final String CURRENT_PERMISSIONS = "/api/me/permissions";
-  private static final String DEPARTMENT_BY_ID = "/api/departments/%s";
-  private static final String USER_PERMISSIONS = "/api/users/%s/permissions";
-  private static final String USER_ROLES = "/api/users/%s/roles";
-  private static final String CANDIDATE_ROLES = "/api/users/%s/assignable-roles?q=scoped-candidate";
 
   /** 空角色不隐含任何父关系，现有系统可用新接口读回空集合。 */
   @Test

@@ -5,6 +5,9 @@ import static org.mockito.Mockito.*;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.Signature;
@@ -21,11 +24,15 @@ class R45LayerLoggingTest {
   void R45_terminalSignals() throws Exception {
     Logger log = (Logger) LoggerFactory.getLogger(LayerLoggingAspect.class);
     Level before = log.getLevel();
+    ListAppender<ILoggingEvent> events = new ListAppender<>();
+    events.start();
+    log.addAppender(events);
     try {
       log.setLevel(Level.DEBUG);
       AtomicBoolean cancelled = new AtomicBoolean();
       Mono<String> pending = Mono.<String>never().doOnCancel(() -> cancelled.set(true));
       Mono<String> observed = LayerLoggingAspect.observe("等待", pending);
+      assertTrue(events.list.isEmpty());
       assertFalse(cancelled.get());
       observed.subscribe().dispose();
       assertTrue(cancelled.get());
@@ -35,8 +42,19 @@ class R45LayerLoggingTest {
           error,
           assertThrows(
               IllegalStateException.class,
-              () -> LayerLoggingAspect.observe("失败", Mono.error(error)).block()));
+              () -> LayerLoggingAspect.observe("查询", Mono.error(error)).block()));
+      List<String> messages = events.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+      assertEquals(6, messages.size());
+      assertEquals("开始 等待", messages.get(0));
+      assertTrue(messages.get(1).startsWith("取消 等待 耗时"));
+      assertEquals("开始 读取", messages.get(2));
+      assertTrue(messages.get(3).startsWith("完成 读取 耗时"));
+      assertEquals("开始 查询", messages.get(4));
+      assertTrue(messages.get(5).startsWith("失败 查询 耗时"));
+      assertTrue(messages.get(5).endsWith("异常类型IllegalStateException"));
     } finally {
+      log.detachAppender(events);
+      events.stop();
       log.setLevel(before);
     }
   }

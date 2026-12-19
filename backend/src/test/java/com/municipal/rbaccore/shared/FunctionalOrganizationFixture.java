@@ -17,6 +17,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /** 函数式服务的根部门、直属节点和人员事实，范围与级别由真实策略计算。 */
 public abstract class FunctionalOrganizationFixture extends StructuredOrganizationFixture {
+  private static final String DEPARTMENT = "/api/departments/{id}";
+
   protected final DepartmentEntity root = department(1L, null, DepartmentType.HEADQUARTERS);
   protected final DepartmentEntity child = department(2L, root, DepartmentType.DEPARTMENT);
   protected final CurrentIdentity actor = new CurrentIdentity(1L, "operator", 1L);
@@ -66,7 +68,7 @@ public abstract class FunctionalOrganizationFixture extends StructuredOrganizati
     when(users.findById(2L)).thenReturn(Optional.of(target));
     when(auth.require(HEADER)).thenReturn(actor);
     when(requests.operation())
-        .thenReturn(new RequestContext.Operation("PATCH", "/api/departments/{id}"));
+        .thenReturn(new RequestContext.Operation("PATCH", DEPARTMENT));
     when(permissions.allows(any(), any(), any())).thenReturn(true);
     when(permissions.routes(1L)).thenReturn(Set.of(CREATE, EDIT, DELETE));
     when(sources.findByKindAndSourceKey(ImportSourceEntity.Kind.ORGANIZATION, "总公司"))
