@@ -8,6 +8,7 @@ import com.municipal.rbaccore.api.shared.ApiLimits;
 import com.municipal.rbaccore.api.user.dto.UserAssignableQueryDTO;
 import com.municipal.rbaccore.api.user.dto.UserCreateDTO;
 import com.municipal.rbaccore.api.user.dto.UserDepartmentDTO;
+import com.municipal.rbaccore.api.user.dto.UserProfileDTO;
 import com.municipal.rbaccore.api.user.dto.UserQueryDTO;
 import com.municipal.rbaccore.api.user.dto.UserRolesDTO;
 import com.municipal.rbaccore.api.user.dto.UserStatusDTO;
@@ -24,6 +25,7 @@ import com.municipal.rbaccore.service.port.user.AssignableRoleQuery;
 import com.municipal.rbaccore.service.port.user.CreateUserCommand;
 import com.municipal.rbaccore.service.port.user.ReplaceUserRolesCommand;
 import com.municipal.rbaccore.service.port.user.TransferUserCommand;
+import com.municipal.rbaccore.service.port.user.UpdateProfileCommand;
 import com.municipal.rbaccore.service.port.user.UserManagementUseCase;
 import com.municipal.rbaccore.service.port.user.UserPageResult;
 import com.municipal.rbaccore.service.port.user.UserQuery;
@@ -39,7 +41,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/** 本轮唯一人员列表、部门导航及T10人员角色/停用/调动入口。 */
+/** 人员目录、资料维护、角色授撤、停用和调动入口。 */
 @RestController
 @RequestMapping("/api")
 @Managed
@@ -155,6 +157,22 @@ public class UserController {
       UserRolesDTO dto) {
     return userView(
         admin.replaceRoles(header, id, CloneFactory.copy(new ReplaceUserRolesCommand(), dto)));
+  }
+
+  /** 整体替换允许管理的三项资料，成功后由列表按读取权限重新查询。 */
+  @PutMapping("/users/{id}/profile")
+  public ResponseEntity<Void> updateProfile(
+      @RequestHeader(value = "Authorization", required = false)
+      String header,
+      @PathVariable
+      @Positive
+      @Max(ApiLimits.MAX_ID)
+      Long id,
+      @Valid
+      @RequestBody
+      UserProfileDTO dto) {
+    admin.updateProfile(header, id, CloneFactory.copy((UpdateProfileCommand) null, dto));
+    return ResponseEntity.noContent().build();
   }
 
   /** 只处理停用，不提供人员恢复或删除入口。 */

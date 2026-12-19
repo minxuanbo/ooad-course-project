@@ -607,7 +607,7 @@
 <summary>TC-R26 对应源码与断言</summary>
 
 - **TC-R26-A/B，分类与合格管理员。** 首次接入走 `initialize_course_integration.py` 的预览和 `--apply`。规划用例 `headquarters_leader_and_ordinary_employee_are_teachers` 与 `branch_leader_is_student_and_same_admin_manages_both` 比较教师、学生和管理员的精确 ID 集合，验证分公司领导仍归学生，管理员与教师使用同一主体。来源缺失、组织不一致、初始管理员降级分别报 `SOURCE_MAPPING_INCOMPLETE`、`SOURCE_ORGANIZATION_MISMATCH`、`INITIAL_ADMIN_INVALID`。 [课程首次接入源码](../scripts/initialize_course_integration.py) · [Python 规划测试](../scripts/tests/test_r26_course_initialization.py)
-- **TC-R26-C/D/E，绑定冲突、回执和中断重试。** `existing_matching_course_binding_is_preserved` 断言生成 SQL 无插入和更新，异类冲突及教师墓碑均拒绝，`receipt_does_not_reset_runtime_role_or_display_changes` 与 `source_change_invalidates_receipt` 分别断言回执摘要稳定和变化。部署首发另比较工号旧绑定原位转换、冲突和不重写。同名异编号的两库预览前后对照，以及课程库先提交后 RBAC 发布失败的真实故障恢复，需要专门的双库运行证据。脚本为离线入口，HTTP 不适用。 [本机规划与绑定测试](../scripts/tests/test_r26_course_initialization.py) · [部署绑定测试](../scripts/tests/test_r26_deployment_bindings.py) · [历史双库证据](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/implementation-evidence.md)
+- **TC-R26-C/D/E，绑定冲突、回执和中断重试。** `existing_matching_course_binding_is_preserved` 断言生成 SQL 无插入和更新，异类冲突及教师墓碑均拒绝，`receipt_does_not_reset_runtime_role_or_display_changes` 与 `source_change_invalidates_receipt` 分别断言回执摘要稳定和变化。部署首发另比较工号旧绑定原位转换、冲突和不重写。同名异编号的两库预览前后对照，以及课程库先提交后 RBAC 发布失败的真实故障恢复，需要专门的双库运行证据。脚本为离线入口，HTTP 不适用。 [本机规划与绑定测试](../scripts/tests/test_r26_course_initialization.py) · [部署绑定测试](../scripts/tests/test_r26_deployment_bindings.py)
 
 - 脚本补充用例　[test_r26_course_integration_cleanup](../scripts/tests/test_r26_course_integration_cleanup.py)
 
@@ -891,6 +891,22 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 </details>
 
+### R47 · 编辑员工资料
+
+| 用例 | 操作与预期 |
+| --- | --- |
+| TC-R47-A | 分别用无编辑权、越界和有权账号打开人员列表。只有可编辑行出现按钮。取消不提交，姓名为空白禁用保存，连续提交只发一次请求。 |
+| TC-R47-B | 保留原号、换新号、使用本人工号作为手机号、清空手机号和岗位。成功返回 204，无响应体。未提交的新搜索词不改变保存后的列表查询，检查新旧登录标识、签名、审计、角色、部门和停用状态。 |
+| TC-R47-C | 分别缺少一个键、混入工号或角色、传错误类型以及超长文本。返回 400。手机号在去除首尾空白及控制字符后与他人工号或手机号冲突返回 409。原记录不变，页面保留冲突草稿。 |
+| TC-R47-D | 未登录返回 401。越权、受保护人员及等待根锁时撤回编辑权返回 403。全局操作者访问不存在的人员返回 404。两人并发争用同号只能有一人成功。 |
+
+<details>
+<summary>TC-R47 对应源码与断言</summary>
+
+[真实 HTTP、并发和锁后重验](../backend/src/test/java/com/municipal/rbaccore/r47/R47PersonnelProfileHttpTest.java) · [实体校验](../backend/src/test/java/com/municipal/rbaccore/r47/R47PersonnelProfileBoundaryTest.java) · [页面交互与失权](../frontend/render-tests/r47-edit-user.spec.mjs)
+
+</details>
+
 ### R40 · 管理员在人员列表置顶
 
 - 前置与等价类。真实初始化来源含唯一 BOOTSTRAP 管理员（工号可自定义），其余为员工；默认列表、翻页、按不含管理员的部门直属筛选。
@@ -984,7 +1000,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 - **TC-R43-A，命中、隔离和 TTL。** 同一版本的重复请求检查 Redis 命中，TTL 到期检查未命中。分别覆盖多个账号、同一账号的两个应用、同版本并行读取和角色继承写入后重算。 [有效权限缓存](../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java) · [应用身份缓存](../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java)
 - **TC-R43-B，回滚、并发和故障。** MySQL 同事务的版本读取覆盖并发撤权前后的读快照。暂停 Redis 连接并提交撤权，恢复原 Redis 后立即读到新权限。两个应用实例共享缓存与数据库，写入另一个实例后回读。暖缓存下的 RBAC2 违规写回滚并保留原版本及授权，解除规则后合法提交即时生效。 [有效权限缓存](../backend/src/test/java/com/municipal/rbaccore/r43/R43EffectivePermissionCacheHttpTest.java) · [Redis 不可用](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheRedisUnavailableHttpTest.java)
 - **TC-R43-C，外部准入及冷暖基线。** 业务权限撤回、登录资格撤回及应用停用均使用真实管理写入口；覆盖旧令牌和新签发。测量两条管理和三条外部读路径的等量冷暖 HTTP、命中、延迟及 ORM 查询。 [管理读基线](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheBaselineHttpTest.java) · [外部应用测试](../backend/src/test/java/com/municipal/rbaccore/r43/R43ApplicationIdentityCacheHttpTest.java) · [缓存策略](backend-design.md#54-缓存与授权版本)
-- **TC-R43-D，业务调用量与选路。** 用真实管理端和课程端完成五类角色工作流。从 RBAC 后端的成功读请求计数识别反复调用的路径，并核对课程网关转发与直接门禁的区别。结合独立冷暖基线选择投影。 [业务工作流](../frontend/e2e/r43-cache-workload.spec.mjs) · [抽样结果与复跑](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/cache-policy.md#%E4%B8%9A%E5%8A%A1%E8%B0%83%E7%94%A8%E9%87%8F%E6%8A%BD%E6%A0%B7)
+- **TC-R43-D，业务调用量与选路。** 用真实管理端和课程端完成五类角色工作流。从 RBAC 后端的成功读请求计数识别反复调用的路径，并核对课程网关转发与直接门禁的区别。结合独立冷暖基线选择投影。 [业务工作流](../frontend/e2e/r43-cache-workload.spec.mjs)
 
 - **TC-R43 边界**。无效命名空间、非正有效期及缺失版本表不能产生可用缓存配置。　[R43CacheContractTest](../backend/src/test/java/com/municipal/rbaccore/infrastructure/cache/R43CacheContractTest.java)
 
@@ -1052,7 +1068,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 - **TC-R45-A/B，受众、授权与路由。** 以管理和外部 JWT 分别查询本人，核对两条路由计数、R2DBC 分配和 Hibernate 语句数。跨受众返回 401。预热后停用已指定的登录短码，同一令牌下一次请求返回 403。分别检查已登记来源与未知来源。
 - **TC-R45-C，等待超时和取消。** 占用人员表使 HTTP 等待超时，核对 500 INTERNAL_ERROR。另取消应用订阅并观察事务取消信号，解除锁后连接归还、请求恢复。代理断连不在这项断言内。
-- **TC-R45-D，分页与对照。** 目录继续通过 MVC 核对首批、越界与非法参数。吞吐和延迟单独用[对照脚本](../backend/scripts/compare-reactive-identity.py)测量，见[对应版本的记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/testing-acceptance.md#task18-reactive)。
+- **TC-R45-D，分页与对照。** 目录继续通过 MVC 核对首批、越界与非法参数。吞吐和延迟单独用[对照脚本](../backend/scripts/compare-reactive-identity.py)测量。
 
 [响应式真实 HTTP 与事务测试](../backend/src/test/java/com/municipal/rbaccore/r45/R45ReactiveIdentityHttpTest.java)
 
@@ -1068,7 +1084,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 跨策略 JaCoCo 按[覆盖率复现](../backend/README.md#7-jacoco-跨策略复现)分别clean完整测试后保存摘要与exec，核对全部生产字节码一致再合并，并将合并数据交给原pom六项零遗漏检查。单元端口故障测试与真实MySQL契约分开说明，不把合并覆盖率替代线上验收。
 
-前端执行 `npm run typecheck`、`npm test`、`npm run build`。类型检查包括 OpenAPI 生成声明一致性、HTTP 签名编译期用例和 Vue 模板检查。R09 浏览器验收会停用专用夹具账号，重跑前使用新建或重新装载的隔离夹具。浏览器夹具及显式启用方法见[UI复现](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/ui-performance-evidence.md#structured-ui-acceptance)。两系统HTTP/浏览器验证脚本见scripts目录帮助，含写入的探针只指向明确验收环境。服务器验收和离线监控命令见[部署](../deploy/README.md)及[监控](../deploy/monitoring.md)。纯文档改动无需重跑全部MySQL，配置改动使用实际工具验证。
+前端执行 `npm run typecheck`、`npm test`、`npm run build`。类型检查包括 OpenAPI 生成声明一致性、HTTP 签名编译期用例和 Vue 模板检查。R09 浏览器验收会停用专用夹具账号，重跑前使用新建或重新装载的隔离夹具。浏览器夹具及显式启用方法见[前端说明](../frontend/README.md)。两系统HTTP/浏览器验证脚本见scripts目录帮助，含写入的探针只指向明确验收环境。服务器验收和离线监控命令见[部署](../deploy/README.md)及[监控](../deploy/monitoring.md)。纯文档改动无需重跑全部MySQL，配置改动使用实际工具验证。
 
 <details>
 <summary>共用夹具与辅助脚本</summary>
@@ -1087,7 +1103,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ## 现场检查与实测边界
 
-按老师给出的顺序演示。以下分工按岗位列出，组内现场指定姓名。四套指 RBAC 的 Structured、DDD、FullPower 和 Functional。老师的课程工程保持原样，使用 `64ef8e8` 独立导出。记录每次演练的提交、镜像摘要、实际策略、开始与结束时间、脱敏请求编号和异常处置。同一站若更换制品，单独记录。本文未填入任何正式集群的本轮通过结论。
+按老师给出的顺序演示。以下分工按岗位列出，组内现场指定姓名。四套指 RBAC 的 Structured、DDD、FullPower 和 Functional。老师的课程工程保持原样，使用 `64ef8e8` 独立导出。记录每次演练的提交、镜像摘要、实际策略、开始与结束时间、脱敏请求编号和异常处置。同一站若更换制品，单独记录。本次实际验证范围见[验证记录](#验证记录)。
 
 ### 五站顺序与失败处理
 
@@ -1096,7 +1112,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | 1 运维同学 | 获授权的 manager、发布清单和备份校验，[Swarm 服务定义](../deploy/stack.yml) | 按[部署第 6 节](../deploy/README.md#6-老师验收与日志)展示节点、任务、副本、镜像和健康状态。应用期望副本为 1，node-exporter 按符合条件的节点数核对。只公开课程与 RBAC 前端 | 本机已校验 12 种配置组合。实际节点和镜像未核验。副本不足先看任务错误与节点条件，必要时恢复旧清单，禁止重做初始化 |
 | 2 前端与接入同学 | 两个前端、隔离浏览器会话、非维护者演示账号和授权管理员。准备有教师档案、有学生档案及无档案的虚构员工，均具课程准入 | 打开 RBAC 层日志，重复读本人身份，执行下文的授撤。分别查看 Redis、MongoDB、课程独立审计。用课程原前端选端，核对授权集合与单项，再验证对象级拒绝 | [新版接入验证](course-integration.md)是本机结果。正式数据待查。若端别不符先核对课程档案和主体绑定，禁止强行改绑。演练结束恢复临时授权 |
 | 3 测试同学 | [需求](requirements.md)选择 R01、R02、R05、R15、R16，打开同编号用例和测试文件 | 正确凭据与登录资格应成功，无效凭据返回 401。授撤后原会话权限变化，锁后撤权和最后维护者检查应阻止非法写入。对应源码见下表 | 已核对 46 条需求与 319 份编号测试文件。失败时分开检查测试夹具、实际 Controller 响应和事务后关联。只在专库复验，不向部署库运行回归 |
-| 4 设计同学 | [体系结构与设计原则](backend-design.md#9-四套实现的设计与差异)、[领域模型](backend-design.md#92-领域模型) | 固定同一替换请求，指出 Structured 的事务脚本、DDD 的新对象、满血人员主动查询角色目录，再展开 Functional 的纯计划与外壳。逐项说明七项原则的局限 | 对照 57 项接口及 2 类离线入口，58 组图件。若图与运行版本冲突，核对提交、方法和生成源后重绘 |
+| 4 设计同学 | [体系结构与设计原则](backend-design.md#9-四套实现的设计与差异)、[领域模型](backend-design.md#92-领域模型) | 固定同一替换请求，指出 Structured 的事务脚本、DDD 的新对象、满血人员主动查询角色目录，再展开 Functional 的纯计划与外壳。逐项说明七项原则的局限 | 对照 58 项接口及 2 类离线入口，58 组图件。若图与运行版本冲突，核对提交、方法和生成源后重绘 |
 | 5 后端同学 | [构建依赖](../backend/pom.xml)、内网指标和日志，四个独立的本机测试环境 | 按下表先展示依赖与开关，再用真实调用和专库断言说明技术的使用。每次只启一套，切换后重新登录 | [本机后端回归](course-integration.md)已有四套记录。现场同版切换待做。启动失败查看选型、驱动及网络，回到上一次可用策略，不在一个服务中混用两套 |
 
 ### 第二站的复现路径
@@ -1135,31 +1151,29 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ## 验证记录
 
-**2026-12-19 · RBAC 后端四策略合并覆盖率**
+### 2026-12-19 员工资料编辑
 
-测试源码与实现对应 [091df8b](https://github.com/minxuanbo/ooad-course-project/commit/091df8ba6f20f5ed71077c3ddc2d247abbcdecfd)。使用 JDK 21、真实 CloneFactory 0.0.2、测试堆 1 GiB、本机隔离 MySQL、MongoDB 副本集和 Redis，按策略在全新目录中串行运行 Maven 全量测试。每套发现相同的 668 项。
+后端源码与测试见 [5986ee4](https://github.com/minxuanbo/ooad-course-project/commit/5986ee4fbc5b3e638e6184da2142a6b9b5858b2f)。[14923d0](https://github.com/minxuanbo/ooad-course-project/commit/14923d09f32553d93160cf19b5e7ddb22cbb1609) 更新岗位文案和字段说明，后端源码不变。使用 JDK 21、CloneFactory 0.0.2、隔离 MySQL 8.4、MongoDB 副本集和本机 Redis。四个全新构建目录各发现相同的 678 项测试。
 
-| 实现 | 通过 | 失败 | 错误 | 条件跳过 |
-| --- | ---: | ---: | ---: | ---: |
-| Structured | 661 | 0 | 0 | 7 |
-| DDD | 661 | 0 | 0 | 7 |
-| Functional | 661 | 0 | 0 | 7 |
-| FullPower | 668 | 0 | 0 | 0 |
+| 实现 | 通过 | 失败或错误 | 条件跳过 |
+| --- | ---: | ---: | ---: |
+| Structured | 671 | 0 | 7 |
+| DDD | 671 | 0 | 7 |
+| Functional | 671 | 0 | 7 |
+| FullPower | 678 | 0 | 0 |
 
-合计通过 2,651 次。21 次条件跳过均为 R45 的 7 项 FullPower 专用 HTTP 测试，均在 FullPower 实际执行通过。每套重复执行的场景按次数统计。
+合计通过 2,691 次。21 次条件跳过均来自 R45 的 7 项 FullPower 专用 HTTP 测试，已在 FullPower 全部执行通过。四份源码、POM 和 760 份生产字节码的 SHA-256 分别一致，发布 JAR 中的生产类与测试产物逐一匹配。
 
-四份生产及测试源码、POM 与 757 份生产字节码分别核对 SHA-256 一致。使用 JaCoCo 0.8.14 合并四份原始执行数据，覆盖 71,142 条指令、5,824 个分支、13,516 行、6,100 个圈复杂度计数、3,172 个方法和 625 个可测类。六项遗漏均为 0，原 POM 的 `coverage-check` 通过。详见[跨策略复现](../backend/README.md#7-jacoco-跨策略复现)。
+**RBAC 后端合并覆盖率为 100%。** JaCoCo 0.8.14 合并本次四份执行数据，原 Maven `coverage-check` 通过，未调整排除范围和门槛。
 
-本记录只覆盖上述提交的 RBAC 后端。未把前端、老师课程工程或线上部署计入本次覆盖率，也未用历史执行数据补算。
+| 指令 | 分支 | 行 | 圈复杂度 | 方法 | 可测类 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 71,645 / 71,645 | 5,856 / 5,856 | 13,601 / 13,601 | 6,137 / 6,137 | 3,192 / 3,192 | 628 / 628 |
 
-**2026-12-18 需求与测试命名整理**
+覆盖率仅统计 RBAC 后端测试 JVM。前端类型检查、生产构建、73 项单元测试、106 项渲染测试通过。Python 两组测试分别通过 54 和 16 项。47 条需求与测试源码链接校验通过。OpenAPI 3.1 校验通过，YAML 与 JSON 一致。
 
-基于 `5734a49` 更新测试方法名和路径常量，未修改业务实现。在 JDK 21、独立 MySQL、Redis、MongoDB 环境运行 Maven 全量测试。Structured、DDD、Functional 各 550 项，分别通过 544 项，跳过 FullPower 专用的 R45 六项。FullPower 首次用 384 MiB 测试堆运行至 R45 时内存不足，单独改用 1024 MiB 测试堆重跑，全套 550 项通过。最终各套失败和错误均为零。本次未生成覆盖率，不重计此前浏览器或线上成绩。
+**发布核验。** 备份后仅替换 RBAC 两个服务。后端镜像摘要为 `sha256:ca603400da8b44b80d630af55380c2803833f796248002b3398f14bf94604ae9`，前端为 `sha256:c62b24914a206fee40e09f920dc5592190cddc276f53579c5e63edb28c8953a8`。只为系统管理员追加编辑按钮。10,001 个账号、20,002 条人员角色关系、原有 177 条角色权限关系、员工资料签名和课程师生数量核对一致。
 
-**2026-12-18 个人工作台与菜单定向回归**
+两端首页均返回 200，RBAC 网页资源与发布制品一致。管理员实测打开列表、编辑弹窗和取消，未登录提交返回 401，已登录提交空对象返回 400。成功写入、并发冲突和锁后失权在隔离库验证，未在正式环境修改员工资料。两个后端及接入服务健康，两个 Redis 均响应 PONG，Prometheus 七个目标全部 UP。本次未进行压测、节点切换或课程端全流程验收。
 
-在本机隔离 MySQL、Redis 和 MongoDB 上运行 R03–R05、R07、R19、R27、R32、R33 和 R36，Structured、DDD、Functional、FullPower 各 131 项通过。各策略复用相同场景。重点核对本人应用筛选、撤权、最近登录与公司统计隔离，以及三项详情随菜单读取、写操作独立拒绝。
-
-前端类型检查与生产构建通过，73 项单元、98 项可控响应渲染、10 项布局及 6 项隔离服务浏览器验证通过。Python 离线测试 23 项通过。新标签页检查登记地址与隔离属性，未验证外部系统登录。该次工作台验证为定向回归，未进行线上验收。
-
-[四策略回归与现场验证记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/testing-acceptance.md#task19-checks) · [响应式对照](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/testing-acceptance.md#task18-reactive) · [缓存基线](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/cache-policy.md) · [发布及原型记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/README.md)。各次结果只对应所列提交、环境和数据。
+[四策略覆盖率复现](../backend/README.md#7-jacoco-跨策略复现) · [部署检查](../deploy/README.md)

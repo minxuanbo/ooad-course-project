@@ -154,6 +154,23 @@ public class DddUserManagementService implements UserManagementUseCase {
         });
   }
 
+  /** 在人员写事务内校验目标保护，只保存资料，保留角色和部门。 */
+  @Override
+  public void updateProfile(String header, Long id, UpdateProfileCommand command) {
+    writes.scoped(
+        header,
+        actor -> {
+          OrganizationFacts organization = scope.facts();
+          User target = target(actor, organization, id);
+          requireEditable(person(actor.id()), organization, target);
+          String phone = command.phone();
+          List<User> matches =
+              phone == null ? List.of() : users.match(new User.LoginIdentity(phone));
+          users.saveProfile(target.withProfile(command.name(), phone, command.position(), matches));
+          return null;
+        });
+  }
+
   /** 停用只改变账号状态，保留现有角色和部门。 */
   @Override
   public UserWithRolesResult disable(String header, Long id) {

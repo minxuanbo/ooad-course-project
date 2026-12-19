@@ -10,10 +10,11 @@ import org.junit.jupiter.api.Test;
 
 /** 首次目录必须允许同一页面的各操作独立授予，不能默认捆绑多个接口。 */
 class R35CatalogGranularityTest {
+  private static final String PROFILE = "/api/users/{id}/profile";
 
   /** 原型中的单操作权限落实为真实API一对一映射，维护恢复集合保持不变。 */
   @Test
-  @DisplayName("TC-R35 操作与登录独立授权，43个资源不遗漏不重叠且完整K仍为17")
+  @DisplayName("TC-R35 操作与登录独立授权，44 个资源不遗漏不重叠且完整 K 仍为 17")
   void R35_SeparatesEveryManagementOperation() {
     Set<RbacCatalog.Route> unique = new HashSet<>();
     RbacCatalog.definitions()
@@ -22,8 +23,12 @@ class R35CatalogGranularityTest {
               assertEquals(1, routes.size(), code + "不能默认捆绑其他按钮接口");
               assertTrue(unique.add(routes.getFirst()), code + "与其他默认权限重复映射");
             });
-    assertEquals(43, unique.size());
+    assertEquals(44, unique.size());
     assertEquals(17, RbacCatalog.maintenanceRoutes().size());
+    RbacCatalog.Route edit = new RbacCatalog.Route("PUT", PROFILE);
+    assertEquals(Set.of(edit), Set.copyOf(RbacCatalog.definitions().get("rbac.users.profile.write")));
+    assertFalse(RbacCatalog.maintenanceRoutes().contains(edit));
+    assertFalse(RbacCatalog.PERSONNEL.contains("rbac.users.profile.write"));
     assertEquals(
         Set.of(new RbacCatalog.Route("GET", "/api/users")),
         Set.copyOf(RbacCatalog.definitions().get("rbac.users.read")));

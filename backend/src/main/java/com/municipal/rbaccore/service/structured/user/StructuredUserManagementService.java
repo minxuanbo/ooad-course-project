@@ -23,6 +23,7 @@ import com.municipal.rbaccore.service.port.user.AssignableRoleQuery;
 import com.municipal.rbaccore.service.port.user.CreateUserCommand;
 import com.municipal.rbaccore.service.port.user.ReplaceUserRolesCommand;
 import com.municipal.rbaccore.service.port.user.TransferUserCommand;
+import com.municipal.rbaccore.service.port.user.UpdateProfileCommand;
 import com.municipal.rbaccore.service.port.user.UserManagementUseCase;
 import com.municipal.rbaccore.service.port.user.UserRolesResult;
 import com.municipal.rbaccore.service.port.user.UserWithRolesResult;
@@ -200,6 +201,27 @@ public class StructuredUserManagementService implements UserManagementUseCase {
           for (RoleEntity role : selected) target.assignRole(role);
           users.saveAndFlush(target);
           return withRoles(target);
+        });
+  }
+
+  /** 锁后重验目标，再核对新手机号与所有登录标识的冲突。 */
+  @Override
+  public void updateProfile(String header, Long id, UpdateProfileCommand command) {
+    write(
+        header,
+        actor -> {
+          UserEntity target = target(actor, id);
+          authority.requireManage(actor, target);
+          String phone = command.phone();
+          if (phone != null) {
+            for (UserEntity match : users.findByUsernameOrPhone(phone, phone)) {
+              if (!id.equals(match.getId())) {
+                throw new BusinessException(409, "DATA_CONFLICT", "手机号已被其他账号占用");
+              }
+            }
+          }
+          target.reviseProfile(command.name(), phone, command.position());
+          return users.saveAndFlush(target);
         });
   }
 

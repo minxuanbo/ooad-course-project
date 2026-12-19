@@ -42,6 +42,8 @@ public class FullPowerWrite {
       return result;
     } catch (DomainRuleViolation violation) {
       throw switch (violation.rule()) {
+        case LOGIN_IDENTITY_CONFLICT ->
+            new BusinessException(409, "DATA_CONFLICT", violation.getMessage());
         case ROLE_NOT_ASSIGNABLE, DEPARTMENT_SCOPE_DENIED -> BusinessException.scopeDenied();
         case ROLE_GRANTS_WRITE_DENIED -> BusinessException.forbidden();
         case INVALID_CHILD ->

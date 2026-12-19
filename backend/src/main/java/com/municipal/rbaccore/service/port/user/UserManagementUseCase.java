@@ -15,6 +15,9 @@ public interface UserManagementUseCase {
   /** 整体替换角色，失败全回滚。 */
   UserWithRolesResult replaceRoles(String header, Long id, ReplaceUserRolesCommand command);
 
+  /** 锁后重新验证目标及手机号唯一性，只更新姓名、手机号和岗位。 */
+  void updateProfile(String header, Long id, UpdateProfileCommand command);
+
   /** 停用账号并立即影响后续管理请求。 */
   UserWithRolesResult disable(String header, Long id);
 

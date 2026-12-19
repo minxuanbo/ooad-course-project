@@ -171,6 +171,14 @@ public class UserEntity {
     this.department = department;
   }
 
+  /** 只修改个人资料，手机号索引和资料签名由持久化回调一并刷新。 */
+  public void reviseProfile(String name, String phone, String position) {
+    Assert.hasText(name, "姓名不能为空");
+    Assert.isTrue(name.length() <= 100, "姓名不能超过100字符");
+    updateProfile(phone, position);
+    this.name = name;
+  }
+
   /** 保留手机号前导零，空白手机号不参与登录匹配与唯一性检查。 */
   public void updateProfile(String phone, String position) {
     String normalizedPhone = phone == null || phone.isBlank() ? null : phone.trim();

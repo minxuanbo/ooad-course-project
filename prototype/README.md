@@ -1,6 +1,6 @@
-# 离线交互原型 · 第六轮
+# 离线交互原型
 
-原型评审版本为2026-11-13的codex/interactive-prototype。原型已随PR #31获批合入；截至2026-11-18，正式Vue及structured/ddd双实现均已合入main。该目录保留独立离线演示，实际运行从[本地复现](../docs/initialization.md#reproduction)开始。
+本目录保留早期离线演示，含只读职位等原型交互。正式产品的员工编辑及权限规则见[前端设计](../docs/frontend-design.md)，启动方式见[本地复现](../docs/initialization.md#reproduction)。
 
 ## 直接打开
 
@@ -28,7 +28,7 @@
 
 日志页查询/续批不读取无关部门树，返回人员页时由人员页重新读取。无筛选且期间无其他操作时，重新查询会纳入前一次日志查询自身的1条鉴权事件；改变每批条数本身不产生日志。同一快照继续加载时total保持不变，每次日志请求仍实时检查身份、日志权限及共同根范围。
 
-同伴审核修复：角色权限和API映射首次读取失败时仅显示错误与“重新读取完整配置”，完整读取成功后才开放编辑/保存；候选搜索不会替代原集合读取。日志查询在途修改条件会保留待查询提示，旧响应不解锁旧快照续批；未认证受控访问单独标记UNAUTHENTICATED，登录仍分成功/失败。详细回归及限制见项目中的[评审记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/design-decisions/prototype.md)；单独运行包不含完整tests/docs，测试与文档请从仓库main获取。
+角色权限和API映射首次读取失败时仅显示错误与“重新读取完整配置”，完整读取成功后才开放编辑/保存；候选搜索不会替代原集合读取。日志查询在途修改条件会保留待查询提示，旧响应不解锁旧快照续批；未认证受控访问单独标记UNAUTHENTICATED，登录仍分成功/失败。
 
 全部导航按有效操作和共同根范围显示，级别用固定元数据约束角色授予，不用角色名称判断操作权限。完整维护者同时需要同一启用共同根用户覆盖K及拥有恢复基础管理员角色的授予级别；原型用内存回滚演示，不冒称真实事务锁。
 
@@ -76,7 +76,7 @@ node --check prototype/catalog.js
 node --test prototype/tests/*.test.cjs
 ```
 
-原型浏览器检查与审核记录见[原型评审](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/design-decisions/prototype.md)。正式 Vue 与四套后端的验证范围见[测试说明](../docs/backend-test-cases.md#验证记录)，服务器部署另待方案。
+正式 Vue 与四套后端的验证范围见[测试说明](../docs/backend-test-cases.md#验证记录)。
 
 本目录是仓库唯一原型，已替换早期四组页面及v2并行目录。部门按子树排序，项目紧跟所属部门并缩进；搜索保留可见祖先。“直属人数”不含项目，“总人数（含下级）”含项目及停用账号，父子人数不能重复相加。正式交互与接口以[前端设计](../docs/frontend-design.md)及[OpenAPI](../api/openapi.yaml)为准。
 

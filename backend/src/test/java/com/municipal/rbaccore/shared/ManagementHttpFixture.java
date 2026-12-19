@@ -205,12 +205,12 @@ public abstract class ManagementHttpFixture extends MongoAuditFixture {
     assertEquals(10001, bootstrap.initialize(TestProjectPaths.sources()).createdAssignments());
     assertEquals(5, roles.count());
     assertEquals(10001, jdbc.queryForObject("SELECT count(*) FROM user_roles", Integer.class));
-    assertEquals(43, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
+    assertEquals(44, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
     assertEquals(
         7,
         jdbc.queryForObject("SELECT count(*) FROM permissions WHERE type='MENU'", Integer.class));
     assertEquals(
-        42,
+        43,
         jdbc.queryForObject("SELECT count(*) FROM permissions WHERE type='BUTTON'", Integer.class));
     assertEquals(
         0,

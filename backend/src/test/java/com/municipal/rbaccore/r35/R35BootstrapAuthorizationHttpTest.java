@@ -35,6 +35,21 @@ class R35BootstrapAuthorizationHttpTest extends ManagementHttpFixture {
   @Autowired
   private PasswordEncoder passwordEncoder;
 
+  /** 首次授权把资料编辑作为独立按钮，只交给系统管理员。 */
+  @Test
+  @DisplayName("TC-R35 人员管理菜单下的编辑按钮初始仅授予系统管理员")
+  void R35_initialProfileGrantIsLimitedToSystemAdministrator() {
+    assertEquals(
+        List.of("system-admin"),
+        jdbc.queryForList(
+            "SELECT r.code FROM role_permissions rp JOIN roles r ON r.id=rp.role_id"
+                + " JOIN permissions p ON p.id=rp.permission_id"
+                + " JOIN permissions menu ON menu.id=p.parent_id"
+                + " WHERE p.code='rbac.users.profile.write' AND p.type='BUTTON'"
+                + " AND menu.code='rbac.workspace' AND menu.type='MENU'",
+            String.class));
+  }
+
   /** 回执存在也要核实当前来源，不能将损坏数据解释为重新初始化的依据。 */
   @Test
   @DisplayName("TC-R35 首次授权预检对来源损坏稳定拒绝，独立管理员名来自实际来源")

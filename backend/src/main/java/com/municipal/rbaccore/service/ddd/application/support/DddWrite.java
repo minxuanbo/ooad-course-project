@@ -42,6 +42,8 @@ public class DddWrite {
       return result;
     } catch (DomainRuleViolation violation) {
       throw switch (violation.rule()) {
+        case LOGIN_IDENTITY_CONFLICT ->
+            new BusinessException(409, "DATA_CONFLICT", violation.getMessage());
         case ROLE_NOT_ASSIGNABLE, DEPARTMENT_SCOPE_DENIED -> BusinessException.scopeDenied();
         case INVALID_CHILD ->
             BusinessException.bad("DEPARTMENT_TYPE_INVALID", violation.getMessage());

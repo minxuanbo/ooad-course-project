@@ -29,4 +29,7 @@ public interface UserRepository {
 
   /** 仅写回已验证人员的密码哈希，不重建关联。 */
   void savePassword(User user);
+
+  /** 在当前事务中只写入资料字段，保留授权和口令。 */
+  void saveProfile(User user);
 }
