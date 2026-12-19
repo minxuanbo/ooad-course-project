@@ -4,11 +4,11 @@
 
 版本 1.20.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 49 项 RBAC 操作和 9 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
 
-管理协议包含授予级别、人员目标保护、部门增删改名、公司总览及只读职位/角色摘要。GET /me增加最新实际routes、managementLevel、globalScope和departmentName，前端按路由能力与范围显示入口，不额外查询日志来探测权限。
+管理协议包含授予级别、人员目标保护、部门增删改名、公司总览及员工资料维护及角色摘要。GET /me增加最新实际routes、managementLevel、globalScope和departmentName，前端按路由能力与范围显示入口，不额外查询日志来探测权限。
 
 ## 1. 共用HTTP约定
 
-RBAC管理端成功/失败包含code、message、data、requestId；成功code=OK，失败data=null。各操作的成功状态见 OpenAPI。204 响应无响应体，管理端退出返回 200/data=null。可信用户ID、权限、范围由服务端读取，不接受客户端actor/admin/scope字段。请求JSON类型严格，未知字段拒绝；DTO与VO分开，人员管理目录的电话号码与职位以只读字段返回。响应保护口令哈希、JPA 关系和原始导入资料。人员姓名按授权范围解密匹配，角色筛选在已验签的关联上计算；这两种查询在业务校验后分页，数据库内没有明文姓名索引。
+RBAC管理端成功/失败包含code、message、data、requestId；成功code=OK，失败data=null。各操作的成功状态见 OpenAPI。204 响应无响应体，管理端退出返回 200/data=null。可信用户ID、权限、范围由服务端读取，不接受客户端actor/admin/scope字段。请求JSON类型严格，未知字段拒绝；DTO与VO分开，人员列表返回电话号码与职位，编辑使用独立写接口。响应保护口令哈希、JPA 关系和原始导入资料。人员姓名按授权范围解密匹配，角色筛选在已验签的关联上计算；这两种查询在业务校验后分页，数据库内没有明文姓名索引。
 
 不存在的端点返回404 ENDPOINT_NOT_FOUND；路径存在但HTTP方法不支持返回405 METHOD_NOT_ALLOWED，与业务对象不存在的404 RESOURCE_NOT_FOUND区分。部门父子类型错误为400 DEPARTMENT_TYPE_INVALID；删除根、删除非空节点及同级重名分别为409 DEPARTMENT_ROOT_REQUIRED、DEPARTMENT_NOT_EMPTY、DEPARTMENT_NAME_CONFLICT。以上均属于OpenAPI的Error.code枚举并保留requestId；离线导入/首次授权命令的错误不冒充HTTP接口契约。
 

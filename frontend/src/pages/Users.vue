@@ -239,7 +239,7 @@ async function move() {
       departmentId: Number(moveTo.value),
     })
     moving.value = null
-    notify('部门归属已更新，职位保持来源资料。')
+    notify('部门归属已更新，岗位未变。')
     if (movingSelf) await refreshSession()
     await load(page.value, appliedFilters)
   } catch (e) {

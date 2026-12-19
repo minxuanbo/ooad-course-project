@@ -1026,7 +1026,7 @@ export interface components {
             enabled: boolean;
             /** @description 电话号码，未登记时为空。随人员列表读取权限返回。 */
             phone: string | null;
-            /** @description 只读岗位资料，不提供编辑 */
+            /** @description 当前岗位，可通过员工资料编辑操作修改，不参与鉴权 */
             position: string | null;
             /** @description 当前保存角色摘要，包含停用角色 */
             roles: components["schemas"]["RoleVO"][];

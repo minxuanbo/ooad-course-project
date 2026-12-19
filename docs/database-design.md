@@ -161,7 +161,7 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 | phone_lookup | CHAR(64) | 是 | HMAC 精确登录索引 |
 | info_signature | VARCHAR(81) | 否 | 人员事实完整性签名 |
 | roles_signature | VARCHAR(81) | 否 | 完整直接角色集合签名 |
-| position | VARCHAR(191) | 是 | 原表岗位，只作来源资料 |
+| position | VARCHAR(191) | 是 | 当前岗位，首次从原表导入，可编辑，不参与鉴权 |
 | department_id | BIGINT | 否 | 部门标识 |
 | enabled | BIT | 否 | 是否启用，影响实际有效性 |
 

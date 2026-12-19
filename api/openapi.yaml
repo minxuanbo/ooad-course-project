@@ -3407,7 +3407,7 @@ components:
           - string
           - 'null'
           maxLength: 191
-          description: 只读岗位资料，不提供编辑
+          description: 当前岗位，可通过员工资料编辑操作修改，不参与鉴权
         roles:
           type: array
           items:

@@ -1,6 +1,6 @@
-# 离线交互原型 · 第六轮
+# 离线交互原型
 
-原型评审版本为2026-11-13的codex/interactive-prototype。原型已随PR #31获批合入；截至2026-11-18，正式Vue及structured/ddd双实现均已合入main。该目录保留独立离线演示，实际运行从[本地复现](../docs/initialization.md#reproduction)开始。
+本目录保留早期离线演示，含只读职位等原型交互。正式产品的员工编辑及权限规则见[前端设计](../docs/frontend-design.md)，启动方式见[本地复现](../docs/initialization.md#reproduction)。
 
 ## 直接打开
 
