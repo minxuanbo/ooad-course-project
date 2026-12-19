@@ -167,7 +167,7 @@ def fixture_sql(seed=None):
         if code == 'rbac.users.permissions.read':
             # 两个有人员菜单的局部角色分别验证详情授权与缺授权。
             statements.append(seed.link_permissions((2, permission_id)))
-        elif (personnel_code or personnel_read) and code != 'rbac.users.create':
+        elif (personnel_code or personnel_read) and code not in {'rbac.users.create', 'rbac.users.profile.write'}:
             statements.append(seed.link_permissions((2, permission_id), (3, permission_id)))
         definition = definition.replace('LOGIN_ROUTE', 'route("POST", "/api/auth/login")')
         for method,path in re.findall(r'route\("([^"]+)", "([^"]+)"\)',definition):
@@ -175,7 +175,7 @@ def fixture_sql(seed=None):
             if method == 'GET':
                 reads[path] = api_id
             statements += [f"INSERT INTO api_resources VALUES({api_id},1,'{method}','{path}',1);",f"INSERT INTO permission_apis VALUES({permission_id},{api_id});"]
-    assert len(entries) == 43 and api_id == 43
+    assert len(entries) == 44 and api_id == 44
     for code, paths in menu_routes.items():
         for path in paths:
             statements.append(f"INSERT INTO permission_apis VALUES({menu_ids[code]},{reads[path]});")

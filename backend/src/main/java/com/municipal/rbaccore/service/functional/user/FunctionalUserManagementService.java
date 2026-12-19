@@ -23,11 +23,13 @@ import com.municipal.rbaccore.service.port.user.AssignableRoleQuery;
 import com.municipal.rbaccore.service.port.user.CreateUserCommand;
 import com.municipal.rbaccore.service.port.user.ReplaceUserRolesCommand;
 import com.municipal.rbaccore.service.port.user.TransferUserCommand;
+import com.municipal.rbaccore.service.port.user.UpdateProfileCommand;
 import com.municipal.rbaccore.service.port.user.UserManagementUseCase;
 import com.municipal.rbaccore.service.port.user.UserRolesResult;
 import com.municipal.rbaccore.service.port.user.UserWithRolesResult;
 import com.municipal.rbaccore.service.functional.auth.FunctionalAuthenticationService;
 import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
+import com.municipal.rbaccore.service.functional.core.ProfileChanges;
 import com.municipal.rbaccore.service.functional.core.RoleAccess;
 import com.municipal.rbaccore.service.functional.core.RoleAssignments;
 import com.municipal.rbaccore.service.functional.role.FunctionalRoleGraph;
@@ -208,6 +210,26 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
           selected.stream().filter(role -> plan.added().contains(role.getId())).forEach(target::assignRole);
           users.saveAndFlush(target);
           return withRoles(target);
+        });
+  }
+
+  /** 锁后重验目标，再核对新手机号与所有登录标识的冲突。 */
+  @Override
+  public void updateProfile(String header, Long id, UpdateProfileCommand command) {
+    write(
+        header,
+        actor -> {
+          UserEntity target = target(actor, id);
+          authority.requireManage(actor, target);
+          String phone = command.phone();
+          List<Long> matches = phone == null
+              ? List.of()
+              : users.findByUsernameOrPhone(phone, phone).stream().map(UserEntity::getId).toList();
+          if (!ProfileChanges.phoneAvailable(id, matches)) {
+            throw new BusinessException(409, "DATA_CONFLICT", "手机号已被其他账号占用");
+          }
+          target.reviseProfile(command.name(), phone, command.position());
+          return users.saveAndFlush(target);
         });
   }
 

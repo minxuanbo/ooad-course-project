@@ -2,7 +2,7 @@
 
 同一接口在四套实现中的字段和错误保持一致。由[接口索引](backend-design.md#95-接口索引)进入差异图或省略理由。角色页的授权约束区域沿用 `GET /api/role-constraints` 的读取条件，打开弹窗才加载规则，新增、替换和删除分别检查对应操作。
 
-版本 1.19.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 48 项 RBAC 操作和 9 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
+版本 1.20.0。接口字段、方法、路径、必填、分页和响应模型以 OpenAPI 为准。共有 49 项 RBAC 操作和 9 项通用应用身份操作。核心首次授权配置 RBAC，课程由独立首次配置接入，初始共两应用。本文说明授权、范围、原子性和交互语义。 [OpenAPI YAML](../api/openapi.yaml) · [同源 JSON](../api/openapi.json)
 
 管理协议包含授予级别、人员目标保护、部门增删改名、公司总览及只读职位/角色摘要。GET /me增加最新实际routes、managementLevel、globalScope和departmentName，前端按路由能力与范围显示入口，不额外查询日志来探测权限。
 
@@ -52,6 +52,8 @@ GET /api/users在取得该实际API权限后查询全组织。departmentId、rol
 
 默认列表按初始化来源（import_sources 的 BOOTSTRAP 记录）识别独立管理员，不按自定义工号判断，在数据库分页前把该管理员置于首位，其余人员维持 id 稳定升序。管理员在当前筛选结果内才置顶，筛选排除时不插回，翻页不重复。
 
+`PUT /api/users/{id}/profile` 按实际 API 授权，初始映射为 `rbac.users.profile.write`，不属于 K17。提交 `name`、`phone`、`position` 三个键，姓名必填，后两项传 null 或空白表示清除。缺键、未知字段、类型或长度不合法返回 400。根锁后重验实际授权、管理范围及本人和同级上级保护。不得与他人工号或电话重复，冲突返回 409 `DATA_CONFLICT`。成功返回 204，无响应体。课程身份仍按工号关联。
+
 POST /api/users新增员工：工号、姓名、所属部门（必填）、初始口令（最多 72 个 UTF-8 字节），手机号与岗位可选。锁后校验实际新增权限、目标部门在本人管理子树且未删除、工号与手机号跨用户唯一；口令只保存 BCrypt 哈希，响应与日志不返回口令或手机号；标识冲突或校验失败整体回滚，不产生部分记录。新增初始角色为空。管理界面可在创建成功后进入可选分配步骤，仍使用 `GET /api/users/{id}/roles`、`GET /api/users/{id}/assignable-roles` 和 `PUT /api/users/{id}/roles` 的原有权限、范围与角色校验。新增与分配分别提交。跳过或分配失败时保留已创建的员工，本次分配不改动已保存角色。初始分配提交读到的完整角色 ID 作为 `expectedIds`，锁后核对有差异返回 409 `USER_ROLES_CHANGED`。界面可重新读取最新角色后再选择。初始分配仍校验 RBAC2 授权约束，违规时返回 409 `RBAC_CONSTRAINT_VIOLATION`。课程档案独立维护。
 
 沿启用用户→启用角色→启用权限→同系统启用API/系统，按服务端方法和路径模板判定。多角色/多权限OR，同一API可由多个权限覆盖；初始权限编码仅用于追溯，不是强制的授权入口。六个菜单显式映射各自读取API；父菜单或为导航补祖先不授予子按钮写API；父停用不级联撤销直接授予子项。
@@ -81,7 +83,7 @@ RBAC 首次授权为各菜单保存下列基础读取映射。
 
 ### 2.3 精确目录与管理员保护 K
 
-RBAC 首次目录包含 43 个 API 资源、登录资格、42 个操作权限及 6 个业务菜单。角色继承读写使用独立 API。原 17 项 K 仍为维护恢复集合；独立登录、应用新增/分页/维护/移除、日志、停人、调动、总览、部门四项操作及新增员工/查看人员有效权限不在K。K不是登录或每个操作的准入条件。精确方法/路径以OpenAPI的x-maintenance-member标记核对。
+RBAC 首次目录包含 44 个 API 资源、登录资格、43 个操作权限及 6 个业务菜单。角色继承读写使用独立 API。原 17 项 K 仍为维护恢复集合；独立登录、应用新增/分页/维护/移除、日志、停人、调动、总览、部门四项操作及新增员工/查看人员有效权限不在K。K不是登录或每个操作的准入条件。精确方法/路径以OpenAPI的x-maintenance-member标记核对。
 
 每名计入的用户必须启用、直属可信共同根、有效基础管理级别为5、有有效RBAC登录权限，并独自覆盖全部K；本人多角色可汇总，不同用户不能拼接成一名完整维护者。改名/角色名/admin用户名均不能替代此判断。至少保留一人是系统不变量，完整K不是每位操作者登录/执行单操作或查询日志的前置。
 
@@ -135,7 +137,7 @@ LOGIN_SUCCESS/LOGIN_FAILED表示RBAC凭据及应用准入结果。课程系统�
 
 首次snapshotId为当前最大日志ID，选id≤snapshotId，后续按id<上页末条降序；total为同一快照筛选总数，不随翻页缩小或读取产生的新技术记录增长。筛选/limit绑定游标，改变后清cursor；损坏/伪造/不一致400 INVALID_CURSOR。from含、to不含，必须UTC Z格式且from<to；到底nextCursor=null、hasMore=false。
 
-页面显示和筛选输入按北京时间处理，前端转换后仍提交上述UTC边界；接口occurredAt继续返回UTC ISO-8601，不因展示时区修改数据库时间、Instant时钟或JWT时效。实际发布与Java日志时间核对见[发布验证](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/release-evidence.md#release-20261123)，本机修正过程见[时间记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/release-evidence.md#beijing-time-and-service-cleanup)。
+页面显示和筛选输入按北京时间处理，前端转换后仍提交上述UTC边界；接口occurredAt继续返回UTC ISO-8601，不因展示时区修改数据库时间、Instant时钟或JWT时效。
 
 最大 ID 表示已提交日志的稳定前缀。生产写入统一经 `MongoAuditWriter`。MongoDB 事务更新提交序号并插入事件，防止较大 ID 抢先提交。若历史日志存在但序号不可用，返回存储故障，保留既有记录。
 
@@ -223,6 +225,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 人员授权 | `GET /api/users/{id}/assignable-roles` | 受限候选角色分页 | 路径/query/无body，见规范 | AssignableRolePageVO |
 | 人员授权 | `PUT /api/users/{id}/roles` | 整体替换人员角色，可附已读集合防止覆盖 | UserRolesDTO | UserWithRolesVO |
 | 人员授权 | `PATCH /api/users/{id}/status` | 停用人员 | UserDisableDTO | UserWithRolesVO |
+| 部门与人员 | `PUT /api/users/{id}/profile` | 编辑员工资料 | UserProfileDTO | 204 无响应体 |
 | 人员授权 | `PUT /api/users/{id}/department` | 跨部门调动 | UserDepartmentDTO | UserWithRolesVO |
 | 角色与权限、部门节点 | `GET /api/roles` | 全组织目录或按当前节点筛选已设为可用及待配置的自定义角色 | 路径/query/无body，见规范 | RolePageVO |
 | 角色与权限、应用配置 | `POST /api/roles` | 创建共享自定义角色定义，应用内及角色页使用同一接口 | RoleCreateDTO | RoleVO |

@@ -80,7 +80,8 @@ class R32CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
         for code, menu in self.configuration['permissionParents'].items():
             self.assertEqual(ids[menu], parents[code])
         for code, menu in [('rbac.departments.create', 'rbac.departments.menu'),
-                           ('rbac.users.create', 'rbac.workspace'), ('rbac.departments.tree.read', 'rbac.workspace'),
+                           ('rbac.users.create', 'rbac.workspace'),
+                           ('rbac.users.profile.write', 'rbac.workspace'), ('rbac.departments.tree.read', 'rbac.workspace'),
                            ('rbac.roles.hierarchy.write', 'rbac.roles.menu'), ('rbac.apis.write', 'rbac.resources.menu'),
                            ('rbac.systems.create', 'rbac.systems.menu'), ('rbac.logs.detail.read', 'rbac.logs.menu')]:
             self.assertEqual(ids[menu], parents[code])

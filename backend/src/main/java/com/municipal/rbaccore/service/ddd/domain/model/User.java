@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.service.ddd.domain.model;
 
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -68,5 +69,14 @@ public record User(
   /** 保留身份、任职与角色，在验证通过后生成包含新哈希的不可变人员。 */
   public User withPasswordHash(String hash) {
     return new User(id, username, hash, name, phone, position, department, enabled, roles);
+  }
+
+  /** 当前手机号候选中不能有其他人员，成功后仅替换资料快照。 */
+  public User withProfile(String name, String phone, String position, List<User> matches) {
+    if (matches.stream().anyMatch(person -> !id.equals(person.id()))) {
+      throw new DomainRuleViolation(
+          DomainRuleViolation.Rule.LOGIN_IDENTITY_CONFLICT, "手机号已被其他账号占用");
+    }
+    return new User(id, username, passwordHash, name, phone, position, department, enabled, roles);
   }
 }

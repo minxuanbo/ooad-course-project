@@ -164,4 +164,12 @@ public class FullPowerJpaUserRepositoryAdapter implements UserRepository {
     row.changePasswordHash(user.passwordHash());
     rows.save(row);
   }
+
+  /** 复用受管实体的加密、手机号索引和资料完整性保护。 */
+  @Override
+  public void saveProfile(User user) {
+    UserEntity row = rows.findById(user.id()).orElseThrow();
+    row.reviseProfile(user.name(), user.phone(), user.position());
+    rows.saveAndFlush(row);
+  }
 }

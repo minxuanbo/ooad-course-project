@@ -249,6 +249,26 @@ export interface paths {
         patch: operations["disableUser"];
         trace?: never;
     };
+    [path: `/api/users/${number}/profile`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 编辑员工资料
+         * @description 仅替换姓名、手机号和岗位。需要独立编辑权限，锁后复核部门范围和人员保护。手机号可与本人原号码或工号相同，不能与他人手机号或工号相同。保留工号、密码、角色、部门和账号状态。
+         */
+        put: operations["updateUserProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     [path: `/api/users/${number}/department`]: {
         parameters: {
             query?: never;
@@ -1269,6 +1289,14 @@ export interface components {
         };
         UserDepartmentDTO: {
             departmentId: number;
+        };
+        UserProfileDTO: {
+            /** @description 姓名，去除首尾空白后不能为空 */
+            name: string;
+            /** @description 手机号保留前导零，null 或空白表示清除 */
+            phone: string | null;
+            /** @description 岗位，null 或空白表示清除 */
+            position: string | null;
         };
         UserCreateDTO: {
             /** @description 工号，去首尾空白后参与登录与唯一性检查 */
@@ -2706,6 +2734,85 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UserWithRolesVOResponse"];
                 };
+            };
+            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 已获可见范围内目标不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateUserProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserProfileDTO"];
+            };
+        };
+        responses: {
+            /** @description 已保存，无响应体。按原查询条件刷新人员列表。 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
             400: {

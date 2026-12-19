@@ -28,6 +28,7 @@ const disabling = ref<User | null>(null)
 const actionDenied = ref(false)
 const assigningInitialRoles = ref(false)
 const generation = new RequestGeneration()
+let appliedFilters = { ...filters.value }
 let departmentScope: string | null = null
 type CreateForm = {
   username: string
@@ -94,7 +95,8 @@ function scopeKey() {
   ])
 }
 /** 翻页筛选复用当前范围的成功树；失败和范围变化不能当作空树继续查询。 */
-async function load(next = 0) {
+async function load(next = 0, criteria = filters.value) {
+  const requested = { ...criteria }
   if (!canRoute('GET', '/users')) return
   const version = generation.next()
   busy.value = true
@@ -110,14 +112,15 @@ async function load(next = 0) {
       departments.value = organizationRows(tree)
       departmentScope = scope
       if (
-        filters.value.departmentId &&
-        !tree.some((item) => String(item.id) === filters.value.departmentId)
+        requested.departmentId &&
+        !tree.some((item) => String(item.id) === requested.departmentId)
       ) {
-        filters.value.departmentId = ''
+        if (filters.value.departmentId === requested.departmentId) filters.value.departmentId = ''
+        requested.departmentId = ''
         next = 0
       }
     }
-    const { q, departmentId, enabled } = filters.value
+    const { q, departmentId, enabled } = requested
     const result = await api(queryPath('/users', {
       page: next, size: size.value,
       q: q ? q.trim() : undefined,
@@ -131,6 +134,7 @@ async function load(next = 0) {
         error.value = '身份或管理范围已变化，请重新查询。'
         return
       }
+      appliedFilters = requested
       rows.value = result.items
       total.value = result.total
       page.value = next
@@ -164,6 +168,52 @@ async function refreshDepartments() {
     if (generation.current(version)) busy.value = false
   }
 }
+const profileTarget = ref<User | null>(null)
+const profile = ref({ name: '', phone: '', position: '' })
+const mayEditProfile = computed(() => canRoute('PUT', '/users/{id}/profile'))
+
+/** 使用独立草稿，取消或保存冲突都不影响表格原值。 */
+function openProfile(user: User) {
+  profileTarget.value = user
+  profile.value = { name: user.name, phone: user.phone ?? '', position: user.position ?? '' }
+  actionError.value = ''
+  actionDenied.value = false
+}
+
+/** 仅替换个人资料，服务端再次验证权限、目标和登录标识。 */
+async function saveProfile() {
+  const user = profileTarget.value
+  const name = profile.value.name.trim()
+  if (!user?.writable || !name || !mayEditProfile.value || saving.value || actionDenied.value) return
+  saving.value = true
+  actionError.value = ''
+  try {
+    await api(`/users/${user.id}/profile`, 'PUT', {
+      name,
+      phone: profile.value.phone.trim() || null,
+      position: profile.value.position.trim() || null,
+    })
+  } catch (e) {
+    await handleWriteFailure(e)
+    return
+  } finally {
+    saving.value = false
+  }
+  profileTarget.value = null
+  notify('员工资料已更新。')
+  if (user.id === session.me?.user.id) await refreshSession()
+  await load(page.value, appliedFilters)
+}
+
+/** 失权后阻止再次提交，按已应用的条件重读列表，保留未提交的搜索词。 */
+async function handleWriteFailure(e: unknown) {
+  actionError.value = errorText(e)
+  if (errorStatus(e) === 403) {
+    actionDenied.value = true
+    await load(page.value, appliedFilters)
+  }
+}
+
 async function disable(user: User) {
   if (actionDenied.value || saving.value) return
   saving.value = true
@@ -172,13 +222,9 @@ async function disable(user: User) {
     await api(`/users/${user.id}/status`, 'PATCH', { enabled: false })
     notify('账号已停用。')
     disabling.value = null
-    await load(page.value)
+    await load(page.value, appliedFilters)
   } catch (e) {
-    actionError.value = errorText(e)
-    if (errorStatus(e) === 403) {
-      actionDenied.value = true
-      await load(page.value)
-    }
+    await handleWriteFailure(e)
   } finally {
     saving.value = false
   }
@@ -195,13 +241,9 @@ async function move() {
     moving.value = null
     notify('部门归属已更新，职位保持来源资料。')
     if (movingSelf) await refreshSession()
-    await load(page.value)
+    await load(page.value, appliedFilters)
   } catch (e) {
-    actionError.value = errorText(e)
-    if (errorStatus(e) === 403) {
-      actionDenied.value = true
-      await load(page.value)
-    }
+    await handleWriteFailure(e)
   } finally {
     saving.value = false
   }
@@ -228,7 +270,7 @@ async function saved() {
   closeRoles()
   try {
     if (editingSelf) await refreshSession()
-    await load(page.value)
+    await load(page.value, appliedFilters)
   } catch (e) {
     rows.value = []
     departments.value = []
@@ -384,6 +426,14 @@ onUnmounted(() => generation.cancel())
           </td>
           <td class="row-actions">
             <button
+              v-if="user.writable && mayEditProfile"
+              class="text-button"
+              :disabled="saving"
+              @click="openProfile(user)"
+            >
+              编辑
+            </button>
+            <button
               class="text-button"
               v-if="canRoute('GET', '/users/{id}/roles')"
               :disabled="saving"
@@ -448,6 +498,37 @@ onUnmounted(() => generation.cancel())
     <footer class="dialog-actions">
       <button class="secondary" @click="permissionsUser = null">关闭</button>
     </footer>
+  </Modal>
+  <Modal v-if="profileTarget" title="编辑员工" :busy="saving" @close="profileTarget = null">
+    <form @submit.prevent="saveProfile">
+      <label>
+        工号
+        <input :value="profileTarget.username" readonly />
+      </label>
+      <label>
+        姓名
+        <input v-model="profile.name" required maxlength="100" :disabled="saving" />
+      </label>
+      <label>
+        手机号（可选）
+        <input v-model="profile.phone" type="tel" maxlength="32" autocomplete="off" :disabled="saving" />
+      </label>
+      <p class="muted">更换或清空手机号后，原号码将不能再作为手机号登录。工号仍可使用。</p>
+      <label>
+        岗位（可选）
+        <input v-model="profile.position" maxlength="191" :disabled="saving" />
+      </label>
+      <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+      <footer class="dialog-actions">
+        <button type="button" class="secondary" :disabled="saving" @click="profileTarget = null">
+          取消
+        </button>
+        <button v-if="mayEditProfile && !actionDenied" type="submit" class="primary"
+          :disabled="saving || !profile.name.trim()">
+          保存
+        </button>
+      </footer>
+    </form>
   </Modal>
   <Modal v-if="creating" title="新增员工" :busy="createSaving" @close="closeCreate">
     <form @submit.prevent="createEmployee">

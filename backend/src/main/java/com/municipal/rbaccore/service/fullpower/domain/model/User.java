@@ -3,6 +3,7 @@ package com.municipal.rbaccore.service.fullpower.domain.model;
 import com.municipal.rbaccore.service.fullpower.domain.collaboration.RoleCatalog;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -16,9 +17,9 @@ public final class User {
   private final Long id;
   private final String username;
   private String passwordHash;
-  private final String name;
-  private final String phone;
-  private final String position;
+  private String name;
+  private String phone;
+  private String position;
   private Department department;
   private boolean enabled;
   private Set<Role> roles;
@@ -149,5 +150,21 @@ public final class User {
     }
     passwordHash = encode.get();
     return PasswordResult.CHANGED;
+  }
+
+  /** 人员自行取得新手机号的登录匹配事实，在确认无他人占用后一次更新资料。 */
+  public void reviseProfile(
+      String name, String phone, String position, Function<LoginIdentity, List<User>> lookup) {
+    if (phone != null) {
+      for (User match : lookup.apply(new LoginIdentity(phone))) {
+        if (!id.equals(match.id())) {
+          throw new DomainRuleViolation(
+              DomainRuleViolation.Rule.LOGIN_IDENTITY_CONFLICT, "手机号已被其他账号占用");
+        }
+      }
+    }
+    this.name = name;
+    this.phone = phone;
+    this.position = position;
   }
 }

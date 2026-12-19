@@ -103,9 +103,9 @@ async function aggregate(name, caption, fields, operations, neighbors) {
     caption, boxes, edges, board(1640, height))
 }
 
-await aggregate('User', '人员核验旧密码后更新哈希，维护直接角色、调动和停用。委派对象协助判断授撤资格。',
+await aggregate('User', '人员核对手机号归属后更新资料，核验旧密码后更新哈希。委派对象协助判断授撤资格。',
   person + '|- passwordHash : String|- name : String|- phone : String|- position : String',
-  '+ level()|+ canManage()|+ changeRoles()|+ changePassword()|+ transfer()|+ disable()', [
+  '+ level()|+ canManage()|+ changeRoles()|+ reviseProfile()|+ changePassword()|+ transfer()|+ disable()', [
     ['Role', role, '+ permitsDelegation()', root, 'roles', '0..*'],
     ['Department', '- name : String', '', root, 'department'],
     ['UserRoleAssignment', '- editable : boolean', '~ canAssign()|~ canRemove()', service],

@@ -4,6 +4,7 @@ package com.municipal.rbaccore.service.fullpower.domain.model;
 public final class DomainRuleViolation extends RuntimeException {
   /** 需要映射成既有接口错误语义的规则。 */
   public enum Rule {
+    LOGIN_IDENTITY_CONFLICT,
     ROLE_NOT_ASSIGNABLE,
     ROLE_AVAILABILITY_IN_USE,
     DEPARTMENT_SCOPE_DENIED,

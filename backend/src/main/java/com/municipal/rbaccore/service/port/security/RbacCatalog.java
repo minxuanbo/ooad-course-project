@@ -46,6 +46,7 @@ public final class RbacCatalog {
     definitions.put("rbac.departments.delete", List.of(route("DELETE", "/api/departments/{id}")));
     definitions.put("rbac.departments.tree.read", List.of(route("GET", "/api/departments/tree")));
     definitions.put("rbac.users.read", List.of(route("GET", "/api/users")));
+    definitions.put("rbac.users.profile.write", List.of(route("PUT", "/api/users/{id}/profile")));
     definitions.put("rbac.users.create", List.of(route("POST", "/api/users")));
     definitions.put(
         "rbac.users.permissions.read", List.of(route("GET", "/api/users/{id}/permissions")));
@@ -119,6 +120,7 @@ public final class RbacCatalog {
         Map.entry("rbac.departments.delete", "删除空部门"),
         Map.entry("rbac.departments.tree.read", "查看部门树"),
         Map.entry("rbac.users.read", "查询人员"),
+        Map.entry("rbac.users.profile.write", "编辑员工"),
         Map.entry("rbac.users.create", "新增员工"),
         Map.entry("rbac.users.permissions.read", "查看人员有效权限"),
         Map.entry("rbac.users.roles.read", "查看人员角色"),
@@ -251,6 +253,7 @@ public final class RbacCatalog {
                         "rbac.systems.remove",
                         "rbac.logs.read",
                         "rbac.logs.detail.read",
+                        "rbac.users.profile.write",
                         "rbac.users.create",
                         "rbac.users.permissions.read",
                         "rbac.roles.hierarchy.read",

@@ -12,7 +12,7 @@
 
 本RBAC自己保存口令并认证，不照搬课程项目的外部统一身份。课程按通用身份协议显式接入；授权投影可选使用 Redis，默认关闭。课程示例的语音与文件存储不属于 RBAC。
 
-默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、48 项管理 HTTP 操作与9项可选通用应用身份操作、稳定 HTTP 错误、MySQL 首次 SQL 和独立 MongoDB 审计集合、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及 API 仍要求应用启用。课程身份适配职责见[课程接入](course-integration.md)，各策略独立计算权限，不将业务实现放入共享port。
+默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、49 项管理 HTTP 操作与9项可选通用应用身份操作、稳定 HTTP 错误、MySQL 首次 SQL 和独立 MongoDB 审计集合、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及 API 仍要求应用启用。课程身份适配职责见[课程接入](course-integration.md)，各策略独立计算权限，不将业务实现放入共享port。
 
 共享用例端口隔离HTTP与业务实现，领域仓储隔离领域与持久化，配置互斥装配所选策略。RBAC负责本地账号认证与通用应用授权；课程业务及Teacher/Student绑定属于独立课程系统。
 
@@ -112,14 +112,14 @@ app:
 
 ### 3.4 FullPower 高频身份读取
 
-Task 15 的工作流在 44 次 RBAC 成功读取中调用 `GET /auth/me` 25 次、`GET /api/me` 8 次。FullPower 将这两个 GET 交给 Spring WebFlux 函数式路由，其余 FullPower HTTP、启动与离线入口继续用原 MVC/JPA。Structured、DDD、Functional 继续各自的运行路径。外部入口仍由 `APP_IDENTITY_ENABLED` 控制，两个 GET 均沿用原 URL 和响应模型。 [选路证据](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/cache-policy.md#%E4%B8%9A%E5%8A%A1%E8%B0%83%E7%94%A8%E9%87%8F%E6%8A%BD%E6%A0%B7)
+选路时的工作流抽样在 44 次 RBAC 成功读取中调用 `GET /auth/me` 25 次、`GET /api/me` 8 次。FullPower 将这两个 GET 交给 Spring WebFlux 函数式路由，其余 FullPower HTTP、启动与离线入口继续用原 MVC/JPA。Structured、DDD、Functional 继续各自的运行路径。外部入口仍由 `APP_IDENTITY_ENABLED` 控制，两个 GET 均沿用原 URL 和响应模型。 [选路证据](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/cache-policy.md#%E4%B8%9A%E5%8A%A1%E8%B0%83%E7%94%A8%E9%87%8F%E6%8A%BD%E6%A0%B7)
 
 [![FullPower 身份读取、缓存与两条数据库路径](design/fullpower-routing.png)](design/fullpower-routing.svg)
 
 - 两个入口共用原进程的 JWT 会话索引。R2DBC 按完整成员关系校验人员、直接角色集及角色直接权限集的签名，恢复满血领域对象，再执行继承、有效映射及应用准入。动态 CORS 来源的 GET 查询也使用 R2DBC，OPTIONS 沿用现有预检。
 - 身份读取由 `TransactionalOperator` 在一个 R2DBC 连接的 `REPEATABLE_READ` 快照中串行发出 SQL。当前账号、权限事实、版本及缓存未命中后的 MySQL 投影均使用该快照。事务完成后才产生 HTTP 结果，错误或取消由事务管理器释放连接。
 - Redis GET/SET 使用响应式客户端，沿用 AES-GCM、TTL、现有版本及人员与应用键。命中前依当前数据鉴权。缓存连接、超时和解码失败回退当前快照。MongoDB 写审计使用现有同步适配器，拒绝事件转至有界弹性线程并异步等待结果。
-- 专用池与 JPA 池分别计量。身份数据读取超时取消仍在执行的事务并返回现行 `500 INTERNAL_ERROR` 响应。开关、超时和连接配置见后端运行说明，实测见验收记录。 [运行说明](../backend/README.md) · [R45 验收](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/testing-acceptance.md#task18-reactive)
+- 专用池与 JPA 池分别计量。身份数据读取超时取消仍在执行的事务并返回现行 `500 INTERNAL_ERROR` 响应。开关、超时和连接配置见后端运行说明。 [运行说明](../backend/README.md)
 
 ## 4. 共享用例契约
 
@@ -190,7 +190,7 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 - Redis 连接或解码失败时跳过缓存结果，按当前 MySQL 快照装配。故障恢复后仍按 MySQL 当前版本查键。TTL 默认 60 秒，由 `APP_CACHE_TTL_SECONDS` 配置，用于回收缓存键。
 - 默认 Redis 连接和读取超时为 500 ms，可通过 `REDIS_CONNECT_TIMEOUT` 和 `REDIS_TIMEOUT` 修改。独立指标 `rbac.cache.requests{cache,result}` 计数命中、未命中、读取错误。Redis 不纳入服务存活检查。
 
-[工作负载、复跑命令与当次基线](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/cache-policy.md)。缓存性能须在同一版本、相同数据和请求量下独立复测。
+缓存性能须在同一版本、相同数据和请求量下独立复测，见[工作流脚本](../frontend/e2e/r43-cache-workload.spec.mjs)。
 
 ## 6. MySQL物理设计约定
 
@@ -260,7 +260,7 @@ K校验必须看见本事务的待提交变更。适配器保存时同步完整�
 
 ## 8. API、安全与错误
 
-OpenAPI 定义 57 项操作（48 项管理操作，含4项RBAC2约束操作，另有9项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
+OpenAPI 定义 58 项操作（49 项管理操作，含4项RBAC2约束操作，另有9项可选通用应用身份操作）；[业务约束](api-contract.md)解释实际API OR、同系统、范围、可授予子集和17项K。API门禁按服务端方法/模板，不依据固定权限code、角色名或客户端admin标识。本人查询每次仍须有效LOGIN；退出沿独立幂等契约。
 
 账号唯一性和口令校验后还需管理端准入。Bearer索引保留在进程内，重启失效；每次管理请求重读最新状态/授权/部门，不把token内旧权限当真。用户停用后已有身份不能管理。统一{code,message,data,requestId}，401/403/404/409各按规范，500不泄露栈、SQL或输入。
 
@@ -274,14 +274,14 @@ OpenAPI 定义 57 项操作（48 项管理操作，含4项RBAC2约束操作，�
 
 ### 8.2 请求入口、业务复核与审计
 
-管理接口以 Spring 已匹配的 HandlerMethod、HTTP 方法和路由模板为准。42 个 `@Managed` 操作在 MVC 参数解析前检查当前管理身份、登录资格和对应实际 API。提前校验的目标从路由变量或特定目录查询参数读取，业务对象与请求体引用由用例继续核对。`ManagedAspect` 复用同一请求中相同方法和模板的预检结论，缺少匹配结论时执行现场鉴权，按实际处理结果写审计。预检只作用于当次 HTTP 入口，写事务在共同根锁后重新读库。下面的接口路径以 `/api` 为前缀。
+管理接口以 Spring 已匹配的 HandlerMethod、HTTP 方法和路由模板为准。43 个 `@Managed` 操作在 MVC 参数解析前检查当前管理身份、登录资格和对应实际 API。提前校验的目标从路由变量或特定目录查询参数读取，业务对象与请求体引用由用例继续核对。`ManagedAspect` 复用同一请求中相同方法和模板的预检结论，缺少匹配结论时执行现场鉴权，按实际处理结果写审计。预检只作用于当次 HTTP 入口，写事务在共同根锁后重新读库。下面的接口路径以 `/api` 为前缀。
 
 | 管理路由 | 目标、范围及事务内检查 |
 | --- | --- |
 | `GET /users`、`GET /departments/tree` | 用实际读取 API 获准后查全组织。部门筛选和统计标记在查询快照中装配。 |
 | `GET /overview` | 用例从可信公司根聚合全组织，管理写入标记沿用操作者的范围。 |
 | `GET /authorization-logs`、`GET /authorization-logs/{id}` | 列表和详情分别检查实际 API 权限，用例均核实可信根资格。列表按筛选和游标规则读取，详情按日志 ID 查找。 |
-| `GET /users/{id}/roles`、`GET /users/{id}/assignable-roles`、`PUT /users/{id}/roles`、`PATCH /users/{id}/status`、`PUT /users/{id}/department` | 角色详情按全组织读取。候选和写入预检目标管理范围与人员保护。写入在根锁后核对当前源部门、目标及实际增删，最后检查维护者。 |
+| `GET /users/{id}/roles`、`GET /users/{id}/assignable-roles`、`PUT /users/{id}/roles`、`PATCH /users/{id}/status`、`PUT /users/{id}/profile`、`PUT /users/{id}/department` | 角色详情按全组织读取。候选和写入预检目标管理范围与人员保护。写入在根锁后核对当前源部门、目标及实际增删，最后检查维护者。 |
 | `GET/POST /departments`、`PATCH/DELETE /departments/{id}` | 读取全树。写入预检部门维护资格及已知目标，根锁后重查父子关系、范围、重复和删除条件。 |
 | `GET/POST /roles`、`GET/PUT /roles/{id}/permissions`、`PATCH /roles/{id}` | 目录与选权读取按实际 API，定义与选权写需共同根资格。锁后校验当前目标、选权子集及维护者。 |
 | `GET /systems`、`GET /systems/page`、`POST /systems`、`PATCH/DELETE /systems/{id}` | 共同根门禁。已知目录目标提前核实，锁后重查应用、启停的附加条件及维护者。 |
@@ -797,7 +797,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 ### 9.5 接口索引
 
 <details>
-<summary>展开 57 个 HTTP 操作的用例方法与选图依据</summary>
+<summary>展开 58 个 HTTP 操作的用例方法与选图依据</summary>
 
 | HTTP 操作 | 用例方法 | 差异图或省略原因 |
 | --- | --- | --- |
@@ -815,6 +815,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | `PUT /api/users/{id}/roles` | `UserManagementUseCase.replaceRoles` | [人员角色整体替换](#931-人员角色整体替换) |
 | `GET /api/users/{id}/assignable-roles` | `UserManagementUseCase.assignableRoles` | 均先过滤再分页 |
 | `PATCH /api/users/{id}/status` | `UserManagementUseCase.disable` | 相同保护和停用顺序 |
+| `PUT /api/users/{id}/profile` | `UserManagementUseCase.updateProfile` | 复用人员写入的锁和目标保护，仅写回三项资料。各策略的决策位置见下文 |
 | `PUT /api/users/{id}/department` | `UserManagementUseCase.move` | 调动核查两个部门范围，人员状态写回已在 9.3.1 对照 |
 | `GET /api/roles` | `RoleUseCase.list` | 共用筛选、计数及分页 |
 | `POST /api/roles` | `RoleUseCase.create` | 差异仅在对象构造 |
@@ -860,6 +861,8 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | `DELETE /api/role-constraints/{id}` | `RoleConstraintUseCase.remove` | 删除规则不执行新增或替换时的约束重验 |
 
 </details>
+
+编辑员工时，Structured 在事务内逐个核对手机号匹配的账号。DDD 由 `User.withProfile` 检查匹配结果并生成新快照。Functional 将匹配账号的编号交给纯函数 `ProfileChanges.phoneAvailable`。FullPower 的 `User.reviseProfile` 按需取得匹配事实并更新自身。四套实现都在根锁后重新鉴权，持久化时使用同一资料签名和手机号索引规则。该入口沿用人员写入顺序，不单独增加一组顺序图。
 
 离线导入与首次授权都要先检查来源及回执，再决定是否写入。导入用例 `ImportUseCase.importDirectory` 和授权用例 `AuthorizationBootstrapUseCase.preview/initialize` 的流程相同，见[初始化与重跑](initialization.md)。
 

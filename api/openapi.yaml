@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: 市政公司统一权限管理系统 API
-  version: 1.19.0
-  description: 四策略共用48项RBAC管理操作及9项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部9项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
+  version: 1.20.0
+  description: 四策略共用49项RBAC管理操作及9项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部9项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
 servers:
 - url: /
   description: 同源部署；路径已包含/api，避免重复拼接
@@ -685,6 +685,63 @@ paths:
               $ref: '#/components/schemas/UserDisableDTO'
       x-management-scope: subtree
       x-initial-permission-code: rbac.users.disable
+      x-maintenance-member: false
+  /api/users/{id}/profile:
+    put:
+      operationId: updateUserProfile
+      tags:
+      - 部门与人员
+      summary: 编辑员工资料
+      description: 仅替换姓名、手机号和岗位。需要独立编辑权限，锁后复核部门范围和人员保护。手机号可与本人原号码或工号相同，不能与他人手机号或工号相同。保留工号、密码、角色、部门和账号状态。
+      responses:
+        '204':
+          description: 已保存，无响应体。按原查询条件刷新人员列表。
+        '400':
+          description: 输入格式/关联/树或日志游标错误；无部分写入
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 账号/口令或可信身份失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 实际API权限/部门范围/管理准入拒绝
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 已获可见范围内目标不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 数据冲突或写后失去最后完整维护者；全回滚
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 安全内部错误，requestId可追踪
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserProfileDTO'
+      x-management-scope: subtree
+      x-initial-permission-code: rbac.users.profile.write
       x-maintenance-member: false
   /api/users/{id}/department:
     put:
@@ -4219,6 +4276,32 @@ components:
           maximum: 9007199254740991
       required:
       - departmentId
+    UserProfileDTO:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - phone
+      - position
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: \S
+          description: 姓名，去除首尾空白后不能为空
+        phone:
+          type:
+          - string
+          - 'null'
+          maxLength: 32
+          description: 手机号保留前导零，null 或空白表示清除
+        position:
+          type:
+          - string
+          - 'null'
+          maxLength: 191
+          description: 岗位，null 或空白表示清除
     UserCreateDTO:
       type: object
       additionalProperties: false

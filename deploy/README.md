@@ -1,6 +1,6 @@
 # 双系统 Swarm 部署与首次初始化
 
-当前文件是待发布配置。旧版部署、服务数、在线成绩仅见[历史发布记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/release-evidence.md)。本版选用外部私网 Redis 和 MongoDB，不增加栈内数据库服务。
+本指南说明首次初始化及后续发布。[验证记录](../docs/backend-test-cases.md#验证记录)列出本次实测。Redis 和 MongoDB 在主栈之外通过私网提供。
 
 ## 1. 五节点及访问入口
 
@@ -134,7 +134,7 @@ ORDER BY s.code,p.code;
 
 仅在全新环境首发且获发布授权时，确认预览和apply结果后，在C设置APP_REPLICAS=1重新stack deploy。数据库首次脚本只对全新卷执行，不把此流程作为旧库升级工具。
 
-Docker20以restart-condition=none的普通Swarm服务承载一次性任务，完成后仍显示0/1；须查看任务Complete/Failed与退出码区分结果。验收后先归档服务Spec、任务详情和日志并核验，再按明确名称删除终态临时服务，保留正式服务、卷、Secrets及初始化结果。已完成清理的原服务列表和归档位置统一见[清理证据](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/release-evidence.md#beijing-time-and-service-cleanup)，不将终态0/1当作正式服务故障。
+Docker20以restart-condition=none的普通Swarm服务承载一次性任务，完成后仍显示0/1；须查看任务Complete/Failed与退出码区分结果。验收后先归档服务Spec、任务详情和日志并核验，再按明确名称删除终态临时服务，保留正式服务、卷、Secrets及初始化结果。
 
 ## 6. 老师验收与日志
 
@@ -186,7 +186,13 @@ Stack为两个Java服务显式设置LOGGING_PATTERN_DATEFORMAT，时间格式包
 
 在RBAC浏览器依次切换个人工作台、应用管理、部门管理、人员管理、角色与权限、资源与API、鉴权日志。核对每次实际/api请求成功，以及对应Controller/Service的开始、完成、耗时日志；不能以Nginx访问日志或数据库鉴权日志代替。无需在前端新增“日志控制台”，页面正常加载及后端日志同步出现即可。Stack明确配置三层DEBUG、根INFO；日志不含密码、JWT、Authorization、完整参数或响应。Docker每容器10MB×5轮转，退出/更新前将验收时间段导出到受控归档目录。
 
-历史版本的两个RBAC镜像发布通过115项正式HTTP及11组正式表单/菜单验证，34次浏览器API均200、渲染异常0，见[发布记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/release-evidence.md#application-management-release-20261124)。前轮PR56的97项HTTP、7项退出清理复核及9组表单结果单独保留。前轮性能发布的97项公网HTTP及三轮18次菜单耗时见[性能记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/ui-performance-evidence.md#authorization-loading-performance-20261124)，不计为本次重测。此前18目录发布的97项HTTP/8组浏览器、11月23日的108次及JWT补发91次HTTP、首发重启持久化均独立保留；本次未追加整机重启、节点故障或课程浏览器测试。Prometheus通过内网抓rbac-backend:8082和course-backend:8081；global node-exporter采集B/C/D/E宿主机指标，CPU为1秒采集、2秒窗口和计算间隔，历史实测7目标均UP，详见[监控](monitoring.md)。9090或9100不发布到宿主机或公网；访问须使用明确的内网诊断通道，不能把C的127.0.0.1:9090当成已发布端口。当前单manager方案不宣称高可用。
+在内网核对两个 Java 服务、四个节点及 Prometheus 自身的采集状态。详见[监控](monitoring.md)。9090 和 9100 不公开。
+
+### 6.4 已初始化的环境如何启用员工编辑
+
+先备份数据库、原镜像摘要及运行配置。新库随首次授权登记编辑操作。已有回执的环境保留人员和授权，不重跑首次导入。核对 RBAC 下的 `PUT /api/users/{id}/profile` 和人员管理菜单 `rbac.workspace` 下的“编辑员工”按钮 `rbac.users.profile.write`。缺少时单独登记并关联两者，再通过角色授权为系统管理员追加该按钮，保留已有权限。由应用校验约束并维护关系签名，禁止手工覆盖角色权限表。
+
+先更新 RBAC 后端，健康检查通过后再更新前端。后端单副本重启会使原会话失效。重新登录，核对行内编辑按钮、无权访问的拒绝结果和原有人员角色关系。真实姓名、电话变更及冲突测试只在隔离库执行。覆盖率按[后端复现说明](../backend/README.md#7-jacoco-跨策略复现)单独生成。
 
 ## 7. 备份与回滚
 

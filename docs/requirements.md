@@ -8,7 +8,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 ## 功能与验收
 
-每条按一组条件执行。不同标识、边界值和失败原因要分别验证。下方链接打开[整份测试用例](backend-test-cases.md)或对应编号的完整源码。R01 至 R46 按业务主题归类。四套实现使用相同的业务验收条件，R45 专门核对 FullPower 的响应式路径。
+每条按一组条件执行。不同标识、边界值和失败原因要分别验证。下方链接打开[整份测试用例](backend-test-cases.md)或对应编号的完整源码。R01 至 R47 按业务主题归类。四套实现使用相同的业务验收条件，R45 专门核对 FullPower 的响应式路径。
 
 ## 1. 认证与会话
 
@@ -125,6 +125,14 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 **验收**　锁后复核范围和唯一性。失败不留账号，成功只存口令哈希，创建响应及日志不泄露口令和手机号。分配角色另行鉴权，跳过或失败仍保留新账号，不创建课程档案。
 
 [测试用例](backend-test-cases.md) · [新增员工 HTTP](../backend/src/test/java/com/municipal/rbaccore/r39/R39PersonnelCreateHttpTest.java) · [新增员工渲染](../frontend/render-tests/r39-create-user.spec.mjs) · [真实浏览器](../frontend/e2e/r39-structured.spec.mjs)
+
+### R47 编辑员工资料
+
+有人员读取权的操作者打开人员管理。只有具备独立的“编辑员工”权限且目标可管理时，该行才显示“编辑”。弹窗回填工号、姓名、手机号和岗位，工号只读。姓名必填，手机号和岗位可以清空。
+
+**验收**　取消后原资料不变。保存时去掉首尾空白，姓名为 1 至 100 个字符，手机号最多 32 个字符，岗位最多 191 个字符。成功返回 204 并按原查询条件刷新列表。新手机号立即可用于登录，原号不再作为手机号匹配。工号、口令、角色、部门和启停状态不变。与他人工号或手机号冲突返回 409。锁后失权、目标越界或受人员保护时返回 403，失败不写入任何字段。
+
+[测试用例](backend-test-cases.md) · [编辑资料 HTTP](../backend/src/test/java/com/municipal/rbaccore/r47/R47PersonnelProfileHttpTest.java) · [实体边界](../backend/src/test/java/com/municipal/rbaccore/r47/R47PersonnelProfileBoundaryTest.java) · [编辑弹窗](../frontend/render-tests/r47-edit-user.spec.mjs)
 
 ### R40 管理员在人员列表置顶
 
@@ -402,4 +410,4 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 组织与人员导入以原工作簿为准。独立导入与首次授权见[初始化](initialization.md)。课程协议按老师提供的课程工程 `64ef8e8` 及接口文档核对，详见[课程接入](course-integration.md)。字段、错误码与分页上限见[业务契约](api-contract.md)及 [OpenAPI](../api/openapi.yaml)。
 
-[原始资料与课堂纪要索引](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/requirements/sources.md) · [整改前的需求版本](https://github.com/minxuanbo/ooad-course-project/blob/cc44c39/docs/requirements.md)
+[原始资料与课堂纪要索引](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/requirements/sources.md)

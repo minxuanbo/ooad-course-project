@@ -10,7 +10,7 @@ SUITES = (
     "backend/src/test/java", "frontend/tests", "frontend/render-tests",
     "frontend/e2e", "backend/scripts/tests", "scripts/tests",
 )
-LAST_REQUIREMENT = 46
+LAST_REQUIREMENT = 47
 TEST_NAME = re.compile(r"(?:test_)?[rR](\d{2})(?!\d)")
 LINK = re.compile(r"\]\(([^)]+)\)")
 

@@ -2,9 +2,9 @@
 
 [总体结构图](docs/backend-design.md#2-总体结构) · [四套实现对照](docs/backend-design.md#93-四种模型差异最大的-api-设计) · [授权约束入口](docs/frontend-design.md#授权约束) · [全部现行文档](docs/README.md)
 
-以组织树限定人员管理范围，统一管理用户、角色、菜单、按钮及 API 的授权。工号和手机号定位同一账号；实际有效授权决定操作能力，基础角色级别约束人员管理与授予范围。
+有人员读取权限可查询全公司，员工资料编辑、调动和角色分配受管理范围约束。统一管理用户、角色、菜单、按钮及 API 的授权。工号和手机号定位同一账号；实际有效授权决定操作能力，基础角色级别约束人员管理与授予范围。
 
-同一 Java 21 / Spring Boot / JPA 工程提供 Structured、DDD、Functional 和 FullPower 四套独立业务实现，共享 Vue 3 前端、HTTP 契约和 MySQL 结构。通过 `APP_BACKEND_STRATEGY=structured|ddd|functional|fullpower` 互斥选择，默认 structured；服务器两系统均运行 DDD。管理端与外部应用统一使用通过 Bearer 携带的 HS256 JWT，权限逐请求从数据库重算。
+同一 Java 21 / Spring Boot / JPA 工程提供 Structured、DDD、Functional 和 FullPower 四套独立业务实现，共享 Vue 3 前端、HTTP 契约和 MySQL 结构。通过 `APP_BACKEND_STRATEGY=structured|ddd|functional|fullpower` 互斥选择，默认 structured；服务器两系统均运行 DDD。管理端与外部应用统一使用通过 Bearer 携带的 HS256 JWT，权限逐请求鉴权，按授权版本复用身份投影。
 
 ## 文档入口
 
@@ -14,7 +14,7 @@
 | 模型与实现 | [领域模型](docs/backend-design.md#92-领域模型)、[数据库](docs/database-design.md)、[后端](docs/backend-design.md)、[前端](docs/frontend-design.md) |
 | HTTP 与页面 | [OpenAPI](api/README.md)、[业务契约](docs/api-contract.md)、[页面接口对照](docs/api-contract.md#api-map) |
 | 数据与双系统接入 | [初始化](docs/initialization.md)、[课程接入](docs/course-integration.md) |
-| 运行与验证 | [本地复现](docs/initialization.md#reproduction)、[服务器部署](deploy/README.md)、[测试与验收](docs/backend-test-cases.md#验证记录)、[JaCoCo报告](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/reports/jacoco/final-rbac/README.md) |
+| 运行与验证 | [本地复现](docs/initialization.md#reproduction)、[服务器部署](deploy/README.md)、[测试与验收](docs/backend-test-cases.md#验证记录)、[覆盖率复现](backend/README.md#7-jacoco-跨策略复现) |
 | 协作 | [贡献约定](CONTRIBUTING.md) |
 
 ## 运行与数据
