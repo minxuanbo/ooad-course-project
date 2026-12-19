@@ -178,23 +178,35 @@ public final class ApplicationOnboarding {
 
   /** 使用已保存的配置启用应用，角色关联没有变更。 */
   public ApplicationOnboarding activateSaved() {
-    return configure(configuration, true, () -> false);
+    requireValid(configuration, true);
+    connect();
+    return this;
   }
 
-  /** 聚合完成草稿、角色协作权限和启用检查后，才替换自身状态。 */
-  public ApplicationOnboarding configure(
-      Configuration desired, boolean activate, BooleanSupplier roleGrantAuthority) {
+  /** 提交草稿和启用已保存的配置遵循同样的完整性检查。 */
+  private void requireValid(Configuration desired, boolean activate) {
     List<String> errors = problems(desired, activate);
     if (!errors.isEmpty()) {
       throw new DomainRuleViolation(
           DomainRuleViolation.Rule.ONBOARDING_INVALID, String.join("；", errors));
     }
+  }
+
+  /** 通过校验后同时启用应用并确认接入。 */
+  private void connect() {
+    application = application.revise(null, true, ApplicationSystem.Connection.CONNECTED);
+  }
+
+  /** 聚合完成草稿、角色协作权限和启用检查后，才替换自身状态。 */
+  public ApplicationOnboarding configure(
+      Configuration desired, boolean activate, BooleanSupplier roleGrantAuthority) {
+    requireValid(desired, activate);
     if (changesGrants(desired) && !roleGrantAuthority.getAsBoolean()) {
       throw new DomainRuleViolation(
           DomainRuleViolation.Rule.ROLE_GRANTS_WRITE_DENIED, "修改角色选权还需要角色授权权限");
     }
     if (activate) {
-      application = application.revise(null, true, ApplicationSystem.Connection.CONNECTED);
+      connect();
     }
     configuration = desired;
     return this;

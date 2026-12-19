@@ -40,6 +40,22 @@ class R41RoleHierarchyHttpTest extends RoleManagementHttpFixture {
   private static final String USER_ROLES = "/api/users/%s/roles";
   private static final String CANDIDATE_ROLES = "/api/users/%s/assignable-roles?q=scoped-candidate";
 
+  /** 全局范围和当前操作授权都不能替代写继承边的五级资格。 */
+  @Test
+  @DisplayName("TC-R41 总部普通管理者不可写继承，缺少读取权不可查父角色")
+  void R41_checksLevelAndReadIndependently() throws Exception {
+    long reader = account("root-with-write", rootId, List.of(permissionIds.get("rbac.roles.hierarchy.write")));
+    jdbc.update("UPDATE roles SET management_level=3 WHERE id=?", reader);
+    String local = token("root-with-write");
+    assertError(request("GET", parents(reader), local, null), 403, "PERMISSION_DENIED");
+    assertError(request("PUT", parents(reader), local, Map.of("ids", List.of())),
+        403, "MANAGEMENT_SCOPE_DENIED");
+    String admin = token("t09-admin");
+    assertError(request("PUT", parents(999999L), admin, Map.of("ids", List.of())),
+        404, "RESOURCE_NOT_FOUND");
+    assertError(request("PUT", parents(reader), admin, Map.of()), 400, "INVALID_ARGUMENT");
+  }
+
   /** 空角色不隐含任何父关系，现有系统可用新接口读回空集合。 */
   @Test
   @DisplayName("TC-R41 父角色关系从空集合开始")

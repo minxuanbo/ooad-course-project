@@ -42,6 +42,7 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-role-test")
 @Import({RoleManagementHttpFixture.LockFixtures.class, R42RoleConstraintHttpTest.ExtraType.class})
 class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
+  private static final String PARENTS = ROLES + "/%d/parents";
   private static final String CONSTRAINTS = "/api/role-constraints";
 
   /** 保存一项最小规则后从同一入口回读数据库事实。 */
@@ -121,7 +122,7 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
     long parent = create(admin, "r42-parent", "父角色");
     grant(admin, parent, List.of(second));
     rule(admin, "ROLE_PERMISSION", "CARDINALITY", List.of(first, second, third), List.of(), 1, 2);
-    success(request("PUT", role(child) + "/parents", admin, Map.of("ids", List.of(parent))), 200);
+    success(request("PUT", PARENTS.formatted(child), admin, Map.of("ids", List.of(parent))), 200);
     grant(admin, child, List.of(first));
     assertError(request("PUT", selected(child), admin, Map.of("ids", List.of(first, third))),
         409, "RBAC_CONSTRAINT_VIOLATION");
@@ -140,13 +141,13 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
 
     rule(admin, "ROLE_PERMISSION", "COREQUISITE", List.of(first), List.of(second), null, null);
     grant(admin, child, List.of(first));
-    assertError(request("PUT", role(child) + "/parents", admin, Map.of("ids", List.of())),
+    assertError(request("PUT", PARENTS.formatted(child), admin, Map.of("ids", List.of())),
         409, "RBAC_CONSTRAINT_VIOLATION");
     assertEquals(List.of(first), savedIds(child));
-    assertEquals(parent, success(request("GET", role(child) + "/parents", admin, null), 200)
+    assertEquals(parent, success(request("GET", PARENTS.formatted(child), admin, null), 200)
         .path("parents").get(0).path("id").asLong());
     grant(admin, child, List.of());
-    success(request("PUT", role(child) + "/parents", admin, Map.of("ids", List.of())), 200);
+    success(request("PUT", PARENTS.formatted(child), admin, Map.of("ids", List.of())), 200);
   }
 
   /** 停用不会删除已配置关系，父链也不能绕开用户角色互斥。 */
@@ -161,9 +162,9 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
     assignments(admin, employee, List.of(base, first));
     success(request("PATCH", role(second), admin, Map.of("enabled", false)), 200);
     rule(admin, "USER_ROLE", "MUTEX", List.of(first, second), List.of(), null, null);
-    assertError(request("PUT", role(first) + "/parents", admin, Map.of("ids", List.of(second))),
+    assertError(request("PUT", PARENTS.formatted(first), admin, Map.of("ids", List.of(second))),
         409, "RBAC_CONSTRAINT_VIOLATION");
-    assertEquals(0, success(request("GET", role(first) + "/parents", admin, null), 200)
+    assertEquals(0, success(request("GET", PARENTS.formatted(first), admin, null), 200)
         .path("parents").size());
     assertEquals(List.of(first, base), assigned(employee));
   }
@@ -263,7 +264,7 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
     long employee = user("r42-parent-user");
     assignments(admin, employee, List.of(first, holder, base));
     rule(admin, "USER_ROLE", "CARDINALITY", List.of(first, second), List.of(), 1, 1);
-    String parentPath = role(holder) + "/parents";
+    String parentPath = PARENTS.formatted(holder);
     success(request("PUT", parentPath, admin, Map.of("ids", List.of(first))), 200);
     assertError(request("PUT", parentPath, admin, Map.of("ids", List.of(second))),
         409, "RBAC_CONSTRAINT_VIOLATION");
@@ -501,5 +502,65 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
   /** 检查角色权限替换使用实际 HTTP 事务。 */
   private void grant(String admin, long role, List<Long> ids) throws Exception {
     success(request("PUT", selected(role), admin, Map.of("ids", ids)), 200);
+  }
+
+  /** 分别核对 DTO 唯一性和三类处理器的参数约束，拒绝后不能留下规则。 */
+  @Test
+  @DisplayName("TC-R42 规则必须具备本类型参数，且不可混用其他类型的参数")
+  void R42_rejectsMixedConstraintParameters() throws Exception {
+    String admin = token("t09-admin");
+    long first = create(admin, "r42-param-a", "规则甲");
+    long second = create(admin, "r42-param-b", "规则乙");
+    long third = create(admin, "r42-param-c", "规则丙");
+    List<Long> pair = List.of(first, second);
+    List<Long> other = List.of(third);
+    for (Map<String, Object> invalid : List.of(
+        definition("USER_ROLE", "CARDINALITY", pair, List.of(), null, null),
+        definition("USER_ROLE", "CARDINALITY", pair, List.of(), null, 3),
+        definition("USER_ROLE", "CARDINALITY", pair, other, null, 1),
+        definition("USER_ROLE", "MUTEX", List.of(first), List.of(), null, null),
+        definition("USER_ROLE", "MUTEX", pair, other, null, null),
+        definition("USER_ROLE", "MUTEX", pair, List.of(), 0, null),
+        definition("USER_ROLE", "MUTEX", pair, List.of(), null, 1),
+        definition("USER_ROLE", "COREQUISITE", pair, List.of(), null, null),
+        definition("USER_ROLE", "COREQUISITE", pair, List.of(first), null, null),
+        definition("USER_ROLE", "COREQUISITE", pair, other, 1, null))) {
+      assertError(request("POST", CONSTRAINTS, admin, invalid), 400, "INVALID_ARGUMENT");
+    }
+    Map<String, Object> body = definition("USER_ROLE", "CARDINALITY", pair, List.of(), null, 1);
+    body.remove("memberIds");
+    assertError(request("POST", CONSTRAINTS, admin, body), 400, "INVALID_ARGUMENT");
+    assertEquals(0, count(admin));
+    body.put("memberIds", pair);
+    body.remove("requiredIds");
+    account("r42-no-min", childId, List.of());
+    assignments(admin, user("r42-no-min"), List.of(first));
+    success(request("POST", CONSTRAINTS, admin, body), 201);
+    rejectedAssignments(admin, user("r42-no-min"), pair);
+  }
+
+  /** 共同祖先只能计入一次，根部门内有路由授权的非管理员仍无权维护。 */
+  @Test
+  @DisplayName("TC-R42 菱形继承按唯一成员计数，维护约束另查五级资格")
+  void R42_countsSharedAncestorOnce() throws Exception {
+    String admin = token("t09-admin");
+    long root = create(admin, "rule-root", "共同父角色");
+    long left = create(admin, "rule-left", "左父角色");
+    long right = create(admin, "rule-right", "右父角色");
+    long leaf = create(admin, "rule-leaf", "直接角色");
+    for (long parent : List.of(left, right)) {
+      success(request("PUT", PARENTS.formatted(parent), admin, Map.of("ids", List.of(root))), 200);
+    }
+    success(request("PUT", PARENTS.formatted(leaf), admin, Map.of("ids", List.of(left, right))), 200);
+    account("diamond", childId, List.of());
+    assignments(admin, user("diamond"), List.of(leaf));
+    long outsider = create(admin, "rule-other", "另一角色");
+    long reader = account("root-reader", rootId, List.of(permissionIds.get("rbac.roles.constraints.create")));
+    jdbc.update("UPDATE roles SET management_level=3 WHERE id=?", reader);
+    List<Long> members = List.of(root, outsider);
+    assertError(submit(token("root-reader"), "USER_ROLE", "CARDINALITY", members, List.of(), null, 1),
+        403, "MANAGEMENT_SCOPE_DENIED");
+    rule(admin, "USER_ROLE", "CARDINALITY", members, List.of(), null, 1);
+    rejectedAssignments(admin, user("diamond"), List.of(leaf, outsider));
   }
 }

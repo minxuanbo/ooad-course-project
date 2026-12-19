@@ -14,6 +14,9 @@ import com.municipal.rbaccore.service.ddd.domain.model.Role;
 import com.municipal.rbaccore.service.ddd.domain.model.User;
 import com.municipal.rbaccore.service.ddd.domain.repository.OnboardingRepository;
 import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
+import com.municipal.rbaccore.service.functional.onboarding.FunctionalOnboardingService;
+import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
+import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import com.municipal.rbaccore.service.port.onboarding.*;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.security.*;
@@ -115,7 +118,18 @@ class R20OnboardingOrchestrationBoundaryTest {
             List.of(new OnboardingPlan.Permission("LOGIN", "登录", "BUTTON", null, true, List.of())),
             List.of(),
             List.of(new OnboardingPlan.Grant(3L, List.of("LOGIN"))));
-    for (OnboardingUseCase service : List.of(structured, ddd)) {
+    FunctionalGlobalManagementAccess functionalAccess = mock(FunctionalGlobalManagementAccess.class);
+    FunctionalPersonnelAuthority functionalAuthority = mock(FunctionalPersonnelAuthority.class);
+    when(functionalAccess.require("header")).thenReturn(actor);
+    when(functionalAuthority.level(actor)).thenReturn(5);
+    FunctionalOnboardingService functional = new FunctionalOnboardingService(
+        systems, mock(PermissionJpaRepository.class), mock(ApiResourceJpaRepository.class), roleRows,
+        mock(ApplicationProfileJpaRepository.class), mock(ApiOperationJpaRepository.class),
+        new OperationMetadataJson(new com.fasterxml.jackson.databind.ObjectMapper()),
+        functionalAccess, functionalAuthority, mock(ManagementAuthorization.class),
+        codec, mock(OpenApiReader.class), probe);
+    OnboardingUseCase fullPower = FullPowerProbeFixture.service(actor, codec, probe);
+    for (OnboardingUseCase service : List.of(structured, ddd, functional, fullPower)) {
       OnboardingReport report = service.check("header", 2L, desired, "tester", "secret");
       assertTrue(report.configurationValid(), report.errors().toString());
       assertEquals(
@@ -124,7 +138,7 @@ class R20OnboardingOrchestrationBoundaryTest {
     }
     verify(structuredAccess).require("header");
     verify(dddAccess).require("header");
-    verify(systems).findById(2L);
+    verify(systems, times(2)).findById(2L);
     verify(repository).find(new ApplicationOnboarding.Key(2L));
     verify(repository, never()).findSystem(any());
   }

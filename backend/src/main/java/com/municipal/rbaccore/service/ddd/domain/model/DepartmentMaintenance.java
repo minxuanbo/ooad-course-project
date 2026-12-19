@@ -47,14 +47,14 @@ public final class DepartmentMaintenance {
   /** 写入使用与查询按钮相同的节点保护。 */
   public void requireEdit(Department node) {
     if (!canEdit(node)) {
-      deny();
+      throw denied();
     }
   }
 
   /** 查验组织范围、合法层级和同名冲突后才创建下级。 */
   public Department createChild(Department parent, String code, String name, Department.Type type) {
     if (!canManage(parent)) {
-      deny();
+      throw denied();
     }
     if (!OrganizationPolicy.allowsChild(parent, type, facts.trustedRootId())) {
       throw new DomainRuleViolation(DomainRuleViolation.Rule.INVALID_CHILD, "该层级不允许新增此类下级");
@@ -84,7 +84,7 @@ public final class DepartmentMaintenance {
   }
 
   /** 只表达领域拒绝原因，应用层维持原有 HTTP 翻译。 */
-  private void deny() {
-    throw new DomainRuleViolation(DomainRuleViolation.Rule.DEPARTMENT_SCOPE_DENIED, "目标不在允许的管理范围内");
+  private DomainRuleViolation denied() {
+    return new DomainRuleViolation(DomainRuleViolation.Rule.DEPARTMENT_SCOPE_DENIED, "目标不在允许的管理范围内");
   }
 }

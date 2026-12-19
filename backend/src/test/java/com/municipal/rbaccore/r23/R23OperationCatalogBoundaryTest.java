@@ -17,6 +17,14 @@ import org.springframework.core.io.DefaultResourceLoader;
 
 /** 按真实文件加载目录，逐字段检查坏配置不会悄悄关闭权限门禁。 */
 class R23OperationCatalogBoundaryTest {
+  /** 未登记短码目录的适配器不可凭操作名推断授权。 */
+  @Test
+  @DisplayName("TC-R23 空目录没有默认的外部 API 短码")
+  void R23_emptyCatalogHasNoImplicitCodes() {
+    com.municipal.rbaccore.service.port.identity.ApiOperationCatalog empty =
+        (system, operation) -> java.util.Optional.empty();
+    assertTrue(empty.apiCodes("external").isEmpty());
+  }
   private final ObjectMapper mapper = new ObjectMapper();
   @TempDir
   Path directory;

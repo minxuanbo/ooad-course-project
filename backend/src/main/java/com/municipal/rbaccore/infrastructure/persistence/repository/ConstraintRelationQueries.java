@@ -41,7 +41,15 @@ public class ConstraintRelationQueries implements ConstraintMembershipGateway {
   /** RBAC1 配置图中的直接父关系。 */
   @Override
   public Map<Long, Set<Long>> roleParents() {
-    return links("select r.id, p.id from RoleEntity r join r.parents p order by r.id, p.id");
+    // 内连接只返回已存在的父边，两个主键都非空。左连接的空成员另由 verifiedLinks 处理。
+    List<Object[]> rows = entityManager.createQuery(
+        "select r.id, p.id from RoleEntity r join r.parents p order by r.id, p.id", Object[].class)
+        .getResultList();
+    Map<Long, Set<Long>> result = new LinkedHashMap<>();
+    for (Object[] row : rows) {
+      result.computeIfAbsent((Long) row[0], ignored -> new LinkedHashSet<>()).add((Long) row[1]);
+    }
+    return result;
   }
 
   /** 核验投影视角的完整直接关系，左联结保留零成员和被删空的主体。 */
@@ -60,18 +68,5 @@ public class ConstraintRelationQueries implements ConstraintMembershipGateway {
       protection.verifyMembership((String) owner[3], purpose, (String) owner[2], members);
     });
     return memberships;
-  }
-
-  /** 保持规则错误中的首个冲突主体可复现。 */
-  private Map<Long, Set<Long>> links(String query) {
-    List<Object[]> rows = entityManager.createQuery(query, Object[].class).getResultList();
-    Map<Long, Set<Long>> result = new LinkedHashMap<>();
-    for (Object[] row : rows) {
-      Set<Long> members = result.computeIfAbsent((Long) row[0], ignored -> new LinkedHashSet<>());
-      if (row[1] instanceof Long member) {
-        members.add(member);
-      }
-    }
-    return result;
   }
 }

@@ -104,11 +104,42 @@ HTTP默认8081，前端代理/api不变。后端46项管理操作与8项可选�
 
 ## 7. JaCoCo 跨策略复现
 
-已完成的[完整HTML/XML报告包](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/reports/jacoco/final-rbac/README.md)可直接下载查看；其来源及边界见[本轮验证记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/ui-performance-evidence.md#authorization-loading-performance-20261124)。下面的方法用于重新测试和生成新的报告。
+历史版本的[完整HTML/XML报告包](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/reports/jacoco/final-rbac/README.md)可直接下载查看；其来源及边界见[当时的验证记录](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/history/verification/ui-performance-evidence.md#authorization-loading-performance-20261124)。下面的方法用于重新测试和生成新的报告。
 
 使用独立的真实MySQL测试实例及第2节六个专库，测试会建立和清理夹具、注入故障，不能使用业务库。纯领域、端口边界、文件和密码学测试与真实MySQL契约测试互补，不能将全部测试称为数据库测试。各策略串行运行，避免覆盖同一个 target 或同时清理测试库。完整快照还需提供回环 Redis 的 `RBAC_CACHE_REDIS_PORT`，让 R43 命中场景实际执行。
 
 先安装官方JaCoCo CLI 0.8.14的nodeps JAR，例如通过Maven的`dependency:get`获取`org.jacoco:org.jacoco.cli:0.8.14:jar:nodeps`。下列命令在仓库根执行，Maven使用JDK21，测试数据库环境变量已配置；Maven镜像按本机情况选择。`.local/coverage-run`必须是本次新证据目录。
+
+### 当前四策略全量回归
+
+R45 的 [响应式身份 HTTP 测试](src/test/java/com/municipal/rbaccore/r45/R45ReactiveIdentityHttpTest.java) 只在 FullPower 执行。四套实现分别在全新工作目录中运行 `mvn -f backend/pom.xml clean test`，使用相同的源码、工作簿、编译环境和第 2 节的独立测试库。每次通过 `APP_BACKEND_STRATEGY` 选择实现。保留各目录的 `target`，不要把含环境信息的 Surefire XML 上传到仓库。
+
+合并前逐套核实构建成功、用例清单相同、失败和错误均为零。FullPower 全部执行，其他三套只能跳过上述类中的测试，这些测试必须能在 FullPower 找到同名通过记录。跳过次数单列，不能算作通过。逐文件比较四套源码、POM 和全部生产 `.class` 的 SHA-256，任一不符就停止合并。
+
+仓库的 `jacoco-evidence.py snapshot` 要求单套零跳过，会拒绝另外三套的条件跳过。保留这项检查。当前报告在完成上述核对后，按策略把四份原始 `jacoco.exec` 分别保存到新目录 `.local/coverage-run/<strategy>/`，使用官方 CLI 合并。以下命令在最后一套的仓库根执行，保留该次原始 `backend/target`。
+
+```powershell
+$coverageCli="$env:USERPROFILE/.m2/repository/org/jacoco/org.jacoco.cli/0.8.14/org.jacoco.cli-0.8.14-nodeps.jar"
+$inputs = foreach ($strategy in 'ddd', 'structured', 'functional', 'fullpower') {
+  (Resolve-Path -LiteralPath ".local/coverage-run/$strategy/jacoco.exec" -ErrorAction Stop).Path
+}
+$out = '.local/coverage-run/combined'
+New-Item -ItemType Directory -Path $out -ErrorAction Stop | Out-Null
+java -jar $coverageCli merge @inputs --destfile "$out/jacoco.exec"
+if ($LASTEXITCODE) { throw '执行数据合并失败' }
+java -jar $coverageCli report "$out/jacoco.exec" --classfiles backend/target/classes --sourcefiles backend/src/main/java --encoding UTF-8 --html "$out/html" --xml "$out/jacoco.xml" --csv "$out/jacoco.csv"
+if ($LASTEXITCODE) { throw '报告生成失败' }
+$report = [xml](Get-Content -LiteralPath "$out/jacoco.xml" -Raw -Encoding utf8)
+foreach ($metric in 'INSTRUCTION','BRANCH','LINE','COMPLEXITY','METHOD','CLASS') {
+  $counter = @($report.report.counter | Where-Object { $_.type -eq $metric })
+  if ($counter.Count -ne 1 -or $counter[0].missed -ne '0' -or [int]$counter[0].covered -le 0) {
+    throw "$metric 计数缺失、为空或有遗漏"
+  }
+}
+```
+
+<details>
+<summary>仅适用于每套测试均无条件跳过时的严格快照命令</summary>
 
 ```powershell
 foreach ($strategy in 'ddd', 'structured', 'functional', 'fullpower') {
@@ -124,6 +155,10 @@ if ($LASTEXITCODE -ne 0) { throw '覆盖率合并或零遗漏检查失败' }
 ```
 
 工具保存测试计数、全部生产class的SHA-256及执行数据摘要；不复制可能含环境凭据的Surefire XML，不覆盖旧证据。合并时所有策略快照的生产字节码均须与当前 class 文件一致，使用官方CLI输出HTML/XML，再检查INSTRUCTION、BRANCH、LINE、COMPLEXITY、METHOD、CLASS全部missed=0；没有包排除或降门槛开关。
+
+</details>
+
+### 使用原有 Maven 门槛
 
 最后将同一合并exec交给pom中原有`coverage-check`，不能用单策略exec替代，也不要再执行clean或重编译。以下操作保留并恢复最后一次运行的原始执行数据：
 

@@ -3,6 +3,7 @@ package com.municipal.rbaccore.r35;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.municipal.rbaccore.infrastructure.persistence.fullpower.FullPowerJpaInitializationRepositoryAdapter;
 import com.municipal.rbaccore.infrastructure.persistence.ddd.JpaInitializationRepositoryAdapter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.municipal.rbaccore.infrastructure.excel.SourceCellsJson;
@@ -21,11 +22,11 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** R06仓储读取协议的单元边界，不用模拟结果宣称SQL和事务已通过。 */
+/** R35仓储读取协议的单元边界，不用模拟结果宣称SQL和事务已通过。 */
 class R35InitializationAdapterBoundaryTest {
   /** 每个目录都独立影响判空，不靠数据库当前外键关系省掉安全检查。 */
   @Test
-  @DisplayName("TC-R35 DDD目录任一计数非零均非空，账号漂移不写完成回执")
+  @DisplayName("TC-R35 DDD 和 FullPower 目录任一计数非零均非空，账号漂移不写完成回执")
   void R35_CatalogCountsAndPublicationDrift() {
     for (int occupied = -1; occupied < 4; occupied++) {
       Fixture fixture = new Fixture();
@@ -34,6 +35,7 @@ class R35InitializationAdapterBoundaryTest {
       if (occupied == 2) when(fixture.permissions.count()).thenReturn(1L);
       if (occupied == 3) when(fixture.apis.count()).thenReturn(1L);
       assertEquals(occupied == -1, fixture.adapter.catalog().empty());
+      assertEquals(occupied == -1, fixture.fullPower.catalog().empty());
     }
     Fixture changed = new Fixture();
     when(changed.systems.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -43,6 +45,10 @@ class R35InitializationAdapterBoundaryTest {
     BusinessException failure = assertThrows(BusinessException.class, () -> changed.adapter.publish(
         new BootstrapPlan.Publication(List.of(), List.of(), new java.util.HashMap<>(), "hash", Instant.EPOCH)));
     assertEquals("BOOTSTRAP_CONFLICT", failure.getCode());
+    BusinessException fullPowerFailure = assertThrows(BusinessException.class, () -> changed.fullPower.publish(
+        new com.municipal.rbaccore.service.fullpower.domain.model.BootstrapPlan.Publication(
+            List.of(), List.of(), new java.util.HashMap<>(), "hash", Instant.EPOCH)));
+    assertEquals("BOOTSTRAP_CONFLICT", fullPowerFailure.getCode());
     verify(changed.receipts, never()).saveAndFlush(any());
   }
 
@@ -67,6 +73,10 @@ class R35InitializationAdapterBoundaryTest {
     private final PermissionJpaRepository permissions = mock(PermissionJpaRepository.class);
     private final RoleJpaRepository roles = mock(RoleJpaRepository.class);
     private final BootstrapReceiptJpaRepository receipts = mock(BootstrapReceiptJpaRepository.class);
+    private final FullPowerJpaInitializationRepositoryAdapter fullPower =
+        new FullPowerJpaInitializationRepositoryAdapter(
+            new SourceCellsJson(new ObjectMapper()), mock(DepartmentJpaRepository.class), users,
+            mock(ImportSourceJpaRepository.class), systems, apis, permissions, roles, receipts);
     private final JpaInitializationRepositoryAdapter adapter = new JpaInitializationRepositoryAdapter(
         new SourceCellsJson(new ObjectMapper()), mock(DepartmentJpaRepository.class), users,
         mock(ImportSourceJpaRepository.class), systems, apis, permissions, roles, receipts);

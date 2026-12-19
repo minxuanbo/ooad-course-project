@@ -105,12 +105,8 @@ public final class AuthorizationPolicy {
   /** 跨系统污染映射和停用API不向当前权限提供路由。 */
   private static Stream<ApiResource> activeApis(Permission permission) {
     if (!permission.system().connected()) return Stream.empty();
+    // Permission 已在构造时分离跨应用的历史关联，只有本应用映射参与鉴权。
     return permission.apis().stream()
-        .filter(
-            api ->
-                api.system().connected()
-                    && api.enabled()
-                    && api.system().enabled()
-                    && permission.system().id().equals(api.system().id()));
+        .filter(api -> api.system().connected() && api.enabled() && api.system().enabled());
   }
 }

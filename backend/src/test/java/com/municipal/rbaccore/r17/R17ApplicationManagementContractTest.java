@@ -20,6 +20,20 @@ import org.springframework.test.context.ActiveProfiles;
     properties = "spring.config.name=application-core-user-test")
 @ActiveProfiles("core-user-test")
 class R17ApplicationManagementContractTest extends ApplicationManagementContractFixture {
+  /** 显式传两个一致字段时应停用，管理端允许仅改名。 */
+  @Test
+  @DisplayName("TC-R17 一致的启停字段可保存，管理端改名保留原启用状态")
+  void R17_acceptsConsistentStatusPair() {
+    String admin = token(1);
+    JsonNode result = call(HttpMethod.PATCH, SYSTEMS + "/2", admin,
+        Map.of("connectionStatus", "PENDING", "enabled", false)).getBody();
+    assertEquals("OK", result.path("code").asText());
+    assertEquals("PENDING", result.at("/data/connectionStatus").asText());
+    JsonNode renamed = call(HttpMethod.PATCH, SYSTEMS + "/1", admin,
+        Map.of("name", "权限中心")).getBody();
+    assertEquals("权限中心", renamed.at("/data/name").asText());
+    assertTrue(renamed.at("/data/enabled").asBoolean());
+  }
   /** 登记默认停用，目录修改保留编号，配置不足时启用整体失败。 */
   @Test
   @DisplayName("TC-R17 新增第三个系统默认停用，配置缺失时拒绝启用")

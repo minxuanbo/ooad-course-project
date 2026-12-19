@@ -48,6 +48,15 @@ import reactor.core.Disposable;
 @EnabledIfEnvironmentVariable(named = "APP_BACKEND_STRATEGY", matches = "fullpower")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R45ReactiveIdentityHttpTest extends ExternalIdentityContractFixture {
+  /** 旧数据中角色的归属节点仍参与投影判定。 */
+  @Test
+  @DisplayName("TC-R45 响应式外部身份识别直属部门的历史角色")
+  void R45_readsDepartmentRoleOwner() {
+    jdbc.update("UPDATE roles SET role_type='DEPARTMENT_CUSTOM',owner_department_id=1 WHERE id=2");
+    fixtureData().rolePermissions(2);
+    String course = courseLogin();
+    assertEquals("2", request(ME, HttpMethod.GET, course, null, 200).path("subject").asText());
+  }
   @Autowired
   private MeterRegistry meters;
 

@@ -249,16 +249,16 @@ public final class Role {
 
   /** 角色定义决定能否授撤，父链补全可能生效的完整权限。 */
   public boolean permitsDelegation(Delegation delegation, RoleHierarchy hierarchy) {
-    boolean allowedByLevel = managementLevel == null
+    boolean allowedByLevel = isCustom()
         ? delegation.administrator() || availableForDelegation(delegation)
         : managementLevel <= delegation.actorLevel();
     return allowedByLevel
         && hierarchy.withinPermissionSubset(this, delegation.allowedPermissions(), delegation.systems());
   }
 
-  /** 节点显式挂载优先，沿用历史归属时核对操作者可管理的实际节点。 */
+  /** 自定义角色优先使用节点显式挂载，沿用历史归属时核对操作者可管理的实际节点。 */
   private boolean availableForDelegation(Delegation delegation) {
-    if (delegation.actorLevel() < FIRST_MANAGER_LEVEL || !isCustom()) return false;
+    if (delegation.actorLevel() < FIRST_MANAGER_LEVEL) return false;
     Long node = delegation.targetDepartment();
     if (node != null && departmentRules.containsKey(node)) {
       return delegation.manageable().contains(node) && Boolean.TRUE.equals(departmentRules.get(node));

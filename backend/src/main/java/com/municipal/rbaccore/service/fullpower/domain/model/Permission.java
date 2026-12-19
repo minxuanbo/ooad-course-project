@@ -117,9 +117,9 @@ public final class Permission {
     if (!enabled || !system.isRbac() || !system.enabled() || !system.connected()) {
       return Stream.empty();
     }
+    // 构造和替换映射时已经核验归属，历史跨应用关联不参与路由。
     return apis.stream()
-        .filter(api -> api.enabled() && api.system().enabled() && api.system().connected()
-            && belongsHere(api))
+        .filter(api -> api.enabled() && api.system().enabled() && api.system().connected())
         .map(ApiResource::route);
   }
 
