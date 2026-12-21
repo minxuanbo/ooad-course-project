@@ -865,7 +865,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 <details>
 <summary>TC-R38 对应源码与断言</summary>
 
-- **TC-R38-A/B，启动与隔离配置。** 历史双策略产品包曾在空隔离库因缺表拒绝启动，启动后表数仍为零。本轮三策略套件核对配置和模型，不计作四个产品包空库启动实测。配置守卫逐项对照正确库、非本地测试库、错误库名、自动 DDL、旧初始化和凭据。在 Hibernate 模型专库中按名称核对 18 张映射表、核心外键与联合主键。首次建库 SQL 另有授权缓存版本表。Python 验收脚本拒绝试图覆盖数据源的 Spring 或 JVM 配置，敏感参数不输出。另有健康及 Prometheus 的真实 HTTP 断言。 [运行库守卫](../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeDatabaseBoundaryTest.java) · [MySQL 元数据](../backend/src/test/java/com/municipal/rbaccore/r38/R38JpaSchemaContractTest.java) · [隔离验收脚本](../backend/scripts/tests/test_r38_accept_runtime.py) · [健康 HTTP](../backend/src/test/java/com/municipal/rbaccore/r38/R38ManagementHealthHttpTest.java)
+- **TC-R38-A/B，启动与隔离配置。** 历史双策略产品包曾在空隔离库因缺表拒绝启动，启动后表数仍为零。本轮三套实现均核对配置和模型，未逐套用产品包重做空库启动实验。配置守卫逐项对照正确库、非本地测试库、错误库名、自动 DDL、旧初始化和凭据。在 Hibernate 模型专库中按名称核对 18 张映射表、核心外键与联合主键。首次建库 SQL 另有授权缓存版本表。Python 验收脚本拒绝试图覆盖数据源的 Spring 或 JVM 配置，敏感参数不输出。另有健康及 Prometheus 的真实 HTTP 断言。 [运行库守卫](../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeDatabaseBoundaryTest.java) · [MySQL 元数据](../backend/src/test/java/com/municipal/rbaccore/r38/R38JpaSchemaContractTest.java) · [隔离验收脚本](../backend/scripts/tests/test_r38_accept_runtime.py) · [健康 HTTP](../backend/src/test/java/com/municipal/rbaccore/r38/R38ManagementHealthHttpTest.java)
 - **TC-R38-C，维护资料边界。** 通过原件哈希、课程来源目录与固定提交、证据记录和 Git 差异检查，确认资料可追溯。源码边界测试核对旧产物已移除、构建部署入口存在，真实导入测试比对来源文件摘要；原件留存和课程来源版本属于静态验收，不适用模拟 HTTP。 [工程产物边界](../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeArtifactBoundaryTest.java) · [课程来源](course-integration.md) · [资料来源](requirements.md#业务边界与来源)
 
 - 后端补充用例　[R38RuntimePasswordConfigurationTest](../backend/src/test/java/com/municipal/rbaccore/config/R38RuntimePasswordConfigurationTest.java) · [R38ImportConfigurationTest](../backend/src/test/java/com/municipal/rbaccore/r38/R38ImportConfigurationTest.java) · [R38ModelDatabaseGuardTest](../backend/src/test/java/com/municipal/rbaccore/r38/R38ModelDatabaseGuardTest.java) · [R38RuntimeCommandBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeCommandBoundaryTest.java)
@@ -1105,36 +1105,39 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ## 现场检查与实测边界
 
-按老师给出的顺序演示。以下分工按岗位列出，组内现场指定姓名。三套指 RBAC 的 Structured、DDD、FullPower。老师的课程工程保持原样，使用 `64ef8e8` 独立导出。记录每次演练的提交、镜像摘要、实际策略、开始与结束时间、脱敏请求编号和异常处置。同一站若更换制品，单独记录。本次实际验证范围见[验证记录](#验证记录)。
+按老师给出的顺序演示。以下分工按岗位列出，组内现场指定姓名。三套指 RBAC 的 Structured、DDD、FullPower。老师的课程工程保持原样，使用 `64ef8e8` 独立导出。记录每次演练的提交、镜像摘要、实际策略、开始与结束时间、脱敏请求编号和异常处置。同一项若更换制品，单独记录。本次实际验证范围见[验证记录](#验证记录)。
 
-### 五站顺序与失败处理
+### 七项检查与失败处理
 
-| 站点与演示人 | 入口及前置 | 现场操作与预期 | 已有证据与失败恢复 |
+| 检查项与演示人 | 入口及前置 | 现场操作与预期 | 已有证据与失败恢复 |
 | --- | --- | --- | --- |
-| 1 运维同学 | 获授权的 manager、发布清单和备份校验，[Swarm 服务定义](../deploy/stack.yml) | 按[部署第 6 节](../deploy/README.md#6-老师验收与日志)展示节点、任务、副本、镜像和健康状态。应用期望副本为 1，node-exporter 按符合条件的节点数核对。只公开课程与 RBAC 前端 | 本机已校验 12 种配置组合。实际节点和镜像未核验。副本不足先看任务错误与节点条件，必要时恢复旧清单，禁止重做初始化 |
-| 2 前端与接入同学 | 两个前端、隔离浏览器会话、非维护者演示账号和授权管理员。准备有教师档案、有学生档案及无档案的虚构员工，均具课程准入 | 打开 RBAC 层日志，重复读本人身份，执行下文的授撤。分别查看 Redis、MongoDB、课程独立审计。用课程原前端选端，核对授权集合与单项，再验证对象级拒绝 | [新版接入验证](course-integration.md)是本机结果。正式数据待查。若端别不符先核对课程档案和主体绑定，禁止强行改绑。演练结束恢复临时授权 |
-| 3 测试同学 | [需求](requirements.md)选择 R01、R02、R05、R15、R16，打开同编号用例和测试文件 | 正确凭据与登录资格应成功，无效凭据返回 401。授撤后原会话权限变化，锁后撤权和最后维护者检查应阻止非法写入。对应源码见下表 | 已核对 46 条需求与 319 份编号测试文件。失败时分开检查测试夹具、实际 Controller 响应和事务后关联。只在专库复验，不向部署库运行回归 |
-| 4 设计同学 | [体系结构与设计原则](backend-design.md#9-三套实现的设计与差异)、[领域模型](backend-design.md#92-领域模型) | 固定同一替换请求，指出 Structured 的事务脚本、DDD 的新对象、满血人员主动查询角色目录。逐项说明七项原则的局限 | 对照 58 项接口及 2 类离线入口，58 组图件。若图与运行版本冲突，核对提交、方法和生成源后重绘 |
-| 5 后端同学 | [构建依赖](../backend/pom.xml)、内网指标和日志，三个独立的本机测试环境 | 按下表先展示依赖与开关，再用真实调用和专库断言说明技术的使用。每次只启一套，切换后重新登录 | [本机后端回归](course-integration.md)已有三套记录。现场同版切换待做。启动失败查看选型、驱动及网络，回到上一次可用策略，不在一个服务中混用两套 |
+| 1 运维同学 | 获授权的 manager、发布清单和备份校验，[Swarm 服务定义](../deploy/stack.yml) | 按[部署第 6 节](../deploy/README.md#6-老师验收与日志)展示节点、任务、副本、镜像和健康状态。应用期望副本为 1，node-exporter 按符合条件的节点数核对。只公开课程与 RBAC 前端 | 两端各三种实现，共九种配置组合。线上只运行选中的一组，核查结果见[验证记录](#验证记录)。副本不足先看任务错误与节点条件，必要时恢复旧清单，禁止重做初始化 |
+| 2 前端与接入同学 | 两个前端、隔离浏览器会话、非维护者演示账号和授权管理员。准备有教师档案、有学生档案及无档案的虚构员工，均具课程准入 | 打开 RBAC 层日志，重复读本人身份，执行下文的授撤。分别查看 Redis、MongoDB、课程独立审计。用课程原前端选端，核对授权集合与单项，再验证对象级拒绝 | [新版接入验证](course-integration.md)说明接入语义，线上核对范围见[验证记录](#验证记录)。若端别不符先核对课程档案和主体绑定，禁止强行改绑。演练结束恢复临时授权 |
+| 3 测试同学 | [需求](requirements.md)选择 R01、R02、R05、R15、R16、R42，核对正常、异常及边界输入 | 正确凭据与登录资格应成功，无效凭据返回 401。授撤后原会话权限变化，锁后撤权和最后维护者检查应阻止非法写入。再用 R42-P、Q 说明 A 依赖 B 和反向不触发 | 用追溯脚本核对全部需求和测试文件，数量见[验证记录](#验证记录)。失败时分开检查测试夹具、实际 Controller 响应和事务后关联。只在专库复验，不向部署库运行回归 |
+| 4 设计同学 | [体系结构与设计原则](backend-design.md#9-三套实现的设计与差异)、[领域模型](backend-design.md#92-领域模型) | 从总体结构图定位请求和数据流，指出领域模型及五组 API 设计差异。按七项原则说明收益与局限，重点演示约束按类型扩展 | 对照 58 项接口及 2 类离线入口，47 组图件。若图与运行版本冲突，核对提交、方法和生成源后重绘 |
+| 5 代码分层 | [包图](backend-design.md#91-包图)、[架构依赖断言](../backend/src/test/java/com/municipal/rbaccore/r36/R36ArchitectureDependencyTest.java) | 从 UserController 沿用例端口到选中的服务。核对共享层不调用具体应用服务，领域仓储不暴露 JPA 实体 | 对照 R36 的装配和依赖断言。若出现跨层引用，按实际包名和导入路径定位 |
+| 6 三种实现 | [人员角色替换](backend-design.md#931-人员角色整体替换)、[授权约束](backend-design.md#935-rbac2-授权约束) | 同一请求下，Structured 在事务服务逐项处理，DDD 生成新人员快照，FullPower 由人员查询目录并改变自身。对比三种实现遇到共现冲突后的回滚 | 用 R42-G、P、Q 在隔离库复核类型扩展与单向依赖。先核对直接成员和父链，再定位冲突 |
+| 7 后端技术 | [构建依赖](../backend/pom.xml)、内网指标和日志，三个独立的本机测试环境 | 按下表先展示依赖与开关，再用真实调用和专库断言说明技术的使用。每次只启一套，切换后重新登录 | 三套结果分开记录。现场切换还需考虑单副本重启。启动失败查看选型、驱动及网络，回到上一次可用策略，不在一个服务中混用两套 |
 
-### 第二站的复现路径
+### 第二项的复现路径
 
 1. 管理端使用只由一个临时角色提供公司统计读取权的普通员工，登录资格单独保留。管理员用另一账号操作。员工登录后直接请求 `GET /api/overview` 并重复读取 `GET /api/me`。记录身份投影 TTL、当前版本和命中指标增量。撤销唯一总览来源，原令牌继续请求 `GET /api/overview` 应为 403。再次读取本人身份应成功且不含原能力。恢复授权再读总览应成功。仍可访问时先检查其他直接角色和父链。
 2. 从成功登录和拒绝响应各取一个 X-Request-Id，按[部署指南](../deploy/README.md#62-用同一员工关联三个观察点)投影 MongoDB 的 request_id、event_type、allowed 和 http_status。运行日志显示调用与耗时，RBAC 审计记录准入决定，课程业务审计在独立 MySQL。不得展示 JWT、密码、完整号码或真实档案。
 3. 课程按所选入口先查本地档案。只有课程登录资格、无其他全局码时，RBAC 集合应为 `{"operationIds":[]}`。有相应档案才能进入所选端，缺档案时原版课程可先返回 404。对有授权的教师，在课程服务日志追踪 listApiPermissions 和 SpringSecurityLoginContextGateway.authenticate，与 RBAC 的 [apiPermissions](../backend/src/main/java/com/municipal/rbaccore/api/identity/ApplicationIdentityController.java) 对时。用同一应用会话对照集合与单项 CV，区分单项返回 false、HTTP 拒绝与未知码。在独立演示库选一门已有的申请状态课程（APPLICATION=1），当前教师不是该门课的教学组长。通过课程后端 `POST /courses/{courseId}/submit-review` 核对 403，再由有权者回读仍为申请状态。CourseDetailController.submitCourseReview 进入 DddCourseService.submitCourseReview 或满血版 Course.submitReview，调用 requireLeader 判断该门课的教学组长，CV 不能代替这项检查。该对象级演示仍待现场验证。课程 Security 上下文由课程装配，RBAC 不定义师生身份。对照 [R25 本机探针](../scripts/r25_course_login_probe.py) 的仅登录、教师任课、学生选课、全局权限集合和逐项断言。该脚本依赖隔离夹具且会临时改权，不向现场业务库运行。
 4. 双端演示使用不同浏览器上下文并注意单会话撤销。若重登使旧令牌失效，先重新建立基线。验证撤权期间保持原令牌，避免把 401 当成 403。匿名入口探针只证明请求被拒绝，不能证明有凭据的授权码判断。
 
-### 第三站的测试源码
+### 第三项的测试源码
 
 | 需求与等价类 | 后端入口 | 前端入口 |
 | --- | --- | --- |
 | R01 登录成功，R02 凭据错误 | [成功](../backend/src/test/java/com/municipal/rbaccore/r01/R01ManagementLoginHttpTest.java) · [拒绝](../backend/src/test/java/com/municipal/rbaccore/r02/R02ManagementLoginRejectionHttpTest.java) | [R01 登录渲染](../frontend/render-tests/r01-login-render.spec.mjs) · [R02 浏览器](../frontend/e2e/r02-structured.spec.mjs) |
 | R05 原令牌撤权与恢复 | [人员撤权](../backend/src/test/java/com/municipal/rbaccore/r05/R05PersonnelRevocationHttpTest.java) | [R05 工作流](../frontend/e2e/r05-structured.spec.mjs) |
 | R15 只核验实际增删，R16 末位保护 | [授撤](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [维护者](../backend/src/test/java/com/municipal/rbaccore/r16/R16HttpMaintenanceProtectionTest.java) | [R15 锁定项](../frontend/tests/r15-management.test.mjs) · [R16 拒绝与草稿](../frontend/e2e/r16-structured.spec.mjs) |
+| R42 用户需配套角色，角色需配套权限 | [规则注册、单向依赖和回滚](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) | [跨应用候选和触发方向](../frontend/render-tests/r42-role-constraints.spec.mjs) · [真实授权冲突与恢复](../frontend/e2e/r42-role-constraints.spec.mjs) |
 
-### 第五站的 Spring 技术核对
+### 第七项的 Spring 技术核对
 
-下表按 `backend/src/main/java/com/municipal/rbaccore` 下的实际类定位。课程端对照第二站的 SpringSecurityLoginContextGateway.authenticate 和 requireLeader，分别确认全局码装载和课程对象判定。运行证据须绑定当次请求。依赖可解析、Bean 已装配、一次请求实际使用了该组件是三个不同的检查点。
+下表按 `backend/src/main/java/com/municipal/rbaccore` 下的实际类定位。课程端对照第二项的 SpringSecurityLoginContextGateway.authenticate 和 requireLeader，分别确认全局码装载和课程对象判定。运行证据须绑定当次请求。依赖可解析、Bean 已装配、一次请求实际使用了该组件是三个不同的检查点。
 
 | 依赖 | 装配与调用位置 | 可观察证据 |
 | --- | --- | --- |
@@ -1154,4 +1157,38 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ## 验证记录
 
-本轮按 Structured、DDD、FullPower 三套独立构建统计。
+### 三套实现与 RBAC2 共现
+
+[源码与测试 36ad9b2](https://github.com/minxuanbo/ooad-course-project/commit/36ad9b2d5112cf8ce53cdcba15af95e9a30cb673) 使用 JDK 21、真实 CloneFactory 0.0.2、MySQL 8.4 隔离实例、本机 MongoDB 副本集和 Redis。三套构建分别执行同一批 649 项用例。R45 的 7 项响应式 HTTP 用例仅在 FullPower 执行，跳过不计为通过。
+
+| 实现 | 后端通过 | 失败或错误 | 条件跳过 | Chrome 真实后端通过 |
+| --- | ---: | ---: | ---: | ---: |
+| Structured | 642 | 0 | 7 | 27 |
+| DDD | 642 | 0 | 7 | 27 |
+| FullPower | 649 | 0 | 0 | 27 |
+
+- 三套共通过 1,933 次后端测试。R42-P、Q 分别在两种关系上验证只选 A 被拒、只选 B 通过、选齐通过、撤回 B 回滚、同时撤回成功。R42-G 注入额外规则，验证已有授权流程能执行新规则。
+- 前端类型检查和生产构建通过。73 项单测、107 项可控 HTTP 渲染测试通过。另在三套独立虚构数据上各执行 27 项 Chrome 测试，覆盖登录、人员授撤、角色继承和约束维护等。本次未重复 R43 双系统工作量抽样或压测。
+- 接入与部署脚本 54 项、后端工具 16 项通过。47 条需求关联 361 份编号测试文件，追溯脚本识别 Java 测试方法 607 个，未发现断链。OpenAPI 校验及 YAML、JSON 同源比对通过，共 58 项操作、46 条路径、115 个 Schema。
+
+**覆盖率**　逐文件比对三份源码、POM 及 701 份生产字节码。JaCoCo 0.8.14 合并三份执行数据，原有 Maven 六项零遗漏检查通过。以下均为 RBAC 后端合并值，不能推算为任一策略单跑、前端、课程系统或线上流量的覆盖率。
+
+| 指令 | 分支 | 代码行 | 圈复杂度 | 方法 | 类 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 59,823 / 59,823 | 4,772 / 4,772 | 11,396 / 11,396 | 5,109 / 5,109 | 2,708 / 2,708 | 570 / 570 |
+
+**Swarm 与双系统**　两端各三种策略的九种配置均通过静态渲染，两端各自的非法策略均被拒绝。线上保留 DDD / DDD，只更新 RBAC 前后端镜像。校验服务配置与 MySQL 备份后更新，未重做初始化。运行 JAR 与本机发布包摘要相同，公网首页与构建资源一致。
+
+| 检查点 | 本轮观察 |
+| --- | --- |
+| 集群 | 四个运行节点 Ready，构建机独立。八项 Stack 服务和外部 MongoDB、两项 Redis 均达到期望副本，两个 Java 服务和身份接入健康，七个监控目标全部 UP |
+| 入口与鉴权 | 两个公网入口均为 200。Chrome 能进入课程教师、学生工作区并退出。RBAC 核对员工编辑框、两类共现表单与候选，退出后旧令牌返回 401 |
+| 缓存与审计 | 发布后观测到本人身份缓存命中 6 次、外部应用身份缓存命中 22 次，抽查键剩余 51 秒。层日志存在，按请求编号核实 MongoDB 中一次登录成功、六次授权通过和一次未认证拒绝，各记录一次 |
+| 数据保留 | 更新前后 10,001 名员工、20,002 条人员角色关系、178 条角色权限关系，关系及签名摘要一致。冲突授予与篡改实验只在隔离库进行，线上原有规则数为零 |
+| 镜像摘要 | 后端 SHA-256 `2a923cc904f7385434d343592546b4c701c50ee26de9ade1e9e39e601a1ce03c`，前端 SHA-256 `effdea98a5316ac54862e44db2c07267b6d43b991366821c16341592ec054931` |
+
+线上未切换到 Structured 或 FullPower。WebFlux 和 R2DBC 的运行证据来自本机 FullPower 的 R45 回归。课堂现场检查仍须以当时环境为准。
+
+[覆盖率复现](../backend/README.md#7-jacoco-跨策略复现) · [部署检查](../deploy/README.md)
+
+[员工资料编辑的历史实测](https://github.com/minxuanbo/ooad-course-project/blob/1d89bb2042d470e9c3a179ae99717e4d25685ce6/docs/backend-test-cases.md#验证记录)仅对应当时的提交。
