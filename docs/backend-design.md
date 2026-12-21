@@ -2,9 +2,9 @@
 
 业务依据为[需求说明](requirements.md)，领域语义见[领域模型](#92-领域模型)，存储见[数据库设计](database-design.md)，HTTP契约见[OpenAPI](../api/openapi.yaml)。本文按模块职责、依赖方向、业务不变量和交互差异说明现行后端设计。
 
-同一后端工程提供 Structured、DDD、Functional 和 FullPower 四套实现，共用 HTTP 契约、Vue 和 MySQL。实际验证范围见[测试与验收](backend-test-cases.md#验证记录)。
+同一后端工程提供 Structured、DDD 和 FullPower 三套实现，共用 HTTP 契约、Vue 和 MySQL。实际验证范围见[测试与验收](backend-test-cases.md#验证记录)。
 
-[实现选择](#3-四种实现选择方式) · [四套包图](#91-包图) · [全局概念模型](#9221-全局概念模型) · [满血模型八个聚合](#9233-聚合根领域类图) · [同一接口对照](#93-四种模型差异最大的-api-设计) · [七项设计原则](#94-七项设计原则) · [接口索引](#95-接口索引)
+[实现选择](#3-三种实现选择方式) · [三套包图](#91-包图) · [全局概念模型](#9221-全局概念模型) · [满血模型八个聚合](#9233-聚合根领域类图) · [同一接口对照](#93-三种模型差异最大的-api-设计) · [七项设计原则](#94-七项设计原则) · [接口索引](#95-接口索引)
 
 ## 1. 设计目标
 
@@ -18,9 +18,9 @@
 
 ## 2. 总体结构
 
-[![RBAC 四层总体结构与四套业务实现](design/overall-architecture.png)](design/overall-architecture.svg)
+[![RBAC 四层总体结构与三套业务实现](design/overall-architecture.png)](design/overall-architecture.svg)
 
-以人员授权为例，Vue 发出一次请求，共享 API 校验输入，再由启动时选中的一套实现处理。底部的存储供各策略按需使用。课程前端只调用自己的后端，课程后端经接入服务访问统一身份协议。完整数据流和按 Java 依赖绘制的四张包图见[第 9.1 节](#91-包图)。
+以人员授权为例，Vue 发出一次请求，共享 API 校验输入，再由启动时选中的一套实现处理。底部的存储供各策略按需使用。课程前端只调用自己的后端，课程后端经接入服务访问统一身份协议。完整数据流和按 Java 依赖绘制的三张包图见[第 9.1 节](#91-包图)。
 
 ### 2.1 分层职责
 
@@ -31,7 +31,6 @@
 | service.structured | 事务脚本、范围/有效授权/可授予/根锁/K及初始化；直接使用JPA仓储 |
 | service.ddd | 应用服务收集事实，领域对象计算新状态，领域仓储保存 |
 | service.fullpower | 聚合通过领域协作接口按需取得事实并改变自身，应用服务管理事务和保存 |
-| service.functional | 事务外壳读写 JPA，纯函数只根据输入值计算授撤计划、继承和约束 |
 | infrastructure.persistence.ddd / fullpower | 为两套领域实现分别提供仓储适配器，负责模型与实体之间的转换 |
 | infrastructure.persistence.entity/repository | Entity/JpaRepository，保留表结构、关系与查询，不作为DDD聚合 |
 | infrastructure.security/web/logging/excel | BCrypt与身份索引、MVC预检/过滤器、最小日志、游标与来源读取 |
@@ -41,15 +40,15 @@ API与Vue只依赖共享用例/HTTP契约，业务实现相互独立；持久化
 
 ### 2.2 依赖方向
 
-Controller 只依赖用例端口。Structured 在事务服务中调用 JPA。Functional 的事务外壳可以调用 JPA，纯函数核心不读数据库。DDD 与 FullPower 各自的应用服务依赖用例端口、领域模型和领域仓储，基础设施适配器实现仓储并访问 JPA。FullPower 的领域对象还可依赖同一领域内的协作接口，不持有 Spring 组件或持久化实体。
+Controller 只依赖用例端口。Structured 在事务服务中调用 JPA。DDD 与 FullPower 各自的应用服务依赖用例端口、领域模型和领域仓储，基础设施适配器实现仓储并访问 JPA。FullPower 的领域对象还可依赖同一领域内的协作接口，不持有 Spring 组件或持久化实体。
 
-结果转换和异常翻译留在各自应用层。共有端口不执行组织、授权或约束决策。四套实现之间不互调。
+结果转换和异常翻译留在各自应用层。共有端口不执行组织、授权或约束决策。三套实现之间不互调。
 
 ### 2.3 一个请求的包路径
 
 管理业务请求经请求标识过滤器和 MVC 入口门禁后，解析 DTO 并调用 Controller。切面关联入口授权与最终审计，选定的用例在事务内通过仓储读写 MySQL。请求追踪沿 `RequestContext` 传递，认证技术由 `IdentityTokenStore` 和 `PasswordHashing` 封装。写入在共同根锁内独立重验。 [入口与审计](#82-请求入口业务复核与审计)
 
-## 3. 四种实现选择方式
+## 3. 三种实现选择方式
 
 在启动前选择一套实现。以下配置与环境变量 `APP_BACKEND_STRATEGY=structured` 等价。更改后重启进程，前端请求、部署的接口定义和数据结构不变。
 
@@ -58,42 +57,29 @@ app:
   backend-strategy: structured
 ```
 
-配置 `app.backend-strategy=structured|ddd|functional|fullpower` 选择业务实现，亦可使用环境变量 `APP_BACKEND_STRATEGY`。默认 structured，未知值在创建数据源前失败。RuntimeStrategySelector 负责产品和首次授权，ImportStrategySelector 负责离线导入。两者共用 BackendStrategy 解析规则。运行时同时切换所有用例与 ManagementAuthorization、ManagementAccessUseCase、MaintenanceProtection；命令进程只装配当前入口需要的业务。
+配置 `app.backend-strategy=structured|ddd|fullpower` 选择业务实现，亦可使用环境变量 `APP_BACKEND_STRATEGY`。默认 structured，未知值在创建数据源前失败。RuntimeStrategySelector 负责产品和首次授权，ImportStrategySelector 负责离线导入。两者共用 BackendStrategy 解析规则。运行时同时切换所有用例与 ManagementAuthorization、ManagementAccessUseCase、MaintenanceProtection；命令进程只装配当前入口需要的业务。
 
 [`BackendStrategy`](../backend/src/main/java/com/municipal/rbaccore/config/BackendStrategy.java) · [`RuntimeStrategySelector`](../backend/src/main/java/com/municipal/rbaccore/config/RuntimeStrategySelector.java) · [`ImportStrategySelector`](../backend/src/main/java/com/municipal/rbaccore/config/ImportStrategySelector.java)
 
-### 3.1 四种实现的边界
+### 3.1 三种实现的边界
 
-| 比较项 | Structured | DDD | Functional | FullPower |
-| --- | --- | --- | --- | --- |
-| 配置值 | `structured` | `ddd` | `functional` | `fullpower` |
-| 服务职责 | 在事务脚本内查询、分支、修改实体 | 在应用层准备授权事实和聚合，调用领域行为后保存 | 外壳取得输入，执行纯函数返回的变更计划 | 在事务中装载对象并提供受限协作入口，保存变更后的对象 |
-| 读取方式 | 直接调用 JPA 仓储 | 经领域仓储及读模型网关，由适配器访问 JPA | 外壳访问 JPA，核心只接收不可变输入 | 通过独立领域仓储和目录，聚合按需查询。两条本人路径另用 R2DBC |
-| 人员授撤 | 服务核对实际增删，调用实体增删方法 | `UserRoleAssignment` 验证选择并产生新的人员快照 | `RoleAssignments.plan` 产生增删集合或拒绝原因 | `User.changeRoles` 调用角色目录，验证后改变自身 |
-| 继承防环 | 服务从候选父角色遍历可达节点 | 继承图检查请求并返回父边变更 | 对不可变父图调用 `wouldCycle` | 角色通过目录取得相关关系，决定是否改变父边 |
-| 失败时观察什么 | 事务回滚后重读实体 | 旧对象不变，未提交新快照 | 相同输入产生相同拒绝结果，外壳不执行失败计划 | 校验失败对象不留下部分变更，写后冲突由事务回滚 |
-| 设计代价 | 跨用例规则易散落在服务中 | 需要维护领域快照与持久化映射 | 要明确事实的新鲜度，控制转换成本 | 对象协作可能触发额外查询，需约束目录查询范围 |
+| 比较项 | Structured | DDD | FullPower |
+| --- | --- | --- | --- |
+| 配置值 | `structured` | `ddd` | `fullpower` |
+| 服务职责 | 在事务脚本内查询、分支、修改实体 | 在应用层准备授权事实和聚合，调用领域行为后保存 | 在事务中装载对象并提供受限协作入口，保存变更后的对象 |
+| 读取方式 | 直接调用 JPA 仓储 | 经领域仓储及读模型网关，由适配器访问 JPA | 通过独立领域仓储和目录，聚合按需查询。两条本人路径另用 R2DBC |
+| 人员授撤 | 服务核对实际增删，调用实体增删方法 | `UserRoleAssignment` 验证选择并产生新的人员快照 | `User.changeRoles` 调用角色目录，验证后改变自身 |
+| 继承防环 | 服务从候选父角色遍历可达节点 | 继承图检查请求并返回父边变更 | 角色通过目录取得相关关系，决定是否改变父边 |
+| 失败时观察什么 | 事务回滚后重读实体 | 旧对象不变，未提交新快照 | 校验失败对象不留下部分变更，写后冲突由事务回滚 |
+| 设计代价 | 跨用例规则易散落在服务中 | 需要维护领域快照与持久化映射 | 对象协作可能触发额外查询，需约束目录查询范围 |
 
-同一 `UserManagementUseCase` 的四个实现如下。一次启动只注册其中一个，控制器不通过条件分支切换。
+同一 `UserManagementUseCase` 的三个实现如下。一次启动只注册其中一个，控制器不通过条件分支切换。
 
-[`StructuredUserManagementService`](../backend/src/main/java/com/municipal/rbaccore/service/structured/user/StructuredUserManagementService.java) · [`DddUserManagementService`](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/user/DddUserManagementService.java) · [`FunctionalUserManagementService`](../backend/src/main/java/com/municipal/rbaccore/service/functional/user/FunctionalUserManagementService.java) · [`FullPowerUserManagementService`](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/user/FullPowerUserManagementService.java)
+[`StructuredUserManagementService`](../backend/src/main/java/com/municipal/rbaccore/service/structured/user/StructuredUserManagementService.java) · [`DddUserManagementService`](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/user/DddUserManagementService.java) · [`FullPowerUserManagementService`](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/user/FullPowerUserManagementService.java)
 
-例如员工当前持有角色 7 和 9，提交 7 和 12。四套都要保留 7、检查能否撤回 9 和新增 12。只要其中一项不允许，回读仍为 7 和 9。对照[人员授权](#931-人员角色整体替换)可看出，四套实现获取候选、校验授予条件及改变状态的位置各不相同。
+例如员工当前持有角色 7 和 9，提交 7 和 12。三套都要保留 7、检查能否撤回 9 和新增 12。只要其中一项不允许，回读仍为 7 和 9。对照[人员授权](#931-人员角色整体替换)可看出，三套实现获取候选、校验授予条件及改变状态的位置各不相同。
 
-### 3.2 Functional 的核心与副作用边界
-
-`APP_BACKEND_STRATEGY=functional` 互斥装配独立用例和权限门禁，覆盖产品 HTTP、原始数据导入及首次批量授权。同一标准 Maven 产物包含四套策略。Structured 与 DDD 继续从各自的应用服务执行。技术层共享 MySQL/JPA、JWT、BCrypt、OpenAPI 和审计适配器。
-
-| 路径 | 输入和函数结果 | 边界副作用 |
-| --- | --- | --- |
-| 管理 API | `ManagementAuthority.effectiveRoutes` 从当前原始路由事实判定同应用且完整启用的来源链 | 仓储读取账号、角色、权限、路由和应用状态，门禁在写锁后重新调用 |
-| 角色父关系及外部身份 | `RoleInheritance` 接收不可变编号图，`RoleAccess.sources` 给出每个直接角色的有效来源，`ApplicationPermissions` 判断实际登录资格及操作路由 | 只读事务装载账号、角色父边和已登记映射，检查通过后缓存协议投影，写入时统一使用根锁 |
-| 人员授撤与角色选权 | `RoleAssignments` 返回实际增删或拒绝，`PermissionAssignments` 比较权限集合与登记范围，`ManagementAuthority` 独立判断管理级别和完整维护资格 | 根锁后重鉴权，应用层读取部门可用及角色级别事实，随后按函数的增删计划保存 |
-| RBAC2 与接入配置 | `ConstraintRules` 计算配置闭包和首条冲突，`OnboardingDecision` 组合草稿校验，`OrganizationHierarchy` 判断父子类型 | 事务外壳读取本次配置、写入 MySQL、运行接入诊断或写审计。规则冲突使当前事务回滚 |
-
-真实示例使用 `PUT /api/roles/{id}/parents`。共享 `RoleHierarchyController.replaceParents` 做 HTTP 适配，调用 `FunctionalRoleHierarchyService.replaceParents`。服务在 `READ_COMMITTED` 写事务里取根锁并重新鉴权，确认父角色存在。随后 `FunctionalRoleGraph.configured` 从共享 JPA 适配器的 `RoleJpaRepository.parentLinks` 读取实际父边，转为不可变 `RoleInheritance`。纯函数 `wouldCycle` 返回判定。有环返回 `409 ROLE_INHERITANCE_CYCLE`。无环才更新关系、复核最后维护者及 RBAC2 约束，校验失败整体回滚。继承结果在下一次外部操作检查中由 `ApplicationPermissions.allowsOperation` 使用当前投影判断。 [继承 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部继承访问](../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java) · [约束事务用例](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)
-
-### 3.3 FullPower 的聚合与领域协作
+### 3.2 FullPower 的聚合与领域协作
 
 `APP_BACKEND_STRATEGY=fullpower` 在产品 HTTP、数据导入及首次授权三个入口选择满血实现。use case 的事务和根锁位于 `service.fullpower.application`。其领域对象掌握类型、身份、关联及变更规则，通过窄接口取得业务所需的实时事实。人员可授角色通过查询网关先过滤再分页，实际写入仍由人员聚合复核。MySQL 读写由 `infrastructure.persistence.fullpower` 实现，使用公共 JPA 技术模型。
 
@@ -108,11 +94,11 @@ app:
 
 在同一 `PUT /api/roles/{id}/parents` 中，DDD 应用服务读取父图和候选角色，向独立的继承图提交变更。FullPower 应用服务锁后加载带直接父边的 `Role`，调用该实例的 `inheritFrom`，传入锁内可信根事实。角色实例核对操作者直属可信根且具备有效五级，再从 `RoleCatalog` 查询本次候选和全图，检查父角色存在性、自指和间接环；全部通过后修改自身父集合。应用服务保存实例的 `parentChange`，继续执行全局 RBAC2 约束、最后维护者保护及事务提交。 [FullPower 聚合测试](../backend/src/test/java/com/municipal/rbaccore/r41/R41FullPowerRoleAggregateTest.java) · [共享继承 HTTP 测试](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java)
 
-[查看角色继承的四套类图与防环顺序图](#932-整体替换父角色并防环)
+[查看角色继承的三套类图与防环顺序图](#932-整体替换父角色并防环)
 
-### 3.4 FullPower 高频身份读取
+### 3.3 FullPower 高频身份读取
 
-选路时的工作流抽样在 44 次 RBAC 成功读取中调用 `GET /auth/me` 25 次、`GET /api/me` 8 次。FullPower 将这两个 GET 交给 Spring WebFlux 函数式路由，其余 FullPower HTTP、启动与离线入口继续用原 MVC/JPA。Structured、DDD、Functional 继续各自的运行路径。外部入口仍由 `APP_IDENTITY_ENABLED` 控制，两个 GET 均沿用原 URL 和响应模型。 [选路证据](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/cache-policy.md#%E4%B8%9A%E5%8A%A1%E8%B0%83%E7%94%A8%E9%87%8F%E6%8A%BD%E6%A0%B7)
+选路时的工作流抽样在 44 次 RBAC 成功读取中调用 `GET /auth/me` 25 次、`GET /api/me` 8 次。FullPower 将这两个 GET 交给 Spring WebFlux 路由，其余 FullPower HTTP、启动与离线入口继续用原 MVC/JPA。Structured、DDD 继续各自的运行路径。外部入口仍由 `APP_IDENTITY_ENABLED` 控制，两个 GET 均沿用原 URL 和响应模型。 [选路证据](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/cache-policy.md#%E4%B8%9A%E5%8A%A1%E8%B0%83%E7%94%A8%E9%87%8F%E6%8A%BD%E6%A0%B7)
 
 [![FullPower 身份读取、缓存与两条数据库路径](design/fullpower-routing.png)](design/fullpower-routing.svg)
 
@@ -161,7 +147,7 @@ Command/Query/Result与HTTP DTO/VO分离，Controller及预检/AOP注入service.
 
 ### 5.1 个人工作台
 
-`AuthenticationUseCase.workbench` 先核验管理端身份。Structured、Functional 从有效角色来源读取授权编号。DDD、FullPower 通过领域仓储获得当前授权事实，由 `AuthorizationFacts.workbenchPermissionIds()` 沿有效继承关系去重。工作台不使用全组织查询或全局审计权限。
+`AuthenticationUseCase.workbench` 先核验管理端身份。Structured 从有效角色来源读取授权编号。DDD、FullPower 通过领域仓储获得当前授权事实，由 `AuthorizationFacts.workbenchPermissionIds()` 沿有效继承关系去重。工作台不使用全组织查询或全局审计权限。
 
 `WorkbenchGateway` 负责只读投影。`WorkbenchReadAdapter` 批量匹配应用登记的登录编码、启用状态与同应用有效映射。MySQL 先过滤再分页，批量读取当前页和最近入口的地址。MongoDB 只按本人查询成功登录，最近使用按当前有效应用去重并限五项。历史读取失败保留应用页。各策略复用同一投影，没有额外的差异顺序图。
 
@@ -204,7 +190,7 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 
 ### 6.3 表分组
 
-四套实现共用 19 张 MySQL 表。九张核心表表达六个实体及三组多对多关系。十张支撑表中，三张记录约束及成员，其余七张分别记录部门可用角色、继承边、导入来源、首次授权回执、应用配置、操作目录及缓存版本。RBAC 鉴权日志和序号单独保存在 MongoDB。课程业务对象留在课程库。概念联系及表映射见[数据库设计](database-design.md)。
+三套实现共用 19 张 MySQL 表。九张核心表表达六个实体及三组多对多关系。十张支撑表中，三张记录约束及成员，其余七张分别记录部门可用角色、继承边、导入来源、首次授权回执、应用配置、操作目录及缓存版本。RBAC 鉴权日志和序号单独保存在 MongoDB。课程业务对象留在课程库。概念联系及表映射见[数据库设计](database-design.md)。
 
 ## 7. 事务与一致性
 
@@ -214,7 +200,7 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 
 管理端和外部应用在读取登录凭据前，通过 `IdentityTokenStore.beginLogin` 记录当前版本。改密事务提交后，进程内的令牌索引更新该账号的密码版本并撤销已有令牌。签发前在同一把锁内比较该账号的版本并登记令牌，防止旧密码通过校验后跨过改密提交继续签发。其他账号不受影响，回滚不更新版本。该机制与会话索引同属单进程，不提供多副本同步。
 
-四套实现的阻塞式事务按下表核对。Functional 在外壳管理事务，纯函数不取得连接。DDD 和 FullPower 在应用服务的事务内调用领域仓储。FullPower 的两个响应式身份查询另见[响应式读取](#34-fullpower-高频身份读取)，不使用 Hikari 连接。
+三套实现的阻塞式事务按下表核对。DDD 和 FullPower 在应用服务的事务内调用领域仓储。FullPower 的两个响应式身份查询另见[响应式读取](#33-fullpower-高频身份读取)，不使用 Hikari 连接。
 
 | 场景与事务入口 | 新建事务 | 一致性要求 |
 | --- | --- | --- |
@@ -244,7 +230,7 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 ### 7.2 根锁、即时生效与完整维护者
 
-四套实现在同一 `READ_COMMITTED` 写事务中锁定同一可信根。锁前需要读取根 ID。若整个写入口改用 `REPEATABLE_READ`，锁前一致性读可能已经建立快照，等待根锁结束后普通查询仍可能沿用旧权限视图。现行隔离使锁后的普通查询读取在等待期间已提交的撤权和调动。现有悲观锁固定锁根行，扩大到范围锁定读会增加锁竞争和死锁风险。
+三套实现在同一 `READ_COMMITTED` 写事务中锁定同一可信根。锁前需要读取根 ID。若整个写入口改用 `REPEATABLE_READ`，锁前一致性读可能已经建立快照，等待根锁结束后普通查询仍可能沿用旧权限视图。现行隔离使锁后的普通查询读取在等待期间已提交的撤权和调动。现有悲观锁固定锁根行，扩大到范围锁定读会增加锁竞争和死锁风险。
 
 写步骤：开始应用事务→DDD由DddMaintenanceGuard通过领域仓储、structured由StructuredMaintenanceGuard通过JPA仓储，锁定同一来源证据核实的根→重新读取身份/启用状态、当前实际API、范围和必要级别→加载目标及所需领域事实→调用模型/策略→适配器保存→按修改后的状态重算K→提交。发生拒绝、唯一/FK冲突、死锁或保存故障，全事务回滚。取锁前的MVC预检不替代锁后检查。
 
@@ -256,7 +242,7 @@ K校验必须看见本事务的待提交变更。适配器保存时同步完整�
 
 读/写不把授权存入Bearer；R43只缓存准入后的只读投影，读取同一数据库快照中的授权版本以隔离已提交变更；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志独立提交到 MongoDB，并执行脱敏和去重，业务日志写失败不能改变授权结论。
 
-可信根由来源映射及真实组织覆盖核实，不能按名称或任意null父节点挑选。四套实现跨所有相关写入口使用同一个锁点，防止两个事务各将对方视为最后维护者。
+可信根由来源映射及真实组织覆盖核实，不能按名称或任意null父节点挑选。三套实现跨所有相关写入口使用同一个锁点，防止两个事务各将对方视为最后维护者。
 
 ## 8. API、安全与错误
 
@@ -297,11 +283,11 @@ OpenAPI 定义 58 项操作（49 项管理操作，含4项RBAC2约束操作，�
 
 统一令牌标识主体与目标应用。应用目录依据当前登记数据构建，允许新增其他系统。课程教师和学生档案只存在于课程库。授予课程登录资格后，由课程系统根据用户选择的入口及本地档案判断是否进入工作区。见[课程接入与恢复](course-integration.md)和[协议约束](api-contract.md)。
 
-## 9. 四套实现的设计与差异
+## 9. 三套实现的设计与差异
 
 ### 9.1 包图
 
-总体图说明运行时调用方向，包图只画实际编译依赖。四套使用同一组 Controller 和用例接口，DDD、FullPower 各自定义仓储，Functional 的核心不读取 JPA。
+总体图说明运行时调用方向，包图只画实际编译依赖。三套使用同一组 Controller 和用例接口，DDD、FullPower 各自定义仓储。
 
 #### Structured 包依赖
 
@@ -320,12 +306,6 @@ OpenAPI 定义 58 项操作（49 项管理操作，含4项RBAC2约束操作，�
 人员通过 RoleCatalog 选择角色并读取继承关系，仓储接口继承该查询接口。图中按人员写路径选取代表类的依赖。RoleCatalog 的返回值还引用同一领域内的 Role，模型包和协作包存在双向类型依赖。
 
 [![FullPower 包图](design/package-fullpower.png)](design/package-fullpower.svg)
-
-#### Functional 包依赖
-
-事务外壳读取实体并调用纯函数。核心接收值并返回计划，不依赖持久化包。
-
-[![Functional 包图](design/package-functional.png)](design/package-functional.svg)
 
 ### 9.2 领域模型
 
@@ -458,17 +438,17 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 [![FullPower ConstraintRule 聚合根及直接协作对象](design/aggregate-constraintrule.png)](design/aggregate-constraintrule.svg)
 
-### 9.3 四种模型差异最大的 API 设计
+### 9.3 三种模型差异最大的 API 设计
 
 五组接口各自回答一个问题。人员授权关注谁能授撤，继承关注谁检查成环，角色选权关注修改哪个对象，应用接入关注何时追加鉴权，授权约束关注谁发现配置冲突。
 
-| 接口 | Structured | DDD | Functional | FullPower |
-| --- | --- | --- | --- | --- |
-| [替换人员角色](#931-人员角色整体替换) | 服务逐项授撤 | 委派对象判定，人员产生新实例 | 纯函数返回增删计划 | 人员查目录后改变自身 |
-| [替换父角色](#932-整体替换父角色并防环) | 逐个遍历父实体 | 图快照返回父边变更值 | 编号图返回是否成环 | 子角色查询全图并更新父编号 |
-| [角色选权](#933-角色权限整体替换) | 直接检查实体 | 新角色保留原身份 | 纯函数校验权限事实 | 原角色替换权限集合 |
-| [接入配置](#934-应用接入配置) | 服务判断授权变化 | 新配置通过附加鉴权后保存 | 比较前后授予值 | 聚合按需调用鉴权函数 |
-| [授权约束](#935-rbac2-授权约束) | 双层循环逐项检查 | 成员快照返回违规编号 | 纯函数返回首个冲突 | 规则主动拒绝违规配置 |
+| 接口 | Structured | DDD | FullPower |
+| --- | --- | --- | --- |
+| [替换人员角色](#931-人员角色整体替换) | 服务逐项授撤 | 委派对象判定，人员产生新实例 | 人员查目录后改变自身 |
+| [替换父角色](#932-整体替换父角色并防环) | 逐个遍历父实体 | 图快照返回父边变更值 | 子角色查询全图并更新父编号 |
+| [角色选权](#933-角色权限整体替换) | 直接检查实体 | 新角色保留原身份 | 原角色替换权限集合 |
+| [接入配置](#934-应用接入配置) | 服务判断授权变化 | 新配置通过附加鉴权后保存 | 聚合按需调用鉴权函数 |
+| [授权约束](#935-rbac2-授权约束) | 双层循环逐项检查 | 成员快照返回违规编号 | 规则主动拒绝违规配置 |
 
 类图以服务为中心，摘录相关成员。顺序图聚焦决策和写回，省略共同的 HTTP 绑定、根锁与锁后鉴权、结果转换和提交。`apply(actor)` 表示执行服务传入的回调。类图的实线空心三角表示接口继承，虚线空心三角表示类实现接口。红色异常路径终止本次操作，后续消息只属于成功路径。点击图片可打开矢量图。
 
@@ -506,29 +486,15 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 [![DDD 人员授权顺序图](design/sequence-personnel-ddd.png)](design/sequence-personnel-ddd.svg)
 
-##### 9.3.1.3 Functional
+##### 9.3.1.3 FullPower
 
 ###### 9.3.1.3.1 类图
-
-[FunctionalUserManagementService](../backend/src/main/java/com/municipal/rbaccore/service/functional/user/FunctionalUserManagementService.java) · 事务外壳保留 JPA。`RoleAssignments` 只接收值，`Plan` 记录新增项、移除项和判定状态。
-
-[![Functional 人员授权类图](design/class-functional-personnel.png)](design/class-functional-personnel.svg)
-
-###### 9.3.1.3.2 顺序图
-
-外壳先计算每项的授撤资格。`plan` 对集合求差并检查资格，只有 `ACCEPTED` 才能触发实体增删。
-
-[![Functional 人员授权顺序图](design/sequence-personnel-functional.png)](design/sequence-personnel-functional.svg)
-
-##### 9.3.1.4 FullPower
-
-###### 9.3.1.4.1 类图
 
 [FullPowerUserManagementService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/user/FullPowerUserManagementService.java) · `User` 通过 `RoleCatalog` 查询所选角色与继承图。服务持有的 `RoleRepository` 扩展该接口，保存人员另用 `UserRepository`。
 
 [![FullPower 人员授权类图](design/class-fullpower-personnel.png)](design/class-fullpower-personnel.svg)
 
-###### 9.3.1.4.2 顺序图
+###### 9.3.1.3.2 顺序图
 
 `changeRoles` 先确认委派目标和预期版本，再向目录取数。授撤校验全部通过后，服务保存原来的 `person` 实例。
 
@@ -538,11 +504,11 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 写回后 retainOne 要求同一位启用的可信根直属用户同时具备有效五级、登录和完整 K17，并执行 constraints.validateCurrent。保存或 flush 尚未提交。最后维护者或 RBAC2 约束失败均回滚人员关联。审计记录拒绝不表示业务已提交。提交后原令牌在下一请求依当前授权判断，JWT 不携带权限快照。人员分配不建立课程档案。
 
-核对 [R15 授撤与子集、R16 根锁保护](backend-test-cases.md)、[HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java)、[满血聚合](../backend/src/test/java/com/municipal/rbaccore/r15/R15FullPowerUserAggregateTest.java)、[纯计划](../backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalRoleAssignmentsTest.java)和 [R42 约束](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)。
+核对 [R15 授撤与子集、R16 根锁保护](backend-test-cases.md)、[HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java)、[满血聚合](../backend/src/test/java/com/municipal/rbaccore/r15/R15FullPowerUserAggregateTest.java)和 [R42 约束](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)。
 
 #### 9.3.2 整体替换父角色并防环
 
-对 [角色继承入口](../backend/src/main/java/com/municipal/rbaccore/api/role/RoleHierarchyController.java) 提交 `PUT /api/roles/{id}/parents`。假设 B 已继承 A，给 A 设置父角色 B 会产生环。四套实现都应返回 `409 ROLE_INHERITANCE_CYCLE` 并保留原父边。下面按各自判断环的位置阅读，成功路径才会写入。
+对 [角色继承入口](../backend/src/main/java/com/municipal/rbaccore/api/role/RoleHierarchyController.java) 提交 `PUT /api/roles/{id}/parents`。假设 B 已继承 A，给 A 设置父角色 B 会产生环。三套实现都应返回 `409 ROLE_INHERITANCE_CYCLE` 并保留原父边。下面按各自判断环的位置阅读，成功路径才会写入。
 
 ##### 9.3.2.1 Structured
 
@@ -572,29 +538,15 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 [![DDD 角色继承顺序图](design/sequence-role-hierarchy-write-ddd.png)](design/sequence-role-hierarchy-write-ddd.svg)
 
-##### 9.3.2.3 Functional
+##### 9.3.2.3 FullPower
 
 ###### 9.3.2.3.1 类图
-
-[FunctionalRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/functional/role/FunctionalRoleHierarchyService.java) · `FunctionalRoleGraph` 读取父边投影，`RoleInheritance` 只保留编号关系。核心无需实体或仓储。
-
-[![Functional 角色继承类图](design/class-functional-role-hierarchy.png)](design/class-functional-role-hierarchy.svg)
-
-###### 9.3.2.3.2 顺序图
-
-`wouldCycle` 一次接收全部候选父编号，计算可达集合是否包含子编号。服务根据布尔结果拒绝请求或写入托管实体。
-
-[![Functional 角色继承顺序图](design/sequence-role-hierarchy-write-functional.png)](design/sequence-role-hierarchy-write-functional.svg)
-
-##### 9.3.2.4 FullPower
-
-###### 9.3.2.4.1 类图
 
 [FullPowerRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/role/FullPowerRoleHierarchyService.java) · `Role` 接收操作者、可信根和窄接口 `RoleCatalog`。`findForInheritance` 加载可修改父边的子角色实例。
 
 [![FullPower 角色继承类图](design/class-fullpower-role-hierarchy.png)](design/class-fullpower-role-hierarchy.svg)
 
-###### 9.3.2.4.2 顺序图
+###### 9.3.2.3.2 顺序图
 
 子角色在 `inheritFrom` 内核对可信根、加载候选和当前图。逐个调用 `reaches`，没有环才替换自身父编号。服务取得 `parentChange()` 并保存。
 
@@ -634,29 +586,15 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 [![DDD 角色权限整体替换顺序图](design/sequence-permissions-ddd.png)](design/sequence-permissions-ddd.svg)
 
-##### 9.3.3.3 Functional
+##### 9.3.3.3 FullPower
 
 ###### 9.3.3.3.1 类图
-
-[FunctionalRoleService](../backend/src/main/java/com/municipal/rbaccore/service/functional/role/FunctionalRoleService.java) · 外壳把权限实体转为只含判断所需字段的值。
-
-[![Functional 角色权限整体替换类图](design/class-functional-permissions.png)](design/class-functional-permissions.svg)
-
-###### 9.3.3.3.2 顺序图
-
-`registered` 和 `validReplacement` 分别校验原授权和候选集合。拒绝时不会执行实体替换。
-
-[![Functional 角色权限整体替换顺序图](design/sequence-permissions-functional.png)](design/sequence-permissions-functional.svg)
-
-##### 9.3.3.4 FullPower
-
-###### 9.3.3.4.1 类图
 
 [FullPowerRoleService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/role/FullPowerRoleService.java) · 角色持有直接权限，服务负责仓储调用。
 
 [![FullPower 角色权限整体替换类图](design/class-fullpower-permissions.png)](design/class-fullpower-permissions.svg)
 
-###### 9.3.3.4.2 顺序图
+###### 9.3.3.3.2 顺序图
 
 候选校验与 DDD 相同。区别发生在成功路径，角色用 `Set.copyOf` 更新自身并返回 `this`，原实例交回仓储。
 
@@ -694,29 +632,15 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 [![DDD 应用接入配置顺序图](design/sequence-onboarding-ddd.png)](design/sequence-onboarding-ddd.svg)
 
-##### 9.3.4.3 Functional
+##### 9.3.4.3 FullPower
 
 ###### 9.3.4.3.1 类图
-
-[FunctionalOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/functional/onboarding/FunctionalOnboardingService.java) · 纯函数只处理计划、角色选项和授权值。
-
-[![Functional 应用接入配置类图](design/class-functional-onboarding.png)](design/class-functional-onboarding.svg)
-
-###### 9.3.4.3.2 顺序图
-
-`OnboardingDecision` 检查计划并比较授权。外壳负责读取现状、按比较结果鉴权和写入。
-
-[![Functional 应用接入配置顺序图](design/sequence-onboarding-functional.png)](design/sequence-onboarding-functional.svg)
-
-##### 9.3.4.4 FullPower
-
-###### 9.3.4.4.1 类图
 
 [FullPowerOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/onboarding/FullPowerOnboardingService.java) · 服务将附加鉴权封装成 `BooleanSupplier` 传入接入聚合。
 
 [![FullPower 应用接入配置类图](design/class-fullpower-onboarding.png)](design/class-fullpower-onboarding.svg)
 
-###### 9.3.4.4.2 顺序图
+###### 9.3.4.3.2 顺序图
 
 聚合先校验请求，发现角色授权变化才调用传入函数。通过后更新当前配置和可选的启用状态。
 
@@ -754,29 +678,15 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 [![DDD RBAC2 授权约束顺序图](design/sequence-constraints-ddd.png)](design/sequence-constraints-ddd.svg)
 
-##### 9.3.5.3 Functional
+##### 9.3.5.3 FullPower
 
 ###### 9.3.5.3.1 类图
-
-[FunctionalConstraintService](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintService.java) · 外壳将规则转换为检查项，并读取父边及所需的成员关系。
-
-[![Functional RBAC2 授权约束类图](design/class-functional-constraints.png)](design/class-functional-constraints.svg)
-
-###### 9.3.5.3.2 顺序图
-
-`ConstraintRules.firstViolation` 返回首个冲突值。外壳收到冲突才调用静态 `reject` 抛出业务异常。
-
-[![Functional RBAC2 授权约束顺序图](design/sequence-constraints-functional.png)](design/sequence-constraints-functional.svg)
-
-##### 9.3.5.4 FullPower
-
-###### 9.3.5.4.1 类图
 
 [FullPowerConstraintService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/role/FullPowerConstraintService.java) · 规则、成员快照和类型策略共同决定已有配置是否合法。
 
 [![FullPower RBAC2 授权约束类图](design/class-fullpower-constraints.png)](design/class-fullpower-constraints.svg)
 
-###### 9.3.5.4.2 顺序图
+###### 9.3.5.3.2 顺序图
 
 校验器逐条调用 `requireSatisfiedBy`。规则向成员快照查询冲突并抛出领域异常，校验器负责翻译。
 
@@ -787,12 +697,12 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | 原则 | 可检查的决定 | 收益与局限 |
 | --- | --- | --- |
 | 单一职责 | UserController 转换请求，UserRoleAssignment 判委派，JpaUserRepositoryAdapter 保存 | HTTP 字段调整不触及授予规则。Structured 的人员服务仍集中多个流程 |
-| 开闭 | RuntimeStrategySelector 选择 UserManagementUseCase 实现 | Vue 与 Controller 不随策略变动。增加策略仍需登记选择器并补同契约回归 |
-| 里氏替换 | 四个 replaceRoles 接受同一命令并遵守相同拒绝、回滚和结果约定 | 可用 R15、R16 替换验证。仅接口签名相同无法证明锁后行为相同 |
+| 开闭 | 三套校验器注入各自的规则类型列表，按类型代码查找；页面按类型元数据展示上下限或必需成员 | 在既有参数范围内，新增规则只需实现并注册类型。TC-R42-G 用奇数组合验证。需要全新参数时，须扩展契约和表单 |
+| 里氏替换 | 三个 replaceRoles 接受同一命令并遵守相同拒绝、回滚和结果约定 | 可用 R15、R16 替换验证。仅接口签名相同无法证明锁后行为相同 |
 | 依赖倒置 | DDD 依赖 UserRepository，FullPowerJpaUserRepositoryAdapter 实现满血版自己的端口 | 持久化可独立替换。每套映射都要保护字段和关联完整性 |
 | 接口隔离 | FullPower 的 User 只接收 RoleCatalog，RoleRepository 扩展该接口 | 聚合拿不到保存父边的操作。目录仍可能发生 I/O |
 | 迪米特 | User.changeRoles 委派给 canAssign、canRemove，角色自己判断 permitsDelegation | 调用者无需遍历角色内部结构。跨对象事实仍要在同一事务取得 |
-| 合成复用 | Functional 外壳组合 RoleAssignments 的值计算，满血服务组合 FullPowerWrite | 避免用共同业务基类耦合四套实现。同一规则修改后仍需逐套核对 |
+| 合成复用 | DDD 组合角色指派与资格判定对象，满血服务组合 FullPowerWrite | 避免用共同业务基类耦合三套实现。同一规则修改后仍需逐套核对 |
 
 ### 9.5 接口索引
 
@@ -803,7 +713,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | --- | --- | --- |
 | `POST /api/auth/login` | `AuthenticationUseCase.login` | 凭据验证、登录资格校验和签发顺序相同 |
 | `POST /api/auth/logout` | `AuthenticationUseCase.logout` | 共同撤销当前令牌 |
-| `PUT /api/me/password` | `AuthenticationUseCase.changePassword` | 共同的锁后认证与提交后撤销。Structured 改实体，DDD 返回新人员，Functional 由纯函数判定，FullPower 由人员核验并更新自身 |
+| `PUT /api/me/password` | `AuthenticationUseCase.changePassword` | 共同的锁后认证与提交后撤销。Structured 改实体，DDD 返回新人员，FullPower 由人员核验并更新自身 |
 | `GET /api/me` | `AuthenticationUseCase.me` | 共用准入流程，响应式读取另见第 3.4 节 |
 | `GET /api/me/workbench` | `AuthenticationUseCase.workbench` | 共用工作台投影和历史查询 |
 | `GET /api/me/permissions` | `AuthenticationUseCase.myPermissions` | 共用按应用分组和来源去重的查询流程 |
@@ -862,7 +772,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 </details>
 
-编辑员工时，Structured 在事务内逐个核对手机号匹配的账号。DDD 由 `User.withProfile` 检查匹配结果并生成新快照。Functional 将匹配账号的编号交给纯函数 `ProfileChanges.phoneAvailable`。FullPower 的 `User.reviseProfile` 按需取得匹配事实并更新自身。四套实现都在根锁后重新鉴权，持久化时使用同一资料签名和手机号索引规则。该入口沿用人员写入顺序，不单独增加一组顺序图。
+编辑员工时，Structured 在事务内逐个核对手机号匹配的账号。DDD 由 `User.withProfile` 检查匹配结果并生成新快照。FullPower 的 `User.reviseProfile` 按需取得匹配事实并更新自身。三套实现都在根锁后重新鉴权，持久化时使用同一资料签名和手机号索引规则。该入口沿用人员写入顺序，不单独增加一组顺序图。
 
 离线导入与首次授权都要先检查来源及回执，再决定是否写入。导入用例 `ImportUseCase.importDirectory` 和授权用例 `AuthorizationBootstrapUseCase.preview/initialize` 的流程相同，见[初始化与重跑](initialization.md)。
 

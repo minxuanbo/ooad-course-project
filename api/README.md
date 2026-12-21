@@ -1,6 +1,6 @@
 # RBAC API文档
 
-四套实现共用本目录的 HTTP 契约。按方法和路径在[接口索引](../docs/backend-design.md#95-接口索引)定位用例，再查看[页面与 API 对照](../docs/api-contract.md#api-map)。页面入口样式变化不改变 HTTP 契约。
+三套实现共用本目录的 HTTP 契约。按方法和路径在[接口索引](../docs/backend-design.md#95-接口索引)定位用例，再查看[页面与 API 对照](../docs/api-contract.md#api-map)。页面入口样式变化不改变 HTTP 契约。
 
 | 文件 | 职责 |
 | --- | --- |
@@ -9,7 +9,7 @@
 | [业务约束](../docs/api-contract.md) | 共享授权、范围、错误顺序、完整K、原子性及日志快照 |
 | [页面对照](../docs/api-contract.md#api-map) | 49 项管理操作及9项统一身份鉴权操作索引 |
 
-机器契约与业务说明分开维护；身份协议由RBAC实现，课程业务由课程系统实现。规范覆盖四种实现共同遵守的HTTP行为；x-initial-permission-code仅说明初始映射，不要求固定权限code才能调用API；x-maintenance-member标出17项K。
+机器契约与业务说明分开维护；身份协议由RBAC实现，课程业务由课程系统实现。规范覆盖三种实现共同遵守的HTTP行为；x-initial-permission-code仅说明初始映射，不要求固定权限code才能调用API；x-maintenance-member标出17项K。
 
 YAML为唯一机器规范。使用PyYAML时可在仓库根重新导出JSON：
 

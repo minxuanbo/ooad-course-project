@@ -48,7 +48,7 @@ public final class ReactiveIdentityHttp {
   private final ObjectMapper mapper;
   private final MeterRegistry meters;
 
-  /** 函数式路由使用产品 ObjectMapper 及各自的原响应外形。 */
+  /** WebFlux 路由使用产品 ObjectMapper 及各自的原响应外形。 */
   HttpHandler httpHandler() {
     RouterFunction<ServerResponse> routes = RouterFunctions.route()
         .GET(ReactiveIdentityRouting.MANAGEMENT, request -> handle(request, false))

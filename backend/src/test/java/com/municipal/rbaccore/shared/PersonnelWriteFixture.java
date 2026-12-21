@@ -18,8 +18,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-/** 四策略读取同一组组织记录，分别执行真实范围策略和领域映射。 */
-public abstract class PersonnelWriteFixture extends FunctionalOrganizationFixture {
+/** 三策略读取同一组组织记录，分别执行真实范围策略和领域映射。 */
+public abstract class PersonnelWriteFixture extends PersonnelRepositoryFixture {
   protected final Fixture structured = new Fixture();
   protected final JpaOrganizationRepositoryAdapter dddDepartments =
       new JpaOrganizationRepositoryAdapter(departments, users, roles, sources);
@@ -56,7 +56,6 @@ public abstract class PersonnelWriteFixture extends FunctionalOrganizationFixtur
   /** 独立实例共用技术输入，比较各策略异常与写后人员结果。 */
   protected List<UserManagementUseCase> personnelServices() {
     return List.of(
-        personnel,
         new StructuredUserManagementService(
             () -> Set.of("rbac"),
             structured.auth,

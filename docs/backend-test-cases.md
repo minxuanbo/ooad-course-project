@@ -75,7 +75,7 @@
 - 后端补充用例　[R03ManagementIdentityHttpTest](../backend/src/test/java/com/municipal/rbaccore/r03/R03ManagementIdentityHttpTest.java)
 - 页面渲染补充用例　[r03-login-render](../frontend/render-tests/r03-login-render.spec.mjs)
 
-- **TC-R03 边界**。停用或尚未接入的管理应用不能提供登录路由。　[R03FunctionalApplicationRouteTest](../backend/src/test/java/com/municipal/rbaccore/r03/R03FunctionalApplicationRouteTest.java)
+- **TC-R03 边界**。停用或尚未接入的管理应用不能提供登录路由。
 
 </details>
 
@@ -232,7 +232,7 @@
 - 后端补充用例　[R10DepartmentTreeEntityTest](../backend/src/test/java/com/municipal/rbaccore/r10/R10DepartmentTreeEntityTest.java) · [R10OrganizationHierarchyPolicyTest](../backend/src/test/java/com/municipal/rbaccore/r10/R10OrganizationHierarchyPolicyTest.java) · [R10StructuredDepartmentPreflightTest](../backend/src/test/java/com/municipal/rbaccore/r10/R10StructuredDepartmentPreflightTest.java)
 - 浏览器补充用例　[r10-prototype-alignment](../frontend/e2e/r10-prototype-alignment.spec.mjs)
 
-- **TC-R10 边界**。分别检查可信根、严格下级、可新增节点类型和部门占用，冲突请求不能修改节点。　[R10DddDepartmentScopeTest](../backend/src/test/java/com/municipal/rbaccore/r10/R10DddDepartmentScopeTest.java) · [R10DepartmentMutationBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r10/R10DepartmentMutationBoundaryTest.java) · [R10FullPowerOrganizationBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r10/R10FullPowerOrganizationBoundaryTest.java) · [R10FunctionalTrustedRootTest](../backend/src/test/java/com/municipal/rbaccore/r10/R10FunctionalTrustedRootTest.java) · [R10FunctionalDepartmentPreflightTest](../backend/src/test/java/com/municipal/rbaccore/r10/R10FunctionalDepartmentPreflightTest.java)
+- **TC-R10 边界**。分别检查可信根、严格下级、可新增节点类型和部门占用，冲突请求不能修改节点。　[R10DddDepartmentScopeTest](../backend/src/test/java/com/municipal/rbaccore/r10/R10DddDepartmentScopeTest.java) · [R10DepartmentMutationBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r10/R10DepartmentMutationBoundaryTest.java) · [R10FullPowerOrganizationBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r10/R10FullPowerOrganizationBoundaryTest.java)
 
 </details>
 
@@ -253,7 +253,7 @@
 - **TC-R11 正常与边界**。真实 `GET /api/users` 看见范围外人员且标记只读，本人为只读，范围内低级员工可写。两套部门视图白盒验证全树父链、真实创建/改名/删除路由及项目、可信根、占用、所属角色等标记。 [R11_DirectorySeparatesReadingAndWriting](../backend/src/test/java/com/municipal/rbaccore/r11/R11PersonnelWriteFlagsHttpTest.java) · [DDD 部门标记](../backend/src/test/java/com/municipal/rbaccore/r11/R11DddDepartmentWriteFlagsTest.java) · [Structured 部门标记](../backend/src/test/java/com/municipal/rbaccore/r11/R11StructuredDepartmentWriteFlagsTest.java) · [有角色的空部门禁止删除](../backend/src/test/java/com/municipal/rbaccore/r11/R11RoleOwnedDepartmentWriteFlagsTest.java)
 - **TC-R11 异常**。范围外写角色返回 403 且原集合为空。同级人员的角色、状态及调动写均返回 403。真实 Chrome 在管理范围变化后遇到拒绝并禁用再次提交。部门占用删除由 TC-R10 的 HTTP 用例核对，部门按钮组合仍以白盒为主。 [范围拒绝后关系不变](../backend/src/test/java/com/municipal/rbaccore/r11/R11PersonnelWriteFlagsHttpTest.java) · [R11_PeerProtection](../backend/src/test/java/com/municipal/rbaccore/r11/R11ProtectedPersonnelWritesHttpTest.java) · [范围变化浏览器](../frontend/e2e/r11-structured.spec.mjs)
 
-- **TC-R11 边界**。用本人、下级和缺少可信根的组织核对编辑标记与实际写入限制。　[R11FullPowerMissingRootTest](../backend/src/test/java/com/municipal/rbaccore/r11/R11FullPowerMissingRootTest.java) · [R11FunctionalDepartmentAccessTest](../backend/src/test/java/com/municipal/rbaccore/r11/R11FunctionalDepartmentAccessTest.java) · [R11PersonnelTargetVisibilityTest](../backend/src/test/java/com/municipal/rbaccore/r11/R11PersonnelTargetVisibilityTest.java)
+- **TC-R11 边界**。用本人、下级和缺少可信根的组织核对编辑标记与实际写入限制。　[R11FullPowerMissingRootTest](../backend/src/test/java/com/municipal/rbaccore/r11/R11FullPowerMissingRootTest.java) · [R11PersonnelTargetVisibilityTest](../backend/src/test/java/com/municipal/rbaccore/r11/R11PersonnelTargetVisibilityTest.java)
 
 </details>
 
@@ -317,7 +317,7 @@
 - 页面渲染补充用例　[r14-permission-actions](../frontend/render-tests/r14-permission-actions.spec.mjs)
 - 浏览器补充用例　[r14-prototype-alignment](../frontend/e2e/r14-prototype-alignment.spec.mjs)
 
-- **TC-R14 边界**。验证角色类型、同号冲突、目录缺项和已有部门配置下的修改保护。　[R14RoleInputTest](../backend/src/test/java/com/municipal/rbaccore/api/role/dto/R14RoleInputTest.java) · [R14DddPermissionSelectionTest](../backend/src/test/java/com/municipal/rbaccore/r14/R14DddPermissionSelectionTest.java) · [R14DelegatedRoleHttpTest](../backend/src/test/java/com/municipal/rbaccore/r14/R14DelegatedRoleHttpTest.java) · [R14FullPowerRoleIdentityTest](../backend/src/test/java/com/municipal/rbaccore/r14/R14FullPowerRoleIdentityTest.java) · [R14FunctionalRoleCatalogTest](../backend/src/test/java/com/municipal/rbaccore/r14/R14FunctionalRoleCatalogTest.java)
+- **TC-R14 边界**。验证角色类型、同号冲突、目录缺项和已有部门配置下的修改保护。　[R14RoleInputTest](../backend/src/test/java/com/municipal/rbaccore/api/role/dto/R14RoleInputTest.java) · [R14DddPermissionSelectionTest](../backend/src/test/java/com/municipal/rbaccore/r14/R14DddPermissionSelectionTest.java) · [R14DelegatedRoleHttpTest](../backend/src/test/java/com/municipal/rbaccore/r14/R14DelegatedRoleHttpTest.java) · [R14FullPowerRoleIdentityTest](../backend/src/test/java/com/municipal/rbaccore/r14/R14FullPowerRoleIdentityTest.java)
 
 </details>
 
@@ -344,7 +344,7 @@
 
 - 后端补充用例　[R15ExternalIdentityContractTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15ExternalIdentityContractTest.java) · [R15RoleGrantScopePolicyTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15RoleGrantScopePolicyTest.java) · [R15StructuredPersonnelRoleBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15StructuredPersonnelRoleBoundaryTest.java)
 
-- **TC-R15 边界**。逐项改变级别、范围、节点挂载、旧归属与权限子集，候选列表和实际授撤须一致。　[R15DddDelegationBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15DddDelegationBoundaryTest.java) · [R15EmptyPermissionCandidatesTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15EmptyPermissionCandidatesTest.java) · [R15FullPowerDelegationBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15FullPowerDelegationBoundaryTest.java) · [R15FunctionalDelegationBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalDelegationBoundaryTest.java) · [R15FunctionalRoleSourceTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalRoleSourceTest.java) · [R15PersonnelDelegationBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelDelegationBoundaryTest.java) · [R15DepartmentPolicyBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentPolicyBoundaryTest.java)
+- **TC-R15 边界**。逐项改变级别、范围、节点挂载、旧归属与权限子集，候选列表和实际授撤须一致。　[R15DddDelegationBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15DddDelegationBoundaryTest.java) · [R15EmptyPermissionCandidatesTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15EmptyPermissionCandidatesTest.java) · [R15FullPowerDelegationBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15FullPowerDelegationBoundaryTest.java) · [R15PersonnelDelegationBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelDelegationBoundaryTest.java) · [R15DepartmentPolicyBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentPolicyBoundaryTest.java)
 
 </details>
 
@@ -362,7 +362,7 @@
 
 - 后端补充用例　[R16ApplicationManagementContractTest](../backend/src/test/java/com/municipal/rbaccore/r16/R16ApplicationManagementContractTest.java) · [R16HttpMaintenanceProtectionTest](../backend/src/test/java/com/municipal/rbaccore/r16/R16HttpMaintenanceProtectionTest.java) · [R16StructuredGlobalScopeBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r16/R16StructuredGlobalScopeBoundaryTest.java)
 
-- **TC-R16 边界**。分别移除有效五级和登录资格，仅持有维护接口不足以成为有效维护者。　[R16FunctionalMaintainerTest](../backend/src/test/java/com/municipal/rbaccore/r16/R16FunctionalMaintainerTest.java)
+- **TC-R16 边界**。分别移除有效五级和登录资格，仅持有维护接口不足以成为有效维护者。
 
 </details>
 
@@ -532,7 +532,7 @@
 
 - 脚本补充用例　[test_r23_course_integration_fixture](../scripts/tests/test_r23_course_integration_fixture.py) · [test_r23_deployment_gateway](../scripts/tests/test_r23_deployment_gateway.py) · [test_r23_onboarding_initialization](../scripts/tests/test_r23_onboarding_initialization.py)
 
-- **TC-R23 边界**。核对空目录、未接入系统和异应用映射，不能返回无权操作的短码。　[R23FunctionalApplicationViewTest](../backend/src/test/java/com/municipal/rbaccore/r23/R23FunctionalApplicationViewTest.java)
+- **TC-R23 边界**。核对空目录、未接入系统和异应用映射，不能返回无权操作的短码。
 
 </details>
 
@@ -565,7 +565,7 @@
 
 ### R25 · 进入课程教师端或学生端
 
-分开记录 RBAC 策略和课程策略。RBAC 可选 Functional，老师原版课程端没有该选项。用同一账号核对应用准入及本地档案匹配，不能从登录成功推断可以访问具体课程。
+分开记录 RBAC 策略和课程策略。用同一账号核对应用准入及本地档案匹配，不能从登录成功推断可以访问具体课程。
 
 使用[独立夹具](../scripts/course_integration_fixture.py)和老师原版 `64ef8e8`。课程入口 `POST /login` 接收 `role`、`account`、`password`。校验顺序与 R03 的 RBAC 应用准入分开。
 
@@ -816,14 +816,14 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 | 用例 | 输入与操作 | 可核对结果 |
 | --- | --- | --- |
-| TC-R36-A | 分别向产品及离线入口提供 `structured`、`ddd`、`functional`、`fullpower` 和未知策略配置，检查业务实现注册。 | 每个合法值只注册对应实现，未知值在连库前失败。 |
-| TC-R36-B | 检查四种策略的 Controller 入参、依赖和持久化路径。 | Controller 依赖共同用例端口，各策略共用 API、SQL 及 Vue。DDD 应用依赖领域仓储接口，其 JPA 调用由基础设施执行。Functional 核心仅依赖 JDK 与公共协议值，FullPower 应用使用本策略领域仓储，聚合依赖自身领域协作接口。各策略之间没有调用依赖。 |
+| TC-R36-A | 分别向产品及离线入口提供 `structured`、`ddd`、`fullpower` 和未知策略配置，检查业务实现注册。 | 每个合法值只注册对应实现，未知值在连库前失败。 |
+| TC-R36-B | 检查三种策略的 Controller 入参、依赖和持久化路径。 | Controller 依赖共同用例端口，各策略共用 API、SQL 及 Vue。DDD 应用依赖领域仓储接口，其 JPA 调用由基础设施执行。各策略之间没有调用依赖。 |
 | TC-R36-C | 解析仓库 YAML 和 JSON 两份规范，对比 HTTP 操作、输入、响应结构及状态码，抽查各策略的公共接口。 | 两份规范解析结果一致，同操作的字段、状态码和错误格式跨策略一致。 |
 
 <details>
 <summary>TC-R36 对应源码与断言</summary>
 
-- **TC-R36-A/B，装配与依赖。** `R36BackendStrategyTest` 分别以 Structured、DDD、Functional、FullPower 和未知配置装配产品、首次授权和离线导入，断言单策略、拒绝错误值。ArchUnit/源码断言核对共享 Controller 只引用端口、DDD 不访问 JPA/实体、领域仓储不引技术模型、公共基础设施与策略隔离、Functional 核心不依赖框架或其他策略，FullPower 聚合和领域仓储不依赖框架，四套实现不互相引用。装配拒绝早于建连，无业务 HTTP。 [策略装配](../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [依赖约束](../backend/src/test/java/com/municipal/rbaccore/r36/R36ArchitectureDependencyTest.java)
+- **TC-R36-A/B，装配与依赖。** `R36BackendStrategyTest` 分别以 Structured、DDD、FullPower 和未知配置装配产品、首次授权和离线导入，断言单策略、拒绝错误值。ArchUnit/源码断言核对共享 Controller 只引用端口、DDD 不访问 JPA/实体、领域仓储不引技术模型、公共基础设施与策略隔离，FullPower 聚合和领域仓储不依赖框架，三套实现不互相引用。装配拒绝早于建连，无业务 HTTP。 [策略装配](../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [依赖约束](../backend/src/test/java/com/municipal/rbaccore/r36/R36ArchitectureDependencyTest.java) · [策略目录](../backend/src/test/java/com/municipal/rbaccore/config/R36StrategyCatalogTest.java)
 - **TC-R36-C，契约和路由边界。** 比对 YAML/JSON 解析树并对声明的网络错误码做契约断言。真实 Controller 测试以未知路径及错误方法验证 404/405 和稳定错误外壳。各策略共享套件，用同一断言集合评估响应。前端应用只构建一份。 [OpenAPI 语义一致](../backend/src/test/java/com/municipal/rbaccore/r36/R36OpenApiSourceContractTest.java) · [真实路由错误](../backend/src/test/java/com/municipal/rbaccore/r36/R36HttpRouteErrorTest.java)
 
 - 后端补充用例　[R36DecimalBindingContractTest](../backend/src/test/java/com/municipal/rbaccore/r36/R36DecimalBindingContractTest.java) · [R36LegacyArchitectureBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r36/R36LegacyArchitectureBoundaryTest.java) · [R36ManagementErrorSchemaTest](../backend/src/test/java/com/municipal/rbaccore/r36/R36ManagementErrorSchemaTest.java) · [R36OptionalInputBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r36/R36OptionalInputBoundaryTest.java) · [R36SharedErrorContractTest](../backend/src/test/java/com/municipal/rbaccore/r36/R36SharedErrorContractTest.java)
@@ -837,14 +837,14 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 | 用例 | 输入与操作 | 可核对结果 |
 | --- | --- | --- |
-| TC-R37-A | 检查四套策略的管理写、分页、外部身份和初始化预览，另追踪 MongoDB 日志追加事务。 | 数据源为 `READ_COMMITTED`。需要一致快照的分页、外部身份及预览入口使用 `REPEATABLE_READ`。共同根写守卫加入外层写事务，MongoAuditStore 通过独立 MongoDB 会话事务追加日志，失败通知与业务提交分开。生产源码没有显式 `readOnly = true`。 |
+| TC-R37-A | 检查三套策略的管理写、分页、外部身份和初始化预览，另追踪 MongoDB 日志追加事务。 | 数据源为 `READ_COMMITTED`。需要一致快照的分页、外部身份及预览入口使用 `REPEATABLE_READ`。共同根写守卫加入外层写事务，MongoAuditStore 通过独立 MongoDB 会话事务追加日志，失败通知与业务提交分开。生产源码没有显式 `readOnly = true`。 |
 | TC-R37-B | 使用两个会话，先占用根锁并撤销第二会话的操作权，再释放根锁让第二个写继续。另触发数据库唯一键异常和最后维护者保护。 | 等待者锁后重新读取当前权限并拒绝写入。唯一键冲突产生业务 409，最后维护者冲突为 409 `LAST_ADMIN_REQUIRED`，相关写入均回滚。 |
 | TC-R37-C | 检查构建依赖和注解处理器，并使用同名同类型普通字段、不可变对象全部构造参数、缺省及显式空值、派生值和多来源关系作映射输入。 | 依赖和处理器版本均为真实 `CloneFactory 0.0.2`。直接映射值正确，不可变映射接收返回值并完整构造。未传与明确清空保持各自语义。派生及多来源关系由业务显式组装。 |
 
 <details>
 <summary>TC-R37 对应源码与断言</summary>
 
-- **TC-R37-A，静态事务对照。** 核对四套 Service 入口的事务注解、作用范围和隔离。日志追加由 MongoAuditStore 独立开启 MongoDB 会话事务。后端设计还列明根锁、锁后权限重读与独立审计写入的传播边界。逐入口 MySQL 会话隔离仍以实际行为证据为限。 [事务与一致性](backend-design.md#7-事务与一致性)
+- **TC-R37-A，静态事务对照。** 核对三套 Service 入口的事务注解、作用范围和隔离。日志追加由 MongoAuditStore 独立开启 MongoDB 会话事务。后端设计还列明根锁、锁后权限重读与独立审计写入的传播边界。逐入口 MySQL 会话隔离仍以实际行为证据为限。 [事务与一致性](backend-design.md#7-事务与一致性)
 - **TC-R37-B，实际并发和失败回滚。** 候选总数与条目同快照、并发等待后重新授权分别见 R12、R16。人员、角色、部门、权限 API 和应用配置的真实 HTTP 注入 MySQL 保存失败，断言稳定 409 或 500，配置、角色和绑定不发生部分写入。JPA 测试以真实 1062、1452 和 1048 验证重名、外键与必填引用。 [候选 HTTP](../backend/src/test/java/com/municipal/rbaccore/r12/R12AssignableRolesPaginationHttpTest.java) · [锁后复核](../backend/src/test/java/com/municipal/rbaccore/r16/R16PersonnelMaintenanceProtectionTest.java) · [角色回滚](../backend/src/test/java/com/municipal/rbaccore/r37/R37RoleWriteTransactionHttpTest.java) · [配置回滚](../backend/src/test/java/com/municipal/rbaccore/r37/R37OnboardingContractTest.java) · [JPA 约束](../backend/src/test/java/com/municipal/rbaccore/r37/R37JpaTransactionBoundaryTest.java)
 - **TC-R37-C，映射边界。** 真实 CloneFactory 生成结果检查五类不可变身份响应完整构造、角色更新保留缺省值、权限父级区分缺省与显式 null，实际人员查询比对数据库工号、姓名、岗位和部门。直接处理器字节码和空值语义使用组件断言。 [CloneFactory 映射](../backend/src/test/java/com/municipal/rbaccore/r37/R37CloneFactoryMappingTest.java) · [人员回读与回滚](../backend/src/test/java/com/municipal/rbaccore/r37/R37PersonnelWriteAndMappingHttpTest.java)
 
@@ -865,7 +865,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 <details>
 <summary>TC-R38 对应源码与断言</summary>
 
-- **TC-R38-A/B，启动与隔离配置。** 历史双策略产品包曾在空隔离库因缺表拒绝启动，启动后表数仍为零。本轮四策略套件核对配置和模型，不计作四个产品包空库启动实测。配置守卫逐项对照正确库、非本地测试库、错误库名、自动 DDL、旧初始化和凭据。在 Hibernate 模型专库中按名称核对 18 张映射表、核心外键与联合主键。首次建库 SQL 另有授权缓存版本表。Python 验收脚本拒绝试图覆盖数据源的 Spring 或 JVM 配置，敏感参数不输出。另有健康及 Prometheus 的真实 HTTP 断言。 [运行库守卫](../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeDatabaseBoundaryTest.java) · [MySQL 元数据](../backend/src/test/java/com/municipal/rbaccore/r38/R38JpaSchemaContractTest.java) · [隔离验收脚本](../backend/scripts/tests/test_r38_accept_runtime.py) · [健康 HTTP](../backend/src/test/java/com/municipal/rbaccore/r38/R38ManagementHealthHttpTest.java)
+- **TC-R38-A/B，启动与隔离配置。** 历史双策略产品包曾在空隔离库因缺表拒绝启动，启动后表数仍为零。本轮三策略套件核对配置和模型，不计作四个产品包空库启动实测。配置守卫逐项对照正确库、非本地测试库、错误库名、自动 DDL、旧初始化和凭据。在 Hibernate 模型专库中按名称核对 18 张映射表、核心外键与联合主键。首次建库 SQL 另有授权缓存版本表。Python 验收脚本拒绝试图覆盖数据源的 Spring 或 JVM 配置，敏感参数不输出。另有健康及 Prometheus 的真实 HTTP 断言。 [运行库守卫](../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeDatabaseBoundaryTest.java) · [MySQL 元数据](../backend/src/test/java/com/municipal/rbaccore/r38/R38JpaSchemaContractTest.java) · [隔离验收脚本](../backend/scripts/tests/test_r38_accept_runtime.py) · [健康 HTTP](../backend/src/test/java/com/municipal/rbaccore/r38/R38ManagementHealthHttpTest.java)
 - **TC-R38-C，维护资料边界。** 通过原件哈希、课程来源目录与固定提交、证据记录和 Git 差异检查，确认资料可追溯。源码边界测试核对旧产物已移除、构建部署入口存在，真实导入测试比对来源文件摘要；原件留存和课程来源版本属于静态验收，不适用模拟 HTTP。 [工程产物边界](../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeArtifactBoundaryTest.java) · [课程来源](course-integration.md) · [资料来源](requirements.md#业务边界与来源)
 
 - 后端补充用例　[R38RuntimePasswordConfigurationTest](../backend/src/test/java/com/municipal/rbaccore/config/R38RuntimePasswordConfigurationTest.java) · [R38ImportConfigurationTest](../backend/src/test/java/com/municipal/rbaccore/r38/R38ImportConfigurationTest.java) · [R38ModelDatabaseGuardTest](../backend/src/test/java/com/municipal/rbaccore/r38/R38ModelDatabaseGuardTest.java) · [R38RuntimeCommandBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r38/R38RuntimeCommandBoundaryTest.java)
@@ -919,7 +919,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 - **TC-R40-A，管理员置顶与稳定分页。** `R40InitialAdministratorOrderingHttpTest.R40_InitialAdminOrdering` 在真实导入的万人库中按 `import_sources` 的 BOOTSTRAP 来源识别管理员，验证自定义工号仍固定首位、跨页ID无重复、选择不含管理员的部门直属筛选后不插回且其余按 ID 升序。 [管理员排序](../backend/src/test/java/com/municipal/rbaccore/r40/R40InitialAdministratorOrderingHttpTest.java)
 - **TC-R40-B，缺少初始化来源。** `R40_WithoutBootstrapSource` 暂时将来源改为普通员工，通过 HTTP 读取首页两条，与数据库按 ID 升序选取的前两条核对，最后恢复来源。
 
-- **TC-R40 边界**。核对四种实现的分页与计数查询，仅内容页按人员顺序排序。　[R40PersonnelCountOrderTest](../backend/src/test/java/com/municipal/rbaccore/r40/R40PersonnelCountOrderTest.java)
+- **TC-R40 边界**。核对三种实现的分页与计数查询，仅内容页按人员顺序排序。　[R40PersonnelCountOrderTest](../backend/src/test/java/com/municipal/rbaccore/r40/R40PersonnelCountOrderTest.java)
 
 </details>
 
@@ -967,7 +967,9 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | TC-R42-L | 并发配置角色权限与互斥规则 | 恰好一项成功，失败写保留原集合 |
 | TC-R42-M | 规则新增请求等待根锁，持锁事务撤销规则新增权限 | 等待者锁后重新鉴权并返回 403，规则目录为空 |
 | TC-R42-N | 应用接入保存同时修改地址和冲突的角色权限子集 | 返回 409，回读原地址、指纹和授予，移除规则后同一草稿保存成功 |
-| TC-R42-O | 角色权限规则在两个应用的权限树中分别选择成员 | 切换应用保留已选编号，完整规则提交并回读 |
+| TC-R42-O | 角色权限的互斥和共现规则在两个应用的权限树中分别选择成员 | 切换应用保留已选编号，共现分别提交触发和必需编号，互斥只提交成员列表，保存后回读 |
+| TC-R42-P | 对用户配置角色 A 依赖角色 B，依次提交仅 A、仅 B、两者、撤回 B、同时撤回两者 | 仅 A 返回 409。仅 B 和两者均可保存。单独撤回 B 返回 409，回读仍有 A 和 B。同时撤回成功 |
+| TC-R42-Q | 对角色配置权限 A 依赖权限 B，两个权限映射相同 API，重复上述五次变更 | 只按权限编号判定。仅 A 及单独撤回 B 返回 409，原集合不变。仅 B、两者和空集均成功 |
 
 [约束 HTTP 与白盒扩展](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r42/R42ConstraintOnboardingHttpTest.java) · [前端渲染](../frontend/render-tests/r42-role-constraints.spec.mjs) · [真实浏览器](../frontend/e2e/r42-role-constraints.spec.mjs)
 
@@ -976,7 +978,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 - **FullPower 领域测试。** 规则实例从当前闭包判定冲突并保留违规主体标识。 [满血规则判定](../backend/src/test/java/com/municipal/rbaccore/r42/R42FullPowerConstraintAggregateTest.java)
 
-- **TC-R42-A–G、K–N。** 两类关系各三种规则，覆盖配置与读回、阈值边界、既有冲突、父链、批量原子性、锁内并发、拒绝后重试和新类型注册。 [HTTP 回归](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r42/R42ConstraintOnboardingHttpTest.java)
+- **TC-R42-A–G、K–N、P–Q。** 两类关系各三种规则，覆盖配置与读回、阈值边界、既有冲突、父链、批量原子性、锁内并发、拒绝后重试和新类型注册。 [HTTP 回归](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r42/R42ConstraintOnboardingHttpTest.java)
 - **TC-R42-H–J、O。** 渲染核对局部范围、缺少读取权、390 像素窄屏、草稿和跨应用候选，真实浏览器核对人员授予失败、规则移除后重试和服务器回读。 [渲染](../frontend/render-tests/r42-role-constraints.spec.mjs) · [浏览器](../frontend/e2e/r42-role-constraints.spec.mjs)
 
 - **TC-R42 边界**。分别在用户角色和角色权限关系上核对约束成员、父链传播和冲突时原配置的保留。
@@ -1008,7 +1010,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### R44 · 保护人员数据和授权关系
 
-四套实现共用受保护的人员数据。切换策略复核时沿用同一组密钥和版本，用工号与手机号分别定位同一员工，核对授权结果和[存储边界](database-design.md#4-四套实现共用存储)。记录中只保留脱敏数据。
+三套实现共用受保护的人员数据。切换策略复核时沿用同一组密钥和版本，用工号与手机号分别定位同一员工，核对授权结果和[存储边界](database-design.md#4-三套实现共用存储)。记录中只保留脱敏数据。
 
 #### 存储与查询
 
@@ -1078,7 +1080,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ## 执行方法
 
-在仓库根运行 [python scripts/verify_requirement_links.py](../scripts/verify_requirement_links.py) 核对编号、文件、测试方法与链接。Java 用例按四种策略在独立数据库中执行。仅属于特定策略的用例须记录跳过原因。脚本和渲染不能代替真实 HTTP 验证。
+在仓库根运行 [python scripts/verify_requirement_links.py](../scripts/verify_requirement_links.py) 核对编号、文件、测试方法与链接。Java 用例按三种策略在独立数据库中执行。仅属于特定策略的用例须记录跳过原因。脚本和渲染不能代替真实 HTTP 验证。
 
 后端使用JDK21、真实MySQL8.4及固定CloneFactory0.0.2。按[回归专库配置](../backend/README.md#2-本地回归与隔离)为每策略准备6个可丢弃专库，运行`mvn -f backend/pom.xml clean package`，产品万人库与测试库隔离。独立JAR探针见[运行验收器](../backend/scripts/accept-runtime.py)，不以mock数据库、skipTests或旧JAR替代通过。
 
@@ -1103,7 +1105,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ## 现场检查与实测边界
 
-按老师给出的顺序演示。以下分工按岗位列出，组内现场指定姓名。四套指 RBAC 的 Structured、DDD、FullPower 和 Functional。老师的课程工程保持原样，使用 `64ef8e8` 独立导出。记录每次演练的提交、镜像摘要、实际策略、开始与结束时间、脱敏请求编号和异常处置。同一站若更换制品，单独记录。本次实际验证范围见[验证记录](#验证记录)。
+按老师给出的顺序演示。以下分工按岗位列出，组内现场指定姓名。三套指 RBAC 的 Structured、DDD、FullPower。老师的课程工程保持原样，使用 `64ef8e8` 独立导出。记录每次演练的提交、镜像摘要、实际策略、开始与结束时间、脱敏请求编号和异常处置。同一站若更换制品，单独记录。本次实际验证范围见[验证记录](#验证记录)。
 
 ### 五站顺序与失败处理
 
@@ -1112,8 +1114,8 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | 1 运维同学 | 获授权的 manager、发布清单和备份校验，[Swarm 服务定义](../deploy/stack.yml) | 按[部署第 6 节](../deploy/README.md#6-老师验收与日志)展示节点、任务、副本、镜像和健康状态。应用期望副本为 1，node-exporter 按符合条件的节点数核对。只公开课程与 RBAC 前端 | 本机已校验 12 种配置组合。实际节点和镜像未核验。副本不足先看任务错误与节点条件，必要时恢复旧清单，禁止重做初始化 |
 | 2 前端与接入同学 | 两个前端、隔离浏览器会话、非维护者演示账号和授权管理员。准备有教师档案、有学生档案及无档案的虚构员工，均具课程准入 | 打开 RBAC 层日志，重复读本人身份，执行下文的授撤。分别查看 Redis、MongoDB、课程独立审计。用课程原前端选端，核对授权集合与单项，再验证对象级拒绝 | [新版接入验证](course-integration.md)是本机结果。正式数据待查。若端别不符先核对课程档案和主体绑定，禁止强行改绑。演练结束恢复临时授权 |
 | 3 测试同学 | [需求](requirements.md)选择 R01、R02、R05、R15、R16，打开同编号用例和测试文件 | 正确凭据与登录资格应成功，无效凭据返回 401。授撤后原会话权限变化，锁后撤权和最后维护者检查应阻止非法写入。对应源码见下表 | 已核对 46 条需求与 319 份编号测试文件。失败时分开检查测试夹具、实际 Controller 响应和事务后关联。只在专库复验，不向部署库运行回归 |
-| 4 设计同学 | [体系结构与设计原则](backend-design.md#9-四套实现的设计与差异)、[领域模型](backend-design.md#92-领域模型) | 固定同一替换请求，指出 Structured 的事务脚本、DDD 的新对象、满血人员主动查询角色目录，再展开 Functional 的纯计划与外壳。逐项说明七项原则的局限 | 对照 58 项接口及 2 类离线入口，58 组图件。若图与运行版本冲突，核对提交、方法和生成源后重绘 |
-| 5 后端同学 | [构建依赖](../backend/pom.xml)、内网指标和日志，四个独立的本机测试环境 | 按下表先展示依赖与开关，再用真实调用和专库断言说明技术的使用。每次只启一套，切换后重新登录 | [本机后端回归](course-integration.md)已有四套记录。现场同版切换待做。启动失败查看选型、驱动及网络，回到上一次可用策略，不在一个服务中混用两套 |
+| 4 设计同学 | [体系结构与设计原则](backend-design.md#9-三套实现的设计与差异)、[领域模型](backend-design.md#92-领域模型) | 固定同一替换请求，指出 Structured 的事务脚本、DDD 的新对象、满血人员主动查询角色目录。逐项说明七项原则的局限 | 对照 58 项接口及 2 类离线入口，58 组图件。若图与运行版本冲突，核对提交、方法和生成源后重绘 |
+| 5 后端同学 | [构建依赖](../backend/pom.xml)、内网指标和日志，三个独立的本机测试环境 | 按下表先展示依赖与开关，再用真实调用和专库断言说明技术的使用。每次只启一套，切换后重新登录 | [本机后端回归](course-integration.md)已有三套记录。现场同版切换待做。启动失败查看选型、驱动及网络，回到上一次可用策略，不在一个服务中混用两套 |
 
 ### 第二站的复现路径
 
@@ -1137,6 +1139,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | 依赖 | 装配与调用位置 | 可观察证据 |
 | --- | --- | --- |
 | starter-web、starter-aop | MVC 的 UserController.replaceRoles 调用公共端口。@Managed 经 [ManagedAspect.authorize](../backend/src/main/java/com/municipal/rbaccore/infrastructure/security/ManagedAspect.java) 校验，LayerLoggingAspect 记录调用 | 记录同一请求的层日志与状态。比较有权、无权和撤权后的请求，不能用按钮隐藏证明服务器鉴权 |
+| Spring Security Crypto、OAuth2 JOSE | 使用 BCryptPasswordEncoder 校验密码，[JwtIdentityCodec](../backend/src/main/java/com/municipal/rbaccore/infrastructure/security/JwtIdentityCodec.java) 编解码并验证 JWT。逐请求授权由应用门禁执行 | R01 和 R22 验证登录与跨受众拒绝。R44 另核对 JCA 的 AES-GCM 姓名、手机号密文与 HMAC-SHA256 的资料、人员角色集合及角色权限集合签名 |
 | starter-data-jpa、Spring 事务 | 管理写使用 Service 事务、READ_COMMITTED 和可信根锁。锁后重读当前操作者。DDD 和满血通过仓储适配器写回，保留 K17 和约束后才提交 | 查看 [R16 的并发及回滚断言](../backend/src/test/java/com/municipal/rbaccore/r16/R16PersonnelMaintenanceProtectionTest.java)、[等待根锁后重新鉴权](../backend/src/test/java/com/municipal/rbaccore/r16/R16ResourceContractTest.java)和 [R42 约束 HTTP](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)。列表快照与写锁的隔离选择见[事务设计](backend-design.md#7-事务与一致性) |
 | spring-webflux、spring-data-r2dbc、r2dbc-pool、r2dbc-mysql | [FullPowerReactiveConfiguration](../backend/src/main/java/com/municipal/rbaccore/config/FullPowerReactiveConfiguration.java) 默认在满血产品路径启用，外部端点另需身份开关。ReactiveIdentityRouting 只分流两个身份 GET，R2dbcIdentitySource.snapshot 用 TransactionalOperator 在 REPEATABLE_READ 快照读取 | 查 ReactiveIdentityHttp、R2dbcIdentitySource.snapshot 日志，按 path 对比 rbac.fullpower.reactive.requests 的变化并核对 rbac.fullpower.reactive.connections。R45 还对比处理前后 Hibernate 预编译语句计数，要求没有新增 JDBC 查询。结合 [R45](../backend/src/test/java/com/municipal/rbaccore/r45/R45ReactiveIdentityHttpTest.java) 的路由、MVC 目录、超时、取消与归还连接断言。不能由线程名推断整套后端响应式 |
 | starter-cache、starter-data-redis | APP_CACHE_ENABLED=true 时 [CacheConfiguration](../backend/src/main/java/com/municipal/rbaccore/infrastructure/cache/CacheConfiguration.java) 装配同步 CacheManager。满血的响应式身份读使用 ReactiveRedisIdentityCache | 观察带 protected 段的键、TTL 和 rbac.cache.requests 标签，按[缓存验证](backend-design.md#54-缓存与授权版本)比较冷暖读和故障回退。缓存关闭或错误回源不能记作命中 |
@@ -1144,36 +1147,11 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### 现场问答
 
-- **怎样扩展 RBAC2？** 从 [StandardConstraintTypes](../backend/src/main/java/com/municipal/rbaccore/service/ddd/domain/model/constraint/StandardConstraintTypes.java) 的 description、accepts 和 permits 看表单声明、定义合法性与成员判定。基数允许零项，互斥限制最多一项，共现要求触发后具备全部配套项。新规则须在四套各自的规则注册处接入，覆盖直接配置与父链去重、创建规则时的存量冲突和写后回滚。若改变字段或枚举范围，同步契约与页面。
+- **怎样扩展 RBAC2？** 从 [StandardConstraintTypes](../backend/src/main/java/com/municipal/rbaccore/service/ddd/domain/model/constraint/StandardConstraintTypes.java) 的 description、accepts 和 permits 看表单声明、定义合法性与成员判定。基数允许零项，互斥限制最多一项，共现要求触发后具备全部配套项。新规则须在三套各自的规则注册处接入，覆盖直接配置与父链去重、创建规则时的存量冲突和写后回滚。若改变字段或枚举范围，同步契约与页面。
 - **为什么有三种保护？** [BCryptPasswordHashing](../backend/src/main/java/com/municipal/rbaccore/infrastructure/security/BCryptPasswordHashing.java) 对口令加盐并用 matches 验证。[PersonnelProtection](../backend/src/main/java/com/municipal/rbaccore/infrastructure/persistence/protection/PersonnelProtection.java) 用 AES-GCM 保护需要解密的字段，用 HMAC 做手机号检索索引及关联完整性校验。用 [R44](../backend/src/test/java/com/municipal/rbaccore/r44/R44RoleMembershipHttpTest.java) 核对被篡改的关系。课堂不改正式数据。
 - **为何不等 TTL 到期？** 授权关系与版本在同一 MySQL 事务更新。提交后下一次读改用新版本，回滚则两者都不变。Redis 故障回源，MySQL 无法确认准入时不能凭旧投影放行。用 [R43](../backend/src/test/java/com/municipal/rbaccore/r43/R43CacheRedisUnavailableHttpTest.java) 对照。
 - **Swarm 重启后会怎样？** 两端后端单副本，stop-first 期间可能短时不可用。RBAC 进程内会话随重启失效。先查任务与依赖再重新登录。不得将重启描述为高可用切换。
 
 ## 验证记录
 
-### 2026-12-19 员工资料编辑
-
-后端源码与测试见 [5986ee4](https://github.com/minxuanbo/ooad-course-project/commit/5986ee4fbc5b3e638e6184da2142a6b9b5858b2f)。[14923d0](https://github.com/minxuanbo/ooad-course-project/commit/14923d09f32553d93160cf19b5e7ddb22cbb1609) 更新岗位文案和字段说明，后端源码不变。使用 JDK 21、CloneFactory 0.0.2、隔离 MySQL 8.4、MongoDB 副本集和本机 Redis。四个全新构建目录各发现相同的 678 项测试。
-
-| 实现 | 通过 | 失败或错误 | 条件跳过 |
-| --- | ---: | ---: | ---: |
-| Structured | 671 | 0 | 7 |
-| DDD | 671 | 0 | 7 |
-| Functional | 671 | 0 | 7 |
-| FullPower | 678 | 0 | 0 |
-
-合计通过 2,691 次。21 次条件跳过均来自 R45 的 7 项 FullPower 专用 HTTP 测试，已在 FullPower 全部执行通过。四份源码、POM 和 760 份生产字节码的 SHA-256 分别一致，发布 JAR 中的生产类与测试产物逐一匹配。
-
-**RBAC 后端合并覆盖率为 100%。** JaCoCo 0.8.14 合并本次四份执行数据，原 Maven `coverage-check` 通过，未调整排除范围和门槛。
-
-| 指令 | 分支 | 行 | 圈复杂度 | 方法 | 可测类 |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 71,645 / 71,645 | 5,856 / 5,856 | 13,601 / 13,601 | 6,137 / 6,137 | 3,192 / 3,192 | 628 / 628 |
-
-覆盖率仅统计 RBAC 后端测试 JVM。前端类型检查、生产构建、73 项单元测试、106 项渲染测试通过。Python 两组测试分别通过 54 和 16 项。47 条需求与测试源码链接校验通过。OpenAPI 3.1 校验通过，YAML 与 JSON 一致。
-
-**发布核验。** 备份后仅替换 RBAC 两个服务。后端镜像摘要为 `sha256:ca603400da8b44b80d630af55380c2803833f796248002b3398f14bf94604ae9`，前端为 `sha256:c62b24914a206fee40e09f920dc5592190cddc276f53579c5e63edb28c8953a8`。只为系统管理员追加编辑按钮。10,001 个账号、20,002 条人员角色关系、原有 177 条角色权限关系、员工资料签名和课程师生数量核对一致。
-
-两端首页均返回 200，RBAC 网页资源与发布制品一致。管理员实测打开列表、编辑弹窗和取消，未登录提交返回 401，已登录提交空对象返回 400。成功写入、并发冲突和锁后失权在隔离库验证，未在正式环境修改员工资料。两个后端及接入服务健康，两个 Redis 均响应 PONG，Prometheus 七个目标全部 UP。本次未进行压测、节点切换或课程端全流程验收。
-
-[四策略覆盖率复现](../backend/README.md#7-jacoco-跨策略复现) · [部署检查](../deploy/README.md)
+本轮按 Structured、DDD、FullPower 三套独立构建统计。

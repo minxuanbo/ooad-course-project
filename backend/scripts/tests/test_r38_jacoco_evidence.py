@@ -70,21 +70,21 @@ class R38CoverageEvidenceTest(unittest.TestCase):
 
     def test_tc_r38_additional_strategy_classes_require_matching_snapshots(self):
         """当前产物包含策略字节码时，合并必须加入该策略的快照。"""
-        for strategy, display_name in (("functional", "Functional"), ("fullpower", "FullPower")):
-            with self.subTest(strategy=strategy), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
-                target = self.prepare_target(root)
-                production_class = target / f"classes/com/municipal/rbaccore/service/{strategy}/Example.class"
-                production_class.parent.mkdir(parents=True)
-                production_class.write_bytes(b"unit-only-strategy")
-                EVIDENCE.snapshot(target, "ddd", root / "ddd")
-                EVIDENCE.snapshot(target, "structured", root / "structured")
-                args = argparse.Namespace(ddd=root / "ddd", structured=root / "structured",
-                                          classes=target / "classes", output=root / "combined")
-                with patch.object(EVIDENCE.subprocess, "run") as cli, self.assertRaisesRegex(ValueError, display_name):
-                    EVIDENCE.merge(args)
-                cli.assert_not_called()
-                self.assertFalse(args.output.exists())
+        strategy = "fullpower"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = self.prepare_target(root)
+            production_class = target / f"classes/com/municipal/rbaccore/service/{strategy}/Example.class"
+            production_class.parent.mkdir(parents=True)
+            production_class.write_bytes(b"unit-only-strategy")
+            EVIDENCE.snapshot(target, "ddd", root / "ddd")
+            EVIDENCE.snapshot(target, "structured", root / "structured")
+            args = argparse.Namespace(ddd=root / "ddd", structured=root / "structured",
+                                      classes=target / "classes", output=root / "combined")
+            with patch.object(EVIDENCE.subprocess, "run") as cli, self.assertRaisesRegex(ValueError, "FullPower"):
+                EVIDENCE.merge(args)
+            cli.assert_not_called()
+            self.assertFalse(args.output.exists())
 
     def test_tc_r38_replaced_execution_data_is_rejected(self):
         """探针文件被替换后即使class摘要相同也不接受。"""

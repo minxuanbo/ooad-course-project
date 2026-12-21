@@ -8,7 +8,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 ## 功能与验收
 
-每条按一组条件执行。不同标识、边界值和失败原因要分别验证。下方链接打开[整份测试用例](backend-test-cases.md)或对应编号的完整源码。R01 至 R47 按业务主题归类。四套实现使用相同的业务验收条件，R45 专门核对 FullPower 的响应式路径。
+每条按一组条件执行。不同标识、边界值和失败原因要分别验证。下方链接打开[整份测试用例](backend-test-cases.md)或对应编号的完整源码。R01 至 R47 按业务主题归类。三套实现使用相同的业务验收条件，R45 专门核对 FullPower 的响应式路径。
 
 ## 1. 认证与会话
 
@@ -58,7 +58,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 **验收**　仍有有效来源且准入成立时可访问。最后来源撤销或准入失效后，下一请求即被拒绝。回滚不改变原结果。
 
-[测试用例](backend-test-cases.md) · [函数式管理门禁](../backend/src/test/java/com/municipal/rbaccore/r05/R05FunctionalManagementRouteTest.java) · [管理授权重判 HTTP](../backend/src/test/java/com/municipal/rbaccore/r05/R05ManagementAuthorizationHttpTest.java) · [外部授权重判 HTTP](../backend/src/test/java/com/municipal/rbaccore/r05/R05ExternalIdentityContractTest.java) · [授权数据装载](../backend/src/test/java/com/municipal/rbaccore/r05/R05AuthorizationLoadingTest.java) · [写入回滚与原令牌](../backend/src/test/java/com/municipal/rbaccore/r05/R05ResourceContractTest.java) · [真实浏览器](../frontend/e2e/r05-structured.spec.mjs)
+[测试用例](backend-test-cases.md) · [管理授权重判 HTTP](../backend/src/test/java/com/municipal/rbaccore/r05/R05ManagementAuthorizationHttpTest.java) · [外部授权重判 HTTP](../backend/src/test/java/com/municipal/rbaccore/r05/R05ExternalIdentityContractTest.java) · [授权数据装载](../backend/src/test/java/com/municipal/rbaccore/r05/R05AuthorizationLoadingTest.java) · [写入回滚与原令牌](../backend/src/test/java/com/municipal/rbaccore/r05/R05ResourceContractTest.java) · [真实浏览器](../frontend/e2e/r05-structured.spec.mjs)
 
 ## 2. 组织与人员
 
@@ -166,7 +166,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 **验收**　锁后按级别、范围及含父链的完整计划权限子集判断，停用应用的启用权限也计入。节点配置不向下继承，课程角色同样适用。不可改项可原样保留，关闭节点关系前先撤回受影响分配。可信根有效五级管理员可集中授撤。
 
-[测试用例](backend-test-cases.md) · [可授候选与范围 HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [角色归属与授权边界](../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentRoleAssignmentBoundaryTest.java) · [实际授撤与锁定关联](../backend/src/test/java/com/municipal/rbaccore/r15/R15UserRoleAssignmentAggregateTest.java) · [部门挂载与授撤](../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentAvailableRolesHttpTest.java) · [函数决策](../backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalRoleAssignmentsTest.java) · [满血人员授撤](../backend/src/test/java/com/municipal/rbaccore/r15/R15FullPowerUserAggregateTest.java) · [前端单元](../frontend/tests/r15-management.test.mjs)
+[测试用例](backend-test-cases.md) · [可授候选与范围 HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java) · [角色归属与授权边界](../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentRoleAssignmentBoundaryTest.java) · [实际授撤与锁定关联](../backend/src/test/java/com/municipal/rbaccore/r15/R15UserRoleAssignmentAggregateTest.java) · [部门挂载与授撤](../backend/src/test/java/com/municipal/rbaccore/r15/R15DepartmentAvailableRolesHttpTest.java) · [满血人员授撤](../backend/src/test/java/com/municipal/rbaccore/r15/R15FullPowerUserAggregateTest.java) · [前端单元](../frontend/tests/r15-management.test.mjs)
 
 ### R16 保护最后一名维护者
 
@@ -182,15 +182,15 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 **验收**　成环写入被拒。有效父链按应用合并去重并保留来源。停用中断该路径，恢复后重新生效。旧令牌下一次请求反映变更。授予检查完整子集，继承不提升管理级别或范围。
 
-[测试用例](backend-test-cases.md) · [函数式继承规则](../backend/src/test/java/com/municipal/rbaccore/r41/R41FunctionalRoleInheritanceTest.java) · [满血角色继承](../backend/src/test/java/com/municipal/rbaccore/r41/R41FullPowerRoleAggregateTest.java) · [角色继承 HTTP](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部身份继承](../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java) · [真实浏览器配置](../frontend/e2e/r41-role-hierarchy.spec.mjs)
+[测试用例](backend-test-cases.md) · [满血角色继承](../backend/src/test/java/com/municipal/rbaccore/r41/R41FullPowerRoleAggregateTest.java) · [角色继承 HTTP](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java) · [外部身份继承](../backend/src/test/java/com/municipal/rbaccore/r41/R41InheritedExternalIdentityHttpTest.java) · [真实浏览器配置](../frontend/e2e/r41-role-hierarchy.spec.mjs)
 
 ### R42 限制角色与权限组合
 
 获权可信根有效五级管理员在角色页维护基数、互斥和共现规则。分别对人员角色和角色权限配置制造冲突。
 
-**验收**　只有具备读取资格者看到入口，增改删各验对应权限。直接配置加去重父链计入规则，基数组内零项允许。并发写入串行校验，违反规则返回 409，原规则和关系不变。
+**验收**　只有具备读取资格者看到入口，增改删各验对应权限。直接配置加去重父链计入规则，基数组内零项允许，命中后须在上下限内。互斥组最多选一项。共现有方向，用户持有角色 A 必须同时持有角色 B，角色拥有权限 A 必须同时拥有权限 B。两类关系均允许只持有 B 或均不持有。并发写入串行校验，违反规则返回 409，原规则和关系不变。
 
-[测试用例](backend-test-cases.md) · [函数式约束规则](../backend/src/test/java/com/municipal/rbaccore/r42/R42FunctionalConstraintRulesTest.java) · [满血规则判定](../backend/src/test/java/com/municipal/rbaccore/r42/R42FullPowerConstraintAggregateTest.java) · [HTTP 回归与扩展证明](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r42/R42ConstraintOnboardingHttpTest.java) · [前端渲染](../frontend/render-tests/r42-role-constraints.spec.mjs) · [真实浏览器](../frontend/e2e/r42-role-constraints.spec.mjs)
+[测试用例](backend-test-cases.md) · [满血规则判定](../backend/src/test/java/com/municipal/rbaccore/r42/R42FullPowerConstraintAggregateTest.java) · [HTTP 回归与扩展证明](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r42/R42ConstraintOnboardingHttpTest.java) · [前端渲染](../frontend/render-tests/r42-role-constraints.spec.mjs) · [真实浏览器](../frontend/e2e/r42-role-constraints.spec.mjs)
 
 ## 4. 应用与资源
 
@@ -250,7 +250,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 **验收**　集合去重升序，单项与集合一致。仅登录时集合为空。其他标识按本应用操作目录判断，未知标识返回 404。课程对象权限由课程系统另验。
 
-[测试用例](backend-test-cases.md) · [操作标识和鉴权 HTTP](../backend/src/test/java/com/municipal/rbaccore/r23/R23ExternalIdentityContractTest.java) · [操作目录边界](../backend/src/test/java/com/municipal/rbaccore/r23/R23OperationCatalogBoundaryTest.java) · [函数决策](../backend/src/test/java/com/municipal/rbaccore/r23/R23FunctionalApplicationPermissionTest.java)
+[测试用例](backend-test-cases.md) · [操作标识和鉴权 HTTP](../backend/src/test/java/com/municipal/rbaccore/r23/R23ExternalIdentityContractTest.java) · [操作目录边界](../backend/src/test/java/com/municipal/rbaccore/r23/R23OperationCatalogBoundaryTest.java)
 
 ### R24 读取外部组织目录
 
@@ -376,9 +376,9 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 分别以四个合法策略及未知值启动产品、导入和首次授权入口，再检查依赖。
 
-**验收**　每次只装配一套实现，非法值在连库前失败。四套复用 Controller、契约、SQL 和 Vue。DDD 经领域仓储，Functional 核心不依赖持久化，FullPower 聚合经自身协作接口取得事实并改变状态。
+**验收**　每次只装配一套实现，非法值在连库前失败。三套复用 Controller、契约、SQL 和 Vue。DDD 经领域仓储，FullPower 聚合经自身协作接口取得事实并改变状态。
 
-[测试用例](backend-test-cases.md) · [策略装配](../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [分层依赖](../backend/src/test/java/com/municipal/rbaccore/r36/R36ArchitectureDependencyTest.java) · [双格式 OpenAPI](../backend/src/test/java/com/municipal/rbaccore/r36/R36OpenApiSourceContractTest.java)
+[测试用例](backend-test-cases.md) · [策略装配](../backend/src/test/java/com/municipal/rbaccore/r36/R36BackendStrategyTest.java) · [分层依赖](../backend/src/test/java/com/municipal/rbaccore/r36/R36ArchitectureDependencyTest.java) · [双格式 OpenAPI](../backend/src/test/java/com/municipal/rbaccore/r36/R36OpenApiSourceContractTest.java) · [策略目录](../backend/src/test/java/com/municipal/rbaccore/config/R36StrategyCatalogTest.java)
 
 ### R37 验证事务和对象映射
 

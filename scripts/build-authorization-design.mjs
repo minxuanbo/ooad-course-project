@@ -13,13 +13,13 @@ const roleOps = '+ replaceParents(Collection<RoleEntity>)'
 // 以具体服务为中心。外围只展开此用例执行所需的类型和持久化路径。
 async function classes(strategy, personnel) {
   const prefix = javaName(strategy), key = strategy.toLowerCase()
-  const { full, domain, pure } = features(strategy)
+  const { full, domain } = features(strategy)
   const subject = personnel ? 'UserManagement' : 'RoleHierarchy'
   const center = prefix + subject + 'Service'
   const method = personnel ? 'replaceRoles' : 'replaceParents'
   const pkg = 'service.' + key + (domain ? '.application' : '') + (personnel ? '.user.' : '.role.')
   const java = source(pkg + center)
-  const width = domain || (pure && personnel) ? 2580 : 1560
+  const width = domain ? 2580 : 1560
   const boxes = [], edges = []
   function add(name, col, row, attrs, ops, type = '') {
     boxes.push(node(name, width / 2 + col * 530, 610 + row * 365, attrs, ops, type, col === 0 ? 442 : 390))
@@ -34,7 +34,7 @@ async function classes(strategy, personnel) {
   const result = personnel ? 'UserWithRolesResult' : 'RoleHierarchyResult'
   const signature = '+' + method + '() : ' + result
   add(center, 0, 0, '', signature + (personnel
-    ? '|- target()' + (domain ? '|- operator()' : '|- write()|- ' + (pure ? 'canChange()' : 'canRemove()'))
+    ? '|- target()' + (domain ? '|- operator()' : '|- write()|- canRemove()')
     : '|- requireAdministrator()|- result()'))
   add(useCase, 0, -1, '', signature, port)
   edges.push([center, useCase, 'triangle'])
@@ -101,29 +101,18 @@ async function classes(strategy, personnel) {
     }
   } else {
     use('RoleJpaRepository', 1, 0, '', '+ findAllById()' + (personnel ? '' :
-      '|+ findById()|+ saveAndFlush(RoleEntity)' + (pure ? '|+ parentLinks()' : '')), port, 'roles')
+      '|+ findById()|+ saveAndFlush(RoleEntity)'), port, 'roles')
     if (personnel) {
       use('UserJpaRepository', 1, 1, '', '+ findById()|+ saveAndFlush(UserEntity)', port, 'users')
       use(prefix + 'PersonnelAuthority', -1, 0, '', '+ snapshot()|+ canManage()', '', 'authority')
       use('UserEntity', 0, 1, userFields, userOps)
       use('RoleEntity', -1, 1, roleFields, '+ isEnabled()')
       edges.push(['UserEntity', 'RoleEntity', 'open', 'roles', '0..*'])
-      if (pure) {
-        use('FunctionalMaintenanceGuard', 2, -1, '', '+ lock()|+ retainOne()', '', 'guard')
-        add('FunctionalConstraintValidator', 2, 0, '', '+ validateCurrent()')
-        edges.push(['FunctionalMaintenanceGuard', 'FunctionalConstraintValidator', 'open', 'constraints'])
-        add('RoleAssignments', -2, 1, '', '*+ stale()|*+ difference()|*+ permitsDelegation()|*+ plan() : Plan')
-        add('RoleAssignments.Plan', -2, 0, '- added : Set<Long>|- removed : Set<Long>|- status : Status', '', value)
-        edges.push(['RoleAssignments', 'RoleAssignments.Plan'], [center, 'RoleAssignments'])
-      }
     } else {
       use(prefix + 'GlobalManagementAccess', -1, 0, '', '+ writeAsActor()|+ require()', '', 'access')
       use('RoleEntity', 1, 1, roleFields, roleOps)
-      use(prefix + 'RoleGraph', 0, 1, '', pure ? '*+ configured() : RoleInheritance' : '*+ reachable() : Set<RoleEntity>')
-      if (pure) {
-        use('RoleInheritance', -1, 1, '- edges : Map<Long, Set<Long>>', '+ wouldCycle()|+ configured()|- walk()', value)
-        edges.push(['FunctionalRoleGraph', 'RoleInheritance'], ['FunctionalRoleGraph', 'RoleJpaRepository'])
-      } else edges.push(['StructuredRoleGraph', 'RoleEntity'])
+      use(prefix + 'RoleGraph', 0, 1, '', '*+ reachable() : Set<RoleEntity>')
+      edges.push(['StructuredRoleGraph', 'RoleEntity'])
     }
   }
   const feature = personnel ? 'personnel' : 'role-hierarchy'
@@ -140,7 +129,7 @@ for (const strategy of strategies) {
 // 每个服务显示一层直接依赖。底部展开负责决策的对象，右侧展开持久化或权限端口。
 async function comparison(strategy, topic) {
   const prefix = javaName(strategy), key = strategy.toLowerCase()
-  const { domain, full, pure } = features(strategy)
+  const { domain, full } = features(strategy)
   const [title, folder, subject, contract, operation] = {
     permissions: ['角色选权', 'role', 'Role', 'RoleUseCase', 'replacePermissions'],
     onboarding: ['应用接入配置', 'onboarding', 'Onboarding', 'OnboardingUseCase', 'save'],
@@ -173,13 +162,12 @@ async function comparison(strategy, topic) {
     place(role, 0, 1, roleFields, method + (domain ? ' : Role' : ''), domain ? root : '', cls)
     place(domain ? 'Permission' : 'PermissionEntity', 1, 1, '- enabled : boolean',
       domain ? '+ selectableIn()' : '+ isEnabled()', domain ? root : '', role, 'permissions', '0..*')
-    if (pure) place('PermissionAssignments', -1, 1, '', '*+ registered()|*+ validReplacement()', '', cls)
-    else if (domain) member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
+    if (domain) member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
     else member('ManagedApplications', -1, 1, 'applications', '+ codes()')
   } else if (topic === 'onboarding') {
-    const checks = full || pure ? '' : '|- grantsChanged()'
+    const checks = full ? '' : '|- grantsChanged()'
     place(cls, 0, 0, '', method + '|- publish()|- match()' + checks + (domain ? '' : '|- persist()') +
-      (domain || pure ? '' : '|- problems()'))
+      (domain ? '' : '|- problems()'))
     place('OnboardingPlan', -1, -1, '- baseFingerprint : String|- entryUrl : String|- loginPermissionCode : String', '', '', cls)
     place('OnboardingSnapshot', 1, -1, '', '', '', cls)
     member('ManagementAuthorization', 1, 0, 'authorization', '+ allows() : boolean')
@@ -194,8 +182,7 @@ async function comparison(strategy, topic) {
       member('ApplicationSystemJpaRepository', -1, 0, 'systems', '+ findById()')
       member('ApiResourceJpaRepository', -1, 1, 'apis', '+ findBySystemIdOrderByIdAsc()')
       member('PermissionJpaRepository', 0, 1, 'permissions', '+ save()')
-      if (pure) place('OnboardingDecision', 1, 1, '', '*+ problems()|*+ changesGrants()', '', cls)
-      else member('RoleJpaRepository', 1, 1, 'roles', '+ findById()')
+      member('RoleJpaRepository', 1, 1, 'roles', '+ findById()')
     }
   } else {
     const validator = prefix + 'ConstraintValidator'
@@ -214,8 +201,6 @@ async function comparison(strategy, topic) {
       '+ roleParents()|+ userRoles()|+ rolePermissions()', domain ? port : '', validator, 'queries')
     if (domain) {
       place('ConstraintMemberships', 1, 1, '', '+ violation()', view, validator)
-    } else if (pure) {
-      place('ConstraintRules', 1, 1, '', '*+ firstViolation()', '', validator)
     } else {
       place('StructuredConstraintType', 1, 1, '', '+ permits()', port, validator, 'types', '0..*')
     }

@@ -17,7 +17,7 @@ import java.util.Optional;
 final class FullPowerProbeFixture {
   private FullPowerProbeFixture() {}
 
-  /** 还原已登记但仍待接入的满血模型，四种实现使用同一探针响应。 */
+  /** 还原已登记但仍待接入的满血模型，三种实现使用同一探针响应。 */
   static FullPowerOnboardingService service(
       CurrentIdentity actor, OnboardingCodec codec, IdentityProtocolProbe probe) {
     ManagementAccessUseCase access = mock(ManagementAccessUseCase.class);

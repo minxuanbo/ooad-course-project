@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 
 
 COUNTERS = {"INSTRUCTION", "BRANCH", "LINE", "COMPLEXITY", "METHOD", "CLASS"}
-OPTIONAL_STRATEGIES = {"functional": "Functional", "fullpower": "FullPower"}
+OPTIONAL_STRATEGIES = {"fullpower": "FullPower"}
 
 
 def class_hashes(classes):

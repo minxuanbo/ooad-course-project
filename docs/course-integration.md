@@ -1,6 +1,6 @@
 # 课程系统接入设计
 
-[总体结构图](backend-design.md#2-总体结构)展示 RBAC 内部四种实现。课程原版的三种策略独立选择。使用 Functional 的联调组合应在 RBAC 一端设置该值，课程端继续使用其支持的实现。
+[总体结构图](backend-design.md#2-总体结构)展示 RBAC 内部三种实现。课程原版的三种策略独立选择。
 
 RBAC与老师课程工程是两个独立业务系统。RBAC提供通用授权目录和身份协议；课程系统保留教师/学生业务身份、user_id绑定、课程对象规则及生产Vue。本文说明接入职责与执行边界；实测版本和成绩见[测试与验收](backend-test-cases.md#验证记录)。
 
@@ -102,7 +102,7 @@ python scripts/initialize_course_integration.py --mysql <mysql.exe绝对路径> 
 
 服务器两个后端均DDD，课程公开80、RBAC公开8088，支撑8085及数据库/Actuator/Prometheus留内网。容器DNS、业务端口与内部管理端口不同，精确路由以[Stack](../deploy/stack.yml)和[部署步骤](../deploy/README.md)为准。CloneFactory固定真实0.0.2来源，见[依赖安装](../deploy/README.md#本机依赖安装)。
 
-RBAC 支持四策略，原版课程后端支持 Structured、DDD 和 FullPower，但不得同时写同一验收库；课程源码使用上述准备脚本，初始化命令见第4节。RBAC开启APP_IDENTITY_ENABLED，独立首次脚本将operations.json显式导入api_operations，运行不配置旧operations文件路径；后续在应用配置中维护。课程Vue关闭mock，分别设置课程API和身份支撑地址。运行配置和检查见[本地复现](initialization.md#reproduction-6-课程系统本地联调)。
+RBAC 支持三策略，原版课程后端支持 Structured、DDD 和 FullPower，但不得同时写同一验收库；课程源码使用上述准备脚本，初始化命令见第4节。RBAC开启APP_IDENTITY_ENABLED，独立首次脚本将operations.json显式导入api_operations，运行不配置旧operations文件路径；后续在应用配置中维护。课程Vue关闭mock，分别设置课程API和身份支撑地址。运行配置和检查见[本地复现](initialization.md#reproduction-6-课程系统本地联调)。
 
 RBAC1 允许从适用的父角色取得课程 LOGIN。课程接口仍用统一主体查找课程库中的教师和学生绑定。RBAC 对应用返回直接持有的角色编码，在条件 API 核验内部检查有效父链。[角色继承接口](api-contract.md#25-角色继承)
 

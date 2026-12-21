@@ -5,12 +5,6 @@ import static org.mockito.Mockito.*;
 
 import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
-import com.municipal.rbaccore.service.functional.auth.FunctionalAuthenticationService;
-import com.municipal.rbaccore.service.functional.role.FunctionalRoleGraph;
-import com.municipal.rbaccore.service.functional.role.FunctionalRoleHierarchyService;
-import com.municipal.rbaccore.service.functional.security.FunctionalEffectivePermissionService;
-import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
-import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.role.RoleHierarchyUseCase;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
@@ -32,36 +26,25 @@ import org.springframework.test.util.ReflectionTestUtils;
 class R41RoleGraphBoundaryTest {
   /** 没有服务端操作模板时，已识别身份也不得读取继承关系。 */
   @Test
-  @DisplayName("TC-R41 结构化和函数式角色继承读取缺少操作上下文时均拒绝")
+  @DisplayName("TC-R41 结构化角色继承读取缺少操作上下文时拒绝")
   void R41_RequiresRequestMetadataBeforeReadingRoles() {
     RequestContext context = mock(RequestContext.class);
     RoleJpaRepository roles = mock(RoleJpaRepository.class);
     CurrentIdentity actor = new CurrentIdentity(1L, "reader", 1L);
     StructuredAuthenticationService structured = mock(StructuredAuthenticationService.class);
-    FunctionalAuthenticationService functional = mock(FunctionalAuthenticationService.class);
     when(structured.require("header")).thenReturn(actor);
-    when(functional.require("header")).thenReturn(actor);
-    for (RoleHierarchyUseCase service :
-        List.of(
-            new StructuredRoleHierarchyService(
-                roles,
-                mock(StructuredGlobalManagementAccess.class),
-                mock(StructuredPersonnelAuthority.class),
-                structured,
-                mock(StructuredEffectivePermissionService.class),
-                context),
-            new FunctionalRoleHierarchyService(
-                roles,
-                mock(FunctionalGlobalManagementAccess.class),
-                mock(FunctionalPersonnelAuthority.class),
-                functional,
-                mock(FunctionalEffectivePermissionService.class),
-                context))) {
-      BusinessException denied =
-          assertThrows(BusinessException.class, () -> service.parents("header", 1L));
-      assertEquals(401, denied.getStatus());
-      assertEquals("SESSION_INVALID", denied.getCode());
-    }
+    RoleHierarchyUseCase service =
+        new StructuredRoleHierarchyService(
+            roles,
+            mock(StructuredGlobalManagementAccess.class),
+            mock(StructuredPersonnelAuthority.class),
+            structured,
+            mock(StructuredEffectivePermissionService.class),
+            context);
+    BusinessException denied =
+        assertThrows(BusinessException.class, () -> service.parents("header", 1L));
+    assertEquals(401, denied.getStatus());
+    assertEquals("SESSION_INVALID", denied.getCode());
     verifyNoInteractions(roles);
   }
 
@@ -88,12 +71,10 @@ class R41RoleGraphBoundaryTest {
             Set.of(4L), Map.of(4L, Set.of(2L, 3L), 2L, Set.of(1L), 3L, Set.of(1L))));
   }
 
-  /** 同一组授权事实分别走两种独立的图实现。 */
+  /** 候选过滤按角色编号核对禁止集合。 */
   private void assertBlocked(List<RoleEntity> roles, Set<Long> expected) {
     assertEquals(
         expected, StructuredRoleGraph.excludedCandidates(roles, role -> role.getId() != 1L));
-    assertEquals(
-        expected, FunctionalRoleGraph.excludedCandidates(roles, role -> role.getId() != 1L));
   }
 
   /** 使用已分配的稳定编号构建最小实体关系图。 */

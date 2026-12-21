@@ -83,56 +83,64 @@ test('TC-R42-I 共现选择、失败回显、保存回读和权限控制', async
 })
 
 /** 权限成员可跨应用配置，切换目录不丢已经选择的编号。 */
-test('TC-R42-O 角色权限成员跨应用保持选择', async ({ page }) => {
-  await fixture(page, [
-    'GET /api/roles', 'GET ' + base, 'POST ' + base,
-    'GET /api/systems', 'GET /api/permissions/tree',
-  ])
-  const systems = [
-    { id: 1, code: 'rbac', name: '权限管理系统' },
-    { id: 2, code: 'course', name: '课程管理系统' },
-  ]
-  await page.route('**/api/systems', route => route.fulfill({
-    json: { code: 'OK', data: systems },
-  }))
-  await page.route('**/api/permissions/tree?*', route => {
-    const application = Number(new URL(route.request().url()).searchParams.get('systemId'))
-    const row = application === 1
-      ? { id: 14, code: 'rbac.read', name: '查看人员' }
-      : { id: 21, code: 'course.write', name: '编辑课程' }
-    return route.fulfill({
-      json: { code: 'OK', data: [{ ...row, type: 'BUTTON', enabled: true, children: [] }] },
+for (const [type, name] of [['MUTEX', '跨应用互斥'], ['COREQUISITE', '跨应用共现']]) {
+  test('TC-R42-O ' + name + '切换目录保留成员与方向', async ({ page }) => {
+    await fixture(page, [
+      'GET /api/roles', 'GET ' + base, 'POST ' + base,
+      'GET /api/systems', 'GET /api/permissions/tree',
+    ])
+    const systems = [
+      { id: 1, code: 'rbac', name: '权限管理系统' },
+      { id: 2, code: 'course', name: '课程管理系统' },
+    ]
+    await page.route('**/api/systems', route => route.fulfill({
+      json: { code: 'OK', data: systems },
+    }))
+    await page.route('**/api/permissions/tree?*', route => {
+      const application = Number(new URL(route.request().url()).searchParams.get('systemId'))
+      const row = application === 1
+        ? { id: 14, code: 'rbac.read', name: '查看人员' }
+        : { id: 21, code: 'course.write', name: '编辑课程' }
+      return route.fulfill({
+        json: { code: 'OK', data: [{ ...row, type: 'BUTTON', enabled: true, children: [] }] },
+      })
     })
-  })
-  let rule
-  await page.route('**/api/role-constraints?*', route => route.fulfill({
-    json: { code: 'OK', data: { types, items: rule ? [rule] : [], total: rule ? 1 : 0 } },
-  }))
-  await page.route('**/api/role-constraints', route => {
-    rule = { id: 10, definition: route.request().postDataJSON() }
-    return route.fulfill({ status: 201, json: { code: 'OK', data: rule } })
-  })
+    let rule
+    await page.route('**/api/role-constraints?*', route => route.fulfill({
+      json: { code: 'OK', data: { types, items: rule ? [rule] : [], total: rule ? 1 : 0 } },
+    }))
+    await page.route('**/api/role-constraints', route => {
+      rule = { id: 10, definition: route.request().postDataJSON() }
+      return route.fulfill({ status: 201, json: { code: 'OK', data: rule } })
+    })
 
-  await openRoles(page)
-  const entry = page.getByRole('region', { name: '授权规则' })
-  await expect(entry).toContainText('互斥、共现和基数')
-  await entry.getByRole('button', { name: '授权约束', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '授权约束', exact: true })
-  await dialog.getByRole('button', { name: '新增约束', exact: true }).click()
-  await dialog.getByLabel('规则名称').fill('跨应用互斥')
-  await dialog.getByLabel('规则类型').selectOption('MUTEX')
-  await dialog.getByLabel('约束关系').selectOption('ROLE_PERMISSION')
-  const members = dialog.getByRole('list', { name: '候选成员' })
-  await members.getByRole('listitem').filter({ hasText: '查看人员' })
-    .getByRole('button', { name: '选为成员', exact: true }).click()
-  await dialog.getByRole('combobox', { name: '应用', exact: true }).selectOption('2')
-  await members.getByRole('listitem').filter({ hasText: '编辑课程' })
-    .getByRole('button', { name: '选为成员', exact: true }).click()
-  await expect(dialog.getByRole('region', { name: '已选成员' })).toContainText('查看人员')
-  await dialog.getByRole('button', { name: '保存约束' }).click()
-  await expect(dialog.getByRole('row').filter({ hasText: '跨应用互斥' })).toContainText('角色与权限')
-  expect(rule.definition.memberIds).toEqual([14, 21])
-})
+    await openRoles(page)
+    const entry = page.getByRole('region', { name: '授权规则' })
+    await expect(entry).toContainText('互斥、共现和基数')
+    await entry.getByRole('button', { name: '授权约束', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '授权约束', exact: true })
+    await dialog.getByRole('button', { name: '新增约束', exact: true }).click()
+    await dialog.getByLabel('规则名称').fill(name)
+    await dialog.getByLabel('规则类型').selectOption(type)
+    await dialog.getByLabel('约束关系').selectOption('ROLE_PERMISSION')
+    const needsCompanion = type === 'COREQUISITE'
+    await expect(dialog.getByText('只选必需成员时，不要求同时选择规则成员。', { exact: false }))
+      .toHaveCount(needsCompanion ? 1 : 0)
+    const members = dialog.getByRole('list', { name: '候选成员' })
+    await members.getByRole('listitem').filter({ hasText: '查看人员' })
+      .getByRole('button', { name: '选为成员', exact: true }).click()
+    await dialog.getByRole('combobox', { name: '应用', exact: true }).selectOption('2')
+    await members.getByRole('listitem').filter({ hasText: '编辑课程' })
+      .getByRole('button', { name: needsCompanion ? '选为必需' : '选为成员', exact: true }).click()
+    await expect(dialog.getByRole('region', { name: '已选成员' })).toContainText('查看人员')
+    await dialog.getByRole('button', { name: '保存约束' }).click()
+    await expect(dialog.getByRole('row').filter({ hasText: name })).toContainText('角色与权限')
+    expect(rule.definition).toMatchObject({
+      relation: 'ROLE_PERMISSION', type, memberIds: needsCompanion ? [14] : [14, 21],
+    })
+    if (needsCompanion) expect(rule.definition.requiredIds).toEqual([21])
+  })
+}
 
 /** 全局管理员也须单独取得读取权限，不能仅凭管理级别显示规则区。 */
 test('TC-R42-H 无读取权限时隐藏整个授权约束区域', async ({ page }) => {

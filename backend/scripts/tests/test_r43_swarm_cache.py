@@ -38,7 +38,7 @@ class R43SwarmCacheTest(unittest.TestCase):
 
     def test_r43_independent_cache_and_strategy(self):
         """各套策略和课程端独立选用内网 Redis，使用不同的认证文件。"""
-        for strategy in ('structured', 'ddd', 'functional', 'fullpower'):
+        for strategy in ('structured', 'ddd', 'fullpower'):
             with self.subTest(strategy=strategy):
                 services = self.render(RBAC_BACKEND_STRATEGY=strategy, COURSE_BACKEND_STRATEGY='fullpower',
                                        REDIS_HOST='rbac-cache', COURSE_REDIS_HOST='course-cache',
@@ -59,7 +59,7 @@ class R43SwarmCacheTest(unittest.TestCase):
 
     def test_r43_invalid_cache_settings(self):
         """非法策略、地址、端口和过期时间必须在渲染前拒绝。"""
-        for key, value in (('COURSE_BACKEND_STRATEGY', 'functional'), ('RBAC_BACKEND_STRATEGY', 'mixed'),
+        for key, value in (('COURSE_BACKEND_STRATEGY', 'mixed'), ('RBAC_BACKEND_STRATEGY', 'mixed'),
                            ('REDIS_HOST', '127.0.0.1'), ('COURSE_REDIS_PORT', '65536'),
                            ('REDIS_HOST', 'bad..name'), ('REDIS_HOST', '8.8.8.8'),
                            ('APP_CACHE_TTL_SECONDS', '9223372036854775808'),

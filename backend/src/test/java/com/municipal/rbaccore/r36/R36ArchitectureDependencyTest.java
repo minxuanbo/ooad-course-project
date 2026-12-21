@@ -72,7 +72,7 @@ class R36ArchitectureDependencyTest {
         .dependOnClassesThat()
         .resideInAnyPackage(
             BASE + ".infrastructure..", BASE + ".service.structured..",
-            BASE + ".service.ddd..", BASE + ".service.functional..")
+            BASE + ".service.ddd..")
         .check(CLASSES);
     int count = 0;
     for (JavaClass controller : CLASSES) {
@@ -125,7 +125,6 @@ class R36ArchitectureDependencyTest {
             BASE + ".infrastructure..",
             BASE + ".service.structured..",
             BASE + ".service.ddd..",
-            BASE + ".service.functional..",
             BASE + ".api..",
             "jakarta.persistence..",
             "jakarta.servlet..",
@@ -135,7 +134,7 @@ class R36ArchitectureDependencyTest {
 
   /** 共享适配器不能调用业务编排，后续DDD持久化适配器仍可实现领域仓储并映射领域模型。 */
   @Test
-  @DisplayName("TC-R36 共享基础设施不依赖结构化或DDD应用服务")
+  @DisplayName("TC-R36 共享基础设施不依赖三种业务应用服务")
   void R36_SharedInfrastructureDoesNotDependOnBusinessImplementation() throws Exception {
     noClasses()
         .that()
@@ -143,31 +142,13 @@ class R36ArchitectureDependencyTest {
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(BASE + ".service.structured..", BASE + ".service.ddd.application..",
-            BASE + ".service.functional..")
-        .check(CLASSES);
-  }
-
-  /** 所有业务策略独立装配，纯核心只允许 Java 和不可变业务协议值。 */
-  @Test
-  @DisplayName("TC-R36 函数式核心与其他策略及 IO 适配层隔离")
-  void R36_FunctionalCoreAndOtherStrategiesAreIsolated() {
-    noClasses().that().resideInAPackage(BASE + ".service.functional.core..")
-        .should().dependOnClassesThat().resideOutsideOfPackages(
-            BASE + ".service.functional.core..", BASE + ".service.port..", "java..")
-        .check(CLASSES);
-    noClasses().that().resideInAPackage(BASE + ".service.functional..")
-        .should().dependOnClassesThat().resideInAnyPackage(
-            BASE + ".service.structured..", BASE + ".service.ddd..", BASE + ".api..",
-            "jakarta.servlet..", "org.springframework.web..", "org.springframework.security..")
-        .check(CLASSES);
-    noClasses().that().resideInAnyPackage(BASE + ".service.structured..", BASE + ".service.ddd..")
-        .should().dependOnClassesThat().resideInAPackage(BASE + ".service.functional..")
+            BASE + ".service.fullpower.application..")
         .check(CLASSES);
   }
 
   /** 满血聚合跨对象经领域协作接口，应用与基础设施单向依赖自身领域。 */
   @Test
-  @DisplayName("TC-R36 满血领域、应用、仓储和其他三套策略隔离")
+  @DisplayName("TC-R36 满血领域、应用、仓储和其他两套策略隔离")
   void R36_FullPowerHasAnIndependentDomainAndApplication() {
     noClasses().that().resideInAPackage(BASE + ".service.fullpower.domain..")
         .should().dependOnClassesThat(not(resideInAnyPackage(
@@ -183,19 +164,16 @@ class R36ArchitectureDependencyTest {
     noClasses().that().resideInAnyPackage(
             BASE + ".service.fullpower..", BASE + ".infrastructure.persistence.fullpower..")
         .should().dependOnClassesThat().resideInAnyPackage(
-            BASE + ".service.ddd..", BASE + ".service.structured..", BASE + ".service.functional..",
+            BASE + ".service.ddd..", BASE + ".service.structured..",
             BASE + ".infrastructure.persistence.ddd..")
         .check(CLASSES);
-    noClasses().that().resideInAnyPackage(BASE + ".service.ddd..", BASE + ".service.functional..",
+    noClasses().that().resideInAnyPackage(BASE + ".service.ddd..",
             BASE + ".service.structured..", BASE + ".api..", BASE + ".service.port..")
         .should().dependOnClassesThat().resideInAPackage(BASE + ".service.fullpower..")
         .check(CLASSES);
-    noClasses().that().resideInAPackage(BASE + ".infrastructure..")
-        .should().dependOnClassesThat().resideInAPackage(BASE + ".service.fullpower.application..")
-        .check(CLASSES);
   }
 
-  /** 部门类型是HTTP与用例的共同取值，不承载必须由两种实现分别执行的层级策略。 */
+  /** 部门类型是HTTP与用例的共同取值，不承载必须由三种实现分别执行的层级策略。 */
   @Test
   @DisplayName("TC-R36 共享部门类型只声明取值，不携带层级策略")
   void R36_DepartmentTypeContainsOnlyContractValues() {

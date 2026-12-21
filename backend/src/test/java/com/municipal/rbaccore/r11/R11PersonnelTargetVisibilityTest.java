@@ -16,7 +16,7 @@ class R11PersonnelTargetVisibilityTest extends PersonnelWriteFixture {
 
   /** 全局与局部操作员收到不同响应，局部身份不能试探人员是否存在。 */
   @Test
-  @DisplayName("TC-R11 四策略停用不存在的人员只对全局范围返回未找到")
+  @DisplayName("TC-R11 三策略停用不存在的人员只对全局范围返回未找到")
   void R11_onlyGlobalManagementSeesMissingEmployee() {
     when(requests.operation())
         .thenReturn(new RequestContext.Operation("PATCH", STATUS));

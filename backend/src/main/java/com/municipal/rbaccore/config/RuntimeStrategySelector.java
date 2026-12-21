@@ -1,6 +1,5 @@
 package com.municipal.rbaccore.config;
 
-import com.municipal.rbaccore.service.functional.importing.FunctionalImportService;
 import com.municipal.rbaccore.service.structured.importing.StructuredImportService;
 import org.springframework.context.EnvironmentAware;
 import org.springframework.context.annotation.ComponentScan;
@@ -27,7 +26,6 @@ final class RuntimeStrategySelector implements ImportSelector, EnvironmentAware 
       switch (BackendStrategy.from(environment)) {
         case STRUCTURED -> Structured.class.getName();
         case DDD -> DomainDriven.class.getName();
-        case FUNCTIONAL -> Functional.class.getName();
         case FULLPOWER -> FullPower.class.getName();
       }
     };
@@ -46,12 +44,6 @@ final class RuntimeStrategySelector implements ImportSelector, EnvironmentAware 
     "com.municipal.rbaccore.infrastructure.persistence.ddd"
   })
   static class DomainDriven {}
-
-  /** 函数式策略只装配自己的副作用外壳及公用技术适配器。 */
-  @Configuration(proxyBeanMethods = false)
-  @ComponentScan("com.municipal.rbaccore.service.functional")
-  @Import(FunctionalImportService.class)
-  static class Functional {}
 
   /** 满血模型只装配自己的应用服务及领域仓储适配器。 */
   @Configuration(proxyBeanMethods = false)
