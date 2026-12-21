@@ -4,7 +4,6 @@ import com.municipal.rbaccore.infrastructure.persistence.ddd.JpaInitializationRe
 import com.municipal.rbaccore.infrastructure.persistence.fullpower.FullPowerJpaInitializationRepositoryAdapter;
 import com.municipal.rbaccore.service.fullpower.application.importing.FullPowerImportService;
 import com.municipal.rbaccore.service.ddd.application.importing.DddImportService;
-import com.municipal.rbaccore.service.functional.importing.FunctionalImportService;
 import com.municipal.rbaccore.service.structured.importing.StructuredImportService;
 import org.springframework.context.EnvironmentAware;
 import org.springframework.context.annotation.ImportSelector;
@@ -26,7 +25,6 @@ public final class ImportStrategySelector implements ImportSelector, Environment
   public String[] selectImports(AnnotationMetadata metadata) {
     return switch (BackendStrategy.from(environment)) {
       case STRUCTURED -> new String[] {StructuredImportService.class.getName()};
-      case FUNCTIONAL -> new String[] {FunctionalImportService.class.getName()};
       case FULLPOWER ->
           new String[] {
             FullPowerImportService.class.getName(), FullPowerJpaInitializationRepositoryAdapter.class.getName()

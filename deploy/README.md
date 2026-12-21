@@ -16,7 +16,7 @@
 
 课程Nginx将/api去前缀转发course-backend:8080；RBAC的/api与通用/auth保持前缀转发rbac-backend:8081，继续服务数据库登记的任意应用；/course-identity去挂载前缀转发course-integration:8085。课程前端编译时VITE_IDENTITY_BASE_URL使用http://114.116.254.25:8088/course-identity；课程后端运行时APP_IDENTITY_BASE_URL使用接入服务内网名。精确Origin使用不带尾斜杠和:80的课程入口，不填容器DNS给浏览器。长期使用可在两个入口接域名及HTTPS，须同步重新构建课程前端和更新Origin/issuer。
 
-当前JWT会话索引在RBAC进程内，不缓存权限；重启后重新登录。APP_REPLICAS只允许0或1，更新采用stop-first。默认两端 DDD。RBAC_BACKEND_STRATEGY 可选 structured、ddd、fullpower、functional，COURSE_BACKEND_STRATEGY 单独选择前三种。切换时仅更新目标服务，等待健康后重新登录。RBAC 的首次导入和授权也读取该策略变量。离线任务没有 Servlet 容器，显式关闭响应式 HTTP 装配。FullPower 默认将两个身份 GET 交给 WebFlux，R2DBC 独立连接池从同一 JDBC URL 和账号派生，需为两池预留连接数。
+当前JWT会话索引在RBAC进程内，不缓存权限；重启后重新登录。APP_REPLICAS只允许0或1，更新采用stop-first。默认两端 DDD。RBAC_BACKEND_STRATEGY 可选 structured、ddd、fullpower，COURSE_BACKEND_STRATEGY 独立选择同样的三种策略。切换时仅更新目标服务，等待健康后重新登录。RBAC 的首次导入和授权也读取该策略变量。离线任务没有 Servlet 容器，显式关闭响应式 HTTP 装配。FullPower 默认将两个身份 GET 交给 WebFlux，R2DBC 独立连接池从同一 JDBC URL 和账号派生，需为两池预留连接数。
 
 ## 2. 来源与构建
 
@@ -56,7 +56,7 @@ export COURSE_SOURCE="$PWD/.local/course-release-r34"
 bash deploy/build-images.sh
 ```
 
-构建脚本串行生成两个Java、两个前端、一个接入服务镜像；不会推送或发布。镜像打包显式跳过测试，必须另有当前源码的完整回归。A可用deploy/test-backend.sh配合ooad-java-build:clonefactory-0.0.2设置 `RBAC_TEST_MYSQL_IMAGE` 与 `RBAC_TEST_MONGO_IMAGE` 后执行隔离 MySQL/MongoDB 测试，默认 DDD；该脚本执行test及JaCoCo报告。四套实现的覆盖率复现与六项门槛检查按[后端复现第 7 节](../backend/README.md#7-jacoco-跨策略复现)执行，各版本是否通过以[验收记录](../docs/backend-test-cases.md#验证记录)为准；不能将单策略报告或跳过测试的打包结果称为整个工程100%。不要同时构建和压测。
+构建脚本串行生成两个Java、两个前端、一个接入服务镜像；不会推送或发布。镜像打包显式跳过测试，必须另有当前源码的完整回归。A可用deploy/test-backend.sh配合ooad-java-build:clonefactory-0.0.2设置 `RBAC_TEST_MYSQL_IMAGE` 与 `RBAC_TEST_MONGO_IMAGE` 后执行隔离 MySQL/MongoDB 测试，默认 DDD；该脚本执行test及JaCoCo报告。三套实现的覆盖率复现与六项门槛检查按[后端复现第 7 节](../backend/README.md#7-jacoco-跨策略复现)执行，各版本是否通过以[验收记录](../docs/backend-test-cases.md#验证记录)为准；不能将单策略报告或跳过测试的打包结果称为整个工程100%。不要同时构建和压测。
 
 登录有写权限的SWR后分别推送五个镜像，将生产env改成回读得到的RepoDigest；将deploy、integrations/course/operations.json和非秘密env传到C同一发布根。数据库/监控镜像也记录实际摘要。每次变更使用新RELEASE_ID，保留上一版配置及镜像摘要用于回滚。
 

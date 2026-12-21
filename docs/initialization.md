@@ -1,6 +1,6 @@
 # 原始资料与首次初始化设计
 
-本文说明新项目数据如何建立与核对，Structured、DDD、FullPower、Functional 分别执行下述规则，使用同一来源、表结构和回执格式。本地命令见[后端说明](../backend/README.md#3-新项目本地初始化与运行)。初始化采用全新库首次SQL，原Excel保留原件；历史执行结果另记于验证记录。
+本文说明新项目数据如何建立与核对，Structured、DDD、FullPower 分别执行下述规则，使用同一来源、表结构和回执格式。本地命令见[后端说明](../backend/README.md#3-新项目本地初始化与运行)。初始化采用全新库首次SQL，原Excel保留原件；历史执行结果另记于验证记录。
 
 ## 1. 输入与来源
 
@@ -64,7 +64,7 @@ users.id只负责新库关联；username来自“用户名”即工号，phone�
 
 ## 7. 权限中文展示名称
 
-name用于人员理解，code保持稳定，不能按中文名称鉴权。四套首次授权共用RbacCatalog.displayNames；课程名称来自独立接入目录，不在Vue建立翻译白名单。
+name用于人员理解，code保持稳定，不能按中文名称鉴权。三套首次授权共用RbacCatalog.displayNames；课程名称来自独立接入目录，不在Vue建立翻译白名单。
 
 | 稳定编码 | 中文名称 |
 | --- | --- |
@@ -137,7 +137,7 @@ mvn -version
 node --version
 ```
 
-要求JDK21、Maven、MySQL8.4、Node≥22.12及npm。使用`APP_BACKEND_STRATEGY`在产品、本机导入及首次授权三个入口选择 `structured`（默认）、`ddd`、`functional` 或 `fullpower`。比较不同实现时为各策略使用单独实例和同名库。Maven实际使用的JDK也必须为21。先按[固定依赖安装](../deploy/README.md#本机依赖安装)从老师固定提交安装真实CloneFactory，不能以同名空包、BeanUtils或ObjectMapper代替。首次联网下载依赖需要访问Gitee、Maven及npm。
+要求JDK21、Maven、MySQL8.4、Node≥22.12及npm。使用`APP_BACKEND_STRATEGY`在产品、本机导入及首次授权三个入口选择 `structured`（默认）、`ddd` 或 `fullpower`。比较不同实现时为各策略使用单独实例和同名库。Maven实际使用的JDK也必须为21。先按[固定依赖安装](../deploy/README.md#本机依赖安装)从老师固定提交安装真实CloneFactory，不能以同名空包、BeanUtils或ObjectMapper代替。首次联网下载依赖需要访问Gitee、Maven及npm。
 
 没有配置六个回归专库时，先只生成运行包：
 
@@ -237,7 +237,7 @@ npm run dev
 4. 部门按连续子树显示，直属/含下级人数不重计；新增类型受父级限制，只删无人无下级且非根节点，无层级调整。局部不能改删本人、上级或平级。
 5. 另一个管理员撤权后，旧令牌的新请求立即按最新权限拒绝；前端403后更新实际能力并禁用失效提交，500/网络失败安全重试。
 6. 日志改变筛选/批量需重新查询，同一游标快照total不变；日志查询本身的新记录可能被下一次新查询看到，不代表同快照自动增加。
-7. 对照[四张包图](backend-design.md#91-包图)核对当前装配。Functional 的数据读取由外壳完成，FullPower 和 DDD 分别选择自己的仓储适配器。切换策略后重新登录，使用相同输入比较业务结果。
+7. 对照[三张包图](backend-design.md#91-包图)核对当前装配。切换策略后重新登录，使用相同输入比较业务结果。
 
 反馈请附实际提交、操作角色/部门、步骤、预期/实际、HTTP状态、业务code和requestId；不附口令、JWT或完整隐私数据。窄屏、键盘及写入组合也须按所改版本实测，历史通过不替代新验证。
 
@@ -251,7 +251,7 @@ npm run dev
 
 | 组件 | 本机示例 | 关键配置 |
 | --- | --- | --- |
-| RBAC | 8081 | APP_BACKEND_STRATEGY=structured、ddd、functional 或 fullpower；APP_IDENTITY_ENABLED=true；RBAC_AUDIT_MONGO_URI 指向本机 MongoDB 副本集和 rbac_audit 新库 |
+| RBAC | 8081 | APP_BACKEND_STRATEGY=structured、ddd 或 fullpower；APP_IDENTITY_ENABLED=true；RBAC_AUDIT_MONGO_URI 指向本机 MongoDB 副本集和 rbac_audit 新库 |
 | 课程 | 8080 | APP_BACKEND_STRATEGY=ddd、structured 或 fullpower，使用原版独立副本并配置 Redis |
 | 本机支撑 | 8085 | local_identity_gateway.py，SQLite及只读MySQL凭据放.local |
 | RBAC Vue | 5173 | API_TARGET=http://127.0.0.1:8081 |

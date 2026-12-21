@@ -1,10 +1,10 @@
 # RBAC后端
 
-Java21、Spring Boot3.5.6、Spring Data JPA、MySQL8.4及老师真实CloneFactory。同一工程内提供 Structured、DDD、Functional 和 FullPower。四套实现分别采用事务脚本、领域仓储编排、纯函数核心与副作用外壳、由领域对象驱动的状态变更。完整[后端设计](../docs/backend-design.md)说明共享API、用例、基础设施边界及代码与测试归类。
+Java21、Spring Boot3.5.6、Spring Data JPA、MySQL8.4及老师真实CloneFactory。同一工程内提供 Structured、DDD 和 FullPower。三套实现分别采用事务脚本、领域仓储编排、由领域对象驱动的状态变更。完整[后端设计](../docs/backend-design.md)说明共享API、用例、基础设施边界及代码与测试归类。
 
 CloneFactory当前固定0.0.2，源码提交40583ff94764d2e758bcb13be17f5c05ea4d6352；按[本机依赖安装](../deploy/README.md#本机依赖安装)构建老师真实源码，依赖及处理器版本由同一个Maven属性维护。
 
-组员从[完整本地复现](../docs/initialization.md#reproduction)开始，记录实际检出分支及提交。四套实现的依赖方向见[分层包图](../docs/backend-design.md#91-包图)。跟踪一次人员授权时，比较[函数式纯计划](../docs/backend-design.md#9313-functional)与[满血人员聚合](../docs/backend-design.md#9314-fullpower)。
+组员从[完整本地复现](../docs/initialization.md#reproduction)开始，记录实际检出分支及提交。三套实现的依赖方向见[分层包图](../docs/backend-design.md#91-包图)。跟踪一次人员授权时，比较[领域驱动的人员快照](../docs/backend-design.md#9312-ddd)与[满血人员聚合](../docs/backend-design.md#9313-fullpower)。
 
 ## 1. 目录与构建
 
@@ -16,7 +16,6 @@ backend/
 │   ├── service/port/{auth,user,department,role,resource,audit,identity,security,importing,bootstrap,error}
 │   ├── service/structured/{auth,user,department,role,resource,audit,identity,security,importing,bootstrap}
 │   ├── service/fullpower/{application,domain}
-│   ├── service/functional/{core,auth,user,role,resource,identity,constraint,...}
 │   ├── service/ddd/application/{auth,user,department,role,resource,audit,identity,security,importing,bootstrap,support}
 │   ├── service/ddd/domain/{model,model/policy,repository}
 │   ├── infrastructure/{persistence,security,web,logging,excel}
@@ -55,7 +54,7 @@ python -B -m unittest discover -s backend/scripts/tests -v
 
 在测试进程环境中设置 `RBAC_PROTECTION_VERSION`（例如 `test-v1`）、`RBAC_PROTECTION_AES_KEY` 和 `RBAC_PROTECTION_HMAC_KEY`。两把密钥各自独立随机生成，由 32 字节 Base64 编码，仅供隔离测试使用。运行 Python 部署校验回归需要 PyYAML。
 
-分别将 `APP_BACKEND_STRATEGY` 设为 `structured`、`ddd`、`functional`、`fullpower`，每种策略使用独立实例及六个同名测试专库运行相同测试。测试需要创建故障注入触发器；MySQL 8.4开启binlog时仅在私有测试实例允许`log_bin_trust_function_creators=ON`。
+分别将 `APP_BACKEND_STRATEGY` 设为 `structured`、`ddd`、`fullpower`，每种策略使用独立实例及六个同名测试专库运行相同测试。测试需要创建故障注入触发器；MySQL 8.4开启binlog时仅在私有测试实例允许`log_bin_trust_function_creators=ON`。
 
 Windows可使用[scripts/test-backend.ps1](scripts/test-backend.ps1)，其只检查前置并运行Maven，不创建/清空实例。跨平台直接运行上述Maven命令。模型测试只在其专库create-drop；HTTP/导入测试使用正式SQL及事务/清理夹具，不能在业务库执行。
 
@@ -67,9 +66,9 @@ RBAC 产品审计独立用 MongoDB 副本集。为实际 JAR 设置 `RBAC_AUDIT_
 
 导入、首次授权、课程接入和产品启动须对同一个库使用相同的 `RBAC_PROTECTION_VERSION`、`RBAC_PROTECTION_AES_KEY` 和 `RBAC_PROTECTION_HMAC_KEY`。使用该库专属的两把独立密钥，按[首次部署指南](../deploy/README.md#3-准备发布材料本机)生成并保管。
 
-在仓库根按顺序执行。导入、首次授权和产品均使用 `APP_BACKEND_STRATEGY`。可选 `structured`、`ddd`、`functional` 和 `fullpower`，默认 `structured`，未知值使启动失败。
+在仓库根按顺序执行。导入、首次授权和产品均使用 `APP_BACKEND_STRATEGY`。可选 `structured`、`ddd` 和 `fullpower`，默认 `structured`，未知值使启动失败。
 
-选择 `fullpower` 时，`GET /api/me` 与已开放的 `GET /auth/me` 默认走同端口 WebFlux。用 `APP_FULLPOWER_REACTIVE_ENABLED=false` 可在重启后切回 MVC，对照时使用同一个 JAR 和数据库。R2DBC 使用现行 JDBC URL 的主机、端口、库名和同一账号，连接池上限由 `APP_FULLPOWER_REACTIVE_POOL_SIZE` 设置，默认 10。身份数据读取及连接获取用 `APP_FULLPOWER_REACTIVE_TIMEOUT`，默认 3 秒。需要指定 R2DBC TLS 模式时，设置 `APP_FULLPOWER_REACTIVE_SSL_MODE`，未设置时沿显式 JDBC `sslMode` 或 MySQL R2DBC 默认 `PREFERRED`。旧 JDBC 的 `useSSL=false` 和公钥检索开关保留在 JDBC。MySQL `caching_sha2_password` 的完整认证需要为 R2DBC 提供 TLS。 [响应式边界](../docs/backend-design.md#34-fullpower-高频身份读取)
+选择 `fullpower` 时，`GET /api/me` 与已开放的 `GET /auth/me` 默认走同端口 WebFlux。用 `APP_FULLPOWER_REACTIVE_ENABLED=false` 可在重启后切回 MVC，对照时使用同一个 JAR 和数据库。R2DBC 使用现行 JDBC URL 的主机、端口、库名和同一账号，连接池上限由 `APP_FULLPOWER_REACTIVE_POOL_SIZE` 设置，默认 10。身份数据读取及连接获取用 `APP_FULLPOWER_REACTIVE_TIMEOUT`，默认 3 秒。需要指定 R2DBC TLS 模式时，设置 `APP_FULLPOWER_REACTIVE_SSL_MODE`，未设置时沿显式 JDBC `sslMode` 或 MySQL R2DBC 默认 `PREFERRED`。旧 JDBC 的 `useSSL=false` 和公钥检索开关保留在 JDBC。MySQL `caching_sha2_password` 的完整认证需要为 R2DBC 提供 TLS。 [响应式边界](../docs/backend-design.md#33-fullpower-高频身份读取)
 
 
 ```powershell
@@ -110,17 +109,17 @@ HTTP默认8081，前端代理/api不变。后端49项管理操作与9项可选�
 
 先安装官方JaCoCo CLI 0.8.14的nodeps JAR，例如通过Maven的`dependency:get`获取`org.jacoco:org.jacoco.cli:0.8.14:jar:nodeps`。下列命令在仓库根执行，Maven使用JDK21，测试数据库环境变量已配置；Maven镜像按本机情况选择。`.local/coverage-run`必须是本次新证据目录。
 
-### 当前四策略全量回归
+### 当前三策略全量回归
 
-R45 的 [响应式身份 HTTP 测试](src/test/java/com/municipal/rbaccore/r45/R45ReactiveIdentityHttpTest.java) 只在 FullPower 执行。四套实现分别在全新工作目录中运行 `mvn -f backend/pom.xml clean test`，使用相同的源码、工作簿、编译环境和第 2 节的独立测试库。每次通过 `APP_BACKEND_STRATEGY` 选择实现。保留各目录的 `target`，不要把含环境信息的 Surefire XML 上传到仓库。
+R45 的 [响应式身份 HTTP 测试](src/test/java/com/municipal/rbaccore/r45/R45ReactiveIdentityHttpTest.java) 只在 FullPower 执行。三套实现分别在全新工作目录中运行 `mvn -f backend/pom.xml clean test`，使用相同的源码、工作簿、编译环境和第 2 节的独立测试库。每次通过 `APP_BACKEND_STRATEGY` 选择实现。保留各目录的 `target`，不要把含环境信息的 Surefire XML 上传到仓库。
 
-合并前逐套核实构建成功、用例清单相同、失败和错误均为零。FullPower 全部执行，其他三套只能跳过上述类中的测试，这些测试必须能在 FullPower 找到同名通过记录。跳过次数单列，不能算作通过。逐文件比较四套源码、POM 和全部生产 `.class` 的 SHA-256，任一不符就停止合并。
+合并前逐套核实构建成功、用例清单相同、失败和错误均为零。FullPower 全部执行，其他两套只能跳过上述类中的测试，这些测试必须能在 FullPower 找到同名通过记录。跳过次数单列，不能算作通过。逐文件比较三套源码、POM 和全部生产 `.class` 的 SHA-256，任一不符就停止合并。
 
-仓库的 `jacoco-evidence.py snapshot` 要求单套零跳过，会拒绝另外三套的条件跳过。保留这项检查。当前报告在完成上述核对后，按策略把四份原始 `jacoco.exec` 分别保存到新目录 `.local/coverage-run/<strategy>/`，使用官方 CLI 合并。以下命令在最后一套的仓库根执行，保留该次原始 `backend/target`。
+仓库的 `jacoco-evidence.py snapshot` 要求单套零跳过，会拒绝另外两套的条件跳过。保留这项检查。当前报告在完成上述核对后，按策略把三份原始 `jacoco.exec` 分别保存到新目录 `.local/coverage-run/<strategy>/`，使用官方 CLI 合并。以下命令在最后一套的仓库根执行，保留该次原始 `backend/target`。
 
 ```powershell
 $coverageCli="$env:USERPROFILE/.m2/repository/org/jacoco/org.jacoco.cli/0.8.14/org.jacoco.cli-0.8.14-nodeps.jar"
-$inputs = foreach ($strategy in 'ddd', 'structured', 'functional', 'fullpower') {
+$inputs = foreach ($strategy in 'ddd', 'structured', 'fullpower') {
   (Resolve-Path -LiteralPath ".local/coverage-run/$strategy/jacoco.exec" -ErrorAction Stop).Path
 }
 $out = '.local/coverage-run/combined'
@@ -142,7 +141,7 @@ foreach ($metric in 'INSTRUCTION','BRANCH','LINE','COMPLEXITY','METHOD','CLASS')
 <summary>仅适用于每套测试均无条件跳过时的严格快照命令</summary>
 
 ```powershell
-foreach ($strategy in 'ddd', 'structured', 'functional', 'fullpower') {
+foreach ($strategy in 'ddd', 'structured', 'fullpower') {
   $env:APP_BACKEND_STRATEGY=$strategy
   mvn -f backend/pom.xml clean package
   if ($LASTEXITCODE -ne 0) { throw "$strategy 回归失败" }
@@ -150,7 +149,7 @@ foreach ($strategy in 'ddd', 'structured', 'functional', 'fullpower') {
   if ($LASTEXITCODE -ne 0) { throw "$strategy 快照失败" }
 }
 $coverageCli="$env:USERPROFILE/.m2/repository/org/jacoco/org.jacoco.cli/0.8.14/org.jacoco.cli-0.8.14-nodeps.jar"
-python backend/scripts/jacoco-evidence.py merge --ddd .local/coverage-run/ddd --structured .local/coverage-run/structured --functional .local/coverage-run/functional --fullpower .local/coverage-run/fullpower --classes backend/target/classes --sources backend/src/main/java --cli $coverageCli --java java --output .local/coverage-run/combined
+python backend/scripts/jacoco-evidence.py merge --ddd .local/coverage-run/ddd --structured .local/coverage-run/structured --fullpower .local/coverage-run/fullpower --classes backend/target/classes --sources backend/src/main/java --cli $coverageCli --java java --output .local/coverage-run/combined
 if ($LASTEXITCODE -ne 0) { throw '覆盖率合并或零遗漏检查失败' }
 ```
 

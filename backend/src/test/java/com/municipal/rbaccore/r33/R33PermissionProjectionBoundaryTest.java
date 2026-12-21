@@ -14,7 +14,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证结构化和函数式权限投影的导航与已授关系。 */
+/** 验证结构化权限投影的导航与已授关系。 */
 class R33PermissionProjectionBoundaryTest extends PermissionProjectionBoundaryFixture {
   /** 映射模拟历史库同时保留的异应用、异方法、异路径记录。 */
   @Test
@@ -34,23 +34,20 @@ class R33PermissionProjectionBoundaryTest extends PermissionProjectionBoundaryFi
 
   /** 有效权限集合及应用摘要须一起排除未登记系统。 */
   private void assertOverview(String menu) {
-    for (EffectivePermissionsResult result :
-        List.of(
-            functional.permissionOverview(user, true), structured.permissionOverview(user, true))) {
-      assertThat(result.applications())
-          .singleElement()
-          .satisfies(system -> assertThat(system.getCode()).isEqualTo("rbac"));
-      assertThat(result.permissions())
-          .singleElement()
-          .satisfies(
-              item -> {
-                assertThat(item.getCode()).isEqualTo("rbac.users.read");
-                assertThat(item.getNavigationMenu()).isEqualTo(menu);
-                assertThat(item.getSources())
-                    .singleElement()
-                    .satisfies(source -> assertThat(source.getAssignedRoleId()).isEqualTo(5L));
-              });
-    }
+    EffectivePermissionsResult result = structured.permissionOverview(user, true);
+    assertThat(result.applications())
+        .singleElement()
+        .satisfies(system -> assertThat(system.getCode()).isEqualTo("rbac"));
+    assertThat(result.permissions())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.getCode()).isEqualTo("rbac.users.read");
+              assertThat(item.getNavigationMenu()).isEqualTo(menu);
+              assertThat(item.getSources())
+                  .singleElement()
+                  .satisfies(source -> assertThat(source.getAssignedRoleId()).isEqualTo(5L));
+            });
   }
 
   /** 停用人员仍可在管理界面查到已授关系，但其有效来源立即消失。 */
@@ -62,14 +59,10 @@ class R33PermissionProjectionBoundaryTest extends PermissionProjectionBoundaryFi
     user.setEnabled(false);
     assertThat(structured.permissions(4L)).isEmpty();
     assertThat(structured.activeRoleSources(user)).isEmpty();
-    assertThat(functional.activeRoleSources(user)).isEmpty();
-    for (EffectivePermissionsResult result :
-        List.of(
-            functional.permissionOverview(user, true), structured.permissionOverview(user, true))) {
-      assertThat(result.permissions()).isEmpty();
-      assertThat(result.roles())
-          .singleElement()
-          .satisfies(item -> assertThat(item.getRoleId()).isEqualTo(5L));
-    }
+    EffectivePermissionsResult result = structured.permissionOverview(user, true);
+    assertThat(result.permissions()).isEmpty();
+    assertThat(result.roles())
+        .singleElement()
+        .satisfies(item -> assertThat(item.getRoleId()).isEqualTo(5L));
   }
 }

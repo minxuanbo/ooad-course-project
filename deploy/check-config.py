@@ -26,9 +26,8 @@ def valid_redis_host(host):
 def validate_runtime(settings):
     """部署前区分两端支持的策略，校验内网连接参数和授权缓存配置。"""
     common = {'structured', 'ddd', 'fullpower'}
-    for key, choices in [('RBAC_BACKEND_STRATEGY', common | {'functional'}),
-                         ('COURSE_BACKEND_STRATEGY', common)]:
-        if settings.get(key, 'ddd') not in choices:
+    for key in ('RBAC_BACKEND_STRATEGY', 'COURSE_BACKEND_STRATEGY'):
+        if settings.get(key, 'ddd') not in common:
             raise ValueError('INVALID_' + key)
     endpoints = set()
     for prefix, default in [('REDIS_', 'redis'), ('COURSE_REDIS_', 'course-redis')]:

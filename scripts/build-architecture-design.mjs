@@ -1,7 +1,7 @@
 import { diagram, javaName, path, rect, save, source, strategies, text } from './uml-svg.mjs'
 
 const accents = ['#296dc6', '#7550b6', '#137c72', '#b76a21']
-const centers = [260, 720, 1180, 1640]
+const centers = [350, 950, 1550]
 
 // 运行路径和 Java 包依赖分开画。部署时只有一个业务实现接收请求。
 async function architecture() {
@@ -18,19 +18,18 @@ async function architecture() {
   for (const x of [490, 1410]) down(x, 216, 270)
   card(950, 270, 1780, 'Controller   →   service.port', '输入校验、用例命令与返回契约共用。启动时由 APP_BACKEND_STRATEGY 选择一种实现。', accents[1])
   body += rect(32, 436, 1836, 342, '#f5f7fa', '#dce3eb', 16)
-  body += path([[950, 370], [950, 402]]) + path([[260, 402], [1640, 402]])
+  body += path([[950, 370], [950, 402]]) + path([[350, 402], [1550, 402]])
   const pairs = [
     ['事务脚本检查范围和授撤资格', 'JPA 托管实体', '逐项修改人员与角色的关联'],
     ['应用服务装配事实，领域返回新状态', '领域仓储与 DDD 适配器', '将新对象映射到持久化实体'],
-    ['外壳获取快照，纯函数返回变更计划', '事务外壳', '执行计划中的增删并写入 JPA'],
     ['人员和角色向 RoleCatalog 查询', '领域仓储与 FullPower 适配器', '保存聚合变更或父边变更值'],
   ]
   strategies.forEach((name, i) => {
     const x = centers[i], [logic, store, detail] = pairs[i]
     down(x, 402, 470)
-    card(x, 470, 404, name, logic, accents[i])
+    card(x, 470, 540, name, logic, accents[i])
     down(x, 570, 640)
-    card(x, 640, 404, store, detail, accents[i])
+    card(x, 640, 540, store, detail, accents[i])
     down(x, 740, 830)
   })
   card(950, 830, 1780, '共享基础设施', '持久化、身份校验、缓存与审计各自使用对应的存储。授权写入在数据库事务内完成。', accents[2])
@@ -44,7 +43,7 @@ async function architecture() {
     card(x, 990, 540, name, desc, accents[2])
   }
   await save('overall-architecture', 1900, 1130, 'RBAC 后端总体结构',
-    '请求从上向下读取。中间四列是实现选项，每次运行只启用一列。', body)
+    '请求从上向下读取。中间三列是实现选项，每次运行只启用一列。', body)
 }
 
 async function packages(strategy) {
@@ -98,10 +97,9 @@ async function packages(strategy) {
       uses('model', 'catalog')
     }
   } else {
-    const pure = key === 'functional'
-    folder('rules', 2, 1, prefix + (pure ? '.core' : '.security'),
-      pure ? 'RoleAssignments' : 'StructuredPersonnelAuthority',
-      pure ? '从值计算授撤计划，无 JPA 依赖' : '检查操作者能否管理目标人员')
+    folder('rules', 2, 1, prefix + '.security',
+      'StructuredPersonnelAuthority',
+      '检查操作者能否管理目标人员')
     uses('service', 'rules')
     uses('service', 'jpa')
   }
@@ -121,7 +119,7 @@ async function routing() {
   step(850, 110, 'FullPower  /  同一 Tomcat 端口', '按请求方法和路径分流', accents[0])
   body += path([[850, 220], [850, 253], [300, 253], [300, 300]], 'filled') +
     path([[850, 253], [1400, 253], [1400, 300]], 'filled')
-  step(300, 300, 'Spring WebFlux 函数式路由', 'GET /api/me  与  GET /auth/me', accents[2])
+  step(300, 300, 'Spring WebFlux 路由', 'GET /api/me  与  GET /auth/me', accents[2])
   step(1400, 300, 'Spring MVC', '其余业务请求', accents[1])
   step(300, 506, 'FullPowerReactiveIdentity', 'R2DBC 专用池 · 同一快照校验授权与版本', accents[2])
   step(1400, 506, 'FullPower 应用服务', 'JPA 连接池 · 查询与业务写事务', accents[1])

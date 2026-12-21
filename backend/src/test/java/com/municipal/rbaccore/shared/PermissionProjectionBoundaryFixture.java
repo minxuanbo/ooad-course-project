@@ -14,7 +14,6 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJp
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
-import com.municipal.rbaccore.service.functional.security.FunctionalEffectivePermissionService;
 import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
@@ -23,7 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 
-/** 同一组人员、角色和授权关联供结构化与函数式读取策略使用。 */
+/** 同一组人员、角色和授权关联供结构化读取策略使用。 */
 public abstract class PermissionProjectionBoundaryFixture {
   protected static final String USERS = "/api/users";
   protected static final String ROLES = "/api/roles";
@@ -34,9 +33,6 @@ public abstract class PermissionProjectionBoundaryFixture {
   protected final PermissionJpaRepository permissions = mock(PermissionJpaRepository.class);
   protected final ManagedApplications registered = () -> Set.of("rbac");
   protected final ApiOperationCatalog operations = (system, operation) -> Optional.empty();
-  protected final FunctionalEffectivePermissionService functional =
-      new FunctionalEffectivePermissionService(
-          apis, users, departments, permissions, registered, operations, roles);
   protected final StructuredEffectivePermissionService structured =
       new StructuredEffectivePermissionService(
           apis, users, departments, permissions, registered, operations, roles);

@@ -24,7 +24,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 
-/** 通过两种策略共用的 HTTP 契约核对角色层级。 */
+/** 通过三种策略共用的 HTTP 契约核对角色层级。 */
 @SpringBootTest(
     classes = RuntimeConfiguration.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,

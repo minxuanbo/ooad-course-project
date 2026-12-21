@@ -4,10 +4,10 @@ import { resolve } from 'node:path'
 
 const require = createRequire(import.meta.url)
 const sharp = require(process.env.UML_SHARP_MODULE || 'sharp')
-export const strategies = ['Structured', 'DDD', 'Functional', 'FullPower']
+export const strategies = ['Structured', 'DDD', 'FullPower']
 export function features(strategy) {
   const full = strategy === 'FullPower'
-  return { full, domain: full || strategy === 'DDD', pure: strategy === 'Functional' }
+  return { full, domain: full || strategy === 'DDD' }
 }
 export const javaName = name => name === 'DDD' ? 'Ddd' : name
 export const source = pkg => readFileSync(resolve('backend/src/main/java/com/municipal/rbaccore',

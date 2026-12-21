@@ -302,6 +302,9 @@ onUnmounted(() => {
             <label>最少成员<input v-model.number="form.minimum" type="number" min="0" max="64" /></label>
             <label>最多成员<input v-model.number="form.maximum" type="number" min="1" max="64" required /></label>
           </div>
+          <p v-if="kind?.prerequisites" class="muted">
+            选中任一规则成员时，必须同时选中全部必需成员。只选必需成员时，不要求同时选择规则成员。
+          </p>
           <section aria-label="已选成员" class="constraint-selection">
             <strong>规则成员</strong>
             <span v-if="!form.memberIds.length">尚未选择</span>

@@ -38,7 +38,7 @@ class R39PersonnelWriteBoundaryTest extends PersonnelWriteFixture {
 
   /** 同一员工可复用一个登录标识，不得把自己与自己判为冲突。 */
   @Test
-  @DisplayName("TC-R39 四策略忽略空白手机号，允许手机号与本人工号相同")
+  @DisplayName("TC-R39 三策略忽略空白手机号，允许手机号与本人工号相同")
   void R39_phoneIsOptionalAndCanMatchOwnUsername() {
     when(encoder.encode("test-password")).thenReturn("encoded");
     when(departments.getReferenceById(2L)).thenReturn(child);
@@ -54,18 +54,18 @@ class R39PersonnelWriteBoundaryTest extends PersonnelWriteFixture {
         assertTrue(saved.getRoleIds().isEmpty());
       }
     }
-    verify(users, times(8)).findByUsernameOrPhone("001", "001");
+    verify(users, times(services.size() * 2)).findByUsernameOrPhone("001", "001");
     verify(users, never()).findByUsernameOrPhone("", "");
     ArgumentCaptor<UserEntity> rows = ArgumentCaptor.forClass(UserEntity.class);
-    verify(users, times(8)).saveAndFlush(rows.capture());
+    verify(users, times(services.size() * 2)).saveAndFlush(rows.capture());
     List<UserEntity> writes = rows.getAllValues();
-    assertTrue(writes.subList(0, 4).stream().allMatch(user -> user.getPhone() == null));
-    assertTrue(writes.subList(4, 8).stream().allMatch(user -> "001".equals(user.getPhone())));
+    assertTrue(writes.subList(0, services.size()).stream().allMatch(user -> user.getPhone() == null));
+    assertTrue(writes.subList(services.size(), writes.size()).stream().allMatch(user -> "001".equals(user.getPhone())));
   }
 
   /** 目录仍含旧记录，按编号装载发现目标已删除，不得写入人员。 */
   @Test
-  @DisplayName("TC-R39 四策略新增人员拒绝已删除的部门")
+  @DisplayName("TC-R39 三策略新增人员拒绝已删除的部门")
   void R39_creationRejectsRetiredDepartment() {
     retireTarget();
     for (UserManagementUseCase service : personnelServices()) {

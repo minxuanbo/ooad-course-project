@@ -4,14 +4,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
-import com.municipal.rbaccore.service.functional.department.FunctionalDepartmentRoleService;
-import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
 import com.municipal.rbaccore.service.port.department.DepartmentRoleUseCase;
 import com.municipal.rbaccore.service.port.security.RequestContext;
 import com.municipal.rbaccore.service.port.user.*;
 import com.municipal.rbaccore.service.structured.department.StructuredDepartmentRoleService;
 import com.municipal.rbaccore.service.structured.security.*;
-import com.municipal.rbaccore.shared.FunctionalOrganizationFixture;
+import com.municipal.rbaccore.shared.PersonnelRepositoryFixture;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -19,12 +17,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** 已有角色能否撤回，取决于管理范围、明确委派与完整父链权限。 */
-class R15PersonnelDelegationBoundaryTest extends FunctionalOrganizationFixture {
+class R15PersonnelDelegationBoundaryTest extends PersonnelRepositoryFixture {
   private static final String USER_ROLES = "/api/users/{id}/roles";
 
   /** 同一人有基础管理级别也不得给自己改角色，缺实际请求时提前拒绝。 */
   @Test
-  @DisplayName("TC-R15 函数式人员候选和整组替换都保护非管理员本人")
+  @DisplayName("TC-R15 结构化人员候选和整组替换都保护非管理员本人")
   void R15_protectSelfAndRejectMissingOperation() {
     when(requests.operation())
         .thenReturn(new RequestContext.Operation("PUT", USER_ROLES));
@@ -43,7 +41,7 @@ class R15PersonnelDelegationBoundaryTest extends FunctionalOrganizationFixture {
 
   /** 基础角色只看级别，可信根管理员撤回自定义角色无需本部门挂载。 */
   @Test
-  @DisplayName("TC-R15 函数式授权分别处理基础级别与自定义角色委派")
+  @DisplayName("TC-R15 结构化授权分别处理基础级别与自定义角色委派")
   void R15_distinguishBuiltInLevelAndCustomDelegation() {
     RoleEntity junior = new RoleEntity("junior", "基层管理者");
     ReflectionTestUtils.setField(junior, "id", 7L);
@@ -69,7 +67,6 @@ class R15PersonnelDelegationBoundaryTest extends FunctionalOrganizationFixture {
     when(structured.authority.canManage(
             any(StructuredPersonnelAuthority.AuthoritySnapshot.class), eq(structured.target)))
         .thenReturn(true);
-    base.setManagementLevel(3);
     RoleEntity childRole = new RoleEntity("delegated", "委派角色");
     ReflectionTestUtils.setField(childRole, "id", 9L);
     RoleEntity parent = new RoleEntity("outside", "父角色");
@@ -77,16 +74,13 @@ class R15PersonnelDelegationBoundaryTest extends FunctionalOrganizationFixture {
     parent.grantPermission(permission(99L, application(1L, "rbac", true)));
     childRole.replaceParents(List.of(parent));
     structured.target.assignRole(childRole);
-    target.assignRole(childRole);
-    for (UserManagementUseCase service : List.of(structured.userService, personnel)) {
-      childRole.setDepartmentRule(2L, true);
-      parent.setEnabled(true);
-      assertEquals(List.of(9L), service.roles(HEADER, 2L).getLockedRoleIds());
-      parent.setEnabled(false);
-      assertEquals(List.of(), service.roles(HEADER, 2L).getLockedRoleIds());
-      childRole.setDepartmentRule(2L, false);
-      assertEquals(List.of(9L), service.roles(HEADER, 2L).getLockedRoleIds());
-    }
+    childRole.setDepartmentRule(2L, true);
+    parent.setEnabled(true);
+    assertEquals(List.of(9L), structured.userService.roles(HEADER, 2L).getLockedRoleIds());
+    parent.setEnabled(false);
+    assertEquals(List.of(), structured.userService.roles(HEADER, 2L).getLockedRoleIds());
+    childRole.setDepartmentRule(2L, false);
+    assertEquals(List.of(9L), structured.userService.roles(HEADER, 2L).getLockedRoleIds());
 
     childRole.setDepartmentRule(2L, true);
     when(structured.scope.allowedIds(structured.actor))
@@ -112,26 +106,12 @@ class R15PersonnelDelegationBoundaryTest extends FunctionalOrganizationFixture {
             f.departments,
             f.roles,
             users);
-    DepartmentRoleUseCase functional =
-        new FunctionalDepartmentRoleService(
-            new FunctionalGlobalManagementAccess(auth, requests, permissions, scope, guard),
-            authority,
-            departments,
-            roles,
-            users);
     when(f.authority.snapshot(f.actor))
         .thenReturn(new StructuredPersonnelAuthority.AuthoritySnapshot(1L, 3, false))
         .thenReturn(new StructuredPersonnelAuthority.AuthoritySnapshot(1L, 5, true));
-    base.setManagementLevel(3);
-    for (DepartmentRoleUseCase service : List.of(structured, functional)) {
-      assertCode("MANAGEMENT_SCOPE_DENIED", () -> service.setAvailability(HEADER, 2L, 9L, true));
-    }
-    base.setManagementLevel(5);
+    assertCode("MANAGEMENT_SCOPE_DENIED", () -> structured.setAvailability(HEADER, 2L, 9L, true));
     f.child.setDeleted(true);
-    child.setDeleted(true);
-    for (DepartmentRoleUseCase service : List.of(structured, functional)) {
-      assertCode("RESOURCE_NOT_FOUND", () -> service.setAvailability(HEADER, 2L, 9L, true));
-    }
+    assertCode("RESOURCE_NOT_FOUND", () -> structured.setAvailability(HEADER, 2L, 9L, true));
     verifyNoInteractions(roles, f.roles);
   }
 }

@@ -4,10 +4,9 @@ import static org.mockito.Mockito.*;
 
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
-import com.municipal.rbaccore.service.functional.auth.FunctionalAuthenticationService;
-import com.municipal.rbaccore.service.functional.department.FunctionalDepartmentService;
-import com.municipal.rbaccore.service.functional.security.*;
-import com.municipal.rbaccore.service.functional.user.FunctionalUserManagementService;
+import com.municipal.rbaccore.service.structured.auth.StructuredAuthenticationService;
+import com.municipal.rbaccore.service.structured.security.*;
+import com.municipal.rbaccore.service.structured.user.StructuredUserManagementService;
 import com.municipal.rbaccore.service.port.department.DepartmentType;
 import com.municipal.rbaccore.service.port.security.*;
 import java.util.List;
@@ -15,8 +14,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** 函数式服务的根部门、直属节点和人员事实，范围与级别由真实策略计算。 */
-public abstract class FunctionalOrganizationFixture extends StructuredOrganizationFixture {
+/** 人员仓储测试使用的根部门、直属节点和人员事实，范围与级别由真实策略计算。 */
+public abstract class PersonnelRepositoryFixture extends StructuredOrganizationFixture {
   private static final String DEPARTMENT = "/api/departments/{id}";
 
   protected final DepartmentEntity root = department(1L, null, DepartmentType.HEADQUARTERS);
@@ -30,21 +29,18 @@ public abstract class FunctionalOrganizationFixture extends StructuredOrganizati
   protected final UserJpaRepository users = mock(UserJpaRepository.class);
   protected final RoleJpaRepository roles = mock(RoleJpaRepository.class);
   protected final RequestContext requests = mock(RequestContext.class);
-  protected final FunctionalAuthenticationService auth =
-      mock(FunctionalAuthenticationService.class);
-  protected final FunctionalEffectivePermissionService permissions =
-      mock(FunctionalEffectivePermissionService.class);
-  protected final FunctionalDepartmentScopeService scope =
-      new FunctionalDepartmentScopeService(departments, sources);
-  protected final FunctionalPersonnelAuthority authority =
-      new FunctionalPersonnelAuthority(users, scope);
-  protected final FunctionalMaintenanceGuard guard = mock(FunctionalMaintenanceGuard.class);
+  protected final StructuredAuthenticationService auth =
+      mock(StructuredAuthenticationService.class);
+  protected final StructuredEffectivePermissionService permissions =
+      mock(StructuredEffectivePermissionService.class);
+  protected final StructuredDepartmentScopeService scope =
+      new StructuredDepartmentScopeService(departments, sources);
+  protected final StructuredPersonnelAuthority authority =
+      new StructuredPersonnelAuthority(users, scope);
+  protected final StructuredMaintenanceGuard guard = mock(StructuredMaintenanceGuard.class);
   protected final PasswordHashing encoder = mock(PasswordHashing.class);
-  protected final FunctionalDepartmentService organization =
-      new FunctionalDepartmentService(
-          departments, users, roles, auth, scope, authority, permissions, guard, requests);
-  protected final FunctionalUserManagementService personnel =
-      new FunctionalUserManagementService(
+  protected final StructuredUserManagementService personnel =
+      new StructuredUserManagementService(
           () -> Set.of("rbac"),
           auth,
           requests,
@@ -58,7 +54,7 @@ public abstract class FunctionalOrganizationFixture extends StructuredOrganizati
           encoder);
 
   /** 初始为可信根五级人员，测试按场景撤回实际路由、级别或组织资格。 */
-  protected FunctionalOrganizationFixture() {
+  protected PersonnelRepositoryFixture() {
     ReflectionTestUtils.setField(operator, "id", 1L);
     ReflectionTestUtils.setField(target, "id", 2L);
     ReflectionTestUtils.setField(base, "id", 5L);

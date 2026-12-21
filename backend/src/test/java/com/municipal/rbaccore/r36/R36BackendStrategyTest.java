@@ -41,27 +41,6 @@ class R36BackendStrategyTest {
             "DddInitialAuthorizationService");
   }
 
-  /** 函数式产品及离线入口只装配本策略的用例。 */
-  @Test
-  @DisplayName("TC-R36 函数式策略独立装配 HTTP、授权及离线入口")
-  void R36_FunctionalSelectsOnlyItsOwnBusinessImplementations() {
-    List<String> functional = businessDefinitions(RuntimeConfiguration.class, "functional");
-    assertThat(functional).allMatch(name -> name.contains(".service.functional."));
-    assertThat(functional.stream().map(name -> name.substring(name.lastIndexOf('.') + 1)))
-        .contains(
-            "FunctionalAuthenticationService", "FunctionalUserQueryService",
-            "FunctionalUserManagementService", "FunctionalRoleService",
-            "FunctionalRoleHierarchyService", "FunctionalConstraintService",
-            "FunctionalResourceService", "FunctionalApplicationIdentityService",
-            "FunctionalDepartmentService", "FunctionalDepartmentRoleService",
-            "FunctionalOverviewService", "FunctionalAuditLogService",
-            "FunctionalOnboardingService", "FunctionalInitialAuthorizationService",
-            "FunctionalEffectivePermissionService", "FunctionalMaintenanceGuard");
-
-    assertThat(businessDefinitions(ImportConfiguration.class, "functional"))
-        .singleElement().asString().endsWith("FunctionalImportService");
-  }
-
   /** 满血应用服务与自己的仓储适配器独立进入 Bean 容器。 */
   @Test
   @DisplayName("TC-R36 满血策略独立装配产品和离线导入")
@@ -133,7 +112,6 @@ class R36BackendStrategyTest {
                             name != null
                                 && (name.contains(".service.structured.")
                                     || name.contains(".service.ddd.application.")
-                                    || name.contains(".service.functional.")
                                     || name.contains(".service.fullpower.application.")))
                     .toList();
             throw new DefinitionsRecorded(definitions);

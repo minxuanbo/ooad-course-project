@@ -18,19 +18,15 @@ import org.mockito.MockedStatic;
 class R35PlannerProviderFailureTest {
   /** 不得在标准摘要不可用时返回可执行首次授权计划。 */
   @Test
-  @DisplayName("TC-R35 结构化与函数式角色预检摘要故障时停止计划")
+  @DisplayName("TC-R35 结构化角色预检摘要故障时停止计划")
   void R35_DigestFailureDoesNotProduceExecutablePlan() throws Exception {
     SourceWorkbookReader input = directory -> new ImportPlan(List.of(), List.of(), "org", "people");
     RoleBootstrapPlanner planner = new RoleBootstrapPlanner(input);
-    com.municipal.rbaccore.service.functional.bootstrap.RoleBootstrapPlanner functional =
-        new com.municipal.rbaccore.service.functional.bootstrap.RoleBootstrapPlanner(input);
     try (MockedStatic<MessageDigest> digest = mockStatic(MessageDigest.class)) {
       digest.when(() -> MessageDigest.getInstance("SHA-256"))
           .thenThrow(new NoSuchAlgorithmException("provider unavailable"));
       assertEquals("运行环境缺少SHA-256", assertThrows(IllegalStateException.class,
           () -> planner.plan(Path.of("."))).getMessage());
-      assertEquals("运行环境缺少SHA-256", assertThrows(IllegalStateException.class,
-          () -> functional.plan(Path.of("."))).getMessage());
     }
   }
 }

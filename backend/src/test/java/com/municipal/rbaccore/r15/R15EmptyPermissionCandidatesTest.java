@@ -10,9 +10,9 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.fullpower.domain.collaboration.AssignableRoleQueryGateway;
 import com.municipal.rbaccore.service.fullpower.domain.model.DomainPage;
 import com.municipal.rbaccore.service.fullpower.domain.model.Role;
-import com.municipal.rbaccore.service.functional.auth.FunctionalAuthenticationService;
-import com.municipal.rbaccore.service.functional.security.*;
-import com.municipal.rbaccore.service.functional.user.FunctionalUserManagementService;
+import com.municipal.rbaccore.service.structured.auth.StructuredAuthenticationService;
+import com.municipal.rbaccore.service.structured.security.*;
+import com.municipal.rbaccore.service.structured.user.StructuredUserManagementService;
 import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
 import com.municipal.rbaccore.service.port.security.*;
 import com.municipal.rbaccore.service.port.user.*;
@@ -69,7 +69,7 @@ class R15EmptyPermissionCandidatesTest extends PersonnelManagementHttpFixture {
               query.setSize(10);
               query.setQ("empty-");
               AssignableRolePageResult page =
-                  functionalCandidates(manager)
+                  structuredCandidates(manager)
                       .assignableRoles("Bearer manager", employeeUserId, query);
               assertEquals(2, page.getTotal());
               assertEquals(
@@ -105,15 +105,15 @@ class R15EmptyPermissionCandidatesTest extends PersonnelManagementHttpFixture {
   }
 
   /** 在查询边界给定已识别的操作人，级别、归属与权限子集由真实数据库装载。 */
-  private FunctionalUserManagementService functionalCandidates(long manager) {
-    FunctionalAuthenticationService auth = mock(FunctionalAuthenticationService.class);
+  private StructuredUserManagementService structuredCandidates(long manager) {
+    StructuredAuthenticationService auth = mock(StructuredAuthenticationService.class);
     when(auth.require("Bearer manager"))
         .thenReturn(new CurrentIdentity(manager, "empty-manager", childId));
-    FunctionalDepartmentScopeService scope =
-        new FunctionalDepartmentScopeService(departments, sources);
+    StructuredDepartmentScopeService scope =
+        new StructuredDepartmentScopeService(departments, sources);
     ManagedApplications applications = () -> Set.of("rbac");
-    FunctionalEffectivePermissionService permissions =
-        new FunctionalEffectivePermissionService(
+    StructuredEffectivePermissionService permissions =
+        new StructuredEffectivePermissionService(
             apiRows,
             userRows,
             departments,
@@ -121,15 +121,15 @@ class R15EmptyPermissionCandidatesTest extends PersonnelManagementHttpFixture {
             applications,
             mock(ApiOperationCatalog.class),
             roleRows);
-    return new FunctionalUserManagementService(
+    return new StructuredUserManagementService(
         applications,
         auth,
         mock(RequestContext.class),
         permissions,
         scope,
-        mock(FunctionalMaintenanceGuard.class),
+        mock(StructuredMaintenanceGuard.class),
         userRows,
-        new FunctionalPersonnelAuthority(userRows, scope),
+        new StructuredPersonnelAuthority(userRows, scope),
         roleRows,
         departments,
         mock(PasswordHashing.class));

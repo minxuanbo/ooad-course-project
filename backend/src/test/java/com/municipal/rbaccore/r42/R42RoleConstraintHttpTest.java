@@ -8,7 +8,6 @@ import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.service.ddd.domain.model.constraint.ConstraintRule;
 import com.municipal.rbaccore.service.ddd.domain.model.constraint.ConstraintRuleType;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase;
-import com.municipal.rbaccore.service.functional.constraint.FunctionalConstraintType;
 import com.municipal.rbaccore.service.structured.constraint.StructuredConstraintType;
 import com.municipal.rbaccore.shared.RoleManagementHttpFixture;
 import com.municipal.rbaccore.shared.ProtectedFixtureData;
@@ -108,6 +107,51 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
     assignments(admin, employee, List.of(base, first, second, third));
     rejectedAssignments(admin, employee, List.of(base, first, third));
     assignments(admin, employee, List.of(base, second));
+  }
+
+  /** 共现是有方向的依赖，移除必需角色后若仍持有触发角色，整组撤销必须回滚。 */
+  @Test
+  @DisplayName("TC-R42-P 用户持有角色 A 必须同时持有 B，单独持有 B 合法")
+  void R42_userRequiresCompanionRoleInOneDirection() throws Exception {
+    String admin = token("t09-admin");
+    long trigger = create(admin, "r42-trigger", "触发角色");
+    long required = create(admin, "r42-required", "必需角色");
+    long base = account("r42-holder-user", childId, List.of());
+    long employee = user("r42-holder-user");
+    rule(admin, "USER_ROLE", "COREQUISITE", List.of(trigger), List.of(required), null, null);
+
+    rejectedAssignments(admin, employee, List.of(base, trigger));
+    assignments(admin, employee, List.of(base, required));
+    assertEquals(Set.of(base, required), Set.copyOf(assigned(employee)));
+    assignments(admin, employee, List.of(base, trigger, required));
+    rejectedAssignments(admin, employee, List.of(base, trigger));
+    assertEquals(Set.of(base, trigger, required), Set.copyOf(assigned(employee)));
+    assignments(admin, employee, List.of(base));
+    assertEquals(List.of(base), assigned(employee));
+  }
+
+  /** 相同 API 的不同权限仍按权限编号检查，不能用触发项替代必需项。 */
+  @Test
+  @DisplayName("TC-R42-Q 角色拥有权限 A 必须同时拥有 B，单独拥有 B 合法")
+  void R42_roleRequiresCompanionPermissionInOneDirection() throws Exception {
+    String admin = token("t09-admin");
+    long trigger = alternativePermission("r42-trigger", "rbac.users.read");
+    long required = alternativePermission("r42-required", "rbac.users.read");
+    long role = create(admin, "r42-holder", "受限角色");
+    rule(admin, "ROLE_PERMISSION", "COREQUISITE", List.of(trigger), List.of(required), null, null);
+
+    Map<String, List<Long>> onlyTrigger = Map.of("ids", List.of(trigger));
+    assertError(request("PUT", selected(role), admin, onlyTrigger),
+        409, "RBAC_CONSTRAINT_VIOLATION");
+    assertEquals(List.of(), savedIds(role));
+    grant(admin, role, List.of(required));
+    assertEquals(List.of(required), savedIds(role));
+    grant(admin, role, List.of(trigger, required));
+    assertError(request("PUT", selected(role), admin, onlyTrigger),
+        409, "RBAC_CONSTRAINT_VIOLATION");
+    assertEquals(Set.of(trigger, required), Set.copyOf(savedIds(role)));
+    grant(admin, role, List.of());
+    assertEquals(List.of(), savedIds(role));
   }
 
   /** 角色与权限的三组规约使用同一 HTTP 契约，拒绝继承绕过。 */
@@ -381,15 +425,6 @@ class R42RoleConstraintHttpTest extends RoleManagementHttpFixture {
           return oddOrAbsent(rule.memberIds(), members, rule.minimum() != null);
         }
       };
-    }
-
-    /** 函数式外壳用同一公共请求契约注册新的纯决策。 */
-    @Bean
-    FunctionalConstraintType functionalOdd() {
-      return new FunctionalConstraintType(
-          new RoleConstraintUseCase.Type("PICK_ODD", "奇数组合", true, false),
-          rule -> rule.requiredIds().isEmpty(),
-          (rule, members) -> oddOrAbsent(rule.memberIds(), members, rule.minimum() != null));
     }
 
     /** 满血策略另外注册其领域类型，由规则实例在提交前调用。 */

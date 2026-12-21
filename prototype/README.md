@@ -76,7 +76,7 @@ node --check prototype/catalog.js
 node --test prototype/tests/*.test.cjs
 ```
 
-正式 Vue 与四套后端的验证范围见[测试说明](../docs/backend-test-cases.md#验证记录)。
+正式 Vue 与三套后端的验证范围见[测试说明](../docs/backend-test-cases.md#验证记录)。
 
 本目录是仓库唯一原型，已替换早期四组页面及v2并行目录。部门按子树排序，项目紧跟所属部门并缩进；搜索保留可见祖先。“直属人数”不含项目，“总人数（含下级）”含项目及停用账号，父子人数不能重复相加。正式交互与接口以[前端设计](../docs/frontend-design.md)及[OpenAPI](../api/openapi.yaml)为准。
 

@@ -1,6 +1,6 @@
 # 数据库概念与关系设计
 
-业务依据为[需求](requirements.md)和[领域模型](backend-design.md#92-领域模型)。核心ER表达六对象关系，首次建库结构包含角色级别、组织类型和删除墓碑，四套实现共用同一份业务表。
+业务依据为[需求](requirements.md)和[领域模型](backend-design.md#92-领域模型)。核心ER表达六对象关系，首次建库结构包含角色级别、组织类型和删除墓碑，三套实现共用同一份业务表。
 
 ## 1. Chen ER概念模型
 
@@ -36,9 +36,9 @@ users保存工号、口令哈希、岗位、姓名与手机号认证密文，并
 
 <a id="4-双实现共用存储"></a>
 
-## 4. 四套实现共用存储
+## 4. 三套实现共用存储
 
-Structured、DDD、FullPower 和 Functional 共用同一逻辑表结构、首次初始化来源及协议；当前交付新库首次 SQL。接入旧库前，先审查及备份旧结构，增加 role_department_rules，并按首次 SQL 中的完整定义调整 ck_role_scope，允许 DEPARTMENT_CUSTOM 的历史归属为空。保留原 roles、user_roles、role_permissions、角色 ID 及 owner_department_id，不需要按子树批量重授。用隔离副本核对原有效权限和原锁定关联后再安排正式变更。DDD 和 FullPower 分别通过适配器装配领域对象。Structured 与 Functional 的事务外壳直接使用 JPA，纯函数不操作实体；不复制ddd_users等第二套业务表。四种策略分别测试时使用隔离的相同结构数据库，不并行修改同一套测试数据。
+Structured、DDD、FullPower 共用同一逻辑表结构、首次初始化来源及协议；当前交付新库首次 SQL。接入旧库前，先审查及备份旧结构，增加 role_department_rules，并按首次 SQL 中的完整定义调整 ck_role_scope，允许 DEPARTMENT_CUSTOM 的历史归属为空。保留原 roles、user_roles、role_permissions、角色 ID 及 owner_department_id，不需要按子树批量重授。用隔离副本核对原有效权限和原锁定关联后再安排正式变更。DDD 和 FullPower 分别通过适配器装配领域对象。Structured 由事务服务直接使用 JPA，三套实现均访问同一组表。三种策略分别测试时使用隔离的相同结构数据库，不并行修改同一套测试数据。
 
 部署选择显式rbac_core，应用ddl-auto=validate、sql.init.mode=never、旧初始化关闭；建表由部署步骤显式执行，不从应用启动恢复旧模型。既有SQL不承担自动升级未知旧库的职责，结构冲突先停止并核对备份/迁移。
 
@@ -62,7 +62,7 @@ MENU/BUTTON树表达导航和显式选权，API类型权限表达通用API短码
 
 启停改变有效性，保留用户、角色及历史关联。部门删除保留来源墓碑，并在应用事务中显式清理该节点的可用关系。数据库物理删除时只有可用关系的两个外键级联清理配置行。完整 K、真实根和授权子集由业务事务校验。
 
-四套实现沿用同一概念和关系模型，领域聚合不与每张表一一对应。真正新增需求须先更新模型及评审。若未来需要保留已有部署数据，再另行设计迁移；当前首次SQL不承担旧库升级，不用DDL自动更新旧业务库。
+三套实现沿用同一概念和关系模型，领域聚合不与每张表一一对应。真正新增需求须先更新模型及评审。若未来需要保留已有部署数据，再另行设计迁移；当前首次SQL不承担旧库升级，不用DDL自动更新旧业务库。
 
 Permission.type采用MENU/BUTTON/API。API项用于必须映射真实接口的后端短码，缺少映射或任一映射失效即不导出；类型不改变六实体关系。两套首次SQL针对新库，不交付升级脚本。课程业务审计由独立接入服务写入course_audit，不混入authorization_logs。
 
@@ -321,11 +321,11 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 
 <a id="physical-model-15-初始化、迁移与双实现"></a>
 
-### 15. 初始化、迁移与四套实现
+### 15. 初始化、迁移与三套实现
 
 目标110部门、10001启用账号、根直属11人；首次五角色关联10001，人数1/64/106/72/9758。来源111组织可合并映射同根；后续合法授权/状态变化不得按初始人数恢复。具体阶段见[初始化设计](initialization.md)，当前本地命令只维护在[后端说明](../backend/README.md#3-新项目本地初始化与运行)。
 
-四套实现共享逻辑表。FullPower 可选的 R2DBC 身份读取仍访问同一份 MySQL 关系，写入由原有事务路径负责。各策略测试使用相同结构的隔离库。应用validate/never且关闭旧初始化，CREATE TABLE IF NOT EXISTS不代表旧库自动升级。交付始终采用全新库首次SQL；已有环境的兼容操作在发布前单独审查、备份并核对，不交付自动升级脚本，不复用旧ID或改写原日志。
+三套实现共享逻辑表。FullPower 可选的 R2DBC 身份读取仍访问同一份 MySQL 关系，写入由原有事务路径负责。各策略测试使用相同结构的隔离库。应用validate/never且关闭旧初始化，CREATE TABLE IF NOT EXISTS不代表旧库自动升级。交付始终采用全新库首次SQL；已有环境的兼容操作在发布前单独审查、备份并核对，不交付自动升级脚本，不复用旧ID或改写原日志。
 
 source_json、password_hash、手机号与原始日志只供必要运行/部署访问，不在公共VO和审核报告中泄露。数据库及报告访问采用最小必要范围。
 
@@ -348,7 +348,7 @@ role_department_rules 使用联合主键 (role_id, department_id)，两列分别
 | `role_constraint_roles` | `constraint_id` 与 `role_id` 组成联合主键，分别引用规则与角色。`required_member` 标记共现依赖。 |
 | `role_constraint_permissions` | `constraint_id` 与 `permission_id` 组成联合主键，分别引用规则与权限。`required_member` 标记共现依赖。 |
 
-两张成员表在移除规则时级联清理。规则维护与人员角色、角色权限、父角色更新共用根锁。四套实现均用同一事务内的保存后关系计算并集，数据库负责外键和基本范围，规则类型拥有具体语义。首次建库创建空规则目录。
+两张成员表在移除规则时级联清理。规则维护与人员角色、角色权限、父角色更新共用根锁。三套实现均用同一事务内的保存后关系计算并集，数据库负责外键和基本范围，规则类型拥有具体语义。首次建库创建空规则目录。
 
 ## 接入元数据支撑表
 
