@@ -7,7 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的取消固定级别后角色可自定义且更名保留编码。 */
+/** 核对自定义角色的级别与编码。 */
 class R14FunctionalCustomRoleTest extends FunctionalOrganizationFixture {
   /** 取消固定级别后角色可自定义且更名保留编码。 */
   @Test

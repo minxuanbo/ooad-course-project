@@ -154,7 +154,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 **函数式验证**　[全公司目录](../functional/backend/src/test/java/com/municipal/rbaccore/r06/R06FunctionalCompanyDirectoryTest.java)
 
-### R12 对管理列表筛选和分页
+### R12 筛选管理列表并分页查看
 
 **操作**　分别查询人员、角色、可授角色、API 和应用列表，先筛选，再检查第一页、末页和超过末页的结果。
 
@@ -204,11 +204,11 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 ### R39 新增员工并可选分配角色
 
-**操作**　有权管理者在范围内填写工号、姓名、部门和初始密码，可选填手机号、岗位及初始角色。
+**操作**　有权管理者在范围内填写工号、姓名、部门和初始密码，可选填手机号和岗位。创建后可继续分配初始角色。
 
 **验收**　锁定后重新检查部门和登录标识。账号创建成功后只存密码哈希，创建响应和日志不泄露密码及手机号。可跳过角色分配，此时员工没有角色。
 
-**边界**　与其他账号的工号或手机号冲突时不创建账号。初始角色单独鉴权，分配失败仍保留已创建账号。新增员工不创建课程档案。
+**边界**　工号和姓名去除首尾空白后均须为 1 至 100 个字符。初始密码按 UTF-8 计算，最多 72 字节。输入无效或登录标识与他人冲突时不创建账号。分配初始角色单独鉴权，分配失败仍保留已创建账号。新增员工不创建课程档案。
 
 [测试用例](backend-test-cases.md) · [新增员工 HTTP](../backend/src/test/java/com/municipal/rbaccore/r39/R39PersonnelCreateHttpTest.java) · [新增员工渲染](../frontend/render-tests/r39-create-user.spec.mjs) · [真实浏览器](../frontend/e2e/r39-structured.spec.mjs)
 
@@ -312,7 +312,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 [测试用例](backend-test-cases.md) · [角色读取与维护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceHttpTest.java) · [角色查询边界](../backend/src/test/java/com/municipal/rbaccore/r14/R14RoleMaintenanceBoundaryTest.java) · [部门角色界面](../frontend/render-tests/r14-department-roles.spec.mjs) · [真实浏览器部门角色配置](../frontend/e2e/r14-structured.spec.mjs) · [前端单元](../frontend/tests/r14-role-workspace.test.mjs)
 
-**函数式验证**　[自定义角色](../functional/backend/src/test/java/com/municipal/rbaccore/r14/R14FunctionalCustomRoleTest.java) · [角色目录](../functional/backend/src/test/java/com/municipal/rbaccore/r14/R14FunctionalRoleCatalogTest.java)
+**函数式验证**　[自定义角色](../functional/backend/src/test/java/com/municipal/rbaccore/r14/R14FunctionalCustomRoleTest.java) · [角色目录](../functional/backend/src/test/java/com/municipal/rbaccore/r14/R14FunctionalRoleCatalogTest.java) · [部门可用配置](../functional/backend/src/test/java/com/municipal/rbaccore/r14/R14FunctionalDepartmentAvailabilityTest.java)
 
 ### R32 按菜单授予查看权限
 
@@ -364,7 +364,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 **操作**　有权的公司根节点五级管理员分别对员工的角色、角色的权限设置规则。每次只启用一种规则。两类关系都用三个成员分别测试基数和互斥，再设置“有 A 必须有 B”的共现规则。
 
-**验收**　直接配置和父链合并去重，停用项也计入。最少和最多均设为 2 时，选 0 或 2 项均可，选 1 或 3 项被拒。互斥最多选 1 项。共现允许空集、仅 B、A 和 B 同时存在，拒绝仅 A 或单独撤回 B。
+**验收**　直接配置和父链合并去重，停用项也计入。基数规则的最小值和最大值均设为 2 时，选 0 或 2 项均可，选 1 或 3 项被拒。互斥最多选 1 项。共现允许空集、仅 B、A 和 B 同时存在，拒绝仅 A 或单独撤回 B。
 
 **边界**　无读取资格时隐藏入口，增删改分别鉴权。已有关系与新规则冲突、授权违反规则或并发写入产生冲突时，冲突请求返回 409，原规则与关系不变。
 
@@ -394,13 +394,13 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 [测试用例](backend-test-cases.md) · [人员角色 HTTP](../backend/src/test/java/com/municipal/rbaccore/r08/R08PersonnelRoleMaintenanceHttpTest.java) · [部门名单角色操作](../frontend/render-tests/r08-permission-actions.spec.mjs) · [真实浏览器授撤](../frontend/e2e/r08-structured.spec.mjs)
 
-**函数式验证**　[部门角色](../functional/backend/src/test/java/com/municipal/rbaccore/r08/R08FunctionalDepartmentAvailabilityTest.java)
+**函数式验证**　[员工角色授撤](../functional/backend/src/test/java/com/municipal/rbaccore/r08/R08FunctionalPersonnelRolesTest.java)
 
 ### R16 保留至少一名具备全部维护能力的管理员
 
 **操作**　准备两名具备完整维护能力的管理员，同时撤销两人各自的关键权限。另让一个等待写锁的管理者在等待期间失权。
 
-**验收**　每次提交后至少有一名已启用、直属公司根节点的有效五级员工，同时具备 RBAC 登录资格及全部 17 项维护能力。
+**验收**　每次提交后至少有一名已启用、直属公司根节点的有效五级员工，同时具备 RBAC 登录资格及全部 17 项维护能力。逐项核对接口规范中标为 `x-maintenance-member: true` 的操作。
 
 **边界**　拒绝使最后一人失去资格的修改。多人分别拥有部分能力不能满足要求。等待者拿到锁后重新鉴权，失权则拒绝写入。
 

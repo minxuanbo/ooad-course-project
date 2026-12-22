@@ -10,7 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 
-/** 验证函数式工程的成员顺序不影响验签但撤掉一个授权会触发完整性拒绝。 */
+/** 核对成员关系变更后的签名校验。 */
 class R44FunctionalMembershipIntegrityTest {
   /** 成员顺序不影响验签但撤掉一个授权会触发完整性拒绝。 */
   @Test

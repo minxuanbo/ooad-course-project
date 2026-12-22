@@ -9,7 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的同级保护同时限制可授查询和实际授予。 */
+/** 核对同级人员的授权保护。 */
 class R11FunctionalPeerProtectionTest extends FunctionalOrganizationFixture {
   /** 同级保护同时限制可授查询和实际授予。 */
   @Test

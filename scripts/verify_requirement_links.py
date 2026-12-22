@@ -91,7 +91,10 @@ def verify():
             primary.add((number, (DOCS / link).resolve()))
         # 课程建档走接入脚本，跨应用草稿由前端维护。
         if number not in {"26", "31"} and not any(
-                link.startswith("../functional/backend/src/test/java/") for link in direct):
+                link.startswith("../functional/backend/src/test/java/")
+                and Path(link).parent.name == key.lower()
+                and re.fullmatch(rf"{key}[A-Za-z0-9_]*Test\.java", Path(link).name)
+                for link in direct):
             errors.append(f"{key} 缺少函数式工程的同编号测试")
         notes = coverage.get(number, "").split("\n## ", 1)[0]
         if f"TC-{key}" not in notes:

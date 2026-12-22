@@ -9,7 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
-/** 验证函数式工程的未知账号和两类登录标识的错误密码均不签发令牌。 */
+/** 核对登录失败的返回码与令牌字段。 */
 class R02FunctionalRejectedCredentialsTest extends FunctionalManagementFixture {
   /** 未知账号和两类登录标识的错误密码均不签发令牌。 */
   @Test

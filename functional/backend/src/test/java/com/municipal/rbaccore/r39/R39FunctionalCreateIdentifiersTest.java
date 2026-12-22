@@ -11,7 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 
-/** 验证函数式工程的空手机号与同人同号只查一次且拒绝已删除部门。 */
+/** 核对新增员工时的登录标识校验。 */
 class R39FunctionalCreateIdentifiersTest extends FunctionalOrganizationFixture {
   /** 空手机号与同人同号只查一次且拒绝已删除部门。 */
   @Test

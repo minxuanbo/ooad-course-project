@@ -6,7 +6,7 @@ import com.municipal.rbaccore.shared.FunctionalManagementFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的退出一个会话不影响同一员工的另一个会话。 */
+/** 核对同一账号的会话隔离。 */
 class R04FunctionalSingleLogoutTest extends FunctionalManagementFixture {
   /** 退出一个会话不影响同一员工的另一个会话。 */
   @Test

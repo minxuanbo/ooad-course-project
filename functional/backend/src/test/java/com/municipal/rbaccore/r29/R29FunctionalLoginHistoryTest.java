@@ -7,7 +7,7 @@ import com.municipal.rbaccore.shared.FunctionalManagementFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的按账号及事件筛选日志再按编号核对详情。 */
+/** 核对本人登录记录筛选与详情。 */
 class R29FunctionalLoginHistoryTest extends FunctionalManagementFixture {
   /** 按账号及事件筛选日志再按编号核对详情。 */
   @Test

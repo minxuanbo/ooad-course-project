@@ -7,7 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
-/** 验证函数式工程的仅登录员工可查自己的应用但不能读取全公司人员。 */
+/** 核对个人工作台与公司目录的准入差异。 */
 class R07FunctionalPersonalWorkbenchTest extends FunctionalManagementFixture {
   /** 仅登录员工可查自己的应用但不能读取全公司人员。 */
   @Test

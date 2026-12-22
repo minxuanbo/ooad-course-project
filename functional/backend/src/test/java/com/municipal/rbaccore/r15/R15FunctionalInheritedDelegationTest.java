@@ -12,7 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** 验证函数式工程的父角色停用后其额外权限不再阻止下级角色的撤回。 */
+/** 核对父角色状态对委派权限的影响。 */
 class R15FunctionalInheritedDelegationTest extends FunctionalOrganizationFixture {
   /** 父角色停用后其额外权限不再阻止下级角色的撤回。 */
   @Test

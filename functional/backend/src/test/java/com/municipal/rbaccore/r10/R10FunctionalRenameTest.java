@@ -7,7 +7,7 @@ import com.municipal.rbaccore.shared.FunctionalOrganizationFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的部门改名不能混入角色授权或只有半条关系。 */
+/** 核对部门改名请求的字段约束。 */
 class R10FunctionalRenameTest extends FunctionalOrganizationFixture {
   /** 部门改名不能混入角色授权或只有半条关系。 */
   @Test

@@ -10,7 +10,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的未指定目标部门时只使用历史归属且空范围不放行。 */
+/** 核对缺少部门信息时的授撤范围。 */
 class R15FunctionalMissingDepartmentTest {
   /** 未指定目标部门时只使用历史归属且空范围不放行。 */
   @Test

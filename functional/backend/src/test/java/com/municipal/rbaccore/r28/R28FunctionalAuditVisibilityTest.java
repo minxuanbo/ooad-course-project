@@ -11,7 +11,7 @@ import com.municipal.rbaccore.shared.FunctionalOrganizationFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的范围不足时拒绝日志列表和单条详情。 */
+/** 核对日志列表与详情的可见范围。 */
 class R28FunctionalAuditVisibilityTest extends FunctionalOrganizationFixture {
   /** 范围不足时拒绝日志列表和单条详情。 */
   @Test

@@ -148,9 +148,9 @@
 
 对照[锁后复核与即时生效](backend-design.md#72-根锁即时生效与完整维护者)。保留同一令牌，分别在变更提交后和回滚后重新请求，记录实际响应，避免重新登录掩盖旧令牌上的授权变化。
 
-- **前提与输入**　同一操作有零、一、两条有效路径。分别准备角色、权限、API、账号、应用停用，以及撤权回滚。
+- **前提与输入**　同一操作分别由零个、一个或两个角色授予。分别准备角色、权限、API、账号、应用停用，以及撤权回滚。
 - **操作**　按类别修改后立即用原令牌访问。
-- **预期**　仅当仍有有效路径且主体有效才允许。停用账号立刻拒绝；回滚后权限保持。
+- **预期**　只要账号有效、仍能登录且至少一个角色授予该操作，就可继续访问。停用账号后下一次请求被拒绝。撤权回滚后原授权仍有效。
 
 - 入口与参数顺序。使用未认证、仅有管理登录资格及具备人员读取 API 的会话提交非法人员分页。对应返回 401、403 和 400。已认证的实际 API 拒绝按该响应的请求标识只记录一次。 [管理授权 HTTP 测试](../backend/src/test/java/com/municipal/rbaccore/r05/R05ManagementAuthorizationHttpTest.java)
 
@@ -261,7 +261,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### R06 · 查询全公司人员和部门
 
-- **前提与输入**　两同级部门及各自下级、重名人员、启停人员、重复角色、包含通配符的文字；未知和已删除节点；有权及无权主体。
+- **前提与输入**　准备两个同级部门及各自的下级，包含重名人员、停用人员和持有相同角色的员工。分别用有权和无权的账号查询，另测含通配符的关键词、不存在和已删除的部门。
 - **操作**　读取完整目录，再查询其他分支和组合过滤。
 - **预期**　返回真实父子关系及符合全部条件的分页结果。人员条目返回已登记的完整电话号码，未登记为 null。没有读取权时返回 403。指定不存在的部门返回 404。只查直属员工时，缺少部门编号返回 400。
 - JPA 部门范围用例。用根、部门、项目和兄弟部门组成夹具。向上查询返回自身及有效祖先，向下查询返回自身及有效后代。不存在或已删除的起点返回空集。用隔离事务模拟有子项的墓碑，分别核对向上和向下的递归路径都止于墓碑。 [部门目录和 JPA 范围用例](../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java)
@@ -284,13 +284,13 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 </details>
 
-### R12 · 对管理列表筛选和分页
+### R12 · 筛选管理列表并分页查看
 
 同一矩阵分别适用 `GET /api/users`、`GET /api/roles`、`GET /api/users/{id}/assignable-roles`、`GET /api/api-resources` 和 `GET /api/systems/page`。
 
-- **前提与输入**　对各接口准备空集、1 条、20 条、21 条、多页。参数 `page` 省略、0、末页、超末页、int32 上限、-1、超 int32、小数、非数字。参数 `size` 省略、0、1、100、101、负数或格式错误。
+- **前提与输入**　分别准备 0、1、20、21 条和多页记录。页码 `page` 依次取默认值、0、末页、末页之后、2147483647、-1、2147483648、小数和非数字。每页条数 `size` 分别取默认值、0、1、100、101、负数和非数字。
 - **操作**　对各接口分别查询，比较相邻页、排序及 total。
-- **预期**　省略参数返回第 0 页、大小 20。合法输入按稳定顺序分页，超末页 `items` 为空且 `total` 保留。非法参数返回 400。候选先应用授予限制再计数。
+- **预期**　省略参数返回第 0 页、大小 20。合法输入按稳定顺序分页，超末页 `items` 为空且 `total` 保留。负数、超过 2147483647 的页码、超出 1 至 100 的每页条数和非整数输入均返回 400。可授角色总数只统计允许授予的角色。
 
 候选快照用例在实际计数返回后暂停取页。同一隔离库中另一个 HTTP 请求启用候选，提交后恢复原查询。原响应的总数、条目数与 ID 均来自启用前，同一令牌下一次请求可读到启用后的两个候选。 [候选分页与快照源码](../backend/src/test/java/com/municipal/rbaccore/r12/R12AssignableRolesPaginationHttpTest.java)
 
@@ -383,9 +383,16 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### R39 · 新增员工并可选分配角色
 
-- **前提与输入**　有权与缺新增 API 操作者；目标部门分别为管理子树内、祖先/兄弟越界、未知、已删除、空；工号/姓名首尾空白与 1、100、101 字符；工号或手机号与既有用户冲突；手机号空白；缺口令，纯 ASCII 与中文输入的 UTF-8 字节边界。
-- **操作**　经 `POST /api/users` 新增并回读数据库与列表，核对响应字段、口令哈希与角色集合。
-- **预期**　合法输入在锁后校验写资格、部门范围与标识唯一性后创建，返回 201，部门与可选字段落库，口令只存 BCrypt 哈希，创建响应与日志不含口令或手机号，新账号角色为空。具备分配权限的操作者可从新增流程直接打开角色选择、保存或跳过。后续分配使用独立写事务，被拒绝或跳过时保留已创建账号及已保存角色。一级操作者仍可直接新增，界面不显示初始分配入口。若角色集合在读取后被修改，保存返回 409 USER_ROLES_CHANGED，重读后可提交新选择。缺新增 API 403 PERMISSION_DENIED；越界 403 MANAGEMENT_SCOPE_DENIED；共同根范围未知部门 404；标识冲突 409 DATA_CONFLICT；非法输入 400。失败不产生部分记录。 [新增员工 HTTP](../backend/src/test/java/com/municipal/rbaccore/r39/R39PersonnelCreateHttpTest.java)
+使用有、无新增权限的账号分别提交 `POST /api/users`。每次只改变一项输入，检查响应、员工列表、角色关系和数据库记录。[新增员工 HTTP](../backend/src/test/java/com/municipal/rbaccore/r39/R39PersonnelCreateHttpTest.java)
+
+| 用例 | 输入与操作 | 预期结果 |
+| --- | --- | --- |
+| TC-R39-A | 在可管理的部门创建员工。姓名和工号分别用去除首尾空白后为 1 或 100 个字符的值，手机号留空或填写唯一号码。 | 返回 201。保存所属部门与可选字段，初始角色为空。密码只存 BCrypt 摘要，响应和日志不含密码或手机号。 |
+| TC-R39-B | 分别用英文和中文构造 72 和 73 字节的密码。另测缺少密码、未选部门、姓名或工号全为空白或长达 101 字符。 | 其他条件合法时 72 字节可创建。73 字节、必填项缺失或格式不合法返回 400，不创建员工。 |
+| TC-R39-C | 缺少新增权限、选择上级或其他分支、选择已删除的部门，再用根管理员选择不存在的部门。 | 缺权限返回 403 PERMISSION_DENIED，越界返回 403 MANAGEMENT_SCOPE_DENIED，根管理员查询未知部门返回 404。均不新增员工。 |
+| TC-R39-D | 新工号或手机号与他人的工号或手机号重复，分别尝试同字段、跨字段冲突。 | 返回 409 DATA_CONFLICT，原账号不变，也不留下部分记录。 |
+| TC-R39-E | 创建成功后选择角色、跳过分配或提交被拒的分配。另用有新增权限的一级账号进入新增页。 | 分配另行鉴权和提交。成功后可读回角色，跳过或被拒后保留已创建账号和原有角色。一级账号能新增员工，页面隐藏初始分配入口。 |
+| TC-R39-F | 打开分配页面后，由另一管理员先更改新员工的角色，再提交旧页面上的选择。 | 返回 409 USER_ROLES_CHANGED，保留先提交的角色。重新读取后可提交新选择。 |
 
 <details>
 <summary>TC-R39 对应源码与断言</summary>
@@ -615,6 +622,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 - [自定义角色](../functional/backend/src/test/java/com/municipal/rbaccore/r14/R14FunctionalCustomRoleTest.java)　取消固定级别后角色可自定义且更名保留编码。
 - [角色目录](../functional/backend/src/test/java/com/municipal/rbaccore/r14/R14FunctionalRoleCatalogTest.java)　函数式读取要求实际路由，应用目录缺项时禁止覆盖原授权。
+- [部门可用配置](../functional/backend/src/test/java/com/municipal/rbaccore/r14/R14FunctionalDepartmentAvailabilityTest.java)　缺少管理员资格或部门已删除时，不能把角色设为该部门可用。
 - 补充验证　[DDD 预置角色往返](../backend/src/test/java/com/municipal/rbaccore/r14/R14DddPresetJpaTest.java)
 
 </details>
@@ -645,15 +653,15 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
-- [菜单映射](../functional/backend/src/test/java/com/municipal/rbaccore/r32/R32FunctionalMenuRoutesTest.java)　旧回执只按原菜单重算并且不可篡改。
+- [菜单映射](../functional/backend/src/test/java/com/municipal/rbaccore/r32/R32FunctionalMenuRoutesTest.java)　现行人员菜单包含人员列表和部门树两项读取。旧版回执仍沿用原映射，不能追加查看权。
 
 </details>
 
 ### R31 · 跨应用保留选权草稿
 
-- **前提与输入**　两应用重复编码、已有一个及多个选项、清空、筛选无结果和加载失败。
+- **前提与输入**　准备两个应用，分别包含编码相同的权限。覆盖单选、多选、清空、筛选无结果和加载失败。
 - **操作**　切换应用和筛选，确认清空或保存，重新打开。
-- **预期**　摘要与当前应用匹配，跨应用提交完整集合；清空需确认。登录资格排序见 TC-R32，人员有效权限去重见 TC-R33。
+- **预期**　摘要只显示当前应用的已选权限。保存时提交全部应用的选择。清空操作需要确认。登录资格排序见 TC-R32，人员有效权限去重见 TC-R33。
 
 <details>
 <summary>TC-R31 对应源码与断言</summary>
@@ -679,7 +687,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
-- [权限去重](../functional/backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalPermissionUnionTest.java)　两项直接角色贡献同一权限时只返回一次并保留两个来源。
+- [权限去重](../functional/backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalPermissionUnionTest.java)　两名员工共享一个角色。其中一人再获得相同权限时，权限只显示一次并列出两个来源。撤回共享角色后，另一人的权限不变。
 
 </details>
 
@@ -721,8 +729,8 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | 编号 | 输入及操作 | 预期 |
 | --- | --- | --- |
 | TC-R42-A | 管理员创建并分页查看两角色互斥规则 | 返回 201 并回读相同编号、关系、类型和成员 |
-| TC-R42-B | 一名员工依次提交用户—角色约束的组外、低于下限、等于上下限、超上限、互斥双成员、共现缺项和补齐集合 | 组外和边界合法集合保存。违反规则返回 409，回读直接集合仍为失败前内容 |
-| TC-R42-C | 从角色直接或父链获得角色—权限规则成员，尝试超过基数、互斥双选及撤回共现依赖 | 每种规则允许合法集合，异常返回 409 并保持角色权限和父边。现存冲突阻止规则落库，修正后重试成功 |
+| TC-R42-B | 一名员工依次提交用户—角色约束的组外、低于下限、等于上下限、超上限、互斥双成员、共现缺项和补齐集合 | 组内没有选项、恰好达到下限或上限时可保存。低于下限但大于零、超过上限、同时选中互斥项或缺少必需项时返回 409，员工原有角色不变 |
+| TC-R42-C | 从角色直接或父链获得角色—权限规则成员，尝试超过基数、互斥双选及撤回共现依赖 | 超过上限、选中两项互斥权限或撤回必需权限时返回 409。角色权限和继承关系不变。已有授权违反新规则时，规则不能保存，修正后重试成功 |
 | TC-R42-D | 给已有角色增加停用父角色，使员工配置角色集触发互斥 | 拒绝新增父边，已授集合不变，排除通过停用再启用绕过 |
 | TC-R42-E | 并发保存规则与其冲突的员工授予 | 恰好一项提交，另一项 409，两张表回读相容 |
 | TC-R42-F | 匿名、范围外、重复成员、未知 ID 或类型、倒置边界、修改冲突、未知编号和移除规则 | 分别为 401、403、400、409 或 404；修改冲突保留原规则，移除不撤销授权且重试可保存 |
@@ -756,7 +764,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### R15 · 判断管理者可授予或撤回哪些角色
 
-- **前提与输入**　五个基础级别、手工定义和课程接入的自定义角色、完全权限子集或差一项、停用的权限节点、已登记停用外部应用的启用权限。目标分别为本部门、下级、外部及同级人员。
+- **前提与输入**　五个基础级别、手工定义和课程接入的自定义角色、管理者拥有角色需要的全部权限或缺少其中一项、停用的权限节点、已登记停用外部应用的启用权限。目标分别为本部门、下级、外部及同级人员。
 - **操作**　读取候选角色，分别提交可授和不可授的角色。再测试重复角色、未知 ID，以及保留或撤回锁定的角色。
 - **预期**　二至四级管理者只能授予本级及以下的内置角色。启用根五级可集中授撤自定义角色，课程接入角色也可由获委派的部门管理者分配。部门管理者授撤自定义角色时，目标任职节点的可用配置、操作者管理范围和权限子集必须同时成立。历史兼容范围继续受原所属部门的管理保护。停用外部应用的启用权限按计划授权纳入子集，授予成功后保留关系，应用启用前访问拒绝。不可撤项可保留。
 
@@ -808,13 +816,13 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
-- [部门角色](../functional/backend/src/test/java/com/municipal/rbaccore/r08/R08FunctionalDepartmentAvailabilityTest.java)　无管理员资格和已删除部门均不能挂载角色。
+- [员工角色授撤](../functional/backend/src/test/java/com/municipal/rbaccore/r08/R08FunctionalPersonnelRolesTest.java)　给下级员工授予候选角色，再由上级管理员撤回。每次提交后重新读取该员工的角色列表。
 
 </details>
 
 ### R16 · 保留至少一名具备全部维护能力的管理员
 
-- **前提与输入**　状态含唯一维护者、两名维护者、两人分别覆盖部分 K。尝试两笔互相撤权，并在等待锁时改变操作者或目标。
+- **前提与输入**　状态含唯一维护者、两名维护者、两人各自只具备 17 项维护能力中的一部分。尝试两笔互相撤权，并在等待锁时改变操作者或目标。
 - **操作**　对人员、角色、资源分别尝试更新。
 - **预期**　如果变更会使最后一名维护者失去资格，返回 409 LAST_ADMIN_REQUIRED 并回滚。等待期间失去权限的请求返回 403。
 
@@ -1117,7 +1125,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
-- [导入前检查](../functional/backend/src/test/java/com/municipal/rbaccore/r34/R34FunctionalImportReadBoundaryTest.java)　员工表为空但已有组织时，拒绝自动合并导入。
+- [导入前检查](../functional/backend/src/test/java/com/municipal/rbaccore/r34/R34FunctionalImportReadBoundaryTest.java)　已有员工或组织时拒绝导入。父子节点乱序时先保存父节点，缺少上级时停止导入。
 
 </details>
 
@@ -1312,11 +1320,17 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ## 执行方法
 
-[函数式后端](../functional/README.md)独立构建和回归。在隔离环境执行 `mvn -f functional/backend/pom.xml clean verify`。函数式工程复用适用的 HTTP 与契约测试，各节源码清单列出独立测试举例。R26 由接入脚本验证，R31 由 Vue 渲染测试验证。R45 在独立包只检查共用日志切面，WebFlux 和 R2DBC 接口由主工程 FullPower 验证。两工程分别检查覆盖率。
+[函数式后端](../functional/README.md)独立构建和回归。在隔离环境执行 `mvn -f functional/backend/pom.xml clean verify`。函数式工程复用适用的 HTTP 与契约测试，各节的源码清单列出同编号的独立测试。R26 由接入脚本验证，R31 由 Vue 渲染测试验证。R45 在独立包只检查共用日志切面，WebFlux 和 R2DBC 接口由主工程 FullPower 验证。两工程分别检查覆盖率。
 
 在仓库根运行 [python scripts/verify_requirement_links.py](../scripts/verify_requirement_links.py) 核对编号、文件、测试方法与链接。主工程 Java 用例按三种策略在独立数据库中执行。仅属于特定策略的用例须记录跳过原因。脚本和渲染不能代替真实 HTTP 验证。
 
-后端使用JDK21、真实MySQL8.4及固定CloneFactory0.0.2。按[回归专库配置](../backend/README.md#2-本地回归与隔离)为每策略准备6个可丢弃专库，运行`mvn -f backend/pom.xml clean package`，产品万人库与测试库隔离。独立JAR探针见[运行验收器](../backend/scripts/accept-runtime.py)，不以mock数据库、skipTests或旧JAR替代通过。
+后端使用 JDK 21、MySQL 8.4 和 CloneFactory 0.0.2。按[回归专库配置](../backend/README.md#2-本地回归与隔离)为每套实现准备 6 个可丢弃的专库。主工程在仓库根运行 `mvn -f backend/pom.xml clean package`。业务库与测试库保持隔离，使用本次构建的 JAR 执行[运行验收](../backend/scripts/accept-runtime.py)。
+
+| 需单独验证的场景 | 运行位置与操作 | 能核对的结果 |
+| --- | --- | --- |
+| R26 课程首次接入 | 在仓库根运行 `python -m unittest discover -s scripts/tests -p "test_r26*.py"` | 检查身份分配、回执与清理规则。两库联调需另行验证。 |
+| R31 跨应用选权 | 在 frontend 目录运行 `npm run test:render -- r31-permission-summary.spec.mjs` | 浏览器加载实际 Vue 页面，使用可控响应检查勾选、切换、清空和保存。 |
+| R45 响应式本人查询 | 主工程选择 FullPower，准备隔离库和 Redis，运行 `mvn -f backend/pom.xml -Dtest=R45ReactiveIdentityHttpTest test` | 核对响应式接口的身份结果、撤权、超时与取消。检查跳过数为 0。 |
 
 跨策略 JaCoCo 按[覆盖率复现](../backend/README.md#7-jacoco-跨策略复现)分别clean完整测试后保存摘要与exec，核对全部生产字节码一致再合并，并将合并数据交给原pom六项零遗漏检查。单元端口故障测试与真实MySQL契约分开说明，不把合并覆盖率替代线上验收。
 
@@ -1325,10 +1339,12 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 <details>
 <summary>共用夹具与辅助脚本</summary>
 
-这些文件负责构造数据或驱动请求，不单独计作某条需求通过。各场景断言见下列编号对应的测试。
+这些文件负责构造数据、驱动请求或复用断言。执行结果按调用它们的编号测试统计。
 
 | 入口 | 用途 |
 | --- | --- |
+| [导入契约](../backend/src/test/java/com/municipal/rbaccore/shared/ImportReadContractFixture.java) | R34 由结构化与函数式测试各自创建服务，共用非空库检查和父子节点保存顺序断言 |
+| [函数式人员](../functional/backend/src/test/java/com/municipal/rbaccore/shared/FunctionalPersonnelFixture.java) | 为 R08、R13 的实际 HTTP 请求加载同一套组织与人员数据 |
 | [管理入口](../backend/src/test/java/com/municipal/rbaccore/shared/ManagementHttpFixture.java) · [组织](../backend/src/test/java/com/municipal/rbaccore/shared/OrganizationManagementHttpFixture.java) · [人员](../backend/src/test/java/com/municipal/rbaccore/shared/PersonnelManagementHttpFixture.java) | 在隔离 MySQL 准备账号、管理范围、部门及真实会话 |
 | [角色](../backend/src/test/java/com/municipal/rbaccore/shared/RoleManagementHttpFixture.java) · [资源](../backend/src/test/java/com/municipal/rbaccore/shared/ResourceContractFixture.java) · [接入](../backend/src/test/java/com/municipal/rbaccore/shared/OnboardingContractFixture.java) | 准备角色、权限和 API 映射，回读关系表 |
 | [外部身份](../backend/src/test/java/com/municipal/rbaccore/shared/ExternalIdentityContractFixture.java) · [MongoDB](../backend/src/test/java/com/municipal/rbaccore/shared/MongoAuditFixture.java) · [Redis](../backend/src/test/java/com/municipal/rbaccore/shared/RedisCacheTestFixture.java) | 构造应用受众、读取审计和验证缓存依赖 |

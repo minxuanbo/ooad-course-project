@@ -6,7 +6,7 @@ import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的只授详情不显示菜单且失去人员读取映射后入口消失。 */
+/** 核对菜单可见性与实际读取权限的关系。 */
 class R30FunctionalNavigationTest {
   /** 只授详情不显示菜单且失去人员读取映射后入口消失。 */
   @Test

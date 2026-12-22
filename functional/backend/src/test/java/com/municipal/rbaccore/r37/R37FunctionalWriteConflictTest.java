@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 
-/** 验证函数式工程的正常保存返回原值且并发及唯一约束失败翻译为冲突。 */
+/** 核对持久化异常与业务冲突的对应关系。 */
 class R37FunctionalWriteConflictTest {
   /** 正常保存返回原值且并发及唯一约束失败翻译为冲突。 */
   @Test

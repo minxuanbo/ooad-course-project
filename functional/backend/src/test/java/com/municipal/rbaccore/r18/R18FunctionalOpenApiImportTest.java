@@ -9,7 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的同一路径可登记不同方法但操作编号必须唯一。 */
+/** 核对导入接口的方法与操作编号。 */
 class R18FunctionalOpenApiImportTest {
   /** 同一路径可登记不同方法但操作编号必须唯一。 */
   @Test

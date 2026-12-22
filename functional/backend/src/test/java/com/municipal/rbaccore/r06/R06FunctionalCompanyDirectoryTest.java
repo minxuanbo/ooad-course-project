@@ -7,7 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
-/** 验证函数式工程的人员目录按全公司分页且指定不存在的部门不返回全量。 */
+/** 核对全公司目录的分页与部门筛选。 */
 class R06FunctionalCompanyDirectoryTest extends FunctionalManagementFixture {
   /** 人员目录按全公司分页且指定不存在的部门不返回全量。 */
   @Test

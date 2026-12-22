@@ -8,7 +8,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的同路径的其他应用接口不能替代本应用映射。 */
+/** 核对接口与权限所属应用的一致性。 */
 class R19FunctionalApiOwnershipTest extends PermissionProjectionBoundaryFixture {
   /** 同路径的其他应用接口不能替代本应用映射。 */
   @Test

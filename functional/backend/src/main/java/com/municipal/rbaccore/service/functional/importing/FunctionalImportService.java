@@ -30,7 +30,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 的离线导入事务，组织、账号及来源记录整体提交或整体回滚。 */
+/** 函数式工程的离线导入事务，组织、账号及来源记录整体提交或整体回滚。 */
 @RequiredArgsConstructor
 public class FunctionalImportService implements ImportUseCase {
   private final SourceCellsJson sourceJson;

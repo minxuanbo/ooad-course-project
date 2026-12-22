@@ -9,7 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 
-/** 验证函数式工程的只授课程登录资格不派生教师或学生角色。 */
+/** 核对课程登录资格与业务身份的边界。 */
 class R25FunctionalCourseAdmissionTest extends FunctionalExternalFixture {
   /** 只授课程登录资格不派生教师或学生角色。 */
   @Test

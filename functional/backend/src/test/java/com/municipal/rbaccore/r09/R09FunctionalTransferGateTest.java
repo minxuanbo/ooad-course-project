@@ -7,7 +7,7 @@ import com.municipal.rbaccore.shared.FunctionalOrganizationFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的缺少请求路由时拒绝人员调动预检。 */
+/** 核对人员调动前的授权检查。 */
 class R09FunctionalTransferGateTest extends FunctionalOrganizationFixture {
   /** 缺少请求路由时拒绝人员调动预检。 */
   @Test

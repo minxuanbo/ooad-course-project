@@ -7,7 +7,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的确认密码不匹配时保留原密码和当前会话。 */
+/** 核对本人修改密码时的二次确认。 */
 class R46FunctionalPasswordConfirmationTest extends FunctionalManagementFixture {
   /** 确认密码不匹配时保留原密码和当前会话。 */
   @Test

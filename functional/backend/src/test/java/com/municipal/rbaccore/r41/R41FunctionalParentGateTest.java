@@ -12,8 +12,10 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的缺少路由时继承读取和全局写入均在变更前拒绝。 */
+/** 核对角色继承的读写准入。 */
 class R41FunctionalParentGateTest extends FunctionalOrganizationFixture {
+  private static final String PARENTS = "/api/roles/{id}/parents";
+
   /** 缺少路由时继承读取和全局写入均在变更前拒绝。 */
   @Test
   @DisplayName("TC-R41 缺少路由时继承读取和全局写入均在变更前拒绝")
@@ -25,7 +27,7 @@ class R41FunctionalParentGateTest extends FunctionalOrganizationFixture {
     when(requests.operation()).thenReturn(null);
     assertCode("SESSION_INVALID", () -> service.checkTarget(HEADER, false));
     assertCode("SESSION_INVALID", () -> access.require(HEADER));
-    when(requests.operation()).thenReturn(new RequestContext.Operation("PUT", "/api/roles/{id}/parents"));
+    when(requests.operation()).thenReturn(new RequestContext.Operation("PUT", PARENTS));
     assertEquals("完成", access.write(HEADER, () -> "完成"));
     base.setEnabled(false);
     assertTrue(FunctionalRoleGraph.excludedCandidates(List.of(base), role -> false).isEmpty());

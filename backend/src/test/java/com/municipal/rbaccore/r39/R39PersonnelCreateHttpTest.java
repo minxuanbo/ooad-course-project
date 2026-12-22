@@ -179,12 +179,56 @@ class R39PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
             "SELECT phone FROM users WHERE id=?", String.class, created.get("id").asLong()));
   }
 
+  /** 姓名和工号按去除首尾空白后的长度判断，超过上限时不写入。 */
+  @Test
+  @DisplayName("TC-R39 工号和姓名去除空白后允许 1 至 100 个字符")
+  void R39_trimmedNameAndUsernameLimits() throws Exception {
+    String admin = token(ROOT);
+    for (int length : List.of(1, 100)) {
+      String username = "u".repeat(length);
+      Map<String, Object> payload = createPayload(" " + username + " ", childId);
+      payload.put("name", " " + "人".repeat(length) + " ");
+      JsonNode created = success(request("POST", USERS, admin, payload), 201);
+      assertEquals(username, created.required("username").asText());
+      assertEquals("人".repeat(length), created.required("name").asText());
+    }
+
+    long before = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
+    for (String field : List.of("username", "name")) {
+      for (String value : List.of("   ", "x".repeat(101))) {
+        Map<String, Object> payload = createPayload("r39-invalid-length", childId);
+        payload.put(field, value);
+        assertError(request("POST", USERS, admin, payload), 400, "INVALID_ARGUMENT");
+      }
+    }
+    assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class));
+  }
+
+  /** 同时验证英文与中文密码在 BCrypt 字节上限两侧的行为。 */
+  @Test
+  @DisplayName("TC-R39 初始密码允许 72 个 UTF-8 字节，拒绝 73 字节")
+  void R39_initialPasswordByteLimits() throws Exception {
+    String admin = token(ROOT);
+    for (String password : List.of("a".repeat(72), "密".repeat(24))) {
+      String username = "r39-bytes-" + password.length();
+      Map<String, Object> payload = createPayload(username, childId);
+      payload.put("password", password + "x");
+      assertError(request("POST", USERS, admin, payload), 400, "INVALID_ARGUMENT");
+      payload.put("password", password);
+      JsonNode created = success(request("POST", USERS, admin, payload), 201);
+      assertEquals(username, created.required("username").asText());
+    }
+  }
+
   /** 输入格式错误在写入前返回400。 */
   @Test
   @DisplayName("TC-R39 非法输入拒绝且无写入")
   void R39_RejectsInvalidInput() throws Exception {
     String admin = token(ROOT);
     long before = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
+    Map<String, Object> missingDepartment = createPayload("r39-missing-department", childId);
+    missingDepartment.remove("departmentId");
+    assertError(request("POST", USERS, admin, missingDepartment), 400, "INVALID_ARGUMENT");
     Map<String, Object> missingPassword = createPayload("r39-missing-password", childId);
     missingPassword.remove("password");
     assertError(request("POST", USERS, admin, missingPassword), 400, "INVALID_ARGUMENT");

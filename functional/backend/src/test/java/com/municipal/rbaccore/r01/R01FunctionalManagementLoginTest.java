@@ -8,7 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
-/** 验证函数式工程的同一员工用工号和手机号分别登录后身份一致且会话独立。 */
+/** 核对管理端工号与手机号的身份匹配。 */
 class R01FunctionalManagementLoginTest extends FunctionalManagementFixture {
   /** 同一员工用工号和手机号分别登录后身份一致且会话独立。 */
   @Test

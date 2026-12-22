@@ -11,29 +11,40 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-/** 验证函数式工程的精确匹配接入路径且跨域策略不误放相似地址。 */
+/** 核对外部身份接口的跨域处理。 */
 class R21FunctionalCorsRoutingTest {
+  private static final String IDENTITY = "/auth/me";
+  private static final String OTHER_PATH = "/auth/me/extra";
+  private static final String CONTEXT = "/rbac";
+
   /** 精确匹配接入路径且跨域策略不误放相似地址。 */
   @Test
   @DisplayName("TC-R21 精确匹配接入路径且跨域策略不误放相似地址")
   void R21_corsRouting() throws Exception {
     ApplicationProfileJpaRepository profiles = mock(ApplicationProfileJpaRepository.class);
     String allowed = "https://client.example";
-    for (boolean split : new boolean[] {true, false}) {
-      IdentityWebConfiguration config = new IdentityWebConfiguration(
-          profiles, new String[] {"", allowed}, "fullpower", split);
-      for (String path : new String[] {"/auth/me", "/auth/me/extra"}) {
-        for (String method : new String[] {"GET", "POST"}) {
-          MockHttpServletRequest request = new MockHttpServletRequest(method, "/rbac" + path);
-          request.setContextPath("/rbac");
-          request.addHeader("Origin", allowed);
-          MockHttpServletResponse response = new MockHttpServletResponse();
-          config.identityCors().getFilter().doFilter(request, response, new MockFilterChain());
-          boolean delegated = split && method.equals("GET") && path.equals("/auth/me");
-          assertEquals(delegated ? null : allowed, response.getHeader("Access-Control-Allow-Origin"));
-        }
+    checkRoutes(profiles, allowed, "functional", true, false);
+    checkRoutes(profiles, allowed, "fullpower", false, false);
+    checkRoutes(profiles, allowed, "fullpower", true, true);
+    verifyNoInteractions(profiles);
+  }
+
+  /** 只有满血模型启用响应式读取时，才将本人查询交给另一条过滤链。 */
+  private void checkRoutes(
+      ApplicationProfileJpaRepository profiles, String allowed, String strategy,
+      boolean reactiveEnabled, boolean delegatedRead) throws Exception {
+    IdentityWebConfiguration config = new IdentityWebConfiguration(
+        profiles, new String[] {"", allowed}, strategy, reactiveEnabled);
+    for (String path : new String[] {IDENTITY, OTHER_PATH}) {
+      for (String method : new String[] {"GET", "POST"}) {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, CONTEXT + path);
+        request.setContextPath(CONTEXT);
+        request.addHeader("Origin", allowed);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        config.identityCors().getFilter().doFilter(request, response, new MockFilterChain());
+        boolean delegated = delegatedRead && method.equals("GET") && path.equals(IDENTITY);
+        assertEquals(delegated ? null : allowed, response.getHeader("Access-Control-Allow-Origin"));
       }
     }
-    verifyNoInteractions(profiles);
   }
 }

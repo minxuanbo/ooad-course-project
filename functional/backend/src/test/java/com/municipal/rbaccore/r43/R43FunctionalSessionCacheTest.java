@@ -31,6 +31,9 @@ import org.springframework.test.context.DynamicPropertySource;
 @ActiveProfiles("core-user-test")
 @Import({PersonnelManagementHttpFixture.LockFixtures.class, RedisCacheTestFixture.Loopback.class})
 class R43FunctionalSessionCacheTest extends PersonnelManagementHttpFixture {
+  private static final String LOGOUT = "/api/auth/logout";
+  private static final String PERMISSIONS_PATH = "/api/me/permissions";
+
   @Autowired
   private MeterRegistry meters;
 
@@ -56,16 +59,15 @@ class R43FunctionalSessionCacheTest extends PersonnelManagementHttpFixture {
   void R43_revokedSessionCannotReuseCache() throws Exception {
     String first = token(DEPT);
     String second = token(DEPT);
-    String path = "/api/me/permissions";
-    JsonNode expected = success(request("GET", path, first, null), 200);
+    JsonNode expected = success(request("GET", PERMISSIONS_PATH, first, null), 200);
     double before = hits();
-    assertEquals(expected, success(request("GET", path, second, null), 200));
+    assertEquals(expected, success(request("GET", PERMISSIONS_PATH, second, null), 200));
     assertEquals(before + 1, hits());
-    assertEquals(200, request("POST", "/api/auth/logout", first, null).getStatusCode().value());
+    assertEquals(200, request("POST", LOGOUT, first, null).getStatusCode().value());
     double afterLogout = hits();
-    assertEquals(401, request("GET", path, first, null).getStatusCode().value());
+    assertEquals(401, request("GET", PERMISSIONS_PATH, first, null).getStatusCode().value());
     assertEquals(afterLogout, hits());
-    assertEquals(expected, success(request("GET", path, second, null), 200));
+    assertEquals(expected, success(request("GET", PERMISSIONS_PATH, second, null), 200));
   }
 
   /** 读取实际缓存命中计数，区分数据库重算和命中。 */

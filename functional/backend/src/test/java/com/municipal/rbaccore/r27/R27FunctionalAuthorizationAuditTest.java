@@ -7,7 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
-/** 验证函数式工程的每次成功读取人员都有独立请求号和唯一允许日志。 */
+/** 核对人员查询与鉴权日志的对应关系。 */
 class R27FunctionalAuthorizationAuditTest extends FunctionalManagementFixture {
   /** 每次成功读取人员都有独立请求号和唯一允许日志。 */
   @Test

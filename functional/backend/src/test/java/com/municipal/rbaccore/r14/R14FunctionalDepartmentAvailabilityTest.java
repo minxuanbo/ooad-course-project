@@ -1,6 +1,5 @@
-package com.municipal.rbaccore.r08;
+package com.municipal.rbaccore.r14;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.municipal.rbaccore.service.functional.department.FunctionalDepartmentRoleService;
@@ -9,12 +8,12 @@ import com.municipal.rbaccore.shared.FunctionalOrganizationFixture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的无管理员资格和已删除部门均不能挂载角色。 */
-class R08FunctionalDepartmentAvailabilityTest extends FunctionalOrganizationFixture {
+/** 核对部门可用角色配置的管理级别和部门状态。 */
+class R14FunctionalDepartmentAvailabilityTest extends FunctionalOrganizationFixture {
   /** 无管理员资格和已删除部门均不能挂载角色。 */
   @Test
-  @DisplayName("TC-R08 无管理员资格和已删除部门均不能挂载角色")
-  void R08_departmentAvailability() {
+  @DisplayName("TC-R14 无管理员资格和已删除部门均不能挂载角色")
+  void R14_departmentAvailability() {
     FunctionalGlobalManagementAccess access =
         new FunctionalGlobalManagementAccess(auth, requests, permissions, scope, writes);
     FunctionalDepartmentRoleService service =

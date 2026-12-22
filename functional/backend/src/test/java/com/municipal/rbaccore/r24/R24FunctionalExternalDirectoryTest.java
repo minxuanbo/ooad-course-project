@@ -8,7 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 
-/** 验证函数式工程的撤销外部查人权限后同一令牌不可再读目标。 */
+/** 核对外部组织目录的撤权行为。 */
 class R24FunctionalExternalDirectoryTest extends FunctionalExternalFixture {
   /** 撤销外部查人权限后同一令牌不可再读目标。 */
   @Test

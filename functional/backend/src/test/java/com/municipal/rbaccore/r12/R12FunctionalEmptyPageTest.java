@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 
-/** 验证函数式工程的空搜索词的越末页保留总数且不执行内容查询。 */
+/** 核对空结果页的计数与查询次数。 */
 class R12FunctionalEmptyPageTest {
   /** 空搜索词的越末页保留总数且不执行内容查询。 */
   @Test

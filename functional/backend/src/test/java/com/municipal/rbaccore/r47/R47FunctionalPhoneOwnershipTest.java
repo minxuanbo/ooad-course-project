@@ -7,7 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证函数式工程的本人沿用手机号可保存但命中其他账号时拒绝。 */
+/** 核对编辑资料时的手机号归属。 */
 class R47FunctionalPhoneOwnershipTest {
   /** 本人沿用手机号可保存但命中其他账号时拒绝。 */
   @Test
