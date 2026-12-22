@@ -25,4 +25,4 @@
 | 身份与权限 | [RoleAccess](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleAccess.java)按直接角色分别计算可贡献的父链，权限取并集且保留来源 | 校验 JWT、账号和应用准入，按授权版本读取同快照投影，缓存不可用回退 MySQL |
 | 修改密码 | [PasswordChange](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PasswordChange.java)只消费旧密码匹配及新旧相同两个布尔值 | BCrypt 校验与编码、保存和提交后撤销本进程会话 |
 
-核心可以使用调用内的队列与集合，返回值与外部状态隔离。核心包依赖由 [R36 架构测试](../backend/src/test/java/com/municipal/rbaccore/r36/R36FunctionalBoundaryTest.java)约束。HTTP 验收与主工程共用相同输入和结果断言，独立装配再由[路由测试](../backend/src/test/java/com/municipal/rbaccore/r36/R36FunctionalRoutesTest.java)与 OpenAPI 对照。
+核心可以使用调用内的队列与集合，返回值与外部状态隔离。核心包依赖由 [R44 架构测试](../backend/src/test/java/com/municipal/rbaccore/r44/R44FunctionalBoundaryTest.java)约束。HTTP 验收与主工程共用相同输入和结果断言，独立装配再由[路由测试](../backend/src/test/java/com/municipal/rbaccore/r44/R44FunctionalRoutesTest.java)与 OpenAPI 对照。

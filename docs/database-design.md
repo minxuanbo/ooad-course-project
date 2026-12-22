@@ -54,7 +54,7 @@ Structured、DDD、FullPower 共用同一逻辑表结构、首次初始化来源
 | `DepartmentJpaRepository.subtreeIds` | Structured 的管理范围、目录过滤和首次授权检查按 `parent_id` 遍历有效后代，只返回 ID。`uk_department_sibling_name(parent_id,active_name)` 的首列支持查找直属下级。组织写入维持无环，递归成员沿有效父子关系展开，墓碑及其分支退出遍历。Hibernate HQL 的递归 CTE 仍依赖数据库提供递归能力。 |
 | `UserJpaRepository.countBinaryLoginColumns` | 导入和首次授权读取当前库 `information_schema.columns`，核对 `users.username` 和 `users.phone_lookup` 的实际排序规则均为 `utf8mb4_0900_bin`。JPA `validate` 检查映射结构，字段排序规则需查询数据库元数据。两列的比较语义影响数据库唯一索引、工号和手机号查找及导入判重。 |
 
-两条部门递归查询各在一条 SQL 内读完路径，直接复用调用方事务的可见性。管理写入仍在共同根锁后重新判断有效授权及范围。部门范围和字段排序规则用例在真实隔离 MySQL 上运行。 [部门范围用例](../backend/src/test/java/com/municipal/rbaccore/r06/R06OrganizationDirectoryHttpTest.java) · [导入排序规则用例](../backend/src/test/java/com/municipal/rbaccore/r34/R34ImportJpaContractTest.java)
+两条部门递归查询各在一条 SQL 内读完路径，直接复用调用方事务的可见性。管理写入仍在共同根锁后重新判断有效授权及范围。部门范围和字段排序规则用例在真实隔离 MySQL 上运行。 [部门范围用例](../backend/src/test/java/com/municipal/rbaccore/r10/R10OrganizationDirectoryHttpTest.java) · [导入排序规则用例](../backend/src/test/java/com/municipal/rbaccore/r41/R41ImportJpaContractTest.java)
 
 ## 5. 设计取舍与扩展限制
 
@@ -174,7 +174,7 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 
 <a id="physical-model-6-api_resources：api资源"></a>
 
-[R44 存储与签名边界](backend-test-cases.md)说明 roles.permissions_signature、两类直接授权关系及受保护导入来源。
+[R43 存储与签名边界](backend-test-cases.md)说明 roles.permissions_signature、两类直接授权关系及受保护导入来源。
 
 ### 6. api_resources：API资源
 

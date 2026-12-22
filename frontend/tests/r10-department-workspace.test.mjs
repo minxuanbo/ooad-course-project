@@ -2,30 +2,54 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { workspace, departments } from './department-workspace.fixture.mjs'
 
-test('TC-R10 维护仅用服务端可执行标记，删除选中空部门后回到父部门', async () => {
+test('TC-R10 部门树选择后只显示直属下级，搜索保留祖先且不改变当前部门', async () => {
   const calls = []
-  let data = structuredClone(departments)
-  const page = workspace(async (path, method = 'GET', body) => {
-    calls.push({ path, method, body })
-    if (method === 'DELETE') {
-      data = data.filter((node) => node.id !== 13)
-      return null
-    }
-    return structuredClone(data)
+  const page = workspace(async (path) => {
+    calls.push(path)
+    return structuredClone(departments)
   })
   await page.run('load()')
-  page.run('rename(nodes.value[0]); openDelete(nodes.value[0]); create(nodes.value[2])')
-  assert.equal(page.run('editing.value'), null)
-  assert.equal(page.run('deleting.value'), null)
-  page.run('selectDepartment(nodes.value.find(node => node.id === 13)); openDelete(selected.value)')
-  await page.run('remove(deleting.value)')
   assert.equal(page.run('selected.value.id'), 10)
-  assert.deepEqual(
-    calls.map((call) => [call.path, call.method]),
-    [
-      ['/departments', 'GET'],
-      ['/departments/13', 'DELETE'],
-      ['/departments', 'GET'],
-    ],
-  )
+  assert.deepEqual([...page.run('directChildren.value.map(node => node.id)')], [11, 13])
+  page.run('selectDepartment(nodes.value.find(node => node.id === 11))')
+  assert.deepEqual([...page.run('directChildren.value.map(node => node.id)')], [12])
+  page.run("q.value = '滨江'")
+  assert.deepEqual([...page.run('treeRows.value.map(node => node.id)')], [10, 11, 12])
+  assert.equal(page.run('selected.value.id'), 11)
+  assert.deepEqual([...page.run('breadcrumbs.value.map(node => node.id)')], [10, 11])
+  assert.deepEqual(calls, ['/departments'], '切换节点和搜索不附带后端请求')
+})
+
+test('TC-R10 折叠隐藏整棵后代，搜索暂时展开路径，清空后保留折叠选择', async () => {
+  const page = workspace(async () => structuredClone(departments))
+  await page.run('load()')
+  page.run('toggleDepartment(10)')
+  assert.deepEqual([...page.run('treeRows.value.map(node => node.id)')], [10])
+  page.run("q.value = '滨江'")
+  assert.deepEqual([...page.run('treeRows.value.map(node => node.id)')], [10, 11, 12])
+  page.run("q.value = ''")
+  assert.deepEqual([...page.run('treeRows.value.map(node => node.id)')], [10])
+  page.run('selectDepartment(nodes.value.find(node => node.id === 12))')
+  assert.ok(page.run('treeRows.value.some(node => node.id === 12)'))
+  assert.equal(page.run('directChildren.value.length'), 0)
+})
+
+test('TC-R10 旧范围、较旧请求和卸载后的响应不回填部门详情', async () => {
+  for (const action of ['scope', 'request', 'unmount']) {
+    const finish = []
+    const page = workspace(() => new Promise((resolve) => finish.push(resolve)))
+    const pending = page.run('load()')
+    let later
+    if (action === 'scope') page.session.me.user.departmentId = 99
+    if (action === 'request') later = page.run('load()')
+    if (action === 'unmount') page.unmount()
+    finish[0](structuredClone(departments))
+    await pending
+    assert.equal(page.run('nodes.value.length'), 0, action)
+    if (later) {
+      finish[1]([])
+      await later
+    }
+    assert.equal(page.run('selected.value'), null, action)
+  }
 })

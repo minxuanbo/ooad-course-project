@@ -5,8 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.OnboardingContractFixture;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -15,7 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.context.ActiveProfiles;
 
-/** 验证权限树、操作标识及映射的配置边界。 */
+/** 验证应用API的导入、配置预览和目录保留。 */
 @SpringBootTest(
     classes = RuntimeConfiguration.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -28,114 +26,131 @@ import org.springframework.test.context.ActiveProfiles;
 class R19OnboardingContractTest extends OnboardingContractFixture {
   private static final String CONFIGURATION = WIZARD + "/complete";
 
-  /** 配置保存仍校验本系统映射，写入成功后保留权限主键。 */
+  /** 方法和路径固定引用旧接口，替代接口由显式登记和重新映射生效。 */
   @Test
-  @DisplayName("TC-R19 独立保存可更新本应用权限，非法父级或映射不留部分变更")
-  void R19_ConfigurationSaveRetainsPermissionIdentity() {
+  @DisplayName("TC-R19 手工保存接口，以新增和停用调整路由并保留旧编号")
+  void R19_SaveManualRouteAndKeepPreviousIdentity() {
     String admin = token();
-    Map<String, Object> valid = mutable(plan(admin));
-    valid.put("roleGrants", List.of());
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", valid, "activate", false), 200);
-    long permissionId = jdbc.queryForObject(
-        "SELECT id FROM permissions WHERE system_id=2 AND code='DOC_READ'", Long.class);
+    Map<String, Object> desired = mutable(plan(admin));
+    desired.put("operations", List.of());
+    desired.put("roleGrants", List.of());
+    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 200);
+    long originalId = jdbc.queryForObject(
+        "SELECT id FROM api_resources WHERE system_id=2 AND http_method='GET' AND path_template='/documents'",
+        Long.class);
+    assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM api_operations", Integer.class));
 
-    Map<String, Object> desired = mutable(mapper.convertValue(
+    desired = mutable(mapper.convertValue(
         call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan"), Map.class));
-    Map<String, Object> permissions = rows(desired, "permissions").stream()
+    rows(desired, "apis").getFirst().put("enabled", false);
+    rows(desired, "apis").add(Map.of("method", "PATCH", "path", "/documents/{id}", "enabled", true));
+    rows(desired, "permissions").stream()
         .filter(item -> item.get("code").equals("DOC_READ"))
         .findFirst()
-        .orElseThrow();
-    permissions.put("name", "修改后文档读取");
-    permissions.put("apiKeys", List.of("GET /api/users"));
+        .orElseThrow()
+        .put("apiKeys", List.of("PATCH /documents/{id}"));
+    Map<String, Object> removed = mutable(desired);
+    rows(removed, "apis").removeFirst();
     assertEquals("ONBOARDING_INVALID",
-        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 400)
+        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", removed, "activate", false), 400)
             .path("code").asText());
-    permissions.put("apiKeys", List.of("GET /documents"));
-    permissions.put("parentCode", "LOGIN");
-    assertEquals("ONBOARDING_INVALID",
-        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 400)
-            .path("code").asText());
-    assertEquals("读取文档",
-        jdbc.queryForObject("SELECT name FROM permissions WHERE id=?", String.class, permissionId));
-
-    permissions.put("parentCode", "DOC_MENU");
+    assertTrue(jdbc.queryForObject("SELECT enabled FROM api_resources WHERE id=?", Boolean.class, originalId));
     call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 200);
-    assertEquals("修改后文档读取",
-        jdbc.queryForObject("SELECT name FROM permissions WHERE id=?", String.class, permissionId));
+    assertFalse(jdbc.queryForObject("SELECT enabled FROM api_resources WHERE id=?", Boolean.class, originalId));
+    assertEquals("/documents",
+        jdbc.queryForObject("SELECT path_template FROM api_resources WHERE id=?", String.class, originalId));
+    long replacementId = jdbc.queryForObject(
+        "SELECT api_id FROM permission_apis pa JOIN permissions p ON p.id=pa.permission_id"
+            + " WHERE p.system_id=2 AND p.code='DOC_READ'",
+        Long.class);
+    assertNotEquals(originalId, replacementId);
+    assertEquals("PATCH", jdbc.queryForObject(
+        "SELECT http_method FROM api_resources WHERE id=?", String.class, replacementId));
+    assertEquals("/documents/{id}", jdbc.queryForObject(
+        "SELECT path_template FROM api_resources WHERE id=?", String.class, replacementId));
   }
 
-  /** 关联错误返回配置错误列表，完成时拒绝且不留下半成品。 */
+  /** 向导读取既有目录，不在预览时偷偷登记或重授。 */
   @Test
-  @DisplayName("TC-R19 重复项、循环、跨草稿映射及缺登录资格均不能发布")
-  void R19_InvalidConfigurationReferences() {
+  @DisplayName("TC-R19 管理员读取既有待接入应用的向导快照")
+  void R19_SnapshotAndReadOnlyImport() {
     String admin = token();
-    List<java.util.function.Consumer<Map<String, Object>>> cases = new ArrayList<>();
-    cases.add(
-        value -> rows(value, "apis").add(new LinkedHashMap<>(rows(value, "apis").getFirst())));
-    cases.add(
-        value ->
-            rows(value, "permissions")
-                .add(new LinkedHashMap<>(rows(value, "permissions").getFirst())));
-    cases.add(value -> rows(value, "permissions").removeFirst());
-    cases.add(value -> rows(value, "permissions").get(3).put("apiKeys", List.of("GET /missing")));
-    cases.add(
-        value ->
-            rows(value, "permissions")
-                .get(3)
-                .put("apiKeys", List.of("GET /documents", "GET /documents")));
-    cases.add(value -> rows(value, "permissions").get(3).put("apiKeys", List.of()));
-    cases.add(value -> rows(value, "apis").getFirst().put("enabled", false));
-    cases.add(value -> rows(value, "permissions").get(2).put("parentCode", "DOC_MENU"));
-    cases.add(value -> rows(value, "permissions").get(3).put("parentCode", "missing"));
-    cases.add(value -> rows(value, "permissions").get(3).put("parentCode", "LOGIN"));
-    cases.add(value -> value.put("loginPermissionCode", "missing"));
-    cases.add(value -> rows(value, "permissions").get(1).put("enabled", false));
-    cases.add(value -> rows(value, "permissions").get(1).put("type", "API"));
-    cases.add(value -> rows(value, "permissions").get(1).put("apiKeys", List.of("GET /documents")));
-    cases.add(
-        value ->
-            rows(value, "operations")
-                .add(new LinkedHashMap<>(rows(value, "operations").getFirst())));
-    cases.add(
-        value -> rows(value, "operations").getFirst().put("permissionRoles", List.of("missing")));
-    cases.add(
-        value ->
-            rows(value, "operations")
-                .getFirst()
-                .put("permissionRoles", List.of("employee", "employee")));
-    cases.add(value -> rows(value, "operations").getFirst().put("path", "/missing"));
-    cases.add(
-        value -> {
-          rows(value, "permissions").get(3).put("type", "BUTTON");
-          rows(value, "permissions").get(3).put("apiKeys", List.of());
-        });
-    cases.add(
-        value ->
-            rows(value, "roleGrants")
-                .add(new LinkedHashMap<>(rows(value, "roleGrants").getFirst())));
-    cases.add(value -> rows(value, "roleGrants").getFirst().put("roleId", 999999));
-    cases.add(
-        value -> rows(value, "roleGrants").getFirst().put("permissionCodes", List.of("missing")));
-    cases.add(
-        value ->
-            rows(value, "roleGrants").getFirst().put("permissionCodes", List.of("LOGIN", "LOGIN")));
-    for (java.util.function.Consumer<Map<String, Object>> mutation : cases) {
-      Map<String, Object> desired = mutable(plan(admin));
-      mutation.accept(desired);
-      JsonNode report =
-          call(HttpMethod.POST, WIZARD + "/check", admin, Map.of("plan", desired), 200)
-              .path("data");
-      assertFalse(report.path("configurationValid").asBoolean(), desired.toString());
-      assertFalse(report.path("errors").isEmpty());
-      call(
-          HttpMethod.POST,
-          WIZARD + "/complete",
-          admin,
-          Map.of("plan", desired, "businessConfirmed", true, "revocationConfirmed", true),
-          400);
+    JsonNode snapshot = call(HttpMethod.GET, WIZARD, admin, null, 200).path("data");
+    assertEquals("business", snapshot.path("system").path("code").asText());
+    assertEquals(64, snapshot.path("plan").path("baseFingerprint").asText().length());
+    long before = jdbc.queryForObject("SELECT COUNT(*) FROM api_resources", Long.class);
+    JsonNode preview =
+        call(
+                HttpMethod.POST,
+                WIZARD + "/import",
+                admin,
+                Map.of(
+                    "document",
+                    "{\"openapi\":\"3.0.3\",\"paths\":{\"/documents\":{\"get\":{\"operationId\":\"listDocuments\"}}}}"),
+                200)
+            .path("data");
+    assertEquals("listDocuments", preview.path("operations").get(0).path("operationId").asText());
+    assertTrue(preview.path("operations").get(0).path("requiresPermission").asBoolean());
+    assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM api_resources", Long.class));
+  }
+
+  /** 二次配置可以撤映射和角色子集，但不能删除已经登记的API。 */
+  @Test
+  @DisplayName("TC-R19 保留目录并明确撤回映射，旧接口不允许无痕删除")
+  void R19_RevokeMappingAndRetainApi() {
+    String admin = token();
+    call(
+        HttpMethod.POST,
+        WIZARD + "/complete",
+        admin,
+        Map.of("plan", plan(admin), "businessConfirmed", true, "revocationConfirmed", true),
+        200);
+    Map<String, Object> desired =
+        mutable(
+            mapper.convertValue(
+                call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan"),
+                Map.class));
+    Map<String, Object> removed = mutable(desired);
+    removed.put("apis", List.of());
+    assertFalse(
+        call(HttpMethod.POST, WIZARD + "/check", admin, Map.of("plan", removed), 200)
+            .path("data")
+            .path("configurationValid")
+            .asBoolean());
+    for (Map<String, Object> permission : rows(desired, "permissions")) {
+      if (permission.get("code").equals("DOC_READ")) {
+        permission.put("type", "BUTTON");
+        permission.put("apiKeys", List.of());
+        permission.put("parentCode", "");
+      }
     }
+    rows(desired, "operations").getFirst().put("requiresPermission", false);
+    rows(desired, "roleGrants").stream()
+        .filter(row -> ((Number) row.get("roleId")).intValue() == 3)
+        .findFirst()
+        .orElseThrow()
+        .put("permissionCodes", List.of("LOGIN", "sensitive"));
+    desired.put("entryUrl", " ");
+    call(
+        HttpMethod.POST,
+        WIZARD + "/complete",
+        admin,
+        Map.of("plan", desired, "businessConfirmed", true, "revocationConfirmed", true),
+        200);
     assertEquals(
-        0, jdbc.queryForObject("SELECT COUNT(*) FROM application_profiles", Integer.class));
-    assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM api_operations", Integer.class));
+        0,
+        jdbc.queryForObject(
+            "SELECT COUNT(*) FROM permission_apis pa JOIN permissions p ON p.id=pa.permission_id"
+                + " WHERE p.system_id=2",
+            Integer.class));
+    assertEquals(
+        1,
+        jdbc.queryForObject("SELECT COUNT(*) FROM api_resources WHERE system_id=2", Integer.class));
+    jdbc.update("UPDATE roles SET enabled=0 WHERE id=3");
+    assertTrue(
+        call(HttpMethod.POST, WIZARD + "/check", admin, Map.of("plan", plan(admin)), 200)
+            .path("data")
+            .path("configurationValid")
+            .asBoolean());
   }
 }

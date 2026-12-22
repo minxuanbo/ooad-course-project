@@ -32,8 +32,15 @@ def verify_java(path, text, key, errors):
     """检查本项目 JUnit 测试声明和两种 DisplayName 写法，不统计夹具方法。"""
     if not re.search(rf"\bclass\s+{path.stem}\b", text) or not path.name.endswith("Test.java"):
         errors.append(f"{path.name} 类名须与文件名一致并以 Test 结尾")
-    if re.fullmatch(r"r\d+", path.parent.name) and path.parent.name != key.lower():
-        errors.append(f"{path.name} 与需求目录不符")
+    if re.fullmatch(r"r\d+", path.parent.name):
+        if path.parent.name != key.lower():
+            errors.append(f"{path.name} 与需求目录不符")
+        if not re.search(rf"(?m)^package [\w.]+\.{key.lower()};$", text):
+            errors.append(f"{path.name} 包声明须以 {key.lower()} 结尾")
+    # 只核对注释开头声明的归属，正文仍可提及其他需求。
+    for tag in re.findall(r"(?m)^[ \t]*(?:/\*\*?|//|\*+)[ \t]*(R\d{2})(?!\d)", text):
+        if tag != key:
+            errors.append(f"{path.name} 注释标为 {tag}，应为 {key}")
     declarations = re.findall(
         r"(?m)^((?:  @[^\n]*\n|    [^\n]*\n|  \}\)\n)+)  (?:public )?void (\w+)\(",
         text,
@@ -57,8 +64,9 @@ def verify():
     rows = sections(DOCS / "requirements.md", r"^### R(\d{2}) ")
     coverage = sections(DOCS / "backend-test-cases.md", r"^### R(\d{2}) · ")
     errors = []
-    if set(rows) != {f"{i:02}" for i in range(1, LAST_REQUIREMENT + 1)}:
-        errors.append(f"需求编号应完整覆盖 R01 至 R{LAST_REQUIREMENT:02}")
+    expected = [f"{i:02}" for i in range(1, LAST_REQUIREMENT + 1)]
+    if list(rows) != expected:
+        errors.append(f"需求应从 R01 到 R{LAST_REQUIREMENT:02} 按自然数连续排列")
     if rows.keys() != coverage.keys():
         errors.append(f"覆盖说明编号差异 {sorted(rows.keys() ^ coverage.keys())}")
     elif list(rows) != list(coverage):
@@ -90,7 +98,7 @@ def verify():
                 errors.append(f"{key} 文件不存在 {link}")
             primary.add((number, (DOCS / link).resolve()))
         # 课程建档走接入脚本，跨应用草稿由前端维护。
-        if number not in {"26", "31"} and not any(
+        if number not in {"35", "25"} and not any(
                 link.startswith("../functional/backend/src/test/java/")
                 and Path(link).parent.name == key.lower()
                 and re.fullmatch(rf"{key}[A-Za-z0-9_]*Test\.java", Path(link).name)

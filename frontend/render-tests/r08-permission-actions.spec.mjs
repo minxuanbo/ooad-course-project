@@ -1,89 +1,77 @@
 import { test, expect } from '@playwright/test'
-import { fixture, hidden, openDepartmentMembers } from './permission-actions.fixture.mjs'
+import { permission, fixture, hidden } from './permission-actions.fixture.mjs'
 
-const directoryGrants = ['GET /api/departments', 'GET /api/users']
-const roleGrants = [
-  'GET /api/users/{id}/roles',
-  'GET /api/users/{id}/assignable-roles',
-  'PUT /api/users/{id}/roles',
-]
-
-/** 局部管理者从部门节点授撤可编辑角色，锁定关联始终保留。 */
-test('TC-R08 从所属部门节点授予并撤回角色，保留锁定项', async ({ page }) => {
-  const state = await fixture(page, [...directoryGrants, ...roleGrants], { localScope: true })
-  const members = await openDepartmentMembers(page, '测试部门')
-  const row = members.getByRole('row').filter({ hasText: 'fixture-member' })
-  const editor = page.getByRole('dialog', { name: '测试下级 · 当前角色', exact: true })
-  const adjustment = row.getByRole('button', { name: '调整角色', exact: true })
-
-  await adjustment.click()
-  await expect(editor.getByRole('button', { name: '移除ID 7', exact: true })).toHaveCount(0)
-  await page.keyboard.press('Escape')
-  await expect(adjustment).toBeFocused()
-  for (const selected of [true, false]) {
-    await adjustment.click()
-    await editor.getByRole('checkbox', { name: /测试部门角色/ }).setChecked(selected)
-    await editor.getByRole('button', { name: '保存完整集合', exact: true }).click()
-    await editor.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
-    await expect(editor).toHaveCount(0)
-    await expect(row).toBeVisible()
-    await expect(row.getByText('测试部门角色', { exact: true })).toHaveCount(selected ? 1 : 0)
-  }
-  expect(state.people[0].roles.map((item) => item.id)).toEqual([7])
-  expect(state.calls.filter((call) => call.method === 'PUT').map((call) => call.path))
-    .toEqual(['/api/users/2/roles', '/api/users/2/roles'])
+/** 即使保留统计接口权限，个人首页也不读取组织数据。 */
+test('TC-R08 工作台不查询组织统计及员工', async ({ page }) => {
+  const state = await fixture(page, ['GET /api/overview'])
+  await expect(page.getByText('公司组织概况')).toHaveCount(0)
+  expect(state.calls.some(call => call.path === '/api/overview')).toBe(false)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('navigation').getByRole('link', { name: '人员管理', exact: true })).toHaveCount(0)
+  expect(state.calls.some((call) => call.path === '/api/users')).toBe(false)
   expect(state.denied).toEqual([])
   expect(state.errors).toEqual([])
 })
 
-/** 范围外员工可查角色，不能通过目录发起候选或保存请求。 */
-test('TC-R08 范围外员工的角色详情保持只读', async ({ page }) => {
-  const state = await fixture(page, [...directoryGrants, ...roleGrants], { localScope: true })
-  const members = await openDepartmentMembers(page, '其他部门')
-  await members.getByRole('row').filter({ hasText: 'fixture-outside' })
-    .getByRole('button', { name: '查看角色', exact: true }).click()
-  const editor = page.getByRole('dialog', { name: '测试范围外人员 · 当前角色', exact: true })
-  await expect(editor.getByText('已选 0 项', { exact: true })).toBeVisible()
-  await hidden(editor.getByRole('button', { name: '查询', exact: true }))
-  await hidden(editor.getByRole('button', { name: '保存完整集合', exact: true }))
-  expect(state.calls.filter((call) => call.path === '/api/users').map((call) => call.query.get('departmentId')))
-    .toEqual(['2'])
-  expect(state.calls.some((call) => call.path.endsWith('/assignable-roles') || call.method === 'PUT')).toBe(false)
+/** 部门页读取员工需要独立权限，与新增/修改/删除无权时隐藏操作。 */
+test('TC-R08 部门页无权查看员工时隐藏入口，不发人员查询', async ({ page }) => {
+  const state = await fixture(page, ['GET /api/departments'])
+  await page.getByRole('navigation').getByRole('link', { name: '部门管理', exact: true }).click()
+  for (const name of ['查看员工', '新增下级', '修改当前部门名称', '删除当前部门'])
+    await hidden(page.getByRole('button', { name, exact: true }))
+  expect(state.calls.some((call) => call.path === '/api/users')).toBe(false)
   expect(state.denied).toEqual([])
   expect(state.errors).toEqual([])
 })
 
-/** 三个角色接口权限独立，缺写权限时仍可按需读取候选。 */
-for (const missing of roleGrants) {
-  test(`TC-R08 缺少 ${missing} 时禁用对应部门角色操作`, async ({ page }) => {
-    const grants = [...directoryGrants, ...roleGrants.filter((grant) => grant !== missing)]
-    const state = await fixture(page, grants, { localScope: true })
-    const members = await openDepartmentMembers(page, '测试部门')
-    const view = members.getByRole('row').filter({ hasText: 'fixture-member' })
-      .getByRole('button', { name: '查看角色', exact: true })
-    const editor = page.getByRole('dialog', { name: '测试下级 · 当前角色', exact: true })
-    if (missing === roleGrants[0]) {
-      await hidden(view)
-      await expect(editor).toHaveCount(0)
-    } else {
-      await view.click()
-      await expect(editor.getByText('已选 1 项', { exact: true })).toBeVisible()
-      const query = editor.getByRole('button', { name: '查询', exact: true })
-      if (missing === roleGrants[2]) {
-        await expect(query).toBeEnabled()
-        await editor.getByRole('textbox', { name: '搜索候选', exact: true }).fill('测试部门角色')
-        await query.click()
-        await expect(editor.getByRole('checkbox', { name: /测试部门角色/ })).toBeDisabled()
-        expect(state.calls.some((call) => call.path.endsWith('/assignable-roles') &&
-          call.query.get('q') === '测试部门角色')).toBe(true)
-      } else {
-        await hidden(query)
-      }
-      await hidden(editor.getByRole('button', { name: '保存完整集合', exact: true }))
-    }
-    expect(state.calls.some((call) => call.path.endsWith('/assignable-roles'))).toBe(missing === roleGrants[2])
-    expect(state.calls.some((call) => call.method === 'PUT')).toBe(false)
-    expect(state.denied).toEqual([])
-    expect(state.errors).toEqual([])
-  })
-}
+/** 资源分类和属性维护各自检查能力，映射只读不会触发候选目录查询。 */
+test('TC-R08 资源目录只读时其他分类及编辑隐藏，映射可读但不能保存', async ({ page }) => {
+  const state = await fixture(page, ['GET /api/permissions/tree', 'GET /api/permissions/{id}/apis'])
+  await page.getByRole('navigation').getByRole('link', { name: '资源与API', exact: true }).click()
+  await hidden(page.getByRole('button', { name: 'API资源', exact: true }))
+  await hidden(page.getByRole('button', { name: '编辑属性', exact: true }))
+  await page.getByRole('button', { name: '查看映射', exact: true }).click()
+  await hidden(page.getByRole('dialog').getByRole('button', { name: '保存完整集合', exact: true }))
+  expect(state.calls.some((call) => call.path === '/api/api-resources')).toBe(false)
+  expect(state.denied).toEqual([])
+  expect(state.errors).toEqual([])
+})
+
+/** 映射读取独立授权；无权时入口隐藏，但不预读或打开映射弹窗。 */
+test('TC-R08 没有映射读取权限时隐藏入口，不自动请求映射', async ({ page }) => {
+  const state = await fixture(page, ['GET /api/permissions/tree'])
+  await page.getByRole('navigation').getByRole('link', { name: '资源与API', exact: true }).click()
+  await hidden(page.getByRole('button', { name: '查看映射', exact: true }))
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(state.calls.some((call) => /\/permissions\/\d+\/apis$/.test(call.path))).toBe(false)
+  expect(state.denied).toEqual([])
+  expect(state.errors).toEqual([])
+})
+
+/** 只可读取API时隐藏菜单分类，不会隐式请求权限树或开放API启停。 */
+test('TC-R08 仅能查询API时隐藏菜单分类及启停', async ({ page }) => {
+  const state = await fixture(page, ['GET /api/api-resources'])
+  await page.getByRole('navigation').getByRole('link', { name: '资源与API', exact: true }).click()
+  await hidden(page.getByRole('button', { name: '菜单与按钮', exact: true }))
+  await hidden(page.getByRole('button', { name: '启停设置', exact: true }))
+  await page.screenshot({ path: '../.local/disabled-permission-actions-20261124/api-readonly.png', fullPage: true })
+  expect(state.calls.some((call) => call.path === '/api/permissions/tree')).toBe(false)
+  expect(state.denied).toEqual([])
+  expect(state.errors).toEqual([])
+})
+
+/** 实际403仍触发能力刷新，撤销后隐藏失效操作。 */
+test('TC-R08 写请求403后刷新身份，立即隐藏失效按钮并保留安全错误', async ({ page }) => {
+  const state = await fixture(page, ['GET /api/users', 'PATCH /api/users/{id}/status'], { revokeStatus: true })
+  await page.getByRole('navigation').getByRole('link', { name: '人员管理', exact: true }).click()
+  const row = page.getByRole('row').filter({ hasText: 'fixture-member' })
+  await row.getByRole('button', { name: '停用', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '确认停用', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('测试权限已撤销')
+  await hidden(page.getByRole('dialog').getByRole('button', { name: '确认停用', exact: true }))
+  await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click()
+  await hidden(row.getByRole('button', { name: '停用', exact: true }))
+  expect(state.calls.filter((call) => call.method === 'PATCH')).toHaveLength(1)
+  expect(state.denied).toEqual([])
+  expect(state.errors).toEqual([])
+})

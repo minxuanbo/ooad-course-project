@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""R31真实万人库与双系统探针；在显式本机新库保留可供人工体验的教学场景。"""
+"""R35真实万人库与双系统探针；在显式本机新库保留可供人工体验的教学场景。"""
 import argparse
 import json
 from pathlib import Path
@@ -38,11 +38,11 @@ def verify_database(rbac, course, plan, configuration):
         expected = {role_codes['teacher' if person['teacher'] else 'student']}
         if person['id'] in plan['administrators']:
             expected.add(role_codes['administrator'])
-        assert actual.get(person['id']) == expected, 'R31_ROLE_ASSIGNMENT_MISMATCH'
+        assert actual.get(person['id']) == expected, 'R35_ROLE_ASSIGNMENT_MISMATCH'
     bound = {}
     for kind, table, number in [('teacher', 'teacher', 'employee_no'), ('student', 'student', 'student_no')]:
         for row in course.rows("SELECT JSON_OBJECT('uid',user_id,'no'," + number + ') FROM ' + table + ';'):
-            assert row['uid'] not in bound, 'R31_DUPLICATE_COURSE_IDENTITY'
+            assert row['uid'] not in bound, 'R35_DUPLICATE_COURSE_IDENTITY'
             bound[row['uid']] = (kind, row['no'])
     assert len(bound) == len(plan['people'])
     for person in plan['people']:
@@ -68,8 +68,8 @@ def teaching_scenario(verification, tokens, accounts, path):
     q('课程管理员设置当前学期', base, '/current-term', 204, 'PUT', tokens['admin'], {'termId': state['term']})
     if 'course' not in state:
         state['course'] = q('本部普通员工以教师身份申请课程', base, f"/terms/{state['term']}/courses", 201,
-                            'POST', tokens['headquartersEmployee'], {'code': 'R31-DEMO-GROUP',
-                            'name': '本部教师与分公司学生演示课程', 'description': 'R31真实账号授权与教学场景', 'workMode': 'group'})['id']
+                            'POST', tokens['headquartersEmployee'], {'code': 'R35-DEMO-GROUP',
+                            'name': '本部教师与分公司学生演示课程', 'description': 'R35真实账号授权与教学场景', 'workMode': 'group'})['id']
         save()
     course_id = state['course']
     if not state.get('submitted'):
@@ -77,7 +77,7 @@ def teaching_scenario(verification, tokens, accounts, path):
         state['submitted'] = True; save()
     if not state.get('approved'):
         q('同一RBAC管理员审批课程', base, f'/courses/{course_id}/review', 200, 'POST', tokens['admin'],
-          {'decision': 'approved', 'comment': 'R31本地联调通过'})
+          {'decision': 'approved', 'comment': 'R35本地联调通过'})
         state['approved'] = True; save()
     teachers = [accounts[key]['teacherId'] for key in ('headquartersEmployee', 'headquartersLeader')]
     q('管理员分配本部领导与普通员工为课程组长', base, f'/courses/{course_id}/leaders', 200,

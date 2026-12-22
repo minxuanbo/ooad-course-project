@@ -19,7 +19,7 @@ java -jar functional/backend/target/rbac-functional-0.1.0.jar
 
 先按[需求编号](../docs/requirements.md)查找业务场景，再从[测试用例](../docs/backend-test-cases.md)核对输入、操作和预期结果。独立测试与主工程沿用同一编号。例如 [R01 登录成功](backend/src/test/java/com/municipal/rbaccore/r01/R01FunctionalManagementLoginTest.java)和 [R02 登录失败](backend/src/test/java/com/municipal/rbaccore/r02/R02FunctionalRejectedCredentialsTest.java)分别验证账号匹配与拒绝登录。公共 HTTP 和基础设施测试由 Maven 按清单复用，专用夹具独立存放。
 
-R26 由接入脚本验证，R31 由 Vue 渲染测试验证。独立工程的 R45 只检查共用日志切面。响应式接口仅由主工程 FullPower 验证。
+R35 由接入脚本验证，R25 由 Vue 渲染测试验证。独立工程的 R47 只检查共用日志切面。响应式接口仅由主工程 FullPower 验证。
 
 1. 按[隔离配置](../backend/README.md#2-本地回归与隔离)准备单独的 MySQL 六个专库、MongoDB 单节点副本集和临时保护密钥。设置 `RBAC_CACHE_REDIS_PORT` 指向本次测试的回环 Redis。三份源工作簿在仓库根或 `RBAC_TEST_EXCEL_DIR`。测试会重建夹具，严禁连接业务实例。
 2. 执行下列命令。第一个命令运行含数据库和 HTTP 的完整函数式套件，第二个命令仅构建用于核对隔离性的主 JAR。最后一步需要 Python 3 和 PyYAML。
@@ -31,7 +31,7 @@ python -m unittest discover functional/tests
 python scripts/verify_requirement_links.py
 ```
 
-Surefire 以仓库的 `backend/` 为工作目录，用于解析共用测试配置中的相对 SQL 路径。函数式编译、测试结果和 JaCoCo 分别位于 `functional/backend/target/` 下的 `classes/`、`surefire-reports/` 和 `site/jacoco/index.html`。每次变更源码清单后执行 clean。该报告只对应本工程，不参与主工程三套策略的覆盖率合并。R43 在这里走 MVC、Redis 和 JPA，完整验证需要可用的回环 Redis。
+Surefire 以仓库的 `backend/` 为工作目录，用于解析共用测试配置中的相对 SQL 路径。函数式编译、测试结果和 JaCoCo 分别位于 `functional/backend/target/` 下的 `classes/`、`surefire-reports/` 和 `site/jacoco/index.html`。每次变更源码清单后执行 clean。该报告只对应本工程，不参与主工程三套策略的覆盖率合并。R46 在这里走 MVC、Redis 和 JPA，完整验证需要可用的回环 Redis。
 
 JaCoCo 在 verify 阶段分别检查指令、分支、行、圈复杂度、方法和类。任一项有遗漏，构建就会失败。需要确认测试也没有失败、报错或跳过。覆盖率用于定位未执行的代码，需求是否满足还要逐条核对断言。
 
