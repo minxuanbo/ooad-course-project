@@ -152,11 +152,74 @@
                     <include>**/shared/ProtectedFixtureData.java</include>
                     <include>**/shared/TestProjectPaths.java</include>
                     <include>**/shared/RedisCache*.java</include>
+                    <include>**/api/role/dto/R14RoleInputTest.java</include>
+                    <include>**/api/shared/error/R37ErrorFallbackTest.java</include>
+                    <include>**/config/R34ImportPasswordConfigurationTest.java</include>
+                    <include>**/config/R38*Test.java</include>
+                    <include>**/infrastructure/excel/R34WorkbookFileBoundaryTest.java</include>
+                    <include>**/infrastructure/logging/R07WorkbenchFallbackTest.java</include>
+                    <include>**/infrastructure/logging/R27AuditTransactionTest.java</include>
+                    <include>**/infrastructure/logging/R29LogTimeTest.java</include>
+                    <include>**/infrastructure/logging/R45LayerLoggingTest.java</include>
+                    <include>**/infrastructure/persistence/ddd/R37WriteErrorTranslationTest.java</include>
+                    <include>**/infrastructure/persistence/entity/R21ApplicationIdentityBoundaryTest.java</include>
+                    <include>**/infrastructure/web/R05PreflightTemplateTest.java</include>
+                    <include>**/infrastructure/web/R27RequestAuditBoundaryTest.java</include>
+                    <include>**/infrastructure/web/R28ClientIpTest.java</include>
+                    <include>**/r01/R01UserIdentifierTest.java</include>
+                    <include>**/r02/R02PasswordHashingBoundaryTest.java</include>
+                    <include>**/r04/R04JwtCodecTest.java</include>
+                    <include>**/r04/R04JwtIdentityStoreTest.java</include>
+                    <include>**/r05/R05ManagementPreflightTest.java</include>
+                    <include>**/r06/R06PersonnelQueryValidationTest.java</include>
+                    <include>**/r10/R10DepartmentTreeEntityTest.java</include>
+                    <include>**/r12/R12ApplicationQueryBoundaryTest.java</include>
+                    <include>**/r13/R13JpaRoleRelationshipTest.java</include>
+                    <include>**/r13/R13RoleAssociationEntityTest.java</include>
+                    <include>**/r16/R16HttpMaintenanceProtectionTest.java</include>
+                    <include>**/r16/R16PersonnelMaintenanceProtectionTest.java</include>
+                    <include>**/r16/R16RoleMaintenanceProtectionTest.java</include>
+                    <include>**/r18/R18OpenApiImportBoundaryTest.java</include>
+                    <include>**/r19/R19PermissionTreeEntityTest.java</include>
+                    <include>**/r20/R20IdentityProtocolProbeBoundaryTest.java</include>
+                    <include>**/r21/R21IdentityOriginBoundaryTest.java</include>
+                    <include>**/r21/R21JpaApplicationIsolationTest.java</include>
+                    <include>**/r23/R23OperationCatalogBoundaryTest.java</include>
+                    <include>**/r27/R27ManagedAuditTest.java</include>
+                    <include>**/r28/R28AuditWriterBoundaryTest.java</include>
+                    <include>**/r28/R28RequestAuditPrivacyTest.java</include>
+                    <include>**/r29/R29AuditCursorBoundaryTest.java</include>
+                    <include>**/r29/R29AuditStoreRecoveryTest.java</include>
+                    <include>**/r34/R34BootstrapCredentialsBoundaryTest.java</include>
                     <include>**/r34/R34ExcelImportTest.java</include>
+                    <include>**/r34/R34ExcelReaderBoundaryTest.java</include>
+                    <include>**/r34/R34ExcelSourceTest.java</include>
+                    <include>**/r34/R34ImportInputBoundaryTest.java</include>
+                    <include>**/r34/R34SourceCellsJsonTest.java</include>
                     <include>**/r34/R34WorkbookImportPlannerTest.java</include>
                     <include>**/r35/R35BootstrapCommandTest.java</include>
+                    <include>**/r35/R35CatalogGranularityTest.java</include>
+                    <include>**/r35/R35InitializationReadBoundaryTest.java</include>
+                    <include>**/r36/R36HttpRouteErrorTest.java</include>
+                    <include>**/r36/R36ManagementErrorSchemaTest.java</include>
+                    <include>**/r36/R36OptionalInputBoundaryTest.java</include>
+                    <include>**/r37/R37CloneFactoryMappingTest.java</include>
+                    <include>**/r37/R37EntityMutationBoundaryTest.java</include>
+                    <include>**/r37/R37GeneratedPatchMappingTest.java</include>
+                    <include>**/r37/R37JpaTransactionBoundaryTest.java</include>
+                    <include>**/r37/R37RequiredEntityFieldsTest.java</include>
+                    <include>**/r38/R38ImportConfigurationTest.java</include>
+                    <include>**/r38/R38ImportDatabaseBoundaryTest.java</include>
+                    <include>**/r38/R38ModelDatabaseGuardTest.java</include>
+                    <include>**/r38/R38RuntimeDatabaseBoundaryTest.java</include>
+                    <include>**/r44/R44FactIntegrityTest.java</include>
+                    <include>**/r44/R44IntegrityErrorTest.java</include>
+                    <include>**/r44/R44PersonnelProtectionTest.java</include>
+                    <include>**/r44/R44ProtectedCacheTest.java</include>
+                    <include>**/r44/R44ProtectionConfigurationTest.java</include>
+                    <include>**/r44/R44SourceProtectionTest.java</include>
+                    <include>**/r47/R47PersonnelProfileBoundaryTest.java</include>
                     <include>**/shared/BootstrapLauncherFixture.java</include>
-                    <include>**/config/R38*Test.java</include>
                   </includes>
                   <excludes>
                     <exclude>**/r45/**</exclude>
@@ -220,6 +283,52 @@
             <goals>
               <goal>report</goal>
             </goals>
+          </execution>
+          <execution>
+            <id>coverage-check</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <rule>
+                  <element>BUNDLE</element>
+                  <limits>
+                    <limit>
+                      <counter>INSTRUCTION</counter>
+                      <value>MISSEDCOUNT</value>
+                      <maximum>0</maximum>
+                    </limit>
+                    <limit>
+                      <counter>BRANCH</counter>
+                      <value>MISSEDCOUNT</value>
+                      <maximum>0</maximum>
+                    </limit>
+                    <limit>
+                      <counter>LINE</counter>
+                      <value>MISSEDCOUNT</value>
+                      <maximum>0</maximum>
+                    </limit>
+                    <limit>
+                      <counter>COMPLEXITY</counter>
+                      <value>MISSEDCOUNT</value>
+                      <maximum>0</maximum>
+                    </limit>
+                    <limit>
+                      <counter>METHOD</counter>
+                      <value>MISSEDCOUNT</value>
+                      <maximum>0</maximum>
+                    </limit>
+                    <limit>
+                      <counter>CLASS</counter>
+                      <value>MISSEDCOUNT</value>
+                      <maximum>0</maximum>
+                    </limit>
+                  </limits>
+                </rule>
+              </rules>
+            </configuration>
           </execution>
         </executions>
       </plugin>
