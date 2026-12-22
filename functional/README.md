@@ -1,6 +1,6 @@
 # 独立函数式后端
 
-[业务需求](../docs/requirements.md) · [函数式设计](docs/backend-design.md) · [共用 OpenAPI](../api/openapi.yaml) · [测试用例](../docs/backend-test-cases.md)
+[业务需求](docs/requirements.md) · [函数式设计](docs/backend-design.md) · [共用 OpenAPI](../api/openapi.yaml) · [测试用例](../docs/backend-test-cases.md)
 
 本工程在同一仓库独立发布。现有 Vue 页面、58 个 HTTP 操作、导入和首次授权的输入输出保持一致。主工程继续通过 `structured|ddd|fullpower` 选择策略。函数式进程固定使用 Spring MVC、JPA 和函数式业务实现，直接启动自己的 JAR。
 
@@ -17,7 +17,7 @@ java -jar functional/backend/target/rbac-functional-0.1.0.jar
 
 ## 独立验证
 
-先按[需求编号](../docs/requirements.md)查找业务场景，再从[测试用例](../docs/backend-test-cases.md)核对输入、操作和预期结果。独立测试与主工程沿用同一编号。例如 [R01 登录成功](backend/src/test/java/com/municipal/rbaccore/r01/R01FunctionalManagementLoginTest.java)和 [R02 登录失败](backend/src/test/java/com/municipal/rbaccore/r02/R02FunctionalRejectedCredentialsTest.java)分别验证账号匹配与拒绝登录。公共 HTTP 和基础设施测试由 Maven 按清单复用，专用夹具独立存放。
+先按[需求编号](docs/requirements.md)查找业务场景，再从[测试用例](../docs/backend-test-cases.md)核对输入、操作和预期结果。独立测试与主工程沿用同一编号。例如 [R01 登录成功](backend/src/test/java/com/municipal/rbaccore/r01/R01FunctionalManagementLoginTest.java)和 [R02 登录失败](backend/src/test/java/com/municipal/rbaccore/r02/R02FunctionalRejectedCredentialsTest.java)分别验证账号匹配与拒绝登录。公共 HTTP 和基础设施测试由 Maven 按清单复用，专用夹具独立存放。
 
 R35 由接入脚本验证，R25 由 Vue 渲染测试验证。独立工程的 R47 只检查共用日志切面。响应式接口仅由主工程 FullPower 验证。
 

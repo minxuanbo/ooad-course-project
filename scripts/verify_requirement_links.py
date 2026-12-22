@@ -59,6 +59,44 @@ def verify_java(path, text, key, errors):
     return count
 
 
+def verify_functional(rows, errors):
+    """独立工程只定制构建与响应式边界，共用验收条件和对应的测试文件。"""
+    directory = ROOT / "functional/docs"
+    local = sections(directory / "requirements.md", r"^### R(\d{2}) ")
+    if list(local) != list(rows):
+        errors.append("独立工程与主工程的需求编号或顺序不同")
+    for number, section in local.items():
+        key = f"函数式 R{number}"
+        main = rows.get(number, "").split("\n## ", 1)[0]
+        body = section.split("\n## ", 1)[0]
+        if main.partition("\n")[0] != body.partition("\n")[0]:
+            errors.append(f"{key} 标题不一致")
+        for label in ("操作", "验收", "边界"):
+            pattern = rf"(?m)^\*\*{label}\*\*[ \t　]+(.+)$"
+            values = re.findall(pattern, body)
+            if len(values) != 1 or not values[0].strip():
+                errors.append(f"{key} 需要一条{label}说明")
+            elif number not in {"44", "47"} and values != re.findall(pattern, main):
+                errors.append(f"{key} 的共用{label}说明与主工程不同")
+        links = LINK.findall(body)
+        cases = "../../docs/backend-test-cases.md"
+        if links.count(cases) != 1 or len(links) != len(set(links)):
+            errors.append(f"{key} 应引用整份用例，且不能重复链接")
+        sources = {(DOCS / item).resolve() for item in LINK.findall(main)}
+        expected = {file for file in sources if file.is_relative_to(ROOT / "functional")}
+        actual = set()
+        for link in links:
+            if link == cases:
+                continue
+            file = (directory / link).resolve()
+            match = TEST_NAME.match(file.name)
+            if not match or match[1] != number or file not in sources or not file.is_file():
+                errors.append(f"{key} 测试源码归属有误 {link}")
+            actual.add(file)
+        if not actual or not expected.issubset(actual):
+            errors.append(f"{key} 缺少对应的测试入口")
+
+
 def verify():
     """区分需求行的主要入口、覆盖说明中的补充源码和跨需求引用。"""
     rows = sections(DOCS / "requirements.md", r"^### R(\d{2}) ")
@@ -71,6 +109,7 @@ def verify():
         errors.append(f"覆盖说明编号差异 {sorted(rows.keys() ^ coverage.keys())}")
     elif list(rows) != list(coverage):
         errors.append("需求与测试用例的排列顺序不一致")
+    verify_functional(rows, errors)
     linked = set()
     primary = set()
     for number, row in rows.items():
