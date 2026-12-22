@@ -43,6 +43,95 @@ services:
       update_config: {order: stop-first, failure_action: rollback}
       rollback_config: {order: stop-first}
 
+  rbac-redis:
+    image: ${REDIS_IMAGE}
+    # 在容器内读取 Docker Secret，配置文件只允许 redis 用户读取。
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        echo "requirepass $$(cat /run/secrets/redis)" > /tmp/redis.conf
+        chown redis:redis /tmp/redis.conf
+        exec docker-entrypoint.sh redis-server /tmp/redis.conf --appendonly yes --maxmemory 64mb --maxmemory-policy noeviction --dir /data
+    secrets:
+      - {source: rbac_redis_password, target: redis}
+    volumes: [rbac_redis_data:/data]
+    networks: [javaee-proxy]
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/secrets/redis) redis-cli ping | grep -qx PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.hostname == course-manager]
+      resources:
+        limits: {memory: 128M}
+      update_config: {order: stop-first, failure_action: rollback}
+      rollback_config: {order: stop-first}
+
+  course-redis:
+    image: ${REDIS_IMAGE}
+    # 在容器内读取 Docker Secret，配置文件只允许 redis 用户读取。
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        echo "requirepass $$(cat /run/secrets/redis)" > /tmp/redis.conf
+        chown redis:redis /tmp/redis.conf
+        exec docker-entrypoint.sh redis-server /tmp/redis.conf --appendonly yes --maxmemory 64mb --maxmemory-policy noeviction --dir /data
+    secrets:
+      - {source: course_redis_password, target: redis}
+    volumes: [course_redis_data:/data]
+    networks: [javaee-proxy]
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/secrets/redis) redis-cli ping | grep -qx PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.hostname == course-manager]
+      resources:
+        limits: {memory: 128M}
+      update_config: {order: stop-first, failure_action: rollback}
+      rollback_config: {order: stop-first}
+
+  rbac-mongo:
+    image: ${MONGO_IMAGE}
+    # 副本集已有成员的主机名须与持久化配置、应用 URI 一致。
+    hostname: ${MONGO_MEMBER_HOST}
+    command: ["mongod", "--bind_ip_all", "--replSet", "rbac-audit", "--keyFile", "/run/secrets/key", "--wiredTigerCacheSizeGB", "0.25", "--oplogSize", "64"]
+    secrets:
+      - {source: mongo_key, target: key, uid: "999", gid: "999", mode: 0400}
+      - {source: mongo_admin, target: admin, mode: 0400}
+      - {source: mongo_app, target: app, mode: 0400}
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config:/data/configdb
+    networks:
+      javaee-proxy:
+        aliases: ["${MONGO_MEMBER_HOST}"]
+    logging: *logging
+    stop_grace_period: 60s
+    deploy:
+      replicas: 1
+      endpoint_mode: dnsrr
+      placement:
+        constraints: [node.hostname == course-worker-log]
+      resources:
+        limits: {memory: 600M}
+      update_config: {order: stop-first, failure_action: rollback}
+      rollback_config: {order: stop-first}
+
   rbac-backend:
     image: ${RBAC_BACKEND_IMAGE}
     environment:
@@ -50,7 +139,7 @@ services:
       RBAC_PROTECTION_VERSION: "${RBAC_PROTECTION_VERSION:?}"
       APP_CACHE_ENABLED: "${APP_CACHE_ENABLED:-false}"
       APP_CACHE_TTL_SECONDS: ${APP_CACHE_TTL_SECONDS:-60}
-      REDIS_HOST: "${REDIS_HOST:-redis}"
+      REDIS_HOST: "${REDIS_HOST:-rbac-redis}"
       REDIS_PORT: "${REDIS_PORT:-6379}"
       APP_CACHE_NAMESPACE: "${APP_CACHE_NAMESPACE:-rbac}"
       REDIS_TIMEOUT: ${REDIS_TIMEOUT:-500ms}
@@ -292,9 +381,21 @@ networks:
 
 volumes:
   mysql_data:
-    name: ooad_mysql_v1
+    name: ${MYSQL_VOLUME}
   prometheus_data:
-    name: ooad_prometheus_v1
+    name: ${PROMETHEUS_VOLUME}
+  rbac_redis_data:
+    name: ${RBAC_REDIS_VOLUME}
+    external: true
+  course_redis_data:
+    name: ${COURSE_REDIS_VOLUME}
+    external: true
+  mongo_data:
+    name: ${MONGO_VOLUME}
+    external: true
+  mongo_config:
+    name: ${MONGO_CONFIG_VOLUME}
+    external: true
 
 configs:
   mysql_init:
@@ -356,3 +457,12 @@ secrets:
   course_redis_password:
     external: true
     name: ${SECRET_PREFIX}_course_redis_password
+  mongo_admin:
+    external: true
+    name: ${SECRET_PREFIX}_mongo_admin
+  mongo_app:
+    external: true
+    name: ${SECRET_PREFIX}_mongo_app
+  mongo_key:
+    external: true
+    name: ${SECRET_PREFIX}_mongo_key

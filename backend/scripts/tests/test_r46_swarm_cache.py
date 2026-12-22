@@ -57,6 +57,30 @@ class R46SwarmCacheTest(unittest.TestCase):
                     self.assertEqual(name + '_redis_password', secrets['spring.data.redis.password'])
                 self.assertEqual('true', services['rbac-backend']['environment']['APP_CACHE_ENABLED'])
 
+    def test_r46_managed_redis_services(self):
+        """独立的缓存服务各自绑定后端地址、认证文件与数据卷，且仅走内网。"""
+        services = self.render()
+        self.assertIsInstance(services, dict)
+        for owner in ('rbac', 'course'):
+            name = owner + '-redis'
+            self.assertEqual(name, services[owner + '-backend']['environment']['REDIS_HOST'])
+            cache = services[name]
+            self.assertEqual([owner + '_redis_data:/data'], cache['volumes'])
+            self.assertEqual([{'source': owner + '_redis_password', 'target': 'redis'}],
+                             cache['secrets'])
+            self.assertEqual(['javaee-proxy'], cache['networks'])
+            self.assertNotIn('ports', cache)
+            self.assertEqual('stop-first', cache['deploy']['update_config']['order'])
+            self.assertIn('--appendonly yes', cache['command'][-1])
+        self.assertEqual(services['rbac-redis']['image'], services['course-redis']['image'])
+
+    def test_r46_rejects_untrusted_cache_image(self):
+        """拒绝将缓存服务切换到其他仓库或浮动版本。"""
+        for image in ('redis:8', 'swr.cn-north-4.myhuaweicloud.com/example/redis:latest',
+                      'swr.cn-north-4.myhuaweicloud.com.example.org/a/redis:8'):
+            self.assertIn('FIXED_IMAGE_REFERENCE_REQUIRED:REDIS_IMAGE',
+                          self.render(REDIS_IMAGE=image))
+
     def test_r46_invalid_cache_settings(self):
         """非法策略、地址、端口和过期时间必须在渲染前拒绝。"""
         for key, value in (('COURSE_BACKEND_STRATEGY', 'mixed'), ('RBAC_BACKEND_STRATEGY', 'mixed'),

@@ -873,7 +873,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### R33 · 查询外部应用的操作权限
 
-对照[应用投影](backend-design.md#83-接入应用与课程系统)检查多来源去重。RBAC 通用集合与课程网关过滤后的集合分开记录，课程的全局码清单见[接入说明](course-integration.md)。
+对照[对象级权限与课程接入](backend-design.md#83-对象级权限与课程接入)检查多来源去重。RBAC 通用集合与课程网关过滤后的集合分开记录，课程的全局码清单见[接入说明](course-integration.md)。
 
 | 用例 | 数据与操作 | 可核对结果 |
 | --- | --- | --- |
@@ -1189,14 +1189,14 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | TC-R43-05 | 两个新增请求争用同一手机号，已有合法角色分配后尝试违反 RBAC2 互斥规则 | 只有一个账号提交。被拒绝的写入保持先前成员及签名 |
 | TC-R43-06 | 角色筛选分页和取消部门角色可用性两条路径遇到不可信的员工角色集合 | 两条路径都拒绝并审计，部门可用性保持原配置 |
 | TC-R43-07 | 管理登录读取授权时，另一个事务提交有效的权限更新 | 登录在同一数据库快照内校验签名和成员，更新后也能正常登录 |
-| TC-R43-08 | 核对实际完整性错误、OpenAPI 与全新 Swarm 配置 | HTTP 500 错误码列入契约。部署提前拒绝缺失或无效版本，生成两把独立密钥 |
+| TC-R43-08 | 核对实际完整性错误、OpenAPI 与全新 Swarm 配置 | HTTP 500 错误码列入契约。生成两把独立密钥。部署前拒绝缺失或无效版本、数据卷重名和非法副本集成员名 |
 
 <details>
 <summary>TC-R43 对应源码与断言</summary>
 
 - **TC-R43-01 至 03，口令、密文、索引和配置。** 新增员工使用 BCrypt，工号和手机号登录定位同一身份，姓名按字面匹配。核对 SQL 密文、原始导入行保护和缺失、重复或错误密钥。 [真实 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43ProtectedHttpTest.java) · [保护组件](../backend/src/test/java/com/municipal/rbaccore/r43/R43PersonnelProtectionTest.java) · [密钥配置](../backend/src/test/java/com/municipal/rbaccore/r43/R43ProtectionConfigurationTest.java) · [导入来源](../backend/src/test/java/com/municipal/rbaccore/r43/R43SourceProtectionTest.java)
 - **TC-R43-04 至 07，完整性、审计、回滚及并发。** 管理登录拒绝不可信人员或授权关系，按请求标识回读审计。角色筛选分页和部门角色配置也需校验关联。验证并发新增冲突、RBAC2 写入回滚及成功授权更新与登录并发。 [签名](../backend/src/test/java/com/municipal/rbaccore/r43/R43FactIntegrityTest.java) · [真实 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43ProtectedHttpTest.java) · [关联查询与写入](../backend/src/test/java/com/municipal/rbaccore/r43/R43RoleMembershipHttpTest.java)
-- **TC-R43-08，契约与部署。** 真实完整性错误码属于 OpenAPI，YAML 和派生 JSON 语义一致。首次部署生成独立密钥，校验并渲染保护版本。 [真实 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43ProtectedHttpTest.java) · [契约同源](../backend/src/test/java/com/municipal/rbaccore/r44/R44OpenApiSourceContractTest.java) · [部署入口](../backend/scripts/tests/test_r43_swarm_protection.py)
+- **TC-R43-08，契约与部署。** 真实完整性错误码属于 OpenAPI，YAML 和派生 JSON 语义一致。首次部署生成独立密钥，校验并渲染保护版本。核对六个卷的命名、审计副本集地址以及数据库与应用各自可读的凭据。 [真实 HTTP](../backend/src/test/java/com/municipal/rbaccore/r43/R43ProtectedHttpTest.java) · [契约同源](../backend/src/test/java/com/municipal/rbaccore/r44/R44OpenApiSourceContractTest.java) · [部署入口](../backend/scripts/tests/test_r43_swarm_protection.py)
 
 输入和数据边界见本节前面的验收场景。
 
@@ -1275,6 +1275,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | TC-R46-B | 两个实例共享数据库与缓存。预热后分别提交撤权、触发 RBAC2 拒绝、断开 Redis 后写入再恢复。 | 提交变更后另一实例下一次读取已失权。拒绝写入不改变授权和版本。缓存不可用时从库读取，恢复后不返回旧授权。 |
 | TC-R46-C | 以原令牌读取外部身份，分别撤销业务权限、登录资格和停用应用。另比较相同请求数下的冷暖读取。 | 仅撤业务权限时身份仍可读且不再含该项。撤登录资格或停用后拒绝。记录命中、查询次数、延迟及非预期错误。 |
 | TC-R46-D | 系统管理员和部门经理分别访问管理页面，教师、学生和课程管理员通过课程接口请求自己的工作区。 | 每类主体均能访问其授权入口。工作流结果与访问频率分开记录，统计频率时只计实际到达 RBAC 的请求。 |
+| TC-R46-E | 从 Swarm 示例渲染两个缓存服务，复查内网地址、卷、口令文件、更新策略和镜像来源。再指定外部仓库及浮动版本。 | 两套 Redis 共用 SWR 镜像，各自挂载独立卷和口令，均先停后启。错误来源及浮动版本在渲染前被拒绝。 |
 
 <details>
 <summary>TC-R46 对应源码与断言</summary>
@@ -1283,6 +1284,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 - **TC-R46-B，回滚、并发和故障。** MySQL 同事务的版本读取覆盖并发撤权前后的读快照。暂停 Redis 连接并提交撤权，恢复原 Redis 后立即读到新权限。两个应用实例共享缓存与数据库，写入另一个实例后回读。暖缓存下的 RBAC2 违规写回滚并保留原版本及授权，解除规则后合法提交即时生效。 [有效权限缓存](../backend/src/test/java/com/municipal/rbaccore/r46/R46EffectivePermissionCacheHttpTest.java) · [Redis 不可用](../backend/src/test/java/com/municipal/rbaccore/r46/R46CacheRedisUnavailableHttpTest.java)
 - **TC-R46-C，外部准入及冷暖基线。** 业务权限撤回、登录资格撤回及应用停用均使用真实管理写入口；覆盖旧令牌和新签发。测量两条管理和三条外部读路径的等量冷暖 HTTP、命中、延迟及 ORM 查询。 [管理读基线](../backend/src/test/java/com/municipal/rbaccore/r46/R46CacheBaselineHttpTest.java) · [外部应用测试](../backend/src/test/java/com/municipal/rbaccore/r46/R46ApplicationIdentityCacheHttpTest.java) · [缓存策略](backend-design.md#54-缓存与授权版本)
 - **TC-R46-D，业务调用量与选路。** 在独立验收环境设置 `UI_ACCEPTANCE=1`、`UI_BASE_URL` 和 `R46_COURSE_BASE_URL`，用实际管理端和课程端完成五类角色工作流。从 RBAC 后端的成功读请求计数识别反复调用的路径，并核对课程网关转发与直接门禁的区别。结合独立冷暖基线选择投影。 [业务工作流](../frontend/e2e/r46-cache-workload.spec.mjs)
+- **TC-R46-E，缓存服务部署。** [Swarm 渲染及错误配置](../backend/scripts/tests/test_r46_swarm_cache.py)验证两个缓存服务与各自后端的绑定，运行状态按[部署检查](../deploy/README.md#6-老师验收与日志)另行核实。
 
 - **TC-R46 边界**。无效命名空间、非正有效期及缺失版本表不能产生可用缓存配置。　[R46CacheContractTest](../backend/src/test/java/com/municipal/rbaccore/infrastructure/cache/R46CacheContractTest.java)
 
@@ -1406,6 +1408,18 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 - **Swarm 重启后会怎样？** 两端后端单副本，stop-first 期间可能短时不可用。RBAC 进程内会话随重启失效。先查任务与依赖再重新登录。不得将重启描述为高可用切换。
 
 ## 验证记录
+
+### 2026-12-23 统一 SWR 与 Swarm 服务
+
+沿用[原发布版本 36ad9b2](https://github.com/minxuanbo/ooad-course-project/commit/36ad9b2d5112cf8ce53cdcba15af95e9a30cb673)的业务镜像，两个后端继续运行 DDD。按[保留数据的版本切换](../deploy/README.md#13-保留数据的版本切换)迁移，未重新初始化，未部署独立函数式工程。
+
+| 检查点 | 实际结果 |
+| --- | --- |
+| 镜像与服务 | MySQL、Redis、MongoDB 从 SWR 回拉后镜像 ID 与切换前相同。四个节点上共 11 项服务，全部属于 `ooad`，全部按 SWR 摘要运行。10 项单副本和 4 个 node-exporter 任务均在运行，7 个监控目标全部 UP |
+| 数据保留 | 核对六处原卷挂载。业务暂停期间，迁移前后均为 10,001 个账号、8 个角色、20,002 条人员角色关系、178 条角色权限关系和 2 个应用。资料与授权关系摘要一致，教师表 192 行、学生表 9,811 行。MongoDB 审计记录数和序号均为 207 |
+| 访问与授权 | 从本机直连两个公网首页及其引用的 4 个脚本和样式文件，均返回 200。通过 SSH 隧道执行 29 次接口请求，涵盖管理员、教师、学生登录与退出、身份、工作台、人员、部门、角色和课程权限。管理员退出后原令牌请求返回 401 |
+| 日志与缓存 | MongoDB 为 PRIMARY。验证后事件数和序号均为 219，按本轮请求标识匹配到 8 条事件。两套 Redis 均返回 PONG，AOF 最近写入正常，RBAC 受保护缓存键剩余 54 秒。授权摘要再次核对一致 |
+| 本机回归 | 含隔离 MySQL 专库的接入与部署脚本 54 项、后端工具 19 项、独立工程 Stack 测试 3 项全部通过。本轮未重跑完整 Java、前端回归或覆盖率统计 |
 
 ### 连续编号与四套后端回归
 

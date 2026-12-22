@@ -40,6 +40,6 @@
 
 正式入口C的80（课程）、8088（RBAC），数据库/Java/Actuator/监控留内网。当前会话索引在进程内，后端各单副本、stop-first，不宣称高可用。course-integration负责实时身份转接、完整短码校验及独立MySQL业务审计，不混入RBAC日志。
 
-监控参考老师spring-fundamentals/4. SpringAOP，CPU采用1秒采集、2秒窗口和2秒规则计算；配置覆盖、镜像摘要及内网node-exporter设计见deploy/monitoring.md。当前8项服务定义：7项单副本和node-exporter全局4任务；7个Prometheus采集目标已实测UP，9090/9100不公开。
+监控参考老师spring-fundamentals/4. SpringAOP，CPU采用1秒采集、2秒窗口和2秒规则计算；配置覆盖、镜像摘要及内网node-exporter设计见deploy/monitoring.md。主栈统一使用 SWR，含 MySQL、两套 Redis 及 MongoDB，共 11 项服务，10 项单副本和 node-exporter 全局 4 任务；7个Prometheus采集目标已实测UP，9090/9100不公开。
 
 文档描述现行职责，版本、环境、测试数量、源提交和未验证范围分别记于验收证据。历史成绩只对应当时版本，不算未来修改通过；业务测试、静态审核和老师验收不混称。旧阶段计划、重复说明和被替代图件已按用户要求清理，Git保留原版本；历史记录按固定提交链接，当前用例与实测范围见[测试用例](docs/backend-test-cases.md)。

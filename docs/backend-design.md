@@ -180,7 +180,7 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 
 ## 6. MySQL 物理设计约定
 
-三套实现共用 `rbac_core`。Structured 通过 JPA 仓储直接维护关系，DDD 和 FullPower 由各自的适配器写入同一组表。FullPower 的 R2DBC 本人查询也读取这些表。 完整字段、长度与外键见[物理字典](database-design.md#physical-model)。
+三套实现共用 `rbac_core`。Structured 通过 JPA 仓储直接维护关系，DDD 和 FullPower 由各自的适配器写入同一组表。FullPower 的 R2DBC 本人查询也读取这些表。完整字段、长度与外键见[物理字典](database-design.md#physical-model)。
 
 ### 6.1 基础规则
 
@@ -217,7 +217,58 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 | 应用接入 | `application_profiles`、`api_operations` | 2 |
 | 授权版本 | `authorization_cache_state` | 1 |
 
-授权相关表的触发器在原写事务内更新 `authorization_cache_state.version`。例如撤销角色时，关系删除和版本变更一起提交或回滚。Redis 按版本读取投影，旧键等待过期。RBAC 审计事件及序号保存在 MongoDB，课程档案和课程业务审计使用各自的 MySQL 库。
+前两组是九张核心表，后五组是十张支撑表。RBAC 审计事件及序号保存在 MongoDB，课程档案和课程业务审计使用各自的 MySQL 库。
+
+### 6.4 从业务操作到表和索引
+
+#### 同一上级下的部门重名（R14）
+
+部门软删除后还要保留导入来源。表里用 `deleted` 区分历史行，在数据库中计算用于查重的名字。下列定义摘自 `departments`。
+
+```sql
+active_name VARCHAR(191) GENERATED ALWAYS AS (IF(deleted=0,TRIM(name),NULL)) STORED,
+CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
+```
+
+假设部门 10 下已存在“项目一部”。在同一上级下再建“ 项目一部 ”会命中相同的索引键，换到部门 20 下则允许。原节点合法删除后，历史行的 `active_name` 为 `NULL`，可以在原上级下使用新编码重新建立同名部门。旧编码仍受 `uk_department_code` 约束。根节点的上级为空，另由服务校验可信根。
+
+#### 登录标识与受保护资料（R01、R15、R16、R43）
+
+| 操作 | 访问路径 | 为什么这样存 |
+| --- | --- | --- |
+| 以工号登录 | 按 `uk_user_username` 精确匹配 | 字符串保留前导零，避免把工号 `0017` 当成 `17` |
+| 以手机号登录 | 用同一规则计算检索值，按 `uk_user_phone` 查 `phone_lookup` | 手机号密文带随机性，不能依靠密文相等判断重复。未登记手机号时检索列允许为空 |
+| 修改手机号 | 锁后检查其他员工的工号和手机号，再更新 `phone`、`phone_lookup` 与 `info_signature` | 两个独立唯一索引无法发现甲的工号等于乙的手机号。冲突时原资料与签名一起保留 |
+
+#### 授权、继承与共现（R26–R31）
+
+从员工查权限，先用 `user_roles(user_id, role_id)` 找到直接角色，沿 `role_inheritance(role_id, parent_role_id)` 取得父链，再由 `role_permissions` 和 `permission_apis` 找到可访问的接口。联合主键的首列支持沿这条路径查找。反向查某个父角色影响哪些子角色时，使用单列索引 `ix_role_inheritance_parent(parent_role_id)`。不同来源可以授予同一项权限，最终按权限去重并保留可解释的来源。
+
+以“持有 A 时必须同时持有 B”为例，`role_constraints` 保存关系类型与 `COREQUISITE`。若 A、B 是角色，成员写入 `role_constraint_roles`。若它们是权限，成员写入 `role_constraint_permissions`。两种关系均把 A 标为触发项（`required_member=0`），B 标为必需项（`required_member=1`）。
+
+| 去重后的配置集合 | 执行共现校验 | 运行时仍需判断 |
+| --- | --- | --- |
+| 空集或只有 B | 通过，没有触发 A | B 本身是否启用和适用 |
+| 有 A，缺 B | 拒绝并回滚 | 继续使用提交前的配置 |
+| 有 A，父链提供 B | 通过，父链贡献计入一次 | 停用配置也计入约束，实际通行时仍需有效的授权路径 |
+
+基数的上下限由 `ck_role_constraint_bounds` 检查，非空下限为 0–64，非空上限为 1–64，同时指定时下限不能高于上限。规则处理器再核对成员数量和特定规则的参数组合。互斥要求同一主体在组内最多持有一项。
+
+### 6.5 撤权、事务与缓存版本（R45、R46）
+
+19 张表中，`bootstrap_receipts` 只记录首次授权结果，`authorization_cache_state` 保存当前版本。其余 17 张表各自定义 `AFTER INSERT`、`AFTER UPDATE` 和 `AFTER DELETE` 三类行级触发器，共 51 个。版本是 UUID，不代表变更次数。以下以撤销直接角色为例。
+
+```sql
+CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
+ AFTER DELETE ON user_roles FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+```
+
+1. Structured 直接更新实体，DDD 和 FullPower 由适配器保存领域变更。三套实现都在根锁内复查授权，删除对应 `user_roles` 行并更新用户的关系签名。触发器在同一个事务中修改版本。多行写入可能产生多次版本更新。
+2. 若会失去最后一名有效维护者或违反授权约束，整个事务回滚。原关系、签名和版本同时保留。
+3. 提交成功后，新请求在同一快照中读取版本和授权事实，旧缓存键无法命中新版本。若另一个角色仍提供相同权限，员工仍可访问对应接口。
+
+单行版本表让多实例共享撤权结果，代价是不同授权写入会竞争同一行。批量导入也会触发逐行更新。该设计优先保证撤权一致性，不能据此推断高并发写入的吞吐量。
 
 ## 7. 事务与一致性
 

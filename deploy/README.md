@@ -1,6 +1,6 @@
 # 双系统 Swarm 部署与首次初始化
 
-本指南说明首次初始化及后续发布。[验证记录](../docs/backend-test-cases.md#验证记录)列出本次实测。Redis 和 MongoDB 在主栈之外通过私网提供。
+本指南说明首次初始化及后续发布。[验证记录](../docs/backend-test-cases.md#验证记录)区分业务版本和部署复核。主栈统一管理应用、MySQL、Redis、MongoDB 和监控，数据服务只使用私网。
 
 ## 1. 五节点及访问入口
 
@@ -8,19 +8,19 @@
 | --- | --- | --- |
 | A course-build | 2核、约1.8GiB可见内存、40GB | 串行构建与JMeter；首发已将原结果异机归档并释放空间，原data保留 |
 | B course-worker-mysql | 同上 | MySQL8.4，rbac_core/course_project/course_audit三库、独立应用账号；限1GiB |
-| C course-manager | 同上 | Swarm manager、两个64MiB Nginx、320MiB Prometheus及node-exporter全局任务 |
+| C course-manager | 同上 | Swarm manager、两个 64 MiB Nginx、两个 128 MiB Redis、320 MiB Prometheus及node-exporter全局任务 |
 | D course-worker-app | 同上 | 课程后端，限896MiB |
-| E course-worker-log | 同上 | RBAC 后端限640MiB，独立Waitress接入/审计服务限128MiB |
+| E course-worker-log | 同上 | RBAC 后端限640MiB，独立 Waitress 接入/审计服务限 128 MiB、MongoDB 限 600 MiB |
 
 仅C使用host模式发布TCP80和8088：课程http://114.116.254.25/等同于http://114.116.254.25:80/；RBAC为http://114.116.254.25:8088/。华为云安全组允许这两个入站端口，保留SSH22。MySQL3306、两个Java业务端口、Actuator及Prometheus9090都不公开。Swarm2377/tcp、7946/tcp+udp、4789/udp只允许节点内网互通，已有共享overlay为javaee-proxy。
 
 课程Nginx将/api去前缀转发course-backend:8080；RBAC的/api与通用/auth保持前缀转发rbac-backend:8081，继续服务数据库登记的任意应用；/course-identity去挂载前缀转发course-integration:8085。课程前端编译时VITE_IDENTITY_BASE_URL使用http://114.116.254.25:8088/course-identity；课程后端运行时APP_IDENTITY_BASE_URL使用接入服务内网名。精确Origin使用不带尾斜杠和:80的课程入口，不填容器DNS给浏览器。长期使用可在两个入口接域名及HTTPS，须同步重新构建课程前端和更新Origin/issuer。
 
-当前JWT会话索引在RBAC进程内，不缓存权限；重启后重新登录。APP_REPLICAS只允许0或1，更新采用stop-first。默认两端 DDD。RBAC_BACKEND_STRATEGY 可选 structured、ddd、fullpower，COURSE_BACKEND_STRATEGY 独立选择同样的三种策略。切换时仅更新目标服务，等待健康后重新登录。RBAC 的首次导入和授权也读取该策略变量。离线任务没有 Servlet 容器，显式关闭响应式 HTTP 装配。FullPower 默认将两个身份 GET 交给 WebFlux，R2DBC 独立连接池从同一 JDBC URL 和账号派生，需为两池预留连接数。
+当前 JWT 会话索引在 RBAC 进程内，准入后可缓存带授权版本的只读投影；重启后重新登录。APP_REPLICAS只允许0或1，更新采用stop-first。默认两端 DDD。RBAC_BACKEND_STRATEGY 可选 structured、ddd、fullpower，COURSE_BACKEND_STRATEGY 独立选择同样的三种策略。切换时仅更新目标服务，等待健康后重新登录。RBAC 的首次导入和授权也读取该策略变量。离线任务没有 Servlet 容器，显式关闭响应式 HTTP 装配。FullPower 默认将两个身份 GET 交给 WebFlux，R2DBC 独立连接池从同一 JDBC URL 和账号派生，需为两池预留连接数。
 
 ### 1.1 如何读懂 Swarm 服务清单
 
-以[三套主工程的发布记录](../docs/backend-test-cases.md#验证记录)为例，A 只构建镜像，B、C、D、E 加入 Swarm。C 用 [stack.yml](stack.yml) 发布 `ooad` 主栈，另在同一 `javaee-proxy` 内网单独创建两套 Redis 和一套 MongoDB 服务。`docker stack services ooad` 只列出栈内 8 项，`docker service ls` 可看到全部 11 项。独立函数式工程另有自己的 [Stack](../functional/deploy/stack.yml)，不在这批服务中。
+A 负责构建，B、C、D、E 加入 Swarm。C 用 [stack.yml](stack.yml) 发布统一的 `ooad` 栈，数据服务和业务服务通过 `javaee-proxy` 通信。`docker stack services ooad` 列出 11 项，`docker service ls` 还会列出集群中其他栈或临时任务。独立函数式工程使用自己的 [Stack](../functional/deploy/stack.yml)，不随主栈启动。
 
 | 服务 | 节点 | 用途与依赖 |
 | --- | --- | --- |
@@ -30,9 +30,9 @@
 | `ooad_rbac-frontend` | C | 权限管理页面及 Nginx 反向代理，对外端口 8088 |
 | `ooad_rbac-backend` | E | 认证、逐请求鉴权、组织与授权管理，向接入服务提供统一身份协议 |
 | `ooad_mysql` | B | 一个实例分库保存 RBAC、课程业务和课程审计，使用独立账号 |
-| `course-redis19` | C | 课程的学期、课程与教学班缓存及分布式锁 |
-| `rbac-redis19` | C | 缓存通过鉴权后的只读投影。失联时回退 MySQL，现场验证缓存需要 Redis 正常工作 |
-| `rbac-mongo19` | E | RBAC 审计事件与提交序号。单成员副本集支持事务，无法提供节点故障切换 |
+| `ooad_course-redis` | C | 课程的学期、课程与教学班缓存及分布式锁 |
+| `ooad_rbac-redis` | C | 缓存通过鉴权后的只读投影。失联时回退 MySQL，现场验证缓存需要 Redis 正常工作 |
+| `ooad_rbac-mongo` | E | RBAC 审计事件与提交序号。单成员副本集支持事务，无法提供节点故障切换 |
 | `ooad_prometheus` | C | 抓取两个后端和宿主机的监控指标并计算规则 |
 | `ooad_node-exporter` | B、C、D、E | 全局模式，每个运行节点一个任务，提供 CPU、内存、磁盘等宿主机指标 |
 
@@ -40,13 +40,25 @@
 
 ### 1.2 镜像仓库与服务归属
 
-服务名反映是否随栈创建，`IMAGE` 列显示拉取镜像的位置。该次发布的五个自建镜像来自项目 SWR，两个监控镜像来自老师的 SWR。因服务器直连 Docker Hub 受限，MySQL、MongoDB 和两套 Redis 通过 DaoCloud 镜像源拉取，发布时按 `@sha256` 固定内容。MySQL 同时具备 `ooad_` 前缀和 DaoCloud 地址，说明栈归属与镜像来源相互独立。
+服务名的 `ooad_` 前缀表示主栈归属。所有运行服务使用华为云 SWR，两个 Redis 共享同一份镜像。发布时用仓库返回的 `@sha256` 摘要固定镜像，核对拉取后的本地镜像 ID，不能将旧仓库地址直接替换成新域名并沿用旧摘要。
 
-重新发布前分别核对主栈和独立服务的镜像、网络、卷与凭据。只部署主栈不会创建或更新三个独立服务。若改用统一镜像仓库，需核对目标仓库的摘要与各运行节点的拉取权限，保留原数据卷和启动参数。
+| SWR 命名空间 | 镜像 | 服务数 |
+| --- | --- | ---: |
+| 项目 `javaee_xmu` | 课程与 RBAC 的前后端、课程接入服务 | 5 |
+| 项目 `javaee_xmu` | `ooad-mysql`、`ooad-redis`、`ooad-mongo` | 4 |
+| 课程提供的 `oomall-javaee` | Prometheus、node-exporter | 2 |
+
+### 1.3 保留数据的版本切换
+
+1. 从正在运行的服务核对镜像摘要与 ID、节点约束、卷名、Secret 引用、MongoDB 副本集成员名和授权版本。保留上一份发布清单，备份 MySQL 三库、MongoDB 审计库与 Redis 快照。先在目标节点验证新镜像可拉取。
+2. `MYSQL_VOLUME` 和 `PROMETHEUS_VOLUME` 必须对应原卷。两个 Redis 和 MongoDB 的数据卷及配置卷用外部卷名绑定。具名卷由各自节点管理，同名卷换到另一台机器可能为空。上线前在原节点执行 `docker volume inspect`，检查卷挂载及数据，切勿对已有环境运行初始化流程。
+3. 旧的独立数据服务迁入主栈时，先暂停两个入口和三个应用服务，复核账号、授权关系、资料签名、课程档案和审计顺序号。旧数据服务停止且释放原卷后再切换。禁止同时启动两个写入同一个卷的进程。旧 MongoDB 的成员名由 `MONGO_MEMBER_HOST` 保留为内网别名，须与既有副本集配置和连接 URI 一致，不必重新初始化副本集。
+4. 用 `APP_REPLICAS=0` 发布数据服务和监控，检查两套 Redis 认证、MongoDB 主节点与审计序号、MySQL 数据和关系摘要。确认一致后用 `APP_REPLICAS=1` 重新发布，验证 11 项服务、14 个任务、两个业务入口和 7 个监控目标。切换后用户须重新登录。
+5. 如需回退，先停止新写入，确保卷已释放，再用原清单与原 Secret 恢复服务。镜像回退不会恢复数据库。需要恢复数据时使用已经验证的备份并保留原卷。
 
 ## 2. 来源与构建
 
-老师来源固定 `64ef8e8176729e7110f42c532095c1172f90e4ff`。准备脚本只导出原版，课程前后端及其依赖、迁移文件保持原样。新版课程需要独立可达的 Redis。
+老师来源固定 `64ef8e8176729e7110f42c532095c1172f90e4ff`。准备脚本只导出原版，课程前后端及其依赖、迁移文件保持原样。新版课程使用主栈内独立的课程 Redis。
 
 [deployment_gateway.py](../integrations/course/deployment_gateway.py)由Waitress运行，身份九项实时访问真实RBAC、校验配置短码所需路由全集、不缓存授权。业务审计两项独立写course_audit；course_context账号只读课程归属。审计不是RBAC九项身份协议的一部分，也不写RBAC鉴权日志。读取仍要求AV全局权限，未扩展普通教师的对象日志范围。PyMySQL包含RSA依赖以支持MySQL8.4首次caching_sha2_password认证；不依赖认证缓存。
 
@@ -90,11 +102,11 @@ bash deploy/build-images.sh
 
 以下为全新环境首发步骤，当前首发已实际执行；不要对已运行的正式库重复建库/导入。旧服务备份核对后才清退，不覆盖原有exp4数据卷。Stack统一命名ooad，新MySQL卷ooad_mysql_v1与旧卷分离，固定B节点。首次导入期间五个产品服务副本均保持0。
 
-分别准备两个由环境负责持久化、备份和恢复的 Redis 实例。课程使用 COURSE_REDIS_HOST、COURSE_REDIS_PORT，RBAC 使用 REDIS_HOST、REDIS_PORT。两个地址均须在 javaee-proxy 网络内可解析、可达，不开放公网。示例名只是私网 DNS 占位。使用各自的默认用户认证，分别通过 Secret 挂载为 spring.data.redis.password。两个密码文件来自各自实例，私下保存且无末尾换行，不能用随机生成的未配置密码代替。即使关闭 RBAC 缓存也要预置所引用的 Secret。课程有独立缓存及锁，不能与 RBAC 共用清理操作。
+首次安装在 C 为 `RBAC_REDIS_VOLUME`、`COURSE_REDIS_VOLUME` 分别创建独立外部卷，在 E 为 `MONGO_VOLUME`、`MONGO_CONFIG_VOLUME` 创建独立外部卷。已有实例只核对既有卷，切勿重建。Redis 默认地址为 `rbac-redis:6379` 和 `course-redis:6379`，口令通过各自的 Docker Secret 提供，后端以 `spring.data.redis.password` 读取。两个实例均启用 AOF，不开放公网。
 
 授权版本触发器核实后，设置 APP_CACHE_ENABLED=true、演练专用 APP_CACHE_NAMESPACE 和正整数 APP_CACHE_TTL_SECONDS，再进行命中演示。RBAC 缓存故障回退 MySQL，恢复时复核版本和新键，禁止清库。课程 Redis 故障单独按课程服务日志处理。MongoDB 须为可达副本集，备份包含事件与序号，不能指向开发库。配置检查只验证渲染，不连接任何依赖。
 
-RBAC 后端的 Stack 引用外部 Secret `${SECRET_PREFIX}_rbac_audit_mongo_uri`，挂载为 `spring.data.mongodb.uri`。在私有网络准备已认证的 MongoDB 8 副本集和专用读写账号。URI 显式指定副本集、独立数据库、多数派读取及有限超时。部署前从私密文件创建该 Secret。应用需要初始化本库索引及提交事件的权限，MongoDB 不开放公网。留存由环境管理，首次 MySQL SQL 不清理或覆盖旧日志。
+除 `create-secrets.py` 生成的十份文件外，首次安装还要在同一私密目录中准备两份 Redis 口令、`mongo_key`、`mongo_admin`、`mongo_app` 和 `rbac_audit_mongo_uri`。口令采用无空格且无换行的随机值。成员密钥使用 MongoDB 认可的 keyFile 格式。URI 指向 `MONGO_MEMBER_HOST:27017`，使用 `rbac_audit` 专用读写账号、`rbac-audit` 副本集、多数派读取和有限超时。旧环境沿用现有密钥、口令和连接串。
 
 在C同样登录具有镜像读取权限的SWR，再加载非秘密env、安全导入秘密文件并启动数据库阶段。Stack和新建初始化任务均传递registry auth；不能假定A的登录凭据自动出现在C：
 
@@ -103,14 +115,16 @@ set -a
 . .local/swarm.env
 set +a
 # private目录来自安全传输，目录700、文件600；只输出Docker secret ID。
-for name in mysql_root_password rbac_db_password course_db_password audit_db_password course_read_password jwt_secret employee_password admin_password rbac_protection_aes_key rbac_protection_hmac_key rbac_redis_password course_redis_password; do
+for name in mysql_root_password rbac_db_password course_db_password audit_db_password course_read_password jwt_secret employee_password admin_password rbac_protection_aes_key rbac_protection_hmac_key rbac_redis_password course_redis_password mongo_key mongo_admin mongo_app; do
   docker secret create "${SECRET_PREFIX}_$name" ".local/swarm-secrets-v1/$name"
 done
-# URI 文件来自上一步准备的独立副本集，仅打印 Docker secret ID。
+# 连接串只在私密文件中保存，命令仅打印 Docker secret ID。
 docker secret create "${SECRET_PREFIX}_rbac_audit_mongo_uri" ".local/swarm-secrets-v1/rbac_audit_mongo_uri"
 export APP_REPLICAS=0
 docker stack deploy --with-registry-auth -c deploy/stack.yml ooad
 ```
+
+仅在 MongoDB 数据卷全新且没有副本集配置时，在 E 的 MongoDB 容器内通过本机连接初始化单成员 `rbac-audit`，成员地址使用 `MONGO_MEMBER_HOST:27017`。等到 PRIMARY 后，用挂载的 `admin` 与 `app` 文件分别建立管理账号和 `rbac_audit` 库的专用读写账号。已有库只检查主节点和认证，严禁重建账号或重新初始化。
 
 当前服务器Docker20的stack deploy不支持--detach选项，以上命令默认异步返回；不得把命令返回当作全部服务已健康。课程Java运行镜像另含Fontconfig、DejaVu及文泉驿中文字体，供POI计算Excel列宽；非root运行也需要这些依赖。
 
