@@ -61,12 +61,18 @@ def verify():
         errors.append(f"需求编号应完整覆盖 R01 至 R{LAST_REQUIREMENT:02}")
     if rows.keys() != coverage.keys():
         errors.append(f"覆盖说明编号差异 {sorted(rows.keys() ^ coverage.keys())}")
+    elif list(rows) != list(coverage):
+        errors.append("需求与测试用例的排列顺序不一致")
     linked = set()
+    primary = set()
     for number, row in rows.items():
         key = f"R{number}"
         body = row.split("\n## ", 1)[0]
-        if not re.search(r"(?m)^\*\*验收\*\*\s+\S", body):
-            errors.append(f"{key} 缺少可观察的验收结果")
+        if number in coverage and body.partition("\n")[0] != coverage[number].partition("\n")[0]:
+            errors.append(f"{key} 需求和测试用例标题不同")
+        for label in ("操作", "验收", "边界"):
+            if not re.search(rf"(?m)^\*\*{label}\*\*[ \t　]+\S", body):
+                errors.append(f"{key} 缺少{label}说明")
         targets = LINK.findall(body)
         if targets.count("backend-test-cases.md") != 1:
             errors.append(f"{key} 应关联整份测试用例文档")
@@ -82,7 +88,11 @@ def verify():
                 errors.append(f"{key} 应指向同编号的完整文件 {link}")
             if not (DOCS / link).is_file():
                 errors.append(f"{key} 文件不存在 {link}")
-            linked.add((number, (DOCS / link).resolve()))
+            primary.add((number, (DOCS / link).resolve()))
+        # 课程建档走接入脚本，跨应用草稿由前端维护。
+        if number not in {"26", "31"} and not any(
+                link.startswith("../functional/backend/src/test/java/") for link in direct):
+            errors.append(f"{key} 缺少函数式工程的同编号测试")
         notes = coverage.get(number, "").split("\n## ", 1)[0]
         if f"TC-{key}" not in notes:
             errors.append(f"{key} 缺少覆盖说明")
@@ -111,7 +121,9 @@ def verify():
                     errors.append(f"测试文件缺少需求编号 {path.relative_to(ROOT)}")
                 continue
             count += 1
-            if (match[1], path) not in linked:
+            if suite.startswith("functional/") and (match[1], path) not in primary:
+                errors.append(f"需求未直接引用函数式测试 {path.relative_to(ROOT)}")
+            if (match[1], path) not in linked and (match[1], path) not in primary:
                 errors.append(f"没有同编号引用 {path.relative_to(ROOT)}")
             text = path.read_text(encoding="utf-8")
             if path.suffix == ".java":

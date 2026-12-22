@@ -127,7 +127,7 @@ PATCH /api/systems/{id}至少提供name、enabled、connectionStatus之一。外
 
 ### 日志快照
 
-日志记录的信息类别、隐私及查询统计要求见[日志需求](requirements.md#6-审计与统计)；LogEntryVO沿OpenAPI返回事件时间、用户ID/工号、系统/权限、允许结果/原因、requestId、事件类型、HTTP方法/安全路径/状态。未知主体及未定位权限允许相应字段为空，鉴权允许与后续业务成功分别理解，不增加汇总统计接口。
+日志记录的信息类别、隐私及查询统计要求见[日志需求](requirements.md#7-审计日志)；LogEntryVO沿OpenAPI返回事件时间、用户ID/工号、系统/权限、允许结果/原因、requestId、事件类型、HTTP方法/安全路径/状态。未知主体及未定位权限允许相应字段为空，鉴权允许与后续业务成功分别理解，不增加汇总统计接口。
 
 LogPageVO.systems提供日志筛选所需全部已登记应用（id/code/name/enabled），包含停用项；目录不随本次日志筛选缩小，读取沿日志API及可信根资格，不要求资源目录API。页面使用名称下拉并提交稳定appCode，旧日志仍可按编码定位。
 
