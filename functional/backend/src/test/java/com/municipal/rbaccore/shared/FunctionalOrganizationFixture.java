@@ -62,11 +62,11 @@ public abstract class FunctionalOrganizationFixture {
       new FunctionalDepartmentScopeService(departments, sources);
   protected final FunctionalPersonnelAuthority authority =
       new FunctionalPersonnelAuthority(users, scope);
-  protected final FunctionalMaintenanceGuard guard = mock(FunctionalMaintenanceGuard.class);
+  protected final FunctionalWriteService writes = new FunctionalWriteService(mock(MaintenanceProtection.class));
   protected final PasswordHashing encoder = mock(PasswordHashing.class);
   protected final FunctionalDepartmentService organization =
       new FunctionalDepartmentService(
-          departments, users, roles, auth, scope, authority, permissions, guard, requests);
+          departments, users, roles, auth, scope, authority, permissions, writes, requests);
   protected final FunctionalUserManagementService personnel =
       new FunctionalUserManagementService(
           () -> Set.of("rbac"),
@@ -74,7 +74,7 @@ public abstract class FunctionalOrganizationFixture {
           requests,
           permissions,
           scope,
-          guard,
+          writes,
           users,
           authority,
           roles,

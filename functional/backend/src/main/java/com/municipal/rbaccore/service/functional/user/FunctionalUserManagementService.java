@@ -35,7 +35,7 @@ import com.municipal.rbaccore.service.functional.core.RoleAssignments;
 import com.municipal.rbaccore.service.functional.role.FunctionalRoleGraph;
 import com.municipal.rbaccore.service.functional.security.FunctionalDepartmentScopeService;
 import com.municipal.rbaccore.service.functional.security.FunctionalEffectivePermissionService;
-import com.municipal.rbaccore.service.functional.security.FunctionalMaintenanceGuard;
+import com.municipal.rbaccore.service.functional.security.FunctionalWriteService;
 import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
@@ -71,7 +71,7 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
   private final RequestContext requestContext;
   private final FunctionalEffectivePermissionService permissions;
   private final FunctionalDepartmentScopeService scope;
-  private final FunctionalMaintenanceGuard guard;
+  private final FunctionalWriteService writes;
   private final UserJpaRepository users;
   private final FunctionalPersonnelAuthority authority;
   private final RoleJpaRepository roles;
@@ -207,7 +207,7 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
           List.copyOf(target.getRoles()).stream().filter(role -> plan.removed().contains(role.getId()))
               .forEach(target::removeRole);
           selected.stream().filter(role -> plan.added().contains(role.getId())).forEach(target::assignRole);
-          users.saveAndFlush(target);
+          users.save(target);
           return withRoles(target);
         });
   }
@@ -240,7 +240,7 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
           UserEntity target = target(actor, id);
           authority.requireManage(actor, target);
           target.setEnabled(false);
-          users.saveAndFlush(target);
+          users.save(target);
           return withRoles(target);
         });
   }
@@ -273,7 +273,7 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
             }
           }
           target.moveTo(department);
-          users.saveAndFlush(target);
+          users.save(target);
           return withRoles(target);
         });
   }
@@ -281,11 +281,7 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
   /** 与T07/T09共用同一根锁：加锁后重新鉴权、校验并修改，最后检查完整K。 */
   private <T> T write(String header, Function<CurrentIdentity, T> change) {
     try {
-      guard.lock();
-      CurrentIdentity actor = reauthenticate(header);
-      T result = change.apply(actor);
-      guard.retainOne();
-      return result;
+      return writes.write(() -> reauthenticate(header), change);
     } catch (DataIntegrityViolationException | ConcurrencyFailureException exception) {
       throw new BusinessException(409, "DATA_CONFLICT", "人员保存冲突，请刷新后重试");
     } catch (DataAccessException exception) {

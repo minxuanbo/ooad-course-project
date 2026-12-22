@@ -29,6 +29,7 @@ import com.municipal.rbaccore.service.port.resource.UpdateSystemCommand;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
+import com.municipal.rbaccore.service.functional.core.ApplicationAvailability;
 import com.municipal.rbaccore.service.functional.onboarding.FunctionalOnboardingService;
 import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
 import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
@@ -110,31 +111,25 @@ public class FunctionalResourceService implements ResourceUseCase {
             CloneFactory.copyNotNull(system, command);
             if (command.getEnabled() != null) system.setEnabled(command.getEnabled());
           } else {
-            Boolean enabled = requestedAvailability(command);
-            if (Boolean.TRUE.equals(enabled)) {
+            ApplicationAvailability intent = ApplicationAvailability.decide(
+                command.getEnabled(), command.getConnectionStatus());
+            if (intent == ApplicationAvailability.CONFLICT) {
+              throw BusinessException.bad("INVALID_ARGUMENT", "应用启用状态与接入状态冲突");
+            }
+            boolean enabled = intent == ApplicationAvailability.ENABLE;
+            if (enabled) {
               if (authority.level(actor) != 5) throw BusinessException.scopeDenied();
               onboarding.requireReady(system);
             }
-            if (enabled != null) {
+            if (intent != ApplicationAvailability.KEEP) {
               system.setEnabled(enabled);
               system.setConnectionStatus(enabled ? ConnectionStatus.CONNECTED : ConnectionStatus.PENDING);
             }
             if (command.getName() != null) system.setName(command.getName());
           }
           system.setName(system.getName().trim());
-          return systemResult(systems.saveAndFlush(system));
+          return systemResult(systems.save(system));
         });
-  }
-
-  /** 兼容旧接入状态字段，同时提供的两个字段必须表达一致的启停目标。 */
-  private static Boolean requestedAvailability(UpdateSystemCommand command) {
-    Boolean enabled = command.getEnabled();
-    ConnectionStatus status = command.getConnectionStatus();
-    if (status == null) return enabled;
-    boolean connected = status == ConnectionStatus.CONNECTED;
-    if (enabled != null && enabled != connected)
-      throw BusinessException.bad("INVALID_ARGUMENT", "应用启用状态与接入状态冲突");
-    return connected;
   }
 
   /** 停用保留配置、授权及历史数据，启用前重新检查保存的配置。 */
@@ -317,7 +312,7 @@ public class FunctionalResourceService implements ResourceUseCase {
         () -> {
           ApiResourceEntity api = api(id);
           CloneFactory.copyNotNull(api, command);
-          apis.saveAndFlush(api);
+          apis.save(api);
           return apiResult(api);
         });
   }

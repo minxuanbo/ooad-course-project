@@ -34,7 +34,7 @@ public class FunctionalDepartmentService implements DepartmentUseCase {
   private final FunctionalDepartmentScopeService scope;
   private final FunctionalPersonnelAuthority authority;
   private final FunctionalEffectivePermissionService permissions;
-  private final FunctionalMaintenanceGuard guard;
+  private final FunctionalWriteService writes;
   private final RequestContext requests;
 
   /** 先拒绝匿名、无API和越界请求，格式校验仍由DTO承担。 */
@@ -121,7 +121,7 @@ public class FunctionalDepartmentService implements DepartmentUseCase {
               command.getName(),
               id);
           CloneFactory.copyNotNull(department, command);
-          departments.saveAndFlush(department);
+          departments.save(department);
           return scopedList(actor).stream()
               .filter(node -> id.equals(node.getId()))
               .findFirst()
@@ -146,7 +146,7 @@ public class FunctionalDepartmentService implements DepartmentUseCase {
           }
           departments.deleteRoleRules(id);
           department.setDeleted(true);
-          departments.saveAndFlush(department);
+          departments.save(department);
           return null;
         });
   }
@@ -187,11 +187,7 @@ public class FunctionalDepartmentService implements DepartmentUseCase {
   /** 所有树写与人员调动共用根锁，锁后重新鉴权，不采信旧身份或权限。 */
   private <T> T write(String header, Function<CurrentIdentity, T> change) {
     try {
-      guard.lock();
-      CurrentIdentity actor = requireOperation(header);
-      T result = change.apply(actor);
-      guard.retainOne();
-      return result;
+      return writes.write(() -> requireOperation(header), change);
     } catch (DataAccessException exception) {
       throw new BusinessException(409, "DATA_CONFLICT", "部门保存冲突，请刷新后重试");
     }

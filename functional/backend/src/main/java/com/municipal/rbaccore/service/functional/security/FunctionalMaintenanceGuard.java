@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 后续授权写票共用根锁及完整K判断，不按系统管理员角色名计数。 */
+/** 授权写入共用根锁及完整维护能力判断，不按系统管理员角色名计数。 */
 @Service
 @RequiredArgsConstructor
 public class FunctionalMaintenanceGuard implements MaintenanceProtection {
@@ -23,7 +23,7 @@ public class FunctionalMaintenanceGuard implements MaintenanceProtection {
   private final FunctionalEffectivePermissionService permissions;
   private final FunctionalConstraintValidator constraints;
 
-  /** 必须在调用方写事务中先锁同一个已核实根，避免各票使用不同锁点。 */
+  /** 必须在调用方写事务中先锁同一个已核实根，确保所有写入使用同一锁点。 */
   @Transactional(propagation = Propagation.MANDATORY)
   public void lock() {
     departments.lockById(scope.trustedRootId()).orElseThrow(BusinessException::scopeDenied);

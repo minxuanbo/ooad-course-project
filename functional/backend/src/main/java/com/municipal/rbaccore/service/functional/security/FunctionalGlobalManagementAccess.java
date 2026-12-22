@@ -21,7 +21,7 @@ public class FunctionalGlobalManagementAccess implements ManagementAccessUseCase
   private final RequestContext requestContext;
   private final FunctionalEffectivePermissionService permissions;
   private final FunctionalDepartmentScopeService scope;
-  private final FunctionalMaintenanceGuard maintenance;
+  private final FunctionalWriteService writes;
 
   /** 使用Spring服务端模板重新鉴权，不能继续使用等待根锁前的旧授权结果。 */
   @Override
@@ -45,9 +45,6 @@ public class FunctionalGlobalManagementAccess implements ManagementAccessUseCase
   /** 将取锁后重新鉴权得到的操作人用于后续业务规则。 */
   @Transactional(propagation = Propagation.MANDATORY)
   public <T> T writeAsActor(String header, Function<CurrentIdentity, T> change) {
-    maintenance.lock();
-    T result = change.apply(require(header));
-    maintenance.retainOne();
-    return result;
+    return writes.write(() -> require(header), change);
   }
 }
