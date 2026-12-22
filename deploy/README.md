@@ -18,6 +18,32 @@
 
 当前JWT会话索引在RBAC进程内，不缓存权限；重启后重新登录。APP_REPLICAS只允许0或1，更新采用stop-first。默认两端 DDD。RBAC_BACKEND_STRATEGY 可选 structured、ddd、fullpower，COURSE_BACKEND_STRATEGY 独立选择同样的三种策略。切换时仅更新目标服务，等待健康后重新登录。RBAC 的首次导入和授权也读取该策略变量。离线任务没有 Servlet 容器，显式关闭响应式 HTTP 装配。FullPower 默认将两个身份 GET 交给 WebFlux，R2DBC 独立连接池从同一 JDBC URL 和账号派生，需为两池预留连接数。
 
+### 1.1 如何读懂 Swarm 服务清单
+
+以[三套主工程的发布记录](../docs/backend-test-cases.md#验证记录)为例，A 只构建镜像，B、C、D、E 加入 Swarm。C 用 [stack.yml](stack.yml) 发布 `ooad` 主栈，另在同一 `javaee-proxy` 内网单独创建两套 Redis 和一套 MongoDB 服务。`docker stack services ooad` 只列出栈内 8 项，`docker service ls` 可看到全部 11 项。独立函数式工程另有自己的 [Stack](../functional/deploy/stack.yml)，不在这批服务中。
+
+| 服务 | 节点 | 用途与依赖 |
+| --- | --- | --- |
+| `ooad_course-frontend` | C | 课程页面及 Nginx 反向代理，对外端口 80 |
+| `ooad_course-backend` | D | 处理课程、教学班、小组等业务，通过接入服务核验外部身份 |
+| `ooad_course-integration` | E | 转接身份协议、核对课程操作短码、读写课程审计。保持课程源码原样时需要这层适配 |
+| `ooad_rbac-frontend` | C | 权限管理页面及 Nginx 反向代理，对外端口 8088 |
+| `ooad_rbac-backend` | E | 认证、逐请求鉴权、组织与授权管理，向接入服务提供统一身份协议 |
+| `ooad_mysql` | B | 一个实例分库保存 RBAC、课程业务和课程审计，使用独立账号 |
+| `course-redis19` | C | 课程的学期、课程与教学班缓存及分布式锁 |
+| `rbac-redis19` | C | 缓存通过鉴权后的只读投影。失联时回退 MySQL，现场验证缓存需要 Redis 正常工作 |
+| `rbac-mongo19` | E | RBAC 审计事件与提交序号。单成员副本集支持事务，无法提供节点故障切换 |
+| `ooad_prometheus` | C | 抓取两个后端和宿主机的监控指标并计算规则 |
+| `ooad_node-exporter` | B、C、D、E | 全局模式，每个运行节点一个任务，提供 CPU、内存、磁盘等宿主机指标 |
+
+两个 Redis 使用相同镜像摘要，服务地址、口令和数据卷独立，避免缓存清理、资源竞争或锁键冲突影响另一系统。监控服务不参与登录和授权。该次清单中 10 项单副本服务加 4 个全局任务，共 14 个运行任务。副本数只表示调度结果，服务健康与实际调用仍需按[验收步骤](#6-老师验收与日志)核实。
+
+### 1.2 镜像仓库与服务归属
+
+服务名反映是否随栈创建，`IMAGE` 列显示拉取镜像的位置。该次发布的五个自建镜像来自项目 SWR，两个监控镜像来自老师的 SWR。因服务器直连 Docker Hub 受限，MySQL、MongoDB 和两套 Redis 通过 DaoCloud 镜像源拉取，发布时按 `@sha256` 固定内容。MySQL 同时具备 `ooad_` 前缀和 DaoCloud 地址，说明栈归属与镜像来源相互独立。
+
+重新发布前分别核对主栈和独立服务的镜像、网络、卷与凭据。只部署主栈不会创建或更新三个独立服务。若改用统一镜像仓库，需核对目标仓库的摘要与各运行节点的拉取权限，保留原数据卷和启动参数。
+
 ## 2. 来源与构建
 
 老师来源固定 `64ef8e8176729e7110f42c532095c1172f90e4ff`。准备脚本只导出原版，课程前后端及其依赖、迁移文件保持原样。新版课程需要独立可达的 Redis。
@@ -144,6 +170,7 @@ Docker20以restart-condition=none的普通Swarm服务承载一次性任务，完
 
 ```bash
 docker node ls
+docker service ls
 docker stack services ooad
 docker service ps --no-trunc ooad_rbac-backend
 docker service ps --no-trunc ooad_course-backend

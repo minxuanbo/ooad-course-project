@@ -20,7 +20,7 @@ RBAC 自行认证账号，课程系统通过通用身份协议接入。授权投
 
 [![RBAC 四层总体结构与三套业务实现](design/overall-architecture.png)](design/overall-architecture.svg)
 
-以人员授权为例，Vue 发出一次请求，共享 API 校验输入，再由启动时选中的一套实现处理。底部的存储供各策略按需使用。课程前端只调用自己的后端，课程后端经接入服务访问统一身份协议。完整数据流和按 Java 依赖绘制的三张包图见[第 9.1 节](#91-包图)。
+图中展示管理端 MVC 主路径。Vue 经 HTTP 调用 Controller，Controller 委托共享用例接口。三套服务实现相同的契约，启动时只装配一套。Structured 直接读写 JPA，DDD 与 FullPower 通过各自的仓储接口和适配器读写。右侧单列共享会话与审计端口。FullPower 的两条响应式本人查询另见下文分流图，包依赖见[第 9.1 节](#91-包图)。
 
 ### 2.1 分层职责
 
@@ -178,19 +178,46 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 
 缓存性能须在同一版本、相同数据和请求量下独立复测，见[工作流脚本](../frontend/e2e/r46-cache-workload.spec.mjs)。
 
-## 6. MySQL物理设计约定
+## 6. MySQL 物理设计约定
+
+三套实现共用 `rbac_core`。Structured 通过 JPA 仓储直接维护关系，DDD 和 FullPower 由各自的适配器写入同一组表。FullPower 的 R2DBC 本人查询也读取这些表。 完整字段、长度与外键见[物理字典](database-design.md#physical-model)。
 
 ### 6.1 基础规则
 
-沿Java21/JPA/MySQL8.4基线，显式rbac_core、utf8mb4_0900_bin、JPA validate、sql.init.mode=never。仅提供全新库首次SQL，不提供旧库升级；类型、空值及索引以[物理模型](database-design.md#physical-model)为准。
+- MySQL 8.4 使用 InnoDB，表和列采用 `snake_case`。19 张表统一使用 `utf8mb4` 与 `utf8mb4_0900_bin`，登录标识按字符串精确匹配，保留前导零。
+- 六个核心实体使用 `BIGINT AUTO_INCREMENT` 主键。多对多关系以双方 ID 构成联合主键，应用配置沿用应用 ID，缓存版本表只允许 `id = 1`。
+- 员工密码保存 BCrypt 摘要，姓名、手机号保存 AES 密文。手机号精确检索使用 `phone_lookup`。用户资料、用户角色和角色权限分别用 `info_signature`、`roles_signature` 和 `permissions_signature` 校验。
+- 新库依次执行[核心与授权 SQL](../deploy/rbac-core-schema.sql)和[运行支撑 SQL](../deploy/rbac-core-runtime.sql)，共 16 张和 3 张表。启动配置为 `sql.init.mode=never`、`hibernate.ddl-auto=validate`，不会自动建表或重做首次授权。
 
-### 6.2 唯一与关联规则
+### 6.2 MySQL 唯一规则与完整性
 
-工号唯一，非空手机号唯一；跨工号/手机号冲突由导入与认证业务额外保证。角色编码、API方法/模板、有效同级部门名及关系去重由数据库约束兜底，树无环、人员范围、角色子集及K由业务事务保证。部门删除保留来源墓碑，重复导入不复原维护结果。
+| 业务规则 | MySQL 实现 | 服务仍需检查 |
+| --- | --- | --- |
+| 同一上级下在用部门不重名 | `UNIQUE(parent_id, active_name)`。存储生成列在未删除时取 `TRIM(name)`，删除后取 `NULL` | 根节点的 `parent_id` 为空，唯一索引无法保证可信根唯一，须核对导入来源 |
+| 工号及已登记手机号分别唯一 | `users.username` 和 `users.phone_lookup` 各有唯一索引，允许多人未填手机号 | 一人的工号与另一人的手机号也不能冲突 |
+| 部门、角色、应用编码唯一 | `departments`、`roles`、`systems` 分别对 `code` 建唯一索引 | 角色管理级别、委派资格和应用准入独立判断 |
+| 权限码及 API 路由按应用区分 | `permissions(system_id, code)`、`api_resources(system_id, http_method, path_template)` 各自唯一 | 校验权限树、同应用映射和启用条件 |
+| 直接关系不重复 | `user_roles`、`role_permissions`、`permission_apis` 和 `role_department_rules` 以两端 ID 作联合主键 | 验证实际增删、目标部门和权限子集 |
+| 同一父边只存一次 | `role_inheritance(role_id, parent_role_id)` 联合主键，`CHECK` 禁止自身为父 | 拒绝多级环，沿可用父链合并有效权限 |
+| 约束成员不重复 | 两张成员表分别按规则 ID 与成员 ID 组成主键，`required_member` 标明必需项，删除规则时级联删除成员 | 区分关系类型，按含停用配置的父链复核基数、互斥和共现 |
+| 同一来源与首次授权回执不重复 | `import_sources(source_type, source_key)` 唯一，`user_id` 另设唯一索引。`bootstrap_receipts.seed_key` 为主键 | 核对来源摘要，重跑时保留人工维护结果 |
+| 每个应用一份接入配置，操作标识在应用内唯一 | `application_profiles.system_id` 为主键，`api_operations` 的主键为 `(system_id, operation_id)` | 核对草稿指纹、路由和角色授权差异 |
+
+例如新增部门时，服务检查父子类型和管理范围，数据库拦截同一父节点下的重名。设置角色继承时，`CHECK` 拦截 A 继承 A，A → B → A 这样的间接环由业务逻辑在根锁内检查。授予权限时还要核实权限与 API 同属一个应用，单列外键只能证明两者各自存在。
 
 ### 6.3 表分组
 
-三套实现共用 19 张 MySQL 表。九张核心表表达六个实体及三组多对多关系。十张支撑表中，三张记录约束及成员，其余七张分别记录部门可用角色、继承边、导入来源、首次授权回执、应用配置、操作目录及缓存版本。RBAC 鉴权日志和序号单独保存在 MongoDB。课程业务对象留在课程库。概念联系及表映射见[数据库设计](database-design.md)。
+| 用途 | 表名 | 数量 |
+| --- | --- | ---: |
+| 核心实体 | `departments`、`users`、`roles`、`systems`、`permissions`、`api_resources` | 6 |
+| 核心授权关系 | `user_roles`、`role_permissions`、`permission_apis` | 3 |
+| 部门可用角色与继承 | `role_department_rules`、`role_inheritance` | 2 |
+| RBAC2 规则及成员 | `role_constraints`、`role_constraint_roles`、`role_constraint_permissions` | 3 |
+| 导入与授权回执 | `import_sources`、`bootstrap_receipts` | 2 |
+| 应用接入 | `application_profiles`、`api_operations` | 2 |
+| 授权版本 | `authorization_cache_state` | 1 |
+
+授权相关表的触发器在原写事务内更新 `authorization_cache_state.version`。例如撤销角色时，关系删除和版本变更一起提交或回滚。Redis 按版本读取投影，旧键等待过期。RBAC 审计事件及序号保存在 MongoDB，课程档案和课程业务审计使用各自的 MySQL 库。
 
 ## 7. 事务与一致性
 
@@ -317,7 +344,7 @@ OpenAPI 定义 58 项操作（49 项管理操作，含4项RBAC2约束操作，�
 
 ### 9.1 包图
 
-每张图按行展开人员授角、角色选权与应用接入。虚线从引用方指向所依赖的包，同一包可在不同行列出不同代表类。底部单独比较人员授角的决策位置。DDD、FullPower 的适配器指向领域仓储接口，运行时由依赖注入提供具体实现。
+每张图按列划分代码层，按行选择应用接入、角色选权和人员授角的代表类型。开放箭头表示直接依赖，空心三角表示代表类实现接口。DDD 与 FullPower 的持久化适配器指向各自的领域仓储接口。运行时的调用次序见[五组 API 设计](#93-三种模型差异最大的-api-设计)。
 
 #### Structured 包依赖
 
