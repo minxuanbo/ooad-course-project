@@ -1330,7 +1330,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | --- | --- | --- |
 | R26 课程首次接入 | 在仓库根运行 `python -m unittest discover -s scripts/tests -p "test_r26*.py"` | 检查身份分配、回执与清理规则。两库联调需另行验证。 |
 | R31 跨应用选权 | 在 frontend 目录运行 `npm run test:render -- r31-permission-summary.spec.mjs` | 浏览器加载实际 Vue 页面，使用可控响应检查勾选、切换、清空和保存。 |
-| R45 响应式本人查询 | 主工程选择 FullPower，准备隔离库和 Redis，运行 `mvn -f backend/pom.xml -Dtest=R45ReactiveIdentityHttpTest test` | 核对响应式接口的身份结果、撤权、超时与取消。检查跳过数为 0。 |
+| R45 响应式本人查询 | 主工程设置 `APP_BACKEND_STRATEGY=fullpower`，准备隔离库和 Redis，运行 `mvn -f backend/pom.xml -Dtest=R45ReactiveIdentityHttpTest test` | 核对响应式接口的身份结果、撤权、超时与取消。检查跳过数为 0。 |
 
 跨策略 JaCoCo 按[覆盖率复现](../backend/README.md#7-jacoco-跨策略复现)分别clean完整测试后保存摘要与exec，核对全部生产字节码一致再合并，并将合并数据交给原pom六项零遗漏检查。单元端口故障测试与真实MySQL契约分开说明，不把合并覆盖率替代线上验收。
 
@@ -1409,7 +1409,11 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### 函数式独立构建
 
-[源码与测试 e8f69ea](https://github.com/minxuanbo/ooad-course-project/commit/e8f69ead2430282b2ea57931d40f121290330e1d) 在本机使用 JDK 21、隔离 MySQL 专库、MongoDB 副本集和 Redis。清空独立工程的构建目录后执行完整验证，564 项 Java 测试全部通过，失败、错误和跳过均为 0。另有 5 项双包和 Stack 检查、18 项 R26 接入脚本测试、4 项 R31 浏览器渲染测试通过。浏览器使用可控 HTTP 响应。
+[源码与测试 23505aa](https://github.com/minxuanbo/ooad-course-project/commit/23505aaffb1e1875910391271274fb2f8008a9d1) 在本机使用 JDK 21、隔离 MySQL 专库、MongoDB 副本集和 Redis。清空独立工程的构建目录后执行完整验证，568 项 Java 测试全部通过，失败、错误和跳过均为 0。对照 Surefire 报告，45 个需求目录下的 61 个函数式专用测试类全部执行，共 76 项。其余 492 项来自同一仓库的共享测试，也在函数式工程中运行。
+
+- 主工程按改动范围复跑。Structured 通过 11 项，DDD 通过 9 项，FullPower 通过 16 项。三套都包含 R39 新增员工边界，Structured 另测 R34 导入，FullPower 另测 R45 的 7 项响应式 HTTP 请求场景。
+- 双包与 Stack 检查 5 项、R26 离线接入测试 18 项、R31 浏览器渲染测试 4 项均通过。浏览器使用可控 HTTP 响应。
+- 追溯校验核对 47 条需求、427 份编号测试文件和 686 个 Java 测试方法，未发现引用错误。
 
 JaCoCo 0.8.14 对独立包的六项检查均为 100%，没有合并其他策略的执行记录。
 
