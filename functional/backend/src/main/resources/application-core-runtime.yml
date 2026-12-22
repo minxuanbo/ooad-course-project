@@ -1,0 +1,45 @@
+spring:
+  application.name: municipal-rbac-functional
+  datasource:
+    url: ${RBAC_CORE_DB_URL:}
+    username: ${RBAC_CORE_DB_USER:}
+    password: ${RBAC_CORE_DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  sql.init.mode: never
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
+    properties.hibernate.jdbc.time_zone: UTC
+  web.resources.add-mappings: false
+  jackson.deserialization.fail-on-unknown-properties: true
+  data.mongodb.uri: "${RBAC_AUDIT_MONGO_URI:mongodb://127.0.0.1:27017/rbac_audit?replicaSet=rbac-audit&serverSelectionTimeoutMS=1500&connectTimeoutMS=1000&timeoutMS=2500&readConcernLevel=majority}"
+  data.redis.host: ${REDIS_HOST:127.0.0.1}
+  data.redis.port: ${REDIS_PORT:6379}
+  data.redis.timeout: ${REDIS_TIMEOUT:500ms}
+  data.redis.connect-timeout: ${REDIS_CONNECT_TIMEOUT:500ms}
+server.port: ${PORT:8082}
+server.forward-headers-strategy: none
+app.audit.trusted-proxies: ${AUDIT_TRUSTED_PROXIES:}
+app.backend-strategy: ${APP_BACKEND_STRATEGY:functional}
+app.cache.namespace: ${APP_CACHE_NAMESPACE:rbac}
+app.cache.enabled: ${APP_CACHE_ENABLED:false}
+app.cache.ttl-seconds: ${APP_CACHE_TTL_SECONDS:60}
+management.health.redis.enabled: false
+management.health.mongo.enabled: false
+app.identity.enabled: ${APP_IDENTITY_ENABLED:false}
+app.identity.allowed-origins: ${IDENTITY_ALLOWED_ORIGINS:}
+app.identity.issuer: ${IDENTITY_JWT_ISSUER:http://127.0.0.1:8082}
+app.identity.jwt-secret: ${IDENTITY_JWT_SECRET:}
+rbac:
+  initialize: false
+  core:
+    source-dir: ${RBAC_CORE_SOURCE_DIR:.}
+logging.level:
+  root: INFO
+  com.municipal.rbaccore.api: DEBUG
+  com.municipal.rbaccore.service: DEBUG
+  com.municipal.rbaccore.infrastructure: DEBUG
+  org.hibernate.engine.jdbc.spi.SqlExceptionHelper: OFF

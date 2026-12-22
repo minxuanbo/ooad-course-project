@@ -6,6 +6,8 @@
 
 同一 Java 21 / Spring Boot / JPA 工程提供 Structured、DDD 和 FullPower 三套独立业务实现，共享 Vue 3 前端、HTTP 契约和 MySQL 结构。通过 `APP_BACKEND_STRATEGY=structured|ddd|fullpower` 互斥选择，默认 structured；服务器两系统均运行 DDD。管理端与外部应用统一使用通过 Bearer 携带的 HS256 JWT，权限逐请求鉴权，按授权版本复用身份投影。
 
+[函数式后端](functional/README.md)使用独立 Maven 工程、镜像和 Stack，复用同一份接口、前端和业务数据。主工程的构建与策略选择仍只包含上述三套。
+
 ## 文档入口
 
 | 阅读目的 | 文档 |

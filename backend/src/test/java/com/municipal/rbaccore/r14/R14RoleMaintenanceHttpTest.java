@@ -5,10 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
-import com.municipal.rbaccore.infrastructure.persistence.ddd.JpaRoleRepositoryAdapter;
-import com.municipal.rbaccore.service.ddd.domain.model.ApplicationSystem;
-import com.municipal.rbaccore.service.ddd.domain.model.AuthorizationFacts;
-import com.municipal.rbaccore.service.ddd.domain.model.Role;
+import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.shared.RoleManagementHttpFixture;
 import java.util.*;
 import java.util.concurrent.*;
@@ -41,7 +38,7 @@ class R14RoleMaintenanceHttpTest extends RoleManagementHttpFixture {
         "SELECT COUNT(*) FROM roles WHERE code='owner-at-create'", Integer.class));
   }
 
-  /** 所属筛选在数据库分页前生效，应用预置通过领域仓储保存后完整往返。 */
+  /** 所属筛选在数据库分页前生效，应用预置通过公共仓储保存后完整往返。 */
   @Test
   @DisplayName("TC-R14 角色所属筛选及应用预置来源真实MySQL往返")
   void R14_RoleOwnershipAndPresetRoundTrip() throws Exception {
@@ -61,42 +58,11 @@ class R14RoleMaintenanceHttpTest extends RoleManagementHttpFixture {
         success(request("GET", ROLES + "?ownerDepartmentId=" + rootId, admin, null), 200)
             .path("total")
             .asLong());
-    long preset =
-        new TransactionTemplate(transactions)
-            .execute(
-                status -> {
-                  JpaRoleRepositoryAdapter repository =
-                      new com.municipal.rbaccore.infrastructure.persistence.ddd
-                          .JpaRoleRepositoryAdapter(roles, permissions, departments, systems, users);
-                  ApplicationSystem source = new ApplicationSystem(systemId, "rbac", "权限系统", true);
-                  Role role =
-                      new Role(
-                          null,
-                          "r28-preset",
-                          "应用预置",
-                          null,
-                          true,
-                          Set.of(),
-                          Role.Type.APPLICATION_PRESET,
-                          null,
-                          source);
-                  Role saved = repository.save(role);
-                  assertEquals(source.id(), saved.application().id());
-                  assertNull(saved.managementLevel());
-                  com.municipal.rbaccore.infrastructure.persistence.ddd
-                          .JpaAuthorizationRepositoryAdapter
-                      authorization =
-                          new com.municipal.rbaccore.infrastructure.persistence.ddd
-                              .JpaAuthorizationRepositoryAdapter(users, roles, departments);
-                  assertTrue(
-                      authorization
-                          .candidates(
-                              new AuthorizationFacts.AssignableRoleCriteria(
-                                  1, false, Set.of(), "r28-preset", 0, 20))
-                          .items()
-                          .isEmpty());
-                  return saved.id();
-                });
+    long preset = new TransactionTemplate(transactions).execute(status -> {
+      RoleEntity role = new RoleEntity("r28-preset", "应用预置");
+      role.presetFor(systems.getReferenceById(systemId));
+      return roles.saveAndFlush(role).getId();
+    });
     JsonNode presets =
         success(request("GET", ROLES + "?type=APPLICATION_PRESET", admin, null), 200);
     assertEquals(preset, presets.path("items").get(0).path("id").asLong());

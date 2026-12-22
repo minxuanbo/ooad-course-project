@@ -1,0 +1,103 @@
+package com.municipal.rbaccore.service.functional.constraint;
+
+import com.municipal.rbaccore.infrastructure.persistence.entity.RoleConstraintEntity;
+import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.RoleConstraintJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
+import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase;
+import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
+import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 规则管理外壳负责权限门禁、事务和规则配置的读写。 */
+@Service
+@RequiredArgsConstructor
+@Transactional
+class FunctionalConstraintService implements RoleConstraintUseCase {
+  private final RoleConstraintJpaRepository rules;
+  private final RoleJpaRepository roles;
+  private final PermissionJpaRepository permissions;
+  private final FunctionalGlobalManagementAccess access;
+  private final FunctionalPersonnelAuthority authority;
+  private final FunctionalConstraintValidator validator;
+
+  /** 核对实际操作和当前五级资格，不读取未经授权的请求内容。 */
+  @Override
+  public void checkAccess(String header) {
+    requireLevel(authority.level(access.require(header)));
+  }
+
+  /** 分页和类型清单同一请求返回，只允许有实际权限的可信根五级维护人员。 */
+  @Override
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
+  public Page list(String header, int page, int size) {
+    checkAccess(header);
+    if ((long) page * size > Integer.MAX_VALUE) {
+      return new Page(List.of(), validator.types(), rules.count());
+    }
+    org.springframework.data.domain.Page<RoleConstraintEntity> result =
+        rules.findAll(PageRequest.of(page, size, Sort.by("id")));
+    return new Page(result.getContent().stream().map(this::view).toList(),
+        validator.types(), result.getTotalElements());
+  }
+
+  /** 根锁后重验资格、成员与写后快照。 */
+  @Override
+  public Rule save(String header, Long id, Definition definition) {
+    return access.writeAsActor(header, actor -> {
+      requireLevel(authority.level(actor));
+      RoleConstraintEntity row = id == null ? new RoleConstraintEntity() : existing(id);
+      validator.validateDefinition(definition);
+      Map<Long, Boolean> members = new LinkedHashMap<>();
+      definition.memberIds().forEach(member -> members.put(member, false));
+      definition.requiredIds().forEach(member -> members.put(member, true));
+      boolean roleMembers = definition.relation() == Relation.USER_ROLE;
+      int found = roleMembers
+          ? roles.findAllById(members.keySet()).size() : permissions.findAllById(members.keySet()).size();
+      if (found != members.size()) {
+        throw BusinessException.bad("INVALID_ARGUMENT", "约束成员不存在或关系类型不匹配");
+      }
+      row.replace(definition.name().strip(), definition.relation().name(), definition.type(),
+          definition.minimum(), definition.maximum(), roleMembers ? members : Map.of(),
+          roleMembers ? Map.of() : members);
+      return view(rules.save(row));
+    });
+  }
+
+  /** 按编号撤销约束，根锁内保留原有授权记录。 */
+  @Override
+  public void remove(String header, Long id) {
+    access.writeAsActor(header, actor -> {
+      requireLevel(authority.level(actor));
+      rules.delete(existing(id));
+      return null;
+    });
+  }
+
+  /** 应用管理员上下文需要有效五级，不能仅依赖路由授权。 */
+  private void requireLevel(int level) {
+    if (level != 5) {
+      throw BusinessException.scopeDenied();
+    }
+  }
+
+  /** 只在通过全局鉴权后暴露未知规则状态。 */
+  private RoleConstraintEntity existing(Long id) {
+    return rules.findById(id).orElseThrow(
+        () -> new BusinessException(404, "RESOURCE_NOT_FOUND", "授权约束不存在"));
+  }
+
+  /** 回读实体保留稳定编号和定义。 */
+  private Rule view(RoleConstraintEntity row) {
+    return new Rule(row.getId(), FunctionalConstraintValidator.definition(row));
+  }
+}

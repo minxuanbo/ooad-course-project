@@ -53,6 +53,8 @@
 
 ### R03 · 按目标应用判断准入
 
+- 补充源码见[应用路由](../functional/backend/src/test/java/com/municipal/rbaccore/r03/R03FunctionalApplicationRouteTest.java)。
+
 | 前置与操作 | 预期 |
 | --- | --- |
 | 凭据正确，仅有 RBAC 登录权。登录管理端，再访问本人和未授予的业务 API。 | 登录返回 200，JWT 受众为 `rbac`。本人查询成功，未授权业务请求返回 403。 |
@@ -112,6 +114,8 @@
 
 ### R05 · 提交后立即重验权限
 
+- 补充源码见[管理路由](../functional/backend/src/test/java/com/municipal/rbaccore/r05/R05FunctionalManagementRouteTest.java)。
+
 对照[锁后复核与即时生效](backend-design.md#72-根锁即时生效与完整维护者)。保留同一令牌，分别在变更提交后和回滚后重新请求，记录实际响应，避免重新登录掩盖旧令牌上的授权变化。
 
 - 前置与等价类。同一操作有零、一、两条有效路径。分别准备角色、权限、API、账号、应用停用，以及撤权回滚。
@@ -134,6 +138,8 @@
 </details>
 
 ### R06 · 查询全公司人员和部门
+
+- 补充源码见[DDD 空范围及筛选](../backend/src/test/java/com/municipal/rbaccore/r06/R06DddDirectoryJpaTest.java)。
 
 - 前置与等价类。两同级部门及各自下级、重名人员、启停人员、重复角色、包含通配符的文字；未知和已删除节点；有权及无权主体。
 - 操作。读取完整目录，再查询其他分支和组合过滤。
@@ -219,6 +225,8 @@
 
 ### R10 · 维护部门树
 
+- 补充源码见[部门预检](../functional/backend/src/test/java/com/municipal/rbaccore/r10/R10FunctionalDepartmentPreflightTest.java)、[可信根](../functional/backend/src/test/java/com/municipal/rbaccore/r10/R10FunctionalTrustedRootTest.java)。
+
 - 前置与等价类。遍历四种部门类型的合法或非法父子组合。名称空白、1、100、101 字符及同父重名、异父同名。目标为根、空节点、有人、有效下级、仍是历史角色归属、仅有可用配置及范围外节点。
 - 操作。分别新增、改名、删除并读回。
 - 预期。合法操作提交，改名保留 ID，删除逻辑隐藏并清理节点自身的可用配置，保留共享角色和其他节点配置。历史归属仍阻止删除。非法类型或参数 400，同父重名及不可删状态 409，越界写拒绝。
@@ -237,6 +245,8 @@
 </details>
 
 ### R11 · 区分读取与管理范围
+
+- 补充源码见[部门写入](../functional/backend/src/test/java/com/municipal/rbaccore/r11/R11FunctionalDepartmentAccessTest.java)。
 
 使用具备人员和部门读取权限的局部管理者。每类先查列表并核对标记和按钮，再请求对应的写 API。
 
@@ -298,6 +308,8 @@
 
 ### R14 · 维护共享角色
 
+- 补充源码见[角色目录](../functional/backend/src/test/java/com/municipal/rbaccore/r14/R14FunctionalRoleCatalogTest.java)、[DDD 预置角色往返](../backend/src/test/java/com/municipal/rbaccore/r14/R14DddPresetJpaTest.java)。
+
 | 用例 | 数据与操作 | 可核对结果 |
 | --- | --- | --- |
 | TC-R14-A | 在角色页创建一个无所属部门的共享角色，再从两个兄弟部门分别选择同一角色。打开第三个部门及其子节点查看。 | 全组织目录保留同一角色 ID。两个获准节点可读，未配置节点和未配置的子节点仅在待配置列表可见。 |
@@ -322,6 +334,8 @@
 </details>
 
 ### R15 · 判断角色能否授撤
+
+- 补充源码见[委派边界](../functional/backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalDelegationBoundaryTest.java)、[授撤快照](../functional/backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalGrantPlanTest.java)、[角色差量](../functional/backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalRoleAssignmentsTest.java)、[权限来源](../functional/backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalRoleSourceTest.java)、[结构化空候选](../backend/src/test/java/com/municipal/rbaccore/r15/R15StructuredCandidateJpaTest.java)。
 
 - 前置与等价类。五个基础级别、手工定义和课程接入的自定义角色、完全权限子集或差一项、停用的权限节点、已登记停用外部应用的启用权限。目标分别为本部门、下级、外部及同级人员。
 - 操作。列候选、提交合法及非法差集、新增重复项、未知 ID 和锁定项保留或撤回。
@@ -349,6 +363,8 @@
 </details>
 
 ### R16 · 保护最后一名维护者
+
+- 补充源码见[维护者保护](../functional/backend/src/test/java/com/municipal/rbaccore/r16/R16FunctionalMaintainerTest.java)。
 
 - 前置与等价类。状态含唯一维护者、两名维护者、两人分别覆盖部分 K。尝试两笔互相撤权，并在等待锁时改变操作者或目标。
 - 操作。对人员、角色、资源分别尝试更新。
@@ -508,6 +524,8 @@
 </details>
 
 ### R23 · 核对外部操作权限
+
+- 补充源码见[应用权限](../functional/backend/src/test/java/com/municipal/rbaccore/r23/R23FunctionalApplicationPermissionTest.java)、[身份视图](../functional/backend/src/test/java/com/municipal/rbaccore/r23/R23FunctionalApplicationViewTest.java)。
 
 对照[应用投影](backend-design.md#83-接入应用与课程系统)检查多来源去重。RBAC 通用集合与课程网关过滤后的集合分开记录，课程的全局码清单见[接入说明](course-integration.md)。
 
@@ -790,6 +808,8 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### R35 · 首次授权与安全重跑
 
+- 补充源码见[万人首次授权](../functional/backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalInitialRoleRulesTest.java)。
+
 | 用例 | 输入与操作 | 可核对结果 |
 | --- | --- | --- |
 | TC-R35-A | 在已导入账号且没有授权目录和回执的库预检。分别以新文件路径和已有文件路径输出预检清单。 | 新文件输出五角色清单，已有文件保持原内容，两次的数据库均无变化。 |
@@ -811,6 +831,8 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 </details>
 
 ### R36 · 切换后端实现
+
+- 补充源码见[装配与依赖](../functional/backend/src/test/java/com/municipal/rbaccore/r36/R36FunctionalBoundaryTest.java)、[路由契约](../functional/backend/src/test/java/com/municipal/rbaccore/r36/R36FunctionalRoutesTest.java)、[双包隔离](../functional/tests/test_r36_distribution.py)、[独立 Stack](../functional/tests/test_r36_stack.py)。
 
 按[包图](backend-design.md#91-包图)从同一 Controller 追到所选实现，再用[人员授权请求](backend-design.md#931-人员角色整体替换)核对未变项、撤回项、新增项及拒绝后的回读。
 
@@ -925,6 +947,8 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### R41 · 继承角色权限
 
+- 补充源码见[父链](../functional/backend/src/test/java/com/municipal/rbaccore/r41/R41FunctionalRoleInheritanceTest.java)。
+
 | 类别 | 操作与预期 |
 | --- | --- |
 | 直接与多父 | 新角色父集合为空。为下游角色保存多个父角色并回读直接集合及可达祖先，再用空集合清除。重复 ID 返回 400，未知角色返回 404。 |
@@ -950,6 +974,8 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 </details>
 
 ### R42 · 限制角色与权限组合
+
+- 补充源码见[约束闭包](../functional/backend/src/test/java/com/municipal/rbaccore/r42/R42FunctionalConstraintRulesTest.java)。
 
 从[角色页规则区](frontend-design.md#授权约束)进入。可对照[静态约束模型](backend-design.md#9225-组织维护与静态约束)，核查冲突发生在保存规则还是后续变更授权时。
 
@@ -1079,6 +1105,8 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 </details>
 
 ## 执行方法
+
+[函数式后端](../functional/README.md)独立构建和回归。它复用各编号的 HTTP 和契约测试，单独核对 58 个操作、纯函数依赖、两个 JAR 和 Swarm 配置。R45 的 WebFlux 和 R2DBC 路径仅在主工程 FullPower 上检查。两工程的覆盖率分别统计。
 
 在仓库根运行 [python scripts/verify_requirement_links.py](../scripts/verify_requirement_links.py) 核对编号、文件、测试方法与链接。Java 用例按三种策略在独立数据库中执行。仅属于特定策略的用例须记录跳过原因。脚本和渲染不能代替真实 HTTP 验证。
 

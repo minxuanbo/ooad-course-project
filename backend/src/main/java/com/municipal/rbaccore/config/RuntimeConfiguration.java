@@ -31,7 +31,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @EntityScan(basePackages = "com.municipal.rbaccore.infrastructure.persistence.entity")
 @EnableJpaRepositories(
     basePackages = "com.municipal.rbaccore.infrastructure.persistence.repository")
-@Import({RuntimeStrategySelector.class, FullPowerReactiveConfiguration.class})
+@Import(RuntimeStrategySelector.class)
 @ComponentScan(
     basePackages = {"com.municipal.rbaccore.api", "com.municipal.rbaccore.infrastructure"},
     excludeFilters =

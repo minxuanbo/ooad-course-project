@@ -1,7 +1,6 @@
 package com.municipal.rbaccore.infrastructure.web;
 
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationProfileJpaRepository;
-import com.municipal.rbaccore.infrastructure.reactive.ReactiveIdentityRouting;
 import java.net.URI;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,7 +40,7 @@ public class IdentityWebConfiguration {
         new CorsFilter(
             request -> {
               if (request.getHeader("Origin") == null
-                  || reactiveMe && ReactiveIdentityRouting.matches(request, ReactiveIdentityRouting.EXTERNAL)) {
+                  || reactiveMe && IdentityRoutes.matches(request, IdentityRoutes.EXTERNAL)) {
                 return null;
               }
               List<String> allowed = new ArrayList<>(configured);
