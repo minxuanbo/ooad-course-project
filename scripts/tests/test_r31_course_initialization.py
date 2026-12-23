@@ -6,7 +6,8 @@ import unittest
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from initialize_course_integration import course_bindings_sql, manifest, plan_initialization
+from initialize_course_integration import (course_bindings_sql, manifest, plan_initialization,
+                                              rbac_initialization_sql, sql_text)
 from verify_course_initialization import verify_database
 
 
@@ -30,6 +31,25 @@ class R31CourseInitializationTest(CourseInitializationFixture, unittest.TestCase
         self.assertIn(4, plan['students'])
         self.assertEqual(5, len(plan['teachers']) + len(plan['students']))
         self.assertFalse(set(plan['teachers']) & set(plan['students']))
+
+    def test_tc_r31_assigns_one_course_role_per_person_with_independent_admission(self):
+        """逐项核对课程角色的登录和管理权限，并检查每人只获授一个接入角色。"""
+        self.load_course_catalog()
+        plan = plan_initialization(self.snapshot, self.configuration, self.catalog)
+        statements = rbac_initialization_sql(plan, self.configuration, self.catalog, self.protection)
+        permissions = [line for line in statements if line.startswith('INSERT INTO permissions(')]
+        self.assertIn(sql_text('LOGIN'), permissions[0])
+        sql = '\n'.join(statements)
+        self.assertEqual(2, sql.count('INSERT INTO roles('))
+        self.assertEqual(1, sql.count('VALUES(@course_user,@course_permission)'))
+        self.assertIn('VALUES(@course_user,@course_permission)', sql.split(permissions[1], 1)[0])
+        self.assertEqual(len(permissions), sql.count('VALUES(@course_administrator,@course_permission)'))
+        self.assertIn(sql_text('course-user') + ',' + sql_text('课程系统用户'), sql)
+        self.assertIn(sql_text('course-admin') + ',' + sql_text('课程管理员'), sql)
+        grants = [line for line in statements if line.startswith('INSERT INTO user_roles')]
+        self.assertCountEqual(grants, [
+            f"INSERT INTO user_roles VALUES({ident},@course_{'administrator' if ident == 1 else 'user'});"
+            for ident in range(1, 6)])
 
     def test_tc_r31_unknown_account_source_is_rejected(self):
         """账号来源不完整不能猜测其课程身份。"""

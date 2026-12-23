@@ -24,6 +24,8 @@ class CourseLoginProbe:
         with self.session(8, 'teacher') as (token, user):
             assert user['roles'] == ['course-admin']
             assert 'LOGIN' in user['permissions'] and 'CV' in self.codes(token)
+            self.request('未任课且不是课程组长的管理员不能读取教学班', self.course,
+                         '/courses/2/classes', 403, token=token)
         for ident, role in ((18, 'teacher'), (19, 'student'), (31, 'teacher'), (31, 'student')):
             with self.session(ident, role) as (token, user):
                 assert user['roles'] == ['course-login-only']
