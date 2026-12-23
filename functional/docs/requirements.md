@@ -173,14 +173,14 @@
 | 新增方式 | 如何填写 | 如何处理失败 |
 | --- | --- | --- |
 | 单人新增 | 填写员工资料和初始密码。账号创建成功后可继续分配角色，也可跳过。 | 分配角色单独鉴权。分配失败时保留已创建的账号，可稍后重试。 |
-| 批量新增 | 下载并填写 .xlsx 模板，每批 1 至 500 人，文件不超过 2 MiB。预检通过后设置统一初始密码并确认。 | 预检只报告错误行和原因，不创建账号。确认时若权限已被撤销或任一行写入失败，整批不导入。 |
+| 批量新增 | 下载并填写 .xlsx 模板，每批 1 至 500 人，文件不超过 2 MiB。预检通过后设置统一初始密码并确认。 | 预检只报告错误行和原因，不创建账号。确认时重新核对权限、部门和登录标识。权限已撤销、部门已删除或任一行写入失败时，整批不导入。 |
 
 [测试用例](../../docs/backend-test-cases.md)
 
 | 场景 | 公共测试与页面验证 | 独立函数式测试 |
 | --- | --- | --- |
 | 单人新增 | [新增员工 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r13/R13PersonnelCreateHttpTest.java) | [新增校验](../backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalCreateIdentifiersTest.java) |
-| Excel 批量新增 | [表格边界](../../backend/src/test/java/com/municipal/rbaccore/infrastructure/excel/R13EmployeeWorkbookTest.java) · [HTTP 契约](../../backend/src/test/java/com/municipal/rbaccore/r13/R13EmployeeImportHttpTest.java) | [函数式决策](../backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalEmployeeImportDecisionTest.java) |
+| Excel 批量新增 | [表格边界](../../backend/src/test/java/com/municipal/rbaccore/infrastructure/excel/R13EmployeeWorkbookTest.java) · [上传校验](../../backend/src/test/java/com/municipal/rbaccore/api/user/R13EmployeeUploadContractTest.java) · [HTTP 契约](../../backend/src/test/java/com/municipal/rbaccore/r13/R13EmployeeImportHttpTest.java) | [函数式决策](../backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalEmployeeImportDecisionTest.java) |
 
 ### R14 编辑员工资料
 
@@ -210,7 +210,7 @@
 
 **验收**　创建后停留在列表。应用默认启用，自动生成与业务菜单同级的登录资格 `LOGIN`，不自动授权。无需登记地址或业务接口即可启用。修改资料保留应用 ID 和编码。停用后拒绝新登录和原令牌的下一次访问，保留已有配置和授权。
 
-**边界**　创建须同时拥有新增和修改权限，删除另行授权。编码不可重复。地址仅允许 HTTP 或 HTTPS，不能含账号、密码或片段。删除前须确认，取消不改变数据。
+**边界**　创建须同时拥有新增和修改权限，删除另行授权。编码不可重复。外部应用的入口地址仅允许 HTTP 或 HTTPS，不能含账号、密码或片段。显式填写的端口须在 1 至 65535 之间。删除前须确认，取消不改变数据。
 
 **删除条件**　仅可删除除自动登录资格和入口资料外没有其他配置或引用的外部应用。成功返回 204，原令牌不能用于同编码的新应用。RBAC 自身、已有业务权限或接口、已有角色授权或约束引用的应用均拒绝删除，返回 409 并保留原配置。
 
@@ -237,7 +237,7 @@
 
 **验收**　只有菜单可包含下级。菜单和按钮可以不关联接口。启用接口型权限时，至少关联一个本应用的接口，且所选接口必须全部启用。成功后重新读取能看到新层级、启停状态和映射。
 
-**边界**　按钮下挂子节点、形成环、跨应用映射或启用接口型权限时缺少有效映射，均拒绝保存，原有层级和映射保持不变。
+**边界**　不能停用固定登录资格或在其下挂载权限。按钮下挂子节点、形成环、跨应用映射或启用接口型权限时缺少有效映射，均拒绝保存，原有层级和映射保持不变。
 
 [测试用例](../../docs/backend-test-cases.md) · **独立源码**　[接口归属](../backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalApiOwnershipTest.java) · **公共验证**　[应用权限保存 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r18/R18OnboardingContractTest.java) · [权限树与映射 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r18/R18ResourceContractTest.java) · [权限模型约束](../../backend/src/test/java/com/municipal/rbaccore/r18/R18PermissionTreeEntityTest.java)
 
@@ -331,7 +331,7 @@
 
 **操作**　在“授权约束”中分别为员工与角色、角色与权限两类关系设置基数、互斥和共现规则。按名称、约束对象和类型筛选，翻页并核对规则说明和实际授权结果。
 
-**验收**　直接配置和继承项合并去重，停用项也计入。基数上下限均为 2 时，选 0 或 2 项可保存，选 1 或 3 项被拒绝。互斥组最多选 1 项。设置“有 A 必须有 B”后，不选、仅选 B、同时选 A 和 B 均可保存。仅选 A 或保留 A 却撤销 B 时被拒绝。
+**验收**　直接配置和继承项合并去重，停用项也计入。基数上下限均为 2 时，选 0 或 2 项可保存，选 1 或 3 项被拒绝。互斥组最多选 1 项。设置“有 A 必须有 B”后，不选、仅选 B、同时选 A 和 B 均可保存。仅选 A 或保留 A 却撤销 B 时被拒绝。若有多个触发项，选中任一项就必须同时具备全部配套项。
 
 **边界**　无读取权限时隐藏入口。新增、修改和删除分别鉴权。存量授权与新规则冲突、提交的授权违反规则或并发写入发生冲突时返回 409，原数据不变。页面保留选择，指出冲突项和处理方法，涉及继承时说明来源。
 

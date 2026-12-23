@@ -3,11 +3,19 @@ package com.municipal.rbaccore.r25;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
+import com.municipal.rbaccore.infrastructure.persistence.repository.ConstraintRelationQueries;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
+import com.municipal.rbaccore.service.port.security.RequestContext;
 import com.municipal.rbaccore.shared.RoleManagementHttpFixture;
 import com.municipal.rbaccore.shared.ProtectedFixtureData;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -15,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -38,6 +47,49 @@ import org.springframework.test.context.ActiveProfiles;
 class R25RoleConstraintHttpTest extends RoleManagementHttpFixture {
   private static final String PARENTS = ROLES + "/%d/parents";
   private static final String CONSTRAINTS = "/api/role-constraints";
+
+  @PersistenceContext
+  private EntityManager entityManager;
+
+  /** 管理规则时只描述冲突成员，只有人员操作可以在提示中定位到具体员工。 */
+  @Test
+  @DisplayName("TC-R25 约束冲突在无请求上下文和规则管理入口均不披露员工姓名")
+  void R25_disclosesEmployeeOnlyInPersonnelContext() {
+    long role = account("employee-conflict", childId, List.of());
+    long employee = user("employee-conflict");
+    Definition rule = new Definition("职责互斥", Relation.USER_ROLE, "MUTEX",
+        List.of(role, adminRoleId), List.of(), null, null);
+    RequestContext context = mock(RequestContext.class);
+    ConstraintRelationQueries queries =
+        new ConstraintRelationQueries(entityManager, protection, Optional.of(context));
+    assertThat(queries.conflictNames(rule, employee, Set.of(role)).employee()).isNull();
+    when(context.operation())
+        .thenReturn(new RequestContext.Operation("POST", CONSTRAINTS));
+    assertThat(queries.conflictNames(rule, employee, Set.of(role)).employee()).isNull();
+    when(context.operation())
+        .thenReturn(new RequestContext.Operation("POST", USERS));
+    assertEquals("employee-conflict", queries.conflictNames(rule, employee, Set.of(role)).employee());
+  }
+
+  /** 多个触发成员是任选其一，不能要求同时持有全部触发角色才校验共现。 */
+  @Test
+  @DisplayName("TC-R25 共现规则明确说明任一触发角色都需要配套角色")
+  void R25_anyTriggerRequiresCompanion() throws Exception {
+    String admin = token("t09-admin");
+    long first = create(admin, "first-duty", "早班");
+    long second = create(admin, "second-duty", "晚班");
+    long required = create(admin, "required-duty", "值班员");
+    JsonNode saved = success(submit(admin, "USER_ROLE", "COREQUISITE",
+        List.of(first, second), List.of(required), null, null), 201);
+    assertThat(saved.path("description").asText()).contains("早班", "晚班", "中的任一项", "值班员");
+    long base = account("duty-employee", childId, List.of());
+    long employee = user("duty-employee");
+    for (long trigger : List.of(first, second)) {
+      assertConflict(request("PUT", userRoles(employee), admin, Map.of("ids", List.of(base, trigger))),
+          "USER_ROLE", List.of(trigger, required), "缺少", "值班员");
+      assertEquals(List.of(base), assigned(employee));
+    }
+  }
 
   /** 保存一项最小规则后从同一入口回读数据库事实。 */
   @Test

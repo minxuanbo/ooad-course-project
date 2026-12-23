@@ -26,6 +26,25 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-user-test")
 class R18OnboardingContractTest extends OnboardingContractFixture {
   private static final String CONFIGURATION = WIZARD + "/complete";
+  private static final String PERMISSION = "/api/permissions/";
+
+  /** 固定的登录资格不能被资源维护入口停用或用作业务菜单的父节点。 */
+  @Test
+  @DisplayName("TC-R18 资源维护拒绝修改登录资格及在其下挂载业务权限")
+  void R18_protectsLoginAgainstResourceChanges() {
+    String admin = token();
+    long login = jdbc.queryForObject(
+        "SELECT id FROM permissions WHERE system_id=2 AND code='LOGIN'", Long.class);
+    assertEquals("INVALID_ARGUMENT",
+        call(HttpMethod.PATCH, PERMISSION + login, admin, Map.of("enabled", false), 400)
+            .path("code").asText());
+    assertEquals("INVALID_ARGUMENT",
+        call(HttpMethod.PATCH, PERMISSION + 999, admin, Map.of("parentId", login), 400)
+            .path("code").asText());
+    assertTrue(jdbc.queryForObject("SELECT enabled FROM permissions WHERE id=?", Boolean.class, login));
+    assertEquals(0, jdbc.queryForObject(
+        "SELECT COUNT(*) FROM permissions WHERE parent_id=?", Integer.class, login));
+  }
 
   /** 配置保存仍校验本系统映射，写入成功后保留权限主键。 */
   @Test
