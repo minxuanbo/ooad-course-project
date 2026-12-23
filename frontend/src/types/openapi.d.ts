@@ -962,7 +962,7 @@ export interface paths {
         };
         /**
          * 读取应用配置
-         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 APPLICATION_CONFIGURATION_RBAC_RESERVED；未知应用按范围拒绝。返回当前完整接入配置及指纹，角色选项不包含人员。
+         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 APPLICATION_CONFIGURATION_RBAC_RESERVED；未知应用按范围拒绝。返回当前完整应用配置及指纹，角色选项不包含人员。
          */
         get: operations["getApplicationConfiguration"];
         put?: never;

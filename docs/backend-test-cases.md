@@ -558,6 +558,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
+- [叶子菜单转换 HTTP](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalLeafConversionTest.java)　有子项的菜单不能改成按钮，移走最后一项后允许转换并持久化。
 - [父级和类型约束](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalPermissionTreeTest.java)　父级必须同应用且为菜单，不能让有子项的权限变成按钮或形成环。
 - [菜单基础读取](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalMenuMappingTest.java)　仅折叠父菜单已完整包含的基础读取，保留独立写入和额外接口。
 - [接口归属与映射](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalApiOwnershipTest.java)　同路径的其他应用接口不能替代本应用映射。映射须核对每个编号及所属应用，空集可清空。
