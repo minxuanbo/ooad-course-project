@@ -32,10 +32,9 @@ def rbac_sql(*, r32=False, protection=None):
     seed = FixtureProtection(protection or PersonnelProtection.from_runtime())
     base = fixture_sql(seed)
     statements = [base, "INSERT INTO systems(id,code,name,enabled) VALUES(2,'course-project-management','课程项目管理系统',1);",
-                  seed.role(50, 'teacher', '课程教师资格', None, 'APPLICATION_PRESET', 2),
+                  seed.role(50, 'course-user', '课程系统用户', None, 'APPLICATION_PRESET', 2),
                   seed.role(51, 'course-admin', '课程管理员', None, 'APPLICATION_PRESET', 2),
-                  seed.role(52, 'student', '课程学生资格', None, 'APPLICATION_PRESET', 2),
-                  seed.link_roles((5,50),(6,50),(8,50),(8,51),(9,52),(10,52))]
+                  seed.link_roles((5,50),(6,50),(8,51),(9,50),(10,50))]
     codes, routes = course_catalog()
     all_codes = codes + sorted(routes)
     ids = {code: 1000 + index for index, code in enumerate(all_codes)}
@@ -50,10 +49,9 @@ def rbac_sql(*, r32=False, protection=None):
         kind = 'API' if code in routes else 'MENU' if code in menus else 'BUTTON'
         statements.append(f"INSERT INTO permissions VALUES({ident},2,{parent},'{code}','{titles[code]}','{kind}',1);")
         statements.append(seed.link_permissions((1, ident)))
+        statements.append(seed.link_permissions((51, ident)))
         if code == login:
-            statements.append(seed.link_permissions((50, ident), (52, ident)))
-        else:
-            statements.append(seed.link_permissions((51, ident)))
+            statements.append(seed.link_permissions((50, ident)))
     next_api = 1000
     api_ids = {}
     for code, entries in sorted(routes.items()):
@@ -75,12 +73,16 @@ def rbac_sql(*, r32=False, protection=None):
             seed.role(55, 'course-student-label', '课程学生资格', None, 'GLOBAL_CUSTOM'),
             seed.role(56, 'r32-login-source', '课程登录权限来源', None, 'GLOBAL_CUSTOM'),
             seed.role(57, 'r32-direct-login-only', '仅课程登录', None, 'GLOBAL_CUSTOM'),
+            # 只有业务菜单、没有 LOGIN 的反例独立于管理员角色。
+            seed.role(58, 'r32-menu-only', '仅学期菜单', None, 'GLOBAL_CUSTOM'),
+            seed.link_permissions((58, ids['MTR'])),
+            seed.link_roles((7,58),(11,58)),
             seed.link_permissions((56, login_id), (57, login_id), (54, login_id), (55, login_id)),
             'INSERT INTO role_inheritance(role_id,parent_role_id) VALUES(53,56);',
-            seed.link_roles((7,51),(11,51),(12,50),(12,52),(13,50),(14,50),
-                            (15,52),(16,52),(17,50),(18,53),(19,53),(20,52),(21,50),(22,50),(23,51),(23,53),
-                            (24,50),(24,52),(25,50),(25,52),
-                            (26,50),(27,52),(28,52),(29,50),(30,54),(30,55),(31,53),(32,52)),
+            seed.link_roles((12,50),(13,50),(14,50),
+                            (15,50),(16,50),(17,50),(18,53),(19,53),(20,50),(21,50),(22,50),(23,51),(23,53),
+                            (24,50),(25,50),
+                            (26,50),(27,50),(28,50),(29,50),(30,54),(30,55),(31,53),(32,50)),
             seed.insert_user(33, FixtureUser('ui-user-33', inherited_user.password_hash,
                                             '仅课程登录验收员工', inherited_user.department_id, None)),
             seed.link_roles((33,57)),

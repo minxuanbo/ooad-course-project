@@ -91,9 +91,9 @@ HTTP默认8081，前端代理/api不变。后端52项管理操作与9项可选�
 
 ## 5. 可选通用应用身份服务
 
-`APP_IDENTITY_ENABLED`默认false；显式开启后提供9项老师要求的完整身份协议，资源目录来自所有已登记应用；teacher/student/课程管理员由配置角色表达，API类型要求非空有效映射。课程业务仍只在老师工程。配置、独立空库夹具及双系统验证脚本见[课程接入](../docs/course-integration.md)，不得向真实员工库导入虚构验收SQL。
+`APP_IDENTITY_ENABLED`默认false；显式开启后提供9项老师要求的完整身份协议，资源目录来自所有已登记应用；教师与学生由课程档案区分，API类型要求非空有效映射。课程业务仍只在老师工程。配置、独立空库夹具及双系统验证脚本见[课程接入](../docs/course-integration.md)，不得向真实员工库导入虚构验收SQL。
 
-课程接入需在原万人导入、五角色授权后，使用独立`scripts/initialize_course_integration.py`预览及apply，为本部员工授teacher、其余授student、合格管理员兼course-admin，并建立课程本地绑定。此工具不进入后端业务装配，不由身份开关自动执行；课程角色与RBAC管理准入仍独立。
+课程接入需在原万人导入、五角色授权后，使用独立`scripts/initialize_course_integration.py`预览及apply，为普通接入人员授予 `course-user`，合格管理员单独授予 `course-admin`，并按组织来源建立课程本地绑定。此工具不进入后端业务装配，不由身份开关自动执行；课程角色与RBAC管理准入仍独立。
 
 API 授权查询只识别当前应用登记的接口权限短码，后续在应用配置中维护。JWT秘密/签发者、两种本机Origin及分页差异见[完整身份设计](../docs/backend-design.md#83-对象级权限与课程接入)。身份协议由RBAC实现，课程业务仍在老师工程。
 

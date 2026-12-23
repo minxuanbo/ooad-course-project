@@ -22,7 +22,7 @@ RBAC 员工编辑保留工号，不同步改写课程系统已有的教师或学
 | 文件 | 设计用途 |
 | --- | --- |
 | [catalog.json](../integrations/course/catalog.json) | 应用、角色、中文权限名、短码与全部必要路由 |
-| [initialization.json](../integrations/course/initialization.json) | `roles` 定义首次接入使用的 `teacher`、`student`、`course-admin` 稳定角色编码，`admissionPermission` 定义课程应用准入短码 `LOGIN`。`permissionParents` 仅登记业务菜单与下级操作。首次接入时 LOGIN 与课程、学期、教师、日志四个菜单及 IDR、IDU 同级。旧回执不触发重写。 |
+| [initialization.json](../integrations/course/initialization.json) | `roles` 定义两个接入角色 `course-user` 和 `course-admin`，`admissionPermission` 定义课程应用准入短码 `LOGIN`。`permissionParents` 仅登记业务菜单与下级操作。首次接入时 LOGIN 与课程、学期、教师、日志四个菜单及 IDR、IDU 同级。旧回执不触发重写。 |
 
 ## 2. 身份与授权链
 
@@ -73,7 +73,14 @@ Swarm中的`ooad_course-integration`运行[deployment_gateway.py](../integration
 
 ## 4. 首次身份分配与恢复
 
-总公司本部含根直属领导、本部职能部门和项目，排除分公司及其全部下属。本部员工不论职位均为teacher，其余员工为student；启用、可信根直属、有效基础级别5的RBAC管理员同时为course-admin并建立教师绑定。
+课程库按组织来源创建档案。总公司本部含根直属领导、本部职能部门和项目，建立教师档案。分公司及其下属员工建立学生档案。教师和学生是课程入口及档案类型，RBAC 不按这两个名称建角色，也不要求两者互斥。
+
+| 首次接入角色 | 分配对象 | 直接权限 |
+| --- | --- | --- |
+| 课程系统用户（`course-user`） | 除合格管理员之外的接入人员，包括教师和学生 | 仅 `LOGIN` |
+| 课程管理员（`course-admin`） | 启用、直属可信根且具有效五级资格的管理员 | `LOGIN` 和全部课程业务权限 |
+
+每人首次只分配其中一个角色。此后可独立授撤，也可使用其他自定义角色授予登录资格。课程管理员无须叠加普通角色。首次只为课程管理员建立教师档案，因此管理员从教师端登录，选择学生端会因缺少学生档案被拒绝。管理权限不会自动建立任课或课程组长关系。
 
 当前原件首次核对为191教师（190员工+admin）、9810学生、1名同账号课程管理员。老师dump另有1教师和1学生演示对象，保留但不自动授RBAC角色，物理表可为192/9811。人数是首次核对值，不能作为运行期强制恢复目标。
 

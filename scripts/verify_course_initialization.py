@@ -34,14 +34,19 @@ def verify_database(rbac, course, plan, configuration):
     actual = {}
     for row in rows:
         actual.setdefault(row['user_id'], set()).add(row['code'])
+    assert len(actual) == len(plan['people']), 'R31_ROLE_ASSIGNMENT_MISMATCH'
+    administrators = set(plan['administrators'])
     for person in plan['people']:
-        expected = {role_codes['teacher' if person['teacher'] else 'student']}
-        if person['id'] in plan['administrators']:
-            expected.add(role_codes['administrator'])
+        expected = {role_codes['administrator' if person['id'] in administrators else 'user']}
         assert actual.get(person['id']) == expected, 'R31_ROLE_ASSIGNMENT_MISMATCH'
+    numbers = {person['username'] for person in plan['people']}
     bound = {}
     for kind, table, number in [('teacher', 'teacher', 'employee_no'), ('student', 'student', 'student_no')]:
         for row in course.rows("SELECT JSON_OBJECT('uid',user_id,'no'," + number + ') FROM ' + table + ';'):
+            if row['no'] not in numbers:
+                # 与部署入口一致，保留老师样例库中未绑定 RBAC 账号的演示对象。
+                assert not str(row['uid'] or '').isdigit(), 'R31_UNMATCHED_NUMERIC_BINDING'
+                continue
             assert row['uid'] not in bound, 'R31_DUPLICATE_COURSE_IDENTITY'
             bound[row['uid']] = (kind, row['no'])
     assert len(bound) == len(plan['people'])
@@ -110,7 +115,7 @@ def teaching_scenario(verification, tokens, accounts, path):
     for key in ('headquartersEmployee', 'headquartersLeader'):
         q(key + '读取任课教学班', base, f'/courses/{course_id}/classes', 200, token=tokens[key])
         q(key + '读取实际学生名册', base, f'/classes/{class_id}/students', 200, token=tokens[key])
-    q('课程管理员团队工作区读取教学班', base, f'/courses/{course_id}/classes', 200, token=tokens['admin'])
+    q('未任课且不是课程组长的管理员不能读取教学班', base, f'/courses/{course_id}/classes', 403, token=tokens['admin'])
     q('课程管理员读取外部持久业务日志', base, '/audit-logs?page=1&pageSize=20', 200, token=tokens['admin'])
     return state
 
@@ -139,18 +144,20 @@ def run(args):
                       body={'role': role, 'account': person['username'], 'password': password})
             tokens[key] = login['accessToken']
             current = q(key + '查询课程当前身份', args.course, '/me', 200, token=tokens[key])
-            assert role in current['roles']
+            expected = configuration['roles']['administrator' if key == 'admin' else 'user']
+            assert set(current['roles']).intersection(configuration['roles'].values()) == {expected}
+            assert current.get(role + 'Id') is not None
             assert str(current['userId']) == str(person['id'])
             person['teacherId'] = current.get('teacherId')
             person['studentId'] = current.get('studentId')
-            if key == 'admin':
-                assert configuration['roles']['administrator'] in current['roles']
         q('本部普通教师仍不能进入RBAC管理端', args.rbac, '/api/auth/login', 403, 'POST',
           body={'account': accounts['headquartersEmployee']['username'], 'password': passwords['employeePassword']})
         q('分公司领导仍可按RBAC管理权进入本系统', args.rbac, '/api/auth/login', 200, 'POST',
           body={'account': accounts['branchLeader']['username'], 'password': passwords['employeePassword']})
         q('分公司学生不能用教师入口', args.course, '/login', 404, 'POST',
           body={'role': 'teacher', 'account': accounts['branchEmployee']['username'], 'password': passwords['employeePassword']})
+        q('仅有教师档案的课程管理员不能用学生入口', args.course, '/login', 404, 'POST',
+          body={'role': 'student', 'account': accounts['admin']['username'], 'password': passwords['adminPassword']})
         q('本部教师不能用学生入口', args.course, '/login', 404, 'POST',
           body={'role': 'student', 'account': accounts['headquartersEmployee']['username'], 'password': passwords['employeePassword']})
         q('应用受众令牌不能进入RBAC', args.rbac, '/api/me', 401, token=tokens['admin'])
@@ -160,16 +167,18 @@ def run(args):
         q('普通教师不能读取全局教师目录', args.course, '/teachers', 403, token=tokens['headquartersEmployee'])
         q('同一管理员可以读取191名教师目录', args.course, '/teachers?page=1&pageSize=20', 200, token=tokens['admin'])
         result['scenario'] = teaching_scenario(verification, tokens, accounts, args.scenario)
-        role = rbac.rows('SELECT JSON_OBJECT(\'id\',id) FROM roles WHERE code=' + sql_text(configuration['roles']['student']) + ';')[0]['id']
-        original = q('读取学生角色完整权限', args.rbac, f'/api/roles/{role}/permissions', 200, token=admin)['data']['ids']
+        role = rbac.rows('SELECT JSON_OBJECT(\'id\',id) FROM roles WHERE code=' + sql_text(configuration['roles']['user']) + ';')[0]['id']
+        original = q('读取课程系统用户角色完整权限', args.rbac, f'/api/roles/{role}/permissions', 200, token=admin)['data']['ids']
         try:
-            q('真实RBAC撤回学生应用资格', args.rbac, f'/api/roles/{role}/permissions', 200, 'PUT', admin, {'ids': []})
+            q('撤回课程系统用户的登录资格', args.rbac, f'/api/roles/{role}/permissions', 200, 'PUT', admin, {'ids': []})
             q('学生原令牌下一请求立即拒绝', args.course, '/me', 403, token=tokens['branchEmployee'])
+            q('教师原令牌同步失去准入', args.course, '/me', 403, token=tokens['headquartersEmployee'])
+            q('课程管理员仍具备独立登录资格', args.course, '/me', 200, token=tokens['admin'])
             repeated = initialize(rbac, course, configuration, catalog, apply=True)
             assert repeated['skipped'] is True
             q('重复初始化不能偷偷恢复已撤资格', args.course, '/me', 403, token=tokens['branchEmployee'])
         finally:
-            q('恢复学生原有完整权限集合', args.rbac, f'/api/roles/{role}/permissions', 200, 'PUT', admin, {'ids': original})
+            q('恢复课程系统用户的原有权限集合', args.rbac, f'/api/roles/{role}/permissions', 200, 'PUT', admin, {'ids': original})
         q('恢复授权后原学生令牌可继续使用', args.course, '/me', 200, token=tokens['branchEmployee'])
         result['repeatedInitializationPreservesRevocation'] = True
         args.accounts.write_text(json.dumps(accounts, ensure_ascii=False, indent=2), encoding='utf-8')

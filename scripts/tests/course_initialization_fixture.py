@@ -12,7 +12,7 @@ class CourseInitializationFixture:
         """建立来源完整的最小组织，含本部部门与分公司子树。"""
         self.configuration = {
             'seedKey': 'course-initial-identity-v1', 'headquartersSourceKey': '总公司',
-            'roles': {'teacher': 'teacher', 'student': 'student', 'administrator': 'course-admin'},
+            'roles': {'user': 'course-user', 'administrator': 'course-admin'},
         }
         self.catalog = {'system': 'course-project-management', 'display': ['LOGIN', 'MTR'],
                         'routes': {'TC': [['POST', '/terms']]},

@@ -54,7 +54,16 @@ class R22CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
                     self.assertIn('AND parent.code=' + sql_text(parent)
                                   + ' SET child.parent_id=parent.id WHERE child.system_id=@course_system'
                                   + ' AND child.code=' + sql_text(child), sql)
-        self.assertEqual(1, sql.count('VALUES(@course_teacher,@course_permission),(@course_student,@course_permission)'))
+        self.assertEqual(2, sql.count('INSERT INTO roles('))
+        self.assertEqual(1, sql.count('VALUES(@course_user,@course_permission)'))
+        self.assertIn('VALUES(@course_user,@course_permission)', sql.split(permissions[1], 1)[0])
+        self.assertEqual(len(permissions), sql.count('VALUES(@course_administrator,@course_permission)'))
+        self.assertIn(sql_text('course-user') + ',' + sql_text('课程系统用户'), sql)
+        self.assertIn(sql_text('course-admin') + ',' + sql_text('课程管理员'), sql)
+        grants = [line for line in sql.splitlines() if line.startswith('INSERT INTO user_roles')]
+        self.assertCountEqual(grants, [
+            f"INSERT INTO user_roles VALUES({ident},@course_{'administrator' if ident == 1 else 'user'});"
+            for ident in range(1, 6)])
         route_count = len({tuple(route) for entries in self.catalog['routes'].values() for route in entries})
         self.assertEqual(route_count, sql.count('INSERT INTO api_resources('))
         self.assertEqual(sum(map(len, self.catalog['routes'].values())), sql.count('INSERT INTO permission_apis'))

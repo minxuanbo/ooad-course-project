@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""首次课程接入：本部教师、分公司学生，合格RBAC管理员兼任课程管理员。"""
+"""首次课程接入：课程库按来源建档，RBAC 仅区分课程系统用户和课程管理员。"""
 import argparse
 import configparser
 import hashlib
@@ -43,10 +43,10 @@ def branch_name(department_id, departments, root_id):
 
 def plan_initialization(snapshot, configuration, catalog):
     """逐个核来源与组织，课程身份不从职位、领导称谓或RBAC级别猜测。"""
-    roles = configuration['roles']
-    if (set(roles) != {'teacher', 'student', 'administrator'}
-            or len(set(roles.values())) != 3
-            or any(not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,99}', code)
+    roles = configuration.get('roles')
+    if (not isinstance(roles, dict) or set(roles) != {'user', 'administrator'}
+            or roles['user'] == roles['administrator']
+            or any(not isinstance(code, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,99}', code)
                    for code in roles.values())):
         raise ValueError('ROLE_CONFIGURATION_INVALID')
     roots = [row for row in snapshot['sources']
@@ -321,7 +321,7 @@ def rbac_initialization_sql(plan, configuration, catalog, protection):
     statements.append('INSERT INTO systems(code,name,enabled) VALUES('
                       + sql_text(plan['system']) + ',' + sql_text(configuration['systemName']) + ',1);')
     statements.append('SET @course_system=LAST_INSERT_ID();')
-    for key, label in [('teacher', '课程教师资格'), ('student', '课程学生资格'), ('administrator', '课程管理员')]:
+    for key, label in [('user', '课程系统用户'), ('administrator', '课程管理员')]:
         signature = protection.sign('role-permissions', roles[key], ())
         statements.append('INSERT INTO roles(code,name,enabled,management_level,role_type,application_id,'
                           'permissions_signature) VALUES(' + sql_text(roles[key]) + ',' + sql_text(label)
@@ -346,9 +346,8 @@ def rbac_initialization_sql(plan, configuration, catalog, protection):
         for ident in plan['admin_role_ids']:
             statements.append(f'INSERT INTO role_permissions VALUES({ident},@course_permission);')
         if code == login:
-            statements.append('INSERT INTO role_permissions VALUES(@course_teacher,@course_permission),(@course_student,@course_permission);')
-        else:
-            statements.append('INSERT INTO role_permissions VALUES(@course_administrator,@course_permission);')
+            statements.append('INSERT INTO role_permissions VALUES(@course_user,@course_permission);')
+        statements.append('INSERT INTO role_permissions VALUES(@course_administrator,@course_permission);')
         for method, route in entries:
             pair = (method, route)
             if pair not in api_variables:
@@ -363,11 +362,12 @@ def rbac_initialization_sql(plan, configuration, catalog, protection):
                           ' AND parent.code=' + sql_text(parent)
                           + ' SET child.parent_id=parent.id WHERE child.system_id=@course_system'
                           ' AND child.code=' + sql_text(child) + ';')
-    for key in ('teachers', 'students', 'administrators'):
-        variable = {'teachers': '@course_teacher', 'students': '@course_student',
-                    'administrators': '@course_administrator'}[key]
-        for ident in plan[key]:
-            statements.append(f'INSERT INTO user_roles VALUES({ident},{variable});')
+    # 档案决定课程入口。管理员自身具备登录资格，无需叠加普通角色。
+    administrators = set(plan['administrators'])
+    for person in plan['people']:
+        ident = person['id']
+        variable = '@course_administrator' if ident in administrators else '@course_user'
+        statements.append(f'INSERT INTO user_roles VALUES({ident},{variable});')
     statements.append(application_profile_sql('@course_system', login))
     statements.append('INSERT INTO bootstrap_receipts(seed_key,manifest_sha256,completed_at) VALUES('
                       + sql_text(configuration['seedKey']) + ',' + sql_text(plan['manifest']) + ',UTC_TIMESTAMP(3));')

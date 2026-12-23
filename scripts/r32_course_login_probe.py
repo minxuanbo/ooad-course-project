@@ -17,6 +17,13 @@ class CourseLoginProbe:
 
     def run(self):
         """先核对角色与档案分离，再临时撤回夹具管理员的全局权限。"""
+        for ident, role in ((5, 'teacher'), (9, 'student')):
+            with self.session(ident, role) as (_, user):
+                assert user['roles'] == ['course-user']
+                assert user['permissions'] == ['LOGIN']
+        with self.session(8, 'teacher') as (token, user):
+            assert user['roles'] == ['course-admin']
+            assert 'LOGIN' in user['permissions'] and 'CV' in self.codes(token)
         for ident, role in ((18, 'teacher'), (19, 'student'), (31, 'teacher'), (31, 'student')):
             with self.session(ident, role) as (token, user):
                 assert user['roles'] == ['course-login-only']
@@ -44,6 +51,7 @@ class CourseLoginProbe:
                 self.login(33, role, 404, 'LOGIN_ACCOUNT_NOT_FOUND')
         finally:
             self.logout(token)
+        self.login(8, 'student', 404, 'LOGIN_ACCOUNT_NOT_FOUND')
         self.login(14, 'teacher', 403)
         self.login(16, 'student', 403)
         self.login(18, 'student', 404, 'LOGIN_ACCOUNT_NOT_FOUND')

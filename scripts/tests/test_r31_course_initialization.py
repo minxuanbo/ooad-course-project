@@ -3,9 +3,11 @@ import copy
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from initialize_course_integration import course_bindings_sql, manifest, plan_initialization
+from verify_course_initialization import verify_database
 
 
 if __package__:
@@ -54,11 +56,39 @@ class R31CourseInitializationTest(CourseInitializationFixture, unittest.TestCase
         self.assertEqual([1, 2], plan['administrators'])
 
     def test_tc_r31_catalog_and_role_configuration_are_explicit(self):
-        """接入角色取配置，通用RBAC本体不决定teacher或student编码。"""
-        self.configuration['roles']['teacher'] = 'configured-teacher'
+        """统一登录角色编码来自接入配置，与课程档案类型无关。"""
+        self.configuration['roles']['user'] = 'configured-user'
         plan = plan_initialization(self.snapshot, self.configuration, self.catalog)
-        self.assertEqual('configured-teacher', plan['role_codes']['teacher'])
+        self.assertEqual('configured-user', plan['role_codes']['user'])
         self.assertEqual('course-project-management', plan['system'])
+
+    def test_tc_r31_rejects_duplicate_codes_and_profile_roles(self):
+        """只允许用户和管理员两个不同角色，误用旧版师生配置时拒绝首次接入。"""
+        for roles in (None, {'user': None, 'administrator': 'admin'},
+                      {'user': 'same', 'administrator': 'same'},
+                      {'teacher': 'teacher', 'student': 'student', 'administrator': 'course-admin'}):
+            with self.subTest(roles=roles), self.assertRaisesRegex(ValueError, 'ROLE_CONFIGURATION_INVALID'):
+                plan_initialization(self.snapshot, dict(self.configuration, roles=roles), self.catalog)
+
+    def test_tc_r31_verification_counts_only_bound_people_and_rejects_unknown_numeric_bindings(self):
+        """老师样例库的额外演示对象不算接入人员，未知数字账号绑定仍应拒绝。"""
+        plan = plan_initialization(self.snapshot, self.configuration, self.catalog)
+        roles = [{'user_id': i, 'code': 'course-admin' if i == 1 else 'course-user'} for i in range(1, 6)]
+        bound = [{'uid': str(person['id']), 'no': person['username']} for person in plan['people']]
+
+        def verify(extra):
+            """按数据库读取顺序模拟已分配角色、口令计数和两类课程档案。"""
+            rbac, course = Mock(), Mock()
+            rbac.rows.side_effect = [roles, [{'accounts': 5, 'distinctHashes': 5}]]
+            course.rows.side_effect = [bound[:3] + [extra], bound[3:] + [{'uid': None, 'no': 'demo-student'}]]
+            return verify_database(rbac, course, plan, self.configuration)
+
+        result = verify({'uid': 'demo', 'no': 'demo-teacher'})
+        self.assertEqual(5, result['allCourseBindingsChecked'])
+        with self.assertRaises(AssertionError):
+            verify({'uid': '99', 'no': 'demo-teacher'})
+        with self.assertRaises(AssertionError):
+            verify({'uid': None, 'no': 'admin'})
 
     def test_tc_r31_source_order_does_not_change_plan(self):
         """计划按稳定用户ID排序，不因查询返回顺序改变。"""
