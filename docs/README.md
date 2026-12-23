@@ -4,7 +4,7 @@
 
 | 主题 | 在哪里查 |
 | --- | --- |
-| 业务需求 | [需求规格说明书](requirements.md)含 R01 至 R50 的操作条件、验收结果和测试源码 |
+| 业务需求 | [需求规格说明书](requirements.md)含 R01 至 R41 的操作条件、验收标准和测试源码 |
 | 测试 | [测试用例](backend-test-cases.md)按编号列出场景、断言、脚本和运行边界 |
 | 后端 | [后端设计](backend-design.md)含体系结构、策略切换、领域模型、差异顺序图、七项原则和接口索引 |
 | 独立函数式后端 | [独立需求](../functional/docs/requirements.md) · [构建与测试](../functional/README.md) · [函数式核心与事务边界](../functional/docs/backend-design.md) |

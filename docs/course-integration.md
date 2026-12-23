@@ -105,14 +105,14 @@ RBAC 支持三策略，原版课程后端支持 Structured、DDD 和 FullPower�
 
 RBAC1 允许从适用的父角色取得课程 LOGIN。课程接口仍用统一主体查找课程库中的教师和学生绑定。RBAC 返回直接持有且为课程应用贡献有效权限的角色编码。校验 API 权限短码时会计入有效父链贡献的课程权限，其他应用的同名短码不生效。[角色继承接口](api-contract.md#25-角色继承)
 
-复现 R39 时，用 `UI_FIXTURE_PASSWORD` 提供虚构账号口令。先在 `.local` 的新目录生成 R39 专用 SQL，再分别导入新建的本机 RBAC 和课程专库。连通课程、RBAC 和本机身份支撑后，运行 `--r39-only`。各策略组合使用新夹具，便于核对应用准入、档案分流及原绑定。R39 专用夹具的 course-login-only 通过父角色获得课程 LOGIN，同一个角色供教师与学生档案分别验证入口。另有账号仅获授直接课程 LOGIN 且无师生档案，用于核对 RBAC 准入成功且两端因缺档案拒绝。 [夹具生成](../scripts/course_integration_fixture.py) · [HTTP 联调入口](../scripts/verify_course_integration.py)
+复现 R32 时，用 `UI_FIXTURE_PASSWORD` 提供虚构账号口令。先在 `.local` 的新目录生成 R32 专用 SQL，再分别导入新建的本机 RBAC 和课程专库。连通课程、RBAC 和本机身份支撑后，运行 `--r32-only`。各策略组合使用新夹具，便于核对应用准入、档案分流及原绑定。R32 专用夹具的 course-login-only 通过父角色获得课程 LOGIN，同一个角色供教师与学生档案分别验证入口。另有账号仅获授直接课程 LOGIN 且无师生档案，用于核对 RBAC 准入成功且两端因缺档案拒绝。 [夹具生成](../scripts/course_integration_fixture.py) · [HTTP 联调入口](../scripts/verify_course_integration.py)
 
 ```powershell
-python scripts/course_integration_fixture.py --r39 --output-dir .local/r39-ddd
-python scripts/verify_course_integration.py --fixture --r39-only --rbac http://127.0.0.1:8081 --course http://127.0.0.1:8080 --report .local/r39-ddd/http.json
+python scripts/course_integration_fixture.py --r32 --output-dir .local/r32-ddd
+python scripts/verify_course_integration.py --fixture --r32-only --rbac http://127.0.0.1:8081 --course http://127.0.0.1:8080 --report .local/r32-ddd/http.json
 ```
 
-课程前端构建并启动后，使用同一套 R39 专用夹具运行 `node scripts/verify_course_browser.mjs --r39-only`，核对选端请求、工作台跳转和缺档案提示。前端或 API 使用其他本机地址时，通过 `COURSE_WEB_URL` 和 `COURSE_API_URL` 指定浏览器实际访问的地址。 [课程浏览器验证](../scripts/verify_course_browser.mjs)
+课程前端构建并启动后，使用同一套 R32 专用夹具运行 `node scripts/verify_course_browser.mjs --r32-only`，核对选端请求、工作台跳转和缺档案提示。前端或 API 使用其他本机地址时，通过 `COURSE_WEB_URL` 和 `COURSE_API_URL` 指定浏览器实际访问的地址。 [课程浏览器验证](../scripts/verify_course_browser.mjs)
 
 ### 本机浏览器入口与跨域配置
 

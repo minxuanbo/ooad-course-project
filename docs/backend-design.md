@@ -92,7 +92,7 @@ app:
 | `Permission`、`Department` | 校验同应用 API 映射、权限树落点；维护部门父子类型、名称及退役条件 |
 | `ApplicationOnboarding`、`ConstraintRule` | 前者通过当前配置判断实际角色授权变化并校验草稿；后者用锁内新读到的配置闭包判定合规，冲突使整笔写入回滚 |
 
-在同一 `PUT /api/roles/{id}/parents` 中，DDD 应用服务读取父图和候选角色，向独立的继承图提交变更。FullPower 应用服务锁后加载带直接父边的 `Role`，调用该实例的 `inheritFrom`，传入锁内可信根事实。角色实例核对操作者直属可信根且具备有效五级，再从 `RoleCatalog` 查询本次候选和全图，检查父角色存在性、自指和间接环；全部通过后修改自身父集合。应用服务保存实例的 `parentChange`，继续执行全局 RBAC2 约束、最后维护者保护及事务提交。 [FullPower 聚合测试](../backend/src/test/java/com/municipal/rbaccore/r30/R30FullPowerRoleAggregateTest.java) · [共享继承 HTTP 测试](../backend/src/test/java/com/municipal/rbaccore/r30/R30RoleHierarchyHttpTest.java)
+在同一 `PUT /api/roles/{id}/parents` 中，DDD 应用服务读取父图和候选角色，向独立的继承图提交变更。FullPower 应用服务锁后加载带直接父边的 `Role`，调用该实例的 `inheritFrom`，传入锁内可信根事实。角色实例核对操作者直属可信根且具备有效五级，再从 `RoleCatalog` 查询本次候选和全图，检查父角色存在性、自指和间接环；全部通过后修改自身父集合。应用服务保存实例的 `parentChange`，继续执行全局 RBAC2 约束、最后维护者保护及事务提交。 [FullPower 聚合测试](../backend/src/test/java/com/municipal/rbaccore/r24/R24FullPowerRoleAggregateTest.java) · [共享继承 HTTP 测试](../backend/src/test/java/com/municipal/rbaccore/r24/R24RoleHierarchyHttpTest.java)
 
 [查看角色继承的三套类图与防环顺序图](#932-整体替换父角色并防环)
 
@@ -190,7 +190,7 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 - Redis 连接或解码失败时跳过缓存结果，按当前 MySQL 快照装配。故障恢复后仍按 MySQL 当前版本查键。TTL 默认 60 秒，由 `APP_CACHE_TTL_SECONDS` 配置，用于回收缓存键。
 - 默认 Redis 连接和读取超时为 500 ms，可通过 `REDIS_CONNECT_TIMEOUT` 和 `REDIS_TIMEOUT` 修改。独立指标 `rbac.cache.requests{cache,result}` 计数命中、未命中、读取错误。Redis 不纳入服务存活检查。
 
-缓存性能须在同一版本、相同数据和请求量下独立复测，见[工作流脚本](../frontend/e2e/r49-cache-workload.spec.mjs)。
+缓存性能须在同一版本、相同数据和请求量下独立复测，见[工作流脚本](../frontend/e2e/r40-cache-workload.spec.mjs)。
 
 ## 6. MySQL 物理设计约定
 
@@ -235,7 +235,7 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 
 ### 6.4 从业务操作到表和索引
 
-#### 同一上级下的部门重名（R14）
+#### 同一上级下的部门重名（R12）
 
 部门软删除后还要保留导入来源。表里用 `deleted` 区分历史行，在数据库中计算用于查重的名字。下列定义摘自 `departments`。
 
@@ -246,7 +246,7 @@ CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
 
 假设部门 10 下已存在“项目一部”。在同一上级下再建“ 项目一部 ”会命中相同的索引键，换到部门 20 下则允许。原节点合法删除后，历史行的 `active_name` 为 `NULL`，可以在原上级下使用新编码重新建立同名部门。旧编码仍受 `uk_department_code` 约束。根节点的上级为空，另由服务校验可信根。
 
-#### 登录标识与受保护资料（R01、R15、R17、R46）
+#### 登录标识与受保护资料（R01、R13、R14、R37）
 
 | 操作 | 访问路径 | 为什么这样存 |
 | --- | --- | --- |
@@ -254,7 +254,7 @@ CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
 | 以手机号登录 | 用同一规则计算检索值，按 `uk_user_phone` 查 `phone_lookup` | 手机号密文带随机性，不能依靠密文相等判断重复。未登记手机号时检索列允许为空 |
 | 修改手机号 | 锁后检查其他员工的工号和手机号，再更新 `phone`、`phone_lookup` 与 `info_signature` | 两个独立唯一索引无法发现甲的工号等于乙的手机号。冲突时原资料与签名一起保留 |
 
-#### 授权、继承与共现（R29–R34）
+#### 授权、继承与共现（R23–R27）
 
 从员工查权限，先用 `user_roles(user_id, role_id)` 找到直接角色，沿 `role_inheritance(role_id, parent_role_id)` 取得父链，再由 `role_permissions` 和 `permission_apis` 找到可访问的接口。联合主键的首列支持沿这条路径查找。反向查某个父角色影响哪些子角色时，使用单列索引 `ix_role_inheritance_parent(parent_role_id)`。不同来源可以授予同一项权限，最终按权限去重并保留可解释的来源。
 
@@ -268,7 +268,7 @@ CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
 
 基数的上下限由 `ck_role_constraint_bounds` 检查，非空下限为 0–64，非空上限为 1–64，同时指定时下限不能高于上限。规则处理器再核对成员数量和特定规则的参数组合。互斥要求同一主体在组内最多持有一项。
 
-### 6.5 撤权、事务与缓存版本（R48、R49）
+### 6.5 撤权、事务与缓存版本（R39、R40）
 
 18 张表中，`bootstrap_receipts` 只记录首次授权结果，`authorization_cache_state` 保存当前版本。其余 16 张表各自定义 `AFTER INSERT`、`AFTER UPDATE` 和 `AFTER DELETE` 三类行级触发器，共 48 个。版本是 UUID，不代表变更次数。以下以撤销直接角色为例。
 
@@ -338,13 +338,13 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 K校验必须看见本事务的待提交变更。适配器保存时同步完整关联；只有确实需要在写边界捕获约束或让后续K查询看见写入，才使用saveAndFlush，不额外裸flush。不能在未同步的JPA旧实体图上或独立事务中检查K。检索候选维护者可按页批量取事实，一人完整成立即可；不缓存“曾经有管理员”。最后保留者必须启用、直属可信根、有效基础级别5，且其一个人的有效API覆盖原17项K。
 
-读/写不把授权存入Bearer；R49只缓存准入后的只读投影，读取同一数据库快照中的授权版本以隔离已提交变更；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志独立提交到 MongoDB，并执行脱敏和去重，业务日志写失败不能改变授权结论。
+读/写不把授权存入Bearer；R40只缓存准入后的只读投影，读取同一数据库快照中的授权版本以隔离已提交变更；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志独立提交到 MongoDB，并执行脱敏和去重，业务日志写失败不能改变授权结论。
 
 可信根由来源映射及真实组织覆盖核实，不能按名称或任意null父节点挑选。三套实现跨所有相关写入口使用同一个锁点，防止两个事务各将对方视为最后维护者。
 
 ### 7.3 数据库错误与回滚
 
-授权冲突、唯一键冲突、外键冲突、死锁或保存失败都会中断写事务。应用服务或适配器在能识别冲突的边界转换错误。不能把未知存储故障一律报成参数错误。验收时在新事务中同时回读业务对象、关系签名及授权版本，确认没有部分写入。参见 [R48](requirements.md#r48-验证跨仓储回滚和对象映射)。
+授权冲突、唯一键冲突、外键冲突、死锁或保存失败都会中断写事务。应用服务或适配器在能识别冲突的边界转换错误。不能把未知存储故障一律报成参数错误。验收时在新事务中同时回读业务对象、关系签名及授权版本，确认没有部分写入。参见 [R39](requirements.md#r39-保证写入前后数据一致)。
 
 ### 7.4 审计日志
 
@@ -633,7 +633,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 写回后 retainOne 要求同一位启用的可信根直属用户同时具备有效五级、登录和完整 K17，并执行 constraints.validateCurrent。保存或 flush 尚未提交。最后维护者或 RBAC2 约束失败均回滚人员关联。审计记录拒绝不表示业务已提交。提交后原令牌在下一请求依当前授权判断，JWT 不携带权限快照。人员分配不建立课程档案。
 
-核对 [R32 授撤与子集、R34 根锁保护](backend-test-cases.md)、[HTTP](../backend/src/test/java/com/municipal/rbaccore/r32/R32PersonnelRoleGrantHttpTest.java)、[满血聚合](../backend/src/test/java/com/municipal/rbaccore/r32/R32FullPowerUserAggregateTest.java)和 [R31 约束](../backend/src/test/java/com/municipal/rbaccore/r31/R31RoleConstraintHttpTest.java)。
+核对 [R26 授撤与子集、R27 根锁保护](backend-test-cases.md)、[HTTP](../backend/src/test/java/com/municipal/rbaccore/r26/R26PersonnelRoleGrantHttpTest.java)、[满血聚合](../backend/src/test/java/com/municipal/rbaccore/r26/R26FullPowerUserAggregateTest.java)和 [R25 约束](../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java)。
 
 #### 9.3.2 整体替换父角色并防环
 
@@ -681,7 +681,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 [![FullPower 角色继承顺序图](design/sequence-role-hierarchy-write-fullpower.png)](design/sequence-role-hierarchy-write-fullpower.svg)
 
-核对 [R30 继承 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r30/R30RoleHierarchyHttpTest.java)与 [R31 约束回归](../backend/src/test/java/com/municipal/rbaccore/r31/R31RoleConstraintHttpTest.java)。父边变更还需满足授权约束与最后维护者保护。
+核对 [R24 继承 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r24/R24RoleHierarchyHttpTest.java)与 [R25 约束回归](../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java)。父边变更还需满足授权约束与最后维护者保护。
 
 #### 9.3.3 角色权限整体替换
 
@@ -828,8 +828,8 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | 原则 | 可检查的决定 | 收益与局限 |
 | --- | --- | --- |
 | 单一职责 | UserController 转换请求，UserRoleAssignment 判委派，JpaUserRepositoryAdapter 保存 | HTTP 字段调整不触及授予规则。Structured 的人员服务仍集中多个流程 |
-| 开闭 | 三套校验器注入各自的规则类型列表，按类型代码查找；页面按类型元数据展示上下限或必需成员 | 在既有参数范围内，新增规则只需实现并注册类型。TC-R31-G 用奇数组合验证。需要全新参数时，须扩展契约和表单 |
-| 里氏替换 | 三个 replaceRoles 接受同一命令并遵守相同拒绝、回滚和结果约定 | 可用 R32、R34 替换验证。仅接口签名相同无法证明锁后行为相同 |
+| 开闭 | 三套校验器注入各自的规则类型列表，按类型代码查找；页面按类型元数据展示上下限或必需成员 | 在既有参数范围内，新增规则只需实现并注册类型。TC-R25-G 用奇数组合验证。需要全新参数时，须扩展契约和表单 |
+| 里氏替换 | 三个 replaceRoles 接受同一命令并遵守相同拒绝、回滚和结果约定 | 可用 R26、R27 替换验证。仅接口签名相同无法证明锁后行为相同 |
 | 依赖倒置 | DDD 依赖 UserRepository，FullPowerJpaUserRepositoryAdapter 实现满血版自己的端口 | 持久化可独立替换。每套映射都要保护字段和关联完整性 |
 | 接口隔离 | FullPower 的 User 只接收 RoleCatalog，RoleRepository 扩展该接口 | 聚合拿不到保存父边的操作。目录仍可能发生 I/O |
 | 迪米特 | User.changeRoles 委派给 canAssign、canRemove，角色自己判断 permitsDelegation | 调用者无需遍历角色内部结构。跨对象事实仍要在同一事务取得 |

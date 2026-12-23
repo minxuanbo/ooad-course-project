@@ -106,7 +106,7 @@
 
 ### 6.4 从业务操作到表和索引
 
-#### 同一上级下的部门重名（R14）
+#### 同一上级下的部门重名（R12）
 
 部门软删除后还要保留导入来源。表里用 `deleted` 区分历史行，在数据库中计算用于查重的名字。下列定义摘自 `departments`。
 
@@ -117,7 +117,7 @@ CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
 
 假设部门 10 下已存在“项目一部”。在同一上级下再建“ 项目一部 ”会命中相同的索引键，换到部门 20 下则允许。原节点合法删除后，历史行的 `active_name` 为 `NULL`，可以在原上级下使用新编码重新建立同名部门。旧编码仍受 `uk_department_code` 约束。根节点的上级为空，另由服务校验可信根。
 
-#### 登录标识与受保护资料（R01、R15、R17、R46）
+#### 登录标识与受保护资料（R01、R13、R14、R37）
 
 | 操作 | 访问路径 | 为什么这样存 |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
 | 以手机号登录 | 用同一规则计算检索值，按 `uk_user_phone` 查 `phone_lookup` | 手机号密文带随机性，不能依靠密文相等判断重复。未登记手机号时检索列允许为空 |
 | 修改手机号 | 锁后检查其他员工的工号和手机号，再更新 `phone`、`phone_lookup` 与 `info_signature` | 两个独立唯一索引无法发现甲的工号等于乙的手机号。冲突时原资料与签名一起保留 |
 
-#### 授权、继承与共现（R29–R34）
+#### 授权、继承与共现（R23–R27）
 
 从员工查权限，先用 `user_roles(user_id, role_id)` 找到直接角色，沿 `role_inheritance(role_id, parent_role_id)` 取得父链，再由 `role_permissions` 和 `permission_apis` 找到可访问的接口。联合主键的首列支持沿这条路径查找。反向查某个父角色影响哪些子角色时，使用单列索引 `ix_role_inheritance_parent(parent_role_id)`。不同来源可以授予同一项权限，最终按权限去重并保留可解释的来源。
 
@@ -139,7 +139,7 @@ CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
 
 基数的上下限由 `ck_role_constraint_bounds` 检查，非空下限为 0–64，非空上限为 1–64，同时指定时下限不能高于上限。规则处理器再核对成员数量和特定规则的参数组合。互斥要求同一主体在组内最多持有一项。
 
-### 6.5 撤权、事务与缓存版本（R48、R49）
+### 6.5 撤权、事务与缓存版本（R39、R40）
 
 18 张表中，`bootstrap_receipts` 只记录首次授权结果，`authorization_cache_state` 保存当前版本。其余 16 张表各自定义 `AFTER INSERT`、`AFTER UPDATE` 和 `AFTER DELETE` 三类行级触发器，共 48 个。版本是 UUID，不代表变更次数。以下以撤销直接角色为例。
 
@@ -227,7 +227,7 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 #### 9.3.1 人员角色整体替换
 
-`PUT /api/users/{id}/roles` · R32、R33 · [FunctionalUserManagementService](../backend/src/main/java/com/municipal/rbaccore/service/functional/user/FunctionalUserManagementService.java) · [主工程三种实现](../../docs/backend-design.md#931-人员角色整体替换)
+`PUT /api/users/{id}/roles` · R26 · [FunctionalUserManagementService](../backend/src/main/java/com/municipal/rbaccore/service/functional/user/FunctionalUserManagementService.java) · [主工程三种实现](../../docs/backend-design.md#931-人员角色整体替换)
 
 对照第 9.2 节的例子，服务先检查提交的原集合，再把授权范围和父链资格转成值。未知角色在仓储查询后返回 400。已有角色被其他人修改时返回 409。资格不足返回 403，只有通过的计划才会触发实体增删。
 
@@ -241,7 +241,7 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 #### 9.3.2 整体替换父角色并防环
 
-`PUT /api/roles/{id}/parents` · R30 · [FunctionalRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/functional/role/FunctionalRoleHierarchyService.java) · [主工程三种实现](../../docs/backend-design.md#932-整体替换父角色并防环)
+`PUT /api/roles/{id}/parents` · R24 · [FunctionalRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/functional/role/FunctionalRoleHierarchyService.java) · [主工程三种实现](../../docs/backend-design.md#932-整体替换父角色并防环)
 
 父角色必须存在。服务将父边读成快照，计算候选父角色能到达的所有上级。若 A 已继承 B，再让 B 继承 A，闭包会包含 B，返回 409。防环检查使用全部配置边，停用角色也参与。
 
@@ -255,7 +255,7 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 #### 9.3.3 角色权限整体替换
 
-`PUT /api/roles/{id}/permissions` · R27、R29 · [FunctionalRoleService](../backend/src/main/java/com/municipal/rbaccore/service/functional/role/FunctionalRoleService.java) · [主工程三种实现](../../docs/backend-design.md#933-角色权限整体替换)
+`PUT /api/roles/{id}/permissions` · R22、R23 · [FunctionalRoleService](../backend/src/main/java/com/municipal/rbaccore/service/functional/role/FunctionalRoleService.java) · [主工程三种实现](../../docs/backend-design.md#933-角色权限整体替换)
 
 先检查原授权所属应用，再把候选权限投影成编号、应用和启用事实。只要选中一项已停用权限，整组替换就返回 400。该操作只修改直接选权，父角色仍由上一接口维护。
 
@@ -269,7 +269,7 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 #### 9.3.4 应用接入配置
 
-`POST /api/systems/{id}/onboarding/complete` · R23 · [FunctionalOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/functional/onboarding/FunctionalOnboardingService.java) · [主工程三种实现](../../docs/backend-design.md#934-应用接入配置)
+`POST /api/systems/{id}/onboarding/complete` · R19 · [FunctionalOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/functional/onboarding/FunctionalOnboardingService.java) · [主工程三种实现](../../docs/backend-design.md#934-应用接入配置)
 
 `save` 接收配置计划并核对当前指纹。`problems` 返回配置问题，`changesGrants` 判断是否修改角色授权。变更角色授权时追加选权权限检查，无权则返回 403。地址和登录资格由应用登记信息决定，不能通过草稿改动。保存不改变应用启停。
 
@@ -283,7 +283,7 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 #### 9.3.5 RBAC2 授权约束
 
-`POST /api/role-constraints` · R31 · [FunctionalConstraintValidator](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintValidator.java) · [主工程三种实现](../../docs/backend-design.md#935-rbac2-授权约束)
+`POST /api/role-constraints` · R25 · [FunctionalConstraintValidator](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintValidator.java) · [主工程三种实现](../../docs/backend-design.md#935-rbac2-授权约束)
 
 新增和修改规则都先验证定义及成员。修改走 `PUT /api/role-constraints/{id}`。图中从维护者保护调用 `validateCurrent` 开始。每条规则绑定自己的判定函数，只有涉及的关系才会被查询。对去重父链中的配置检查基数、互斥和共现。若约定 A 要求 B，只持有 A 时冲突，只持有 B 时合法。首个违规主体触发 409，本次写入整体回滚。
 
@@ -311,6 +311,6 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 ### 9.5 复核与图件维护
 
-[R47 依赖边界](../backend/src/test/java/com/municipal/rbaccore/r47/R47FunctionalBoundaryTest.java)检查核心依赖，[路由测试](../backend/src/test/java/com/municipal/rbaccore/r47/R47FunctionalRoutesTest.java)核对共享契约。[独立套件](../README.md#独立验证)另行运行和统计覆盖率。
+[R38 依赖边界](../backend/src/test/java/com/municipal/rbaccore/r38/R38FunctionalBoundaryTest.java)检查核心依赖，[路由测试](../backend/src/test/java/com/municipal/rbaccore/r38/R38FunctionalRoutesTest.java)核对共享契约。[独立套件](../README.md#独立验证)另行运行和统计覆盖率。
 
 在仓库根目录准备 Node.js 和 `sharp`，执行 `node scripts/build-functional-design.mjs`。可用 `UML_SHARP_MODULE` 指定本地依赖位置，用 `UML_OUTPUT_DIR` 指定临时输出目录。默认生成 13 组 SVG 和 PNG。修改决策时先核对 Java 字段、调用点与异常抛出位置，再检查类图连线和顺序图执行条。

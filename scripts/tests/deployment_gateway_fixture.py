@@ -64,7 +64,7 @@ class MysqlAuditFixture:
                                    charset='utf8mb4', cursorclass=pymysql.cursors.DictCursor)
         self.connect = connect
         self.store = MysqlAuditStore(connect, connect)
-        self.system = 'r37-' + uuid.uuid4().hex
+        self.system = 'r30-' + uuid.uuid4().hex
         self.actor = {'id': 8, 'name': '隔离测试操作者', 'roles': ['teacher'], 'deleted': False}
         self.body = {'requestId': 'same-request', 'type': 'course_changed', 'objectType': 'course',
                      'objectId': 'cpm-course-1', 'target': '修改课程', 'before': {}, 'after': {'name': '测试'}}

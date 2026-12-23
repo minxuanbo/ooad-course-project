@@ -27,7 +27,7 @@ def course_catalog():
     return codes, routes
 
 
-def rbac_sql(*, r39=False, protection=None):
+def rbac_sql(*, r32=False, protection=None):
     """复用 RBAC 虚构根夹具，追加课程目录和明确授权。"""
     seed = FixtureProtection(protection or PersonnelProtection.from_runtime())
     base = fixture_sql(seed)
@@ -65,7 +65,7 @@ def rbac_sql(*, r39=False, protection=None):
                 statements.append(f"INSERT INTO api_resources VALUES({next_api},2,'{method}','{path}',{enabled});")
                 next_api += 1
             statements.append(f'INSERT INTO permission_apis VALUES({ids[code]},{api_ids[route]});')
-    if r39:
+    if r32:
         statements.append(application_profile_sql('2', login))
         login_id = ids[login]
         inherited_user = seed.users[18]
@@ -73,8 +73,8 @@ def rbac_sql(*, r39=False, protection=None):
             seed.role(53, 'course-login-only', '课程通用登录资格', None, 'GLOBAL_CUSTOM'),
             seed.role(54, 'course-teacher-label', '课程教师资格', None, 'GLOBAL_CUSTOM'),
             seed.role(55, 'course-student-label', '课程学生资格', None, 'GLOBAL_CUSTOM'),
-            seed.role(56, 'r39-login-source', '课程登录权限来源', None, 'GLOBAL_CUSTOM'),
-            seed.role(57, 'r39-direct-login-only', '仅课程登录', None, 'GLOBAL_CUSTOM'),
+            seed.role(56, 'r32-login-source', '课程登录权限来源', None, 'GLOBAL_CUSTOM'),
+            seed.role(57, 'r32-direct-login-only', '仅课程登录', None, 'GLOBAL_CUSTOM'),
             seed.link_permissions((56, login_id), (57, login_id), (54, login_id), (55, login_id)),
             'INSERT INTO role_inheritance(role_id,parent_role_id) VALUES(53,56);',
             seed.link_roles((7,51),(11,51),(12,50),(12,52),(13,50),(14,50),
@@ -93,7 +93,7 @@ def rbac_sql(*, r39=False, protection=None):
     return '\n'.join(statements) + '\n'
 
 
-def teacher_sql(*, r39=False):
+def teacher_sql(*, r32=False):
     """初始化老师自有表的虚构教学场景：教师、学生、个人/分组课程及两类里程碑。"""
     statements = ['START TRANSACTION;']
     audit = "'local-fixture',NOW(6),'local-fixture',NOW(6)"
@@ -101,30 +101,30 @@ def teacher_sql(*, r39=False):
         statements.append(f"INSERT INTO teacher(id,user_id,employee_no,name,title,department,creator,created_at,modifier,modi_at) VALUES({ident},'{ident}','ui-user-{ident:02}','联调虚构教师{ident}','教师','工程部',{audit});")
     for ident in (9, 10, 11):
         statements.append(f"INSERT INTO student(id,user_id,student_no,name,status,creator,created_at,modifier,modi_at) VALUES({ident},'{ident}','ui-user-{ident:02}','联调虚构学生{ident}','active',{audit});")
-    if r39:
+    if r32:
         # 非空旧绑定、空绑定和被另一档案占用的新主体都用互不干扰的档案。
         teachers = (
             (13, '', 'ui-user-13'), (14, '17', 'ui-user-14'), (18, '18', 'ui-user-18'),
             (20, '20', 'ui-user-20'), (22, '29', 'ui-user-22'), (23, '23', 'ui-user-23'),
-            (24, '22', 'r39-occupied-teacher'), (25, 'r39-no-rbac-subject', 'r39-missing-teacher'),
+            (24, '22', 'r32-occupied-teacher'), (25, 'r32-no-rbac-subject', 'r32-missing-teacher'),
             (26, '26', 'ui-user-26'), (30, '30', 'ui-user-30'), (31, '31', 'ui-user-31'),
             (33, '24', 'ui-user-24'),
         )
         students = (
             (15, 'NULL', 'ui-user-15'), (16, "'28'", 'ui-user-16'), (19, "'19'", 'ui-user-19'),
-            (21, "'21'", 'ui-user-21'), (25, 'NULL', 'r39-missing-student'),
+            (21, "'21'", 'ui-user-21'), (25, 'NULL', 'r32-missing-student'),
             (24, "'24'", 'ui-user-24'), (27, "'27'", 'ui-user-27'), (30, "'30'", 'ui-user-30'),
             (33, "'31'", 'ui-user-31'), (32, "''", 'ui-user-32'),
         )
         for ident, subject, account in teachers:
             statements.append(
                 'INSERT INTO teacher(id,user_id,employee_no,name,creator,created_at,modifier,modi_at) '
-                f"VALUES({ident},'{subject}','{account}','R39虚构教师{ident}',{audit});"
+                f"VALUES({ident},'{subject}','{account}','R32虚构教师{ident}',{audit});"
             )
         for ident, subject, account in students:
             statements.append(
                 'INSERT INTO student(id,user_id,student_no,name,status,creator,created_at,modifier,modi_at) '
-                f"VALUES({ident},{subject},'{account}','R39虚构学生{ident}','active',{audit});"
+                f"VALUES({ident},{subject},'{account}','R32虚构学生{ident}','active',{audit});"
             )
     statements.append(f"INSERT INTO term(id,name,starts_on,ends_on,is_current,creator,created_at,modifier,modi_at) VALUES(1,'联调基准学期','2026-09-01','2027-01-31',1,{audit});")
     for ident,mode in ((1,'individual'),(2,'group')):
@@ -132,9 +132,9 @@ def teacher_sql(*, r39=False):
         statements.append(f"INSERT INTO course_leader_assignment(course_id,teacher_id,creator,created_at,modifier,modi_at) VALUES({ident},5,{audit});")
         statements.append(f"INSERT INTO teaching_class(id,course_id,no,name,creator,created_at,modifier,modi_at) VALUES({ident},{ident},1,'联调教学班{ident}',{audit});")
         statements.append(f"INSERT INTO class_teacher_assignment(class_id,teacher_id,creator,created_at,modifier,modi_at) VALUES({ident},5,{audit});")
-        if r39 and ident == 1:
+        if r32 and ident == 1:
             statements.append(f"INSERT INTO class_teacher_assignment(class_id,teacher_id,creator,created_at,modifier,modi_at) VALUES(1,18,{audit});")
-        for student in (9, 10, 19) if r39 and ident == 1 else (9, 10):
+        for student in (9, 10, 19) if r32 and ident == 1 else (9, 10):
             statements.append(f"INSERT INTO enrollment(class_id,student_id,course_id,source,creator,created_at,modifier,modi_at) VALUES({ident},{student},{ident},'manual',{audit});")
         for index,check in enumerate(('grading','oral'),1):
             milestone=(ident-1)*2+index
@@ -148,7 +148,7 @@ def main():
     """只接受忽略目录下的新文件，生成SQL需要显式提供虚构账号口令。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', required=True, type=Path)
-    parser.add_argument('--r39', action='store_true', help='附加 R39 登录和绑定专用虚构名单')
+    parser.add_argument('--r32', action='store_true', help='附加 R32 登录和绑定专用虚构名单')
     args = parser.parse_args()
     target = args.output_dir.resolve()
     if not target.is_relative_to((ROOT / '.local').resolve()):
@@ -156,8 +156,8 @@ def main():
     if not os.environ.get('UI_FIXTURE_PASSWORD'):
         raise ValueError('请通过UI_FIXTURE_PASSWORD提供联调口令')
     target.mkdir(parents=True, exist_ok=True)
-    for name, content in [('rbac-fixture.sql', rbac_sql(r39=args.r39)),
-                          ('course-fixture.sql', teacher_sql(r39=args.r39))]:
+    for name, content in [('rbac-fixture.sql', rbac_sql(r32=args.r32)),
+                          ('course-fixture.sql', teacher_sql(r32=args.r32))]:
         with (target / name).open('x', encoding='utf-8') as stream:
             stream.write(content)
     print('已生成两库夹具；没有连接数据库，没有修改老师源码。')

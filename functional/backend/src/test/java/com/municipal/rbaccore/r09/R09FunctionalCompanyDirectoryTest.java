@@ -1,0 +1,25 @@
+package com.municipal.rbaccore.r09;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.municipal.rbaccore.shared.FunctionalManagementFixture;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.ResponseEntity;
+
+/** 核对全公司目录的分页与部门筛选。 */
+class R09FunctionalCompanyDirectoryTest extends FunctionalManagementFixture {
+  /** 人员目录按全公司分页且指定不存在的部门不返回全量。 */
+  @Test
+  @DisplayName("TC-R09 人员目录按全公司分页且指定不存在的部门不返回全量")
+  void R09_companyDirectory() throws Exception {
+    String bearer = token("admin", ADMIN_PASSWORD);
+    ResponseEntity<String> page = request("GET", USERS + "?size=1&page=0", bearer, null);
+    assertEquals(200, page.getStatusCode().value());
+    assertEquals(1, body(page).at("/data/items").size());
+    assertEquals(jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class).longValue(),
+        body(page).at("/data/total").asLong());
+    assertEquals(404, request("GET", USERS + "?departmentId=9007199254740991", bearer, null)
+        .getStatusCode().value());
+  }
+}

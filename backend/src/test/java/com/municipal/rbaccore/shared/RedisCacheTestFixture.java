@@ -14,7 +14,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 
-/** R49 的本机 Redis 夹具，仅使用显式端口和本次测试生成的键前缀。 */
+/** R40 的本机 Redis 夹具，仅使用显式端口和本次测试生成的键前缀。 */
 public final class RedisCacheTestFixture {
   private static final String HOST = "127.0.0.1";
   private static final String PORT = System.getenv("RBAC_CACHE_REDIS_PORT");
@@ -23,8 +23,8 @@ public final class RedisCacheTestFixture {
 
   /** Spring 上下文使用独立前缀，禁止从环境切换到远程 Redis。 */
   public static void register(DynamicPropertyRegistry registry) {
-    String namespace = "r46-" + UUID.randomUUID();
-    registry.add("r49.redis.port", () -> PORT == null ? 1 : Integer.parseInt(PORT));
+    String namespace = "r37-" + UUID.randomUUID();
+    registry.add("r40.redis.port", () -> PORT == null ? 1 : Integer.parseInt(PORT));
     registry.add("app.cache.namespace", () -> namespace);
   }
 
@@ -34,7 +34,7 @@ public final class RedisCacheTestFixture {
     /** 只使用本次测试注册的端口。 */
     @Bean
     RedisConnectionDetails isolatedRedis(
-        @Value("${r49.redis.port:1}")
+        @Value("${r40.redis.port:1}")
         int port) {
       return new RedisConnectionDetails() {
         @Override

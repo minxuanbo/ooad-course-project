@@ -13,13 +13,26 @@ else:
 
 
 class R35GatewayTest(GatewayFixture, unittest.TestCase):
-    def test_tc_r35_partial_mapping_closes_whole_shortcode_then_recovers_without_cache(self):
-        """同一令牌每次都重新检查配置所需路由全集。"""
-        self.assertFalse(self.request('/auth/permissions/TCM')['body']['allowed'])
-        self.identity['permissionApis']['TCM'].append({'method': 'DELETE', 'path': '/current-term'})
-        self.assertTrue(self.request('/auth/permissions/TCM')['body']['allowed'])
-        self.identity['permissions'].remove('TCM')
-        self.assertFalse(self.request('/auth/permissions/TCM')['body']['allowed'])
+    def test_tc_r35_health_uses_operational_probe_without_anonymous_identity_requests(self):
+        """存活探测只读运维健康状态，不制造未识别主体的鉴权失败。"""
+        class Store:
+            """只记录健康调用，业务审计接口不参与本测试。"""
+            def ping(self):
+                return None
+        self.app.store = Store()
+        probes = []
+        def health():
+            probes.append(True)
+            return 200, {'status': 'UP'}
+        self.app.health_probe = health
+        for _ in range(3):
+            self.assertEqual(200, self.request('/healthz', token=None)['status'])
+        self.assertEqual(3, len(probes))
+        self.assertEqual([], self.calls)
+        self.app.health_probe = lambda: (503, {'status': 'DOWN'})
+        self.assertEqual(503, self.request('/healthz', token=None)['status'])
+        self.app.health_probe = lambda: (200, {'status': 'DOWN'})
+        self.assertEqual(503, self.request('/healthz', token=None)['status'])
 
 
 if __name__ == '__main__':

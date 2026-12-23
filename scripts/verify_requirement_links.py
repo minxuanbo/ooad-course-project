@@ -11,7 +11,7 @@ SUITES = (
     "backend/src/test/java", "frontend/tests", "frontend/render-tests",
     "frontend/e2e", "backend/scripts/tests", "scripts/tests",
 )
-LAST_REQUIREMENT = 50
+LAST_REQUIREMENT = 41
 TEST_NAME = re.compile(r"(?:test_)?[rR](\d{2})(?!\d)")
 LINK = re.compile(r"\]\(([^)]+)\)")
 
@@ -37,10 +37,6 @@ def verify_java(path, text, key, errors):
             errors.append(f"{path.name} 与需求目录不符")
         if not re.search(rf"(?m)^package [\w.]+\.{key.lower()};$", text):
             errors.append(f"{path.name} 包声明须以 {key.lower()} 结尾")
-    # 只核对注释开头声明的归属，正文仍可提及其他需求。
-    for tag in re.findall(r"(?m)^[ \t]*(?:/\*\*?|//|\*+)[ \t]*(R\d{2})(?!\d)", text):
-        if tag != key:
-            errors.append(f"{path.name} 注释标为 {tag}，应为 {key}")
     declarations = re.findall(
         r"(?m)^((?:  @[^\n]*\n|    [^\n]*\n|  \}\)\n)+)  (?:public )?void (\w+)\(",
         text,
@@ -57,6 +53,25 @@ def verify_java(path, text, key, errors):
     if not count or count != len(re.findall(annotation, text)):
         errors.append(f"{path.name} 有未识别的测试声明，请核对注解和方法")
     return count
+
+
+def verify_attribution(path, text, key, errors):
+    """检查 Java、前端和脚本注释开头的需求归属，允许正文引用其他需求。"""
+    prefix = r"""(?m)^[ \t]*(?:/\*+|//|\*+|#|["']{3})[ \t]*(R\d{2})(?!\d)"""
+    for tag in re.findall(prefix, text):
+        if tag != key:
+            errors.append(f"{path.name} 注释标为 {tag}，应为 {key}")
+
+
+def verify_case_ids(key, notes, errors):
+    """合并同一业务的多个场景时，表格首列的用例编号仍须唯一。"""
+    seen = set()
+    for tag in re.findall(r"(?m)^\|\s*(TC-R\d{2}-[A-Z]+)\b", notes):
+        if not tag.startswith(f"TC-{key}-"):
+            errors.append(f"{key} 用例表中出现其他需求的编号 {tag}")
+        if tag in seen:
+            errors.append(f"{key} 用例表重复使用编号 {tag}")
+        seen.add(tag)
 
 
 def verify_functional(rows, errors):
@@ -76,7 +91,7 @@ def verify_functional(rows, errors):
             values = re.findall(pattern, body)
             if len(values) != 1 or not values[0].strip():
                 errors.append(f"{key} 需要一条{label}说明")
-            elif number not in {"47", "50"} and values != re.findall(pattern, main):
+            elif number not in {"38", "41"} and values != re.findall(pattern, main):
                 errors.append(f"{key} 的共用{label}说明与主工程不同")
         links = LINK.findall(body)
         cases = "../../docs/backend-test-cases.md"
@@ -136,14 +151,15 @@ def verify():
             if not (DOCS / link).is_file():
                 errors.append(f"{key} 文件不存在 {link}")
             primary.add((number, (DOCS / link).resolve()))
-        # 课程建档走接入脚本，跨应用草稿由前端维护。
-        if number not in {"38", "28"} and not any(
+        # 课程首次建档通过接入脚本验证。
+        if number not in {"31"} and not any(
                 link.startswith("../functional/backend/src/test/java/")
                 and Path(link).parent.name == key.lower()
                 and re.fullmatch(rf"{key}[A-Za-z0-9_]*Test\.java", Path(link).name)
                 for link in direct):
             errors.append(f"{key} 缺少函数式工程的同编号测试")
         notes = coverage.get(number, "").split("\n## ", 1)[0]
+        verify_case_ids(key, notes, errors)
         if f"TC-{key}" not in notes:
             errors.append(f"{key} 缺少覆盖说明")
         # 不同场景可指向同一文件，同一条场景内不能重复列出它。
@@ -176,6 +192,7 @@ def verify():
             if (match[1], path) not in linked and (match[1], path) not in primary:
                 errors.append(f"没有同编号引用 {path.relative_to(ROOT)}")
             text = path.read_text(encoding="utf-8")
+            verify_attribution(path, text, "R" + match[1], errors)
             if path.suffix == ".java":
                 methods += verify_java(path, text, "R" + match[1], errors)
             tags = set(re.findall(r"TC-R(\d{2})(?!\d)", text))

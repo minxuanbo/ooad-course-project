@@ -2,11 +2,9 @@ package com.municipal.rbaccore.r32;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.ExternalIdentityContractFixture;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -14,7 +12,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
-/** 验证向外部应用授予角色仍须满足完整权限子集。 */
+/** 验证课程应用登录资格独立于教师和学生角色。 */
 @SpringBootTest(
     classes = RuntimeConfiguration.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -26,52 +24,29 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-resource-test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R32ExternalIdentityContractTest extends ExternalIdentityContractFixture {
-  /** 候选查询和保存同时比较课程权限，未知系统即使停用也不能被过滤为空角色。 */
+  /** 统一身份分别返回登录资格与实际角色，留给课程侧入口校验本地档案。 */
   @Test
-  @DisplayName("TC-R32 人员授予完整子集包含课程权限，未知系统污染仍整组拒绝")
-  void R32_AssignmentSubsetIncludesCourseAndRejectsUnknownSystem() {
-    fixtureData().role(4L, "r32-course-project", "课程操作项目经理", "SYSTEM_BUILTIN", 2, null, null);
-    fixtureData().role(5L, "r32-poison", "污染角色", "SYSTEM_BUILTIN", 2, null, null);
-    fixtureData().role(6L, "r32-manager", "部门经理", "SYSTEM_BUILTIN", 3, null, null);
-    jdbc.update(
-        "INSERT INTO permissions(id,system_id,code,name,type,enabled)"
-            + " VALUES(200,3,'foreign','未知系统权限','BUTTON',0)");
-    jdbc.update("INSERT INTO role_permissions VALUES(4,103),(5,200)");
-    jdbc.update("INSERT INTO role_permissions SELECT 6,id FROM permissions WHERE system_id=1");
-    fixtureData().user(4L, "r32-manager", passwords.encode(PASSWORD), "虚构部门经理", null, null, 1, true);
-    jdbc.update("INSERT INTO user_roles VALUES(4,6)");
-    fixtureData().userRoles(4);
+  @DisplayName("TC-R32 仅获课程登录不产生教师或学生角色，分别授予后立即投影")
+  void R32_AdmissionDoesNotInventTeacherOrStudentRoles() {
+    fixtureData().role(4L, "course-login", "课程登录资格", "GLOBAL_CUSTOM", null, null, null);
+    fixtureData().role(5L, "teacher", "教师", "GLOBAL_CUSTOM", null, null, null);
+    fixtureData().role(6L, "student", "学生", "GLOBAL_CUSTOM", null, null, null);
+    jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES(4,100),(5,101),(6,102)");
     fixtureData().rolePermissions(4, 5, 6);
-    String manager =
-        request(
-                RBAC_LOGIN,
-                HttpMethod.POST,
-                null,
-                Map.of("account", "r32-manager", "password", PASSWORD),
-                200)
-            .path("data")
-            .path("token")
-            .asText();
-    JsonNode before =
-        request(TARGET_CANDIDATES, HttpMethod.GET, manager, null, 200).path("data").path("items");
-    assertFalse(containsRole(before, 4));
-    assertTrue(containsRole(before, 5));
-    request(TARGET_ROLES, HttpMethod.PUT, manager, Map.of("ids", List.of(4)), 403);
-    jdbc.update("INSERT INTO role_permissions VALUES(6,103)");
-    fixtureData().rolePermissions(6);
-    JsonNode after =
-        request(TARGET_CANDIDATES, HttpMethod.GET, manager, null, 200).path("data").path("items");
-    assertTrue(containsRole(after, 4));
-    assertTrue(containsRole(after, 5));
-    request(TARGET_ROLES, HttpMethod.PUT, manager, Map.of("ids", List.of(4)), 200);
-    request(TARGET_ROLES, HttpMethod.PUT, adminLogin(), Map.of("ids", List.of(5)), 200);
-  }
+    jdbc.update("DELETE FROM user_roles WHERE user_id IN (2,3)");
+    jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(2,4),(3,4)");
+    fixtureData().userRoles(2, 3);
 
-  /** 检查真实分页候选，不能把显示名称或字符串包含当作角色身份。 */
-  private boolean containsRole(JsonNode items, long id) {
-    for (JsonNode item : items) {
-      if (item.path("id").asLong() == id) return true;
+    String teacher = courseLogin();
+    String student = courseLogin("r26-unassigned");
+    for (String token : List.of(teacher, student)) {
+      assertEquals("[\"course-login\"]", request(ME, HttpMethod.GET, token, null, 200).path("roles").toString());
     }
-    return false;
+    jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(2,5),(3,6)");
+    fixtureData().userRoles(2, 3);
+    assertEquals("[\"course-login\",\"teacher\"]",
+        request(ME, HttpMethod.GET, teacher, null, 200).path("roles").toString());
+    assertEquals("[\"course-login\",\"student\"]",
+        request(ME, HttpMethod.GET, student, null, 200).path("roles").toString());
   }
 }

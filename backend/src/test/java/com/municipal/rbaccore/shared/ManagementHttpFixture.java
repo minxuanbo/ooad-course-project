@@ -51,7 +51,7 @@ public abstract class ManagementHttpFixture extends MongoAuditFixture {
   protected static final String PERMISSIONS = "/api/me/permissions";
   protected static final String PERMISSION_ITEM = "/api/permissions/";
   protected static final String UNREGISTERED = "/api/t05-unregistered";
-  protected static final String UNKNOWN_ENDPOINT = "/api/r19-unknown-endpoint";
+  protected static final String UNKNOWN_ENDPOINT = "/api/r16-unknown-endpoint";
   protected static final String ACTUATOR_HEALTH = "/actuator/health";
   protected static final String ACTUATOR_METRICS = "/actuator/prometheus";
   protected static final String PASSWORD = "t05-employee-password";

@@ -21,11 +21,11 @@ backend/
 │   ├── infrastructure/{persistence,security,web,logging,excel}
 │   ├── config
 │   └── bootstrap
-├── src/test/java/com/municipal/rbaccore/{r01…r50,shared,api,config,infrastructure}
+├── src/test/java/com/municipal/rbaccore/{r01…r41,shared,api,config,infrastructure}
 └── scripts/{accept-runtime.py,jacoco-evidence.py,tests,test-backend.ps1}
 ```
 
-DDD 持久化适配器位于 `infrastructure/persistence/ddd`。测试按现行需求编号组织。例如 `r14` 下的部门维护 HTTP 测试使用隔离 MySQL，领域规则测试直接核对可信根保护、空节点删除和同父名称唯一性。各编号的测试入口见[需求](../docs/requirements.md)。部门规则由 `OrganizationPolicy` 执行，五个基础管理级别的领域常量统一定义在 `Role`，应用服务负责事务与错误翻译。
+DDD 持久化适配器位于 `infrastructure/persistence/ddd`。测试按现行需求编号组织。例如 `r12` 下的部门维护 HTTP 测试使用隔离 MySQL，领域规则测试直接核对可信根保护、空节点删除和同父名称唯一性。各编号的测试入口见[需求](../docs/requirements.md)。部门规则由 `OrganizationPolicy` 执行，五个基础管理级别的领域常量统一定义在 `Role`，应用服务负责事务与错误翻译。
 
 先按[固定依赖安装](../deploy/README.md#本机依赖安装)准备老师CloneFactory。以下命令在仓库根执行：
 
@@ -105,13 +105,13 @@ API 授权查询只识别当前应用登记的接口权限短码，后续在应�
 
 本节记录 RBAC 测试 JVM 的结构覆盖率。[最近一次完整回归](../docs/backend-test-cases.md#验证记录)列出版本和执行计数。报告保留完整 HTML 目录、XML、CSV、原始 exec 及脱敏摘要，解压后打开 index.html。构建机隔离入口见 [test-backend.sh](../deploy/test-backend.sh)。
 
-使用独立的真实MySQL测试实例及第2节六个专库，测试会建立和清理夹具、注入故障，不能使用业务库。纯领域、端口边界、文件和密码学测试与真实MySQL契约测试互补，不能将全部测试称为数据库测试。不同策略须使用独立的 target 和隔离的数据库。共用目录时逐套运行并先保存结果。完整快照还需提供回环 Redis 的 `RBAC_CACHE_REDIS_PORT`，让 R49 命中场景实际执行。
+使用独立的真实MySQL测试实例及第2节六个专库，测试会建立和清理夹具、注入故障，不能使用业务库。纯领域、端口边界、文件和密码学测试与真实MySQL契约测试互补，不能将全部测试称为数据库测试。不同策略须使用独立的 target 和隔离的数据库。共用目录时逐套运行并先保存结果。完整快照还需提供回环 Redis 的 `RBAC_CACHE_REDIS_PORT`，让 R40 命中场景实际执行。
 
 先安装官方JaCoCo CLI 0.8.14的nodeps JAR，例如通过Maven的`dependency:get`获取`org.jacoco:org.jacoco.cli:0.8.14:jar:nodeps`。下列命令在仓库根执行，Maven使用JDK21，测试数据库环境变量已配置；Maven镜像按本机情况选择。`.local/coverage-run`必须是本次新证据目录。
 
 ### 当前三策略全量回归
 
-R50 的 [响应式身份 HTTP 测试](src/test/java/com/municipal/rbaccore/r50/R50ReactiveIdentityHttpTest.java) 只在 FullPower 执行。三套实现分别在全新工作目录中运行 `mvn -f backend/pom.xml clean test`，使用相同的源码、工作簿、编译环境和第 2 节的独立测试库。每次通过 `APP_BACKEND_STRATEGY` 选择实现。保留各目录的 `target`，不要把含环境信息的 Surefire XML 上传到仓库。
+R41 的 [响应式身份 HTTP 测试](src/test/java/com/municipal/rbaccore/r41/R41ReactiveIdentityHttpTest.java) 只在 FullPower 执行。三套实现分别在全新工作目录中运行 `mvn -f backend/pom.xml clean test`，使用相同的源码、工作簿、编译环境和第 2 节的独立测试库。每次通过 `APP_BACKEND_STRATEGY` 选择实现。保留各目录的 `target`，不要把含环境信息的 Surefire XML 上传到仓库。
 
 合并前逐套核实构建成功、用例清单相同、失败和错误均为零。FullPower 全部执行，其他两套只能跳过上述类中的测试，这些测试必须能在 FullPower 找到同名通过记录。跳过次数单列，不能算作通过。逐文件比较三套源码、POM 和全部生产 `.class` 的 SHA-256，任一不符就停止合并。
 

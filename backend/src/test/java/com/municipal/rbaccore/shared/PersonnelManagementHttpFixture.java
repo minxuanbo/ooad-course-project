@@ -141,6 +141,8 @@ public abstract class PersonnelManagementHttpFixture extends MongoAuditFixture {
             "application_profiles",
             "bootstrap_receipts",
             "import_sources",
+            // 先清理上一个用例的授权约束，解除约束成员对角色和权限的外键引用。
+            "role_constraints",
             "role_inheritance",
             "user_roles",
             "role_permissions",

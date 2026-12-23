@@ -1,0 +1,14 @@
+import { test, expect } from '@playwright/test'
+import { openConfiguration } from './onboarding.fixture.mjs'
+
+/** 有权查看应用详情时仍逐次检查配置、角色和启停写入权限。 */
+test('TC-R07 只读应用配置隐藏写入操作', async ({ page }) => {
+  const state = await openConfiguration(page, 'reader')
+  for (const name of ['添加 API', '保存配置']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+  }
+  await page.getByText('从 OpenAPI 导入', { exact: true }).click()
+  await expect(page.getByRole('button', { name: '预览导入', exact: true })).toHaveCount(0)
+  expect(state.writes).toEqual([])
+  expect(state.unexpected).toEqual([])
+})

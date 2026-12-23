@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""R35 至 R37 本地真实 HTTP 验收：九项身份协议、JWT、当前映射与转接，报告不保存秘密。"""
+"""R28 至 R30 本地真实 HTTP 验收：九项身份协议、JWT、当前映射与转接，报告不保存秘密。"""
 import argparse
 import base64
 import json
