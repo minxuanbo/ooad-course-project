@@ -39,7 +39,7 @@ test('TC-R19 登记后直接配置并保存手工和导入的 API', async ({ pag
     },
   }))
   await page.getByRole('button', { name: '预览导入', exact: true }).click()
-  await page.getByRole('checkbox', { name: /listReports/ }).setChecked(true)
+  await page.getByRole('checkbox', { name: 'GET ' + importedPath, exact: true }).setChecked(true)
   const before = await api(page, prefix)
   expect(before.plan.apis).toEqual([])
   await page.getByRole('button', { name: '应用到草稿', exact: true }).click()
@@ -54,9 +54,7 @@ test('TC-R19 登记后直接配置并保存手工和导入的 API', async ({ pag
   const current = await api(page, prefix)
   expect(current.system).toMatchObject({ code, enabled: false, connectionStatus: 'PENDING' })
   expect(current.plan.apis.map(({ path }) => path).sort()).toEqual([manualPath, importedPath].sort())
-  expect(current.plan.operations).toEqual([
-    expect.objectContaining({ operationId: 'listReports', method: 'GET', path: importedPath }),
-  ])
+  expect(current.plan).not.toHaveProperty('operations')
   expect(current.plan.roleGrants.flatMap(({ permissionCodes }) => permissionCodes)).toEqual([])
   expect(calls.some((path) => path.endsWith('/check'))).toBe(false)
 })

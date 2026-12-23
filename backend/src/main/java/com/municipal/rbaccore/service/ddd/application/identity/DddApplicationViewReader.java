@@ -9,7 +9,7 @@ import com.municipal.rbaccore.service.ddd.domain.model.policy.ApplicationAuthori
 import com.municipal.rbaccore.service.ddd.domain.repository.AuthorizationRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApplicationIdentityResult;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DddApplicationViewReader {
   private final AuthorizationRepository authorization;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
 
   /** 已校验的领域事实及有效权限，供当前读事务装配响应。 */
   record Access(AuthorizationFacts facts, Set<Permission> direct) {}
@@ -38,7 +38,7 @@ public class DddApplicationViewReader {
     AuthorizationFacts facts = facts(id);
     Set<Permission> direct = ApplicationAuthorizationPolicy.exported(facts, system);
     if (direct.isEmpty()
-        || operations
+        || catalog
             .loginPermission(system)
             .filter(code -> direct.stream().noneMatch(permission -> permission.code().equals(code)))
             .isPresent())
@@ -81,24 +81,12 @@ public class DddApplicationViewReader {
                                 java.util.Comparator.comparing(RbacCatalog.Route::method)
                                     .thenComparing(RbacCatalog.Route::path))
                             .toList()));
-    // 条件 API 只采用当前应用的授权来源，不引入其他应用的父角色。
-    Set<String> operationRoles = new java.util.HashSet<>(roles);
-    roleSources.forEach(
-        (assigned, sources) ->
-            sources.stream()
-                .filter(
-                    source ->
-                        source.permissions().stream()
-                            .anyMatch(permission -> ids.contains(permission.id())))
-                .map(Role::code)
-                .forEach(operationRoles::add));
     return new ApplicationIdentityResult(
         id.toString(),
         roles,
         direct.stream().map(Permission::code).sorted().toList(),
         system,
-        apiFacts,
-        operationRoles);
+        apiFacts);
   }
 
   /** 领域事实始终来自当前账号，缓存只保存已经计算好的投影。 */

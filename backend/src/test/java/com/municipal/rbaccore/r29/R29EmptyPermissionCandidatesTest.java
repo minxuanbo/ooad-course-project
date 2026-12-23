@@ -13,7 +13,7 @@ import com.municipal.rbaccore.service.fullpower.domain.model.Role;
 import com.municipal.rbaccore.service.structured.auth.StructuredAuthenticationService;
 import com.municipal.rbaccore.service.structured.security.*;
 import com.municipal.rbaccore.service.structured.user.StructuredUserManagementService;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.security.*;
 import com.municipal.rbaccore.service.port.user.*;
 import com.municipal.rbaccore.shared.PersonnelManagementHttpFixture;
@@ -119,7 +119,7 @@ class R29EmptyPermissionCandidatesTest extends PersonnelManagementHttpFixture {
             departments,
             permissionRows,
             applications,
-            mock(ApiOperationCatalog.class),
+            mock(ApplicationPermissionCatalog.class),
             roleRows);
     return new StructuredUserManagementService(
         applications,

@@ -8,7 +8,7 @@ public interface OnboardingUseCase {
   OnboardingSnapshot snapshot(String header, Long id);
 
   /** 解析OpenAPI并只读预览，导入不会授予角色。 */
-  List<OnboardingPlan.Operation> preview(String header, Long id, String document);
+  List<OnboardingPlan.Api> preview(String header, Long id, String document);
 
   /** 检查草稿，并在管理员选择时探测当前已发布身份协议。 */
   OnboardingReport check(

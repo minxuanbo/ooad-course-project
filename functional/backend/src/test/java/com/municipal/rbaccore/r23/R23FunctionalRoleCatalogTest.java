@@ -10,7 +10,7 @@ import com.municipal.rbaccore.service.functional.security.FunctionalEffectivePer
 import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
 import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.role.ReplaceRolePermissionsCommand;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.RequestContext;
@@ -59,7 +59,7 @@ class R23FunctionalRoleCatalogTest extends RoleManagementHttpFixture {
             context,
             mock(FunctionalPersonnelAuthority.class),
             departments,
-            mock(ApiOperationCatalog.class));
+            mock(ApplicationPermissionCatalog.class));
 
     BusinessException missingRoute =
         assertThrows(BusinessException.class, () -> service.selected("header", target));

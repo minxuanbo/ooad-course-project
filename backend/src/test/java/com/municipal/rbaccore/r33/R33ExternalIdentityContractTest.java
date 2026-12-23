@@ -49,9 +49,6 @@ class R33ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     assertAuthorities(token, List.of("TC", "TCM", "TD", "TE"));
     jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=104");
     assertAuthorities(token, List.of("TC", "TD", "TE"));
-    jdbc.update(
-        "UPDATE api_operations SET operation_id='TE',requires_permission=0"
-            + " WHERE system_id=2 AND operation_id='createTerm'");
     jdbc.update("UPDATE permissions SET enabled=0 WHERE id=104");
     assertAuthorities(token, List.of("TC", "TD"));
     request(ROLE_PERMISSIONS, HttpMethod.PUT, admin, Map.of("ids", List.of(100L)), 200);
@@ -141,13 +138,24 @@ class R33ExternalIdentityContractTest extends ExternalIdentityContractFixture {
             .contains("\"TEC\""));
   }
 
+  /** 没有登记为 API 权限的旧操作名不得绕过授权。 */
+  @Test
+  @DisplayName("TC-R33 旧操作名不能替代当前应用的权限短码")
+  void R33_rejectLegacyOperation() {
+    assertEquals(
+        "API_OPERATION_NOT_FOUND",
+        request("/auth/api-permissions/objectOperation", HttpMethod.GET, courseLogin(), null, 404)
+            .path("code")
+            .asText());
+  }
+
   /** 全局API判定按配置路由读取当前映射，不把对象权限合并进统一身份。 */
   @Test
-  @DisplayName("TC-R33 operationId按应用解析，API停用与映射撤回立即影响allowed")
+  @DisplayName("TC-R33 短码按应用解析，API停用与映射撤回立即影响allowed")
   void R33_ApiAuthorityUsesCurrentMapping() {
     String token = courseLogin();
     JsonNode result = request(API_AUTHORITY, HttpMethod.GET, token, null, 200);
-    assertEquals("createTerm", result.path("operationId").asText());
+    assertEquals("TC", result.path("operationId").asText());
     assertTrue(result.path("allowed").asBoolean());
     assertEquals(2, result.size());
     jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=100");
@@ -165,19 +173,15 @@ class R33ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     assertEquals(
         "INVALID_ARGUMENT",
         request(INVALID_OPERATION_AUTHORITY, HttpMethod.GET, token, null, 400).path("code").asText());
-    assertTrue(
-        request("/auth/api-permissions/objectOperation", HttpMethod.GET, token, null, 200)
-            .path("allowed")
-            .asBoolean());
   }
 
-  /** 同名操作和同路径不能代替当前应用的实际 HTTP 方法及模板关联。 */
+  /** 同名短码不得跨应用补齐已经失去的授权。 */
   @Test
-  @DisplayName("TC-R33 门禁拒绝同一路径的异方法及另一应用的精确映射")
-  void R33_OnlyMatchesApplicationMethodAndTemplate() {
+  @DisplayName("TC-R33 另一应用的同名短码不能代替本应用授权")
+  void R33_OnlyMatchesCurrentApplication() {
     String token = courseLogin();
     assertTrue(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
-    jdbc.update("UPDATE api_resources SET http_method='GET' WHERE id=100");
+    jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=100");
     assertFalse(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
 
     jdbc.update("INSERT INTO api_resources(id,system_id,http_method,path_template,enabled)"
@@ -187,24 +191,8 @@ class R33ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     jdbc.update("INSERT INTO permission_apis(permission_id,api_id) VALUES(109,109)");
     jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES(2,109)");
     fixtureData().rolePermissions(2);
-    jdbc.update("INSERT INTO api_operations(system_id,operation_id,http_method,path_template,"
-        + "requires_permission,permission_roles) VALUES(3,'otherApplicationOnly','POST','/terms',1,'[]')");
     assertFalse(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
     assertEquals("API_OPERATION_NOT_FOUND", request("/auth/api-permissions/otherApplicationOnly",
         HttpMethod.GET, token, null, 404).path("code").asText());
-  }
-
-  /** 混合入口的全局门禁按配置角色适用，对象关系由课程服务继续判定。 */
-  @Test
-  @DisplayName("TC-R33 混合对象入口的条件全局门禁取配置角色且实时读取")
-  void R33_MixedOperationKeepsObjectBoundary() {
-    String token = courseLogin();
-    String path = "/auth/api-permissions/mixedOperation";
-    assertTrue(request(path, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
-    jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=104");
-    assertFalse(request(path, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
-    jdbc.update("UPDATE roles SET code='object-actor' WHERE id=2");
-    fixtureData().rolePermissions(2);
-    assertTrue(request(path, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
   }
 }

@@ -1,40 +1,30 @@
-"""R33 首次接入元数据显式安装、边界拒绝与回执保留。"""
-import copy
-import json
-from pathlib import Path
+"""R33 课程网关只暴露配置完整且实际获授的短码。"""
 import sys
 import unittest
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from initialize_course_integration import operation_catalog_sql
+from pathlib import Path
 
-if __package__:
-    from .onboarding_initialization_fixture import OnboardingInitializationFixture
-else:
-    from onboarding_initialization_fixture import OnboardingInitializationFixture
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'integrations/course'))
+from local_identity_gateway import course_authorities, project_identity
 
 
-class R33OnboardingInitializationTest(OnboardingInitializationFixture, unittest.TestCase):
-    def test_tc_r33_explicit_metadata_retains_conditions(self):
-        """真实配置以安全字面值写入支撑表，角色条件及门禁均保留。"""
-        sql = '\n'.join(operation_catalog_sql('@system', 'example', [self.operation], 'LOGIN'))
-        self.assertIn('INSERT INTO application_profiles', sql)
-        self.assertIn('INSERT INTO api_operations', sql)
-        self.assertIn("CONVERT(0x" + json.dumps(['course-admin', 'teacher']).encode().hex(), sql)
-        self.assertNotIn('DELETE', sql)
-        self.assertNotIn('UPDATE', sql)
+class R33OnboardingInitializationTest(unittest.TestCase):
+    def test_tc_r33_only_complete_mappings_grant_access(self):
+        """即使上游允许，缺一条路由时课程端也必须拒绝。"""
+        routes = [['GET', '/books'], ['GET', '/books/{id}']]
+        catalog = {'authorities': ['BK'], 'routes': {'BK': routes}}
+        for count in (0, 1, 2):
+            with self.subTest(count=count):
+                mappings = [{'method': method, 'path': path} for method, path in routes[:count]]
+                identity = project_identity(
+                    {'permissions': ['BK'], 'permissionApis': {'BK': mappings}}, catalog)
+                result = course_authorities('/auth/api-permissions/BK', 200,
+                                            {'operationId': 'BK', 'allowed': True}, identity, catalog)
+                self.assertEqual((200, {'operationId': 'BK', 'allowed': count == 2}), result)
 
-    def test_tc_r33_bad_metadata_has_stable_error(self):
-        """畸形字段、重复及越界必须稳定拒绝，不能泄漏内部TypeError。"""
-        for field, value in [('operationId', []), ('path', None), ('path', 4),
-                             ('path', '/a?b'), ('path', '/' + 'a'*512), ('method', []),
-                             ('requiresPermission', 'true'), ('permissionRoles', [{}]),
-                             ('permissionRoles', ['teacher', 'teacher']), ('system', 'other')]:
-            with self.subTest(field=field, value=value):
-                op = copy.deepcopy(self.operation)
-                op[field] = value
-                with self.assertRaisesRegex(ValueError, 'OPERATION_CATALOG_INVALID'):
-                    operation_catalog_sql('@system', 'example', [op], 'LOGIN')
-        for operations in [[self.operation, self.operation], [None], {}]:
-            with self.subTest(operations=operations):
-                with self.assertRaisesRegex(ValueError, 'OPERATION_CATALOG_INVALID'):
-                    operation_catalog_sql('@system', 'example', operations, 'LOGIN')
+    def test_tc_r33_unknown_name_cannot_bypass_permissions(self):
+        """普通方法名即使收到允许响应也不能替代短码。"""
+        status, result = course_authorities('/auth/api-permissions/listBooks', 200,
+                                            {'operationId': 'listBooks', 'allowed': True},
+                                            {'permissions': ['BK']}, {'authorities': ['BK']})
+        self.assertEqual(404, status)
+        self.assertEqual('API_OPERATION_NOT_FOUND', result['code'])

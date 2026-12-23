@@ -170,7 +170,6 @@ public abstract class ManagementHttpFixture extends MongoAuditFixture {
     auditCollection().deleteMany(com.mongodb.client.model.Filters.empty());
     for (String table :
         List.of(
-            "api_operations",
             "application_profiles",
             "bootstrap_receipts",
             "import_sources",
@@ -228,7 +227,7 @@ public abstract class ManagementHttpFixture extends MongoAuditFixture {
             Integer.class));
     assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM bootstrap_receipts", Integer.class));
     assertEquals(
-        19,
+        18,
         jdbc.queryForObject(
             "SELECT count(*) FROM information_schema.tables WHERE table_schema=DATABASE()",
             Integer.class));

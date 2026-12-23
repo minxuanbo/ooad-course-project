@@ -481,15 +481,15 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### R19 · 手工登记或从 OpenAPI 导入接口
 
-使用有权配置的管理员，准备一个新应用和一个已有 API 的应用。每次操作前后读取应用配置快照，核对 API、操作元数据和角色权限。
+使用有权配置的管理员，准备一个新应用和一个已有 API 的应用。每次操作前后读取应用配置快照，核对 API、权限映射和角色授权。
 
 | 输入与操作 | 预期 |
 | --- | --- |
-| 手工添加合法方法和路径模板，分别留空或填写合法 `operationId`。 | 加入当前草稿。填写标识时生成受控操作元数据，留空时仅新增 API。保存前重读服务端仍是原目录。 |
-| 手工填写非法方法、空路径、内含空白、查询串或片段的路径、超过 512 字符的路径、非法或超过 128 字符的标识，或重复方法与路径、重复操作标识。 | 前端拒绝添加，原草稿保留。直接提交含重复路由、重复标识或非法引用的配置，服务端返回 400。 |
+| 手工登记 HTTP 方法及合法路径模板，再以另一方法登记同一路径。 | 两条路由可独立勾选。保存前重读没有变化，保存后可查到两条记录。 |
+| 非法方法、空路径、路径含空白、查询串或片段、长度超过 512，或方法与路径组合重复。 | 前端拒绝添加并保留草稿。直接提交非法路由、重复路由或错误引用返回 400。 |
 | 分别预览合法 OpenAPI 3 JSON 和 YAML，预览后关闭、选零项、部分或全部加入。 | 预览返回解析出的操作。关闭或选零项不改目录，部分或全部选择仅改变当前草稿，保存后才可读到实际新增项。 |
-| 导入操作复用现有方法与路径，或与当前草稿的操作标识同名。 | 同一路由只保留一条。默认跳过同名操作，勾选覆盖后替换同名操作元数据。已有 API 的状态仍保留。 |
-| 预览空白、超限、格式错误的文档，或含重复键、集合别名、外部路径引用、重复操作标识、零项或超过 1000 项操作的规范。 | 返回 400，已有 API、映射和角色关系保持原值。使用合法文档验证 1 项及 1000 项的边界。 |
+| 导入不含 operationId 的接口，或导入已停用的同一路由。 | 同一路由只保留一条，原启停状态不变。 |
+| 预览空白、超限、格式错误的文档，或含重复键、集合别名、外部路径引用、重复路由、零项或超过 1000 项操作的规范。 | 返回 400，已有 API、映射和角色关系保持原值。使用合法文档验证 1 项及 1000 项的边界。 |
 | 修改已登记的路径。先新增替代路由、重新映射，再显式停用原路由并保存。 | 原路由保留原 ID 及方法、路径，新路由和映射可读回。直接从保存请求删除既有路由时返回 400，其他应用不受影响。 |
 
 <details>
@@ -501,7 +501,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
-- [OpenAPI导入](../functional/backend/src/test/java/com/municipal/rbaccore/r19/R19FunctionalOpenApiImportTest.java)　同一路径可登记不同方法但操作编号必须唯一。
+- [OpenAPI导入](../functional/backend/src/test/java/com/municipal/rbaccore/r19/R19FunctionalOpenApiImportTest.java)　同一路径可登记不同方法，重复路由拒绝导入。
 
 </details>
 
@@ -542,7 +542,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | --- | --- |
 | 草稿已有尚未保存的 API 或权限变更。从“角色授权”新增自定义角色，再为新角色勾选当前应用的权限并保存配置。 | 创建角色后保留应用草稿并选中新角色。创建时角色权限为空。勾选的权限和当前应用的其他草稿变更在保存配置后读回，人员角色分配保持原值。 |
 | 账号可查看应用和配置权限，但没有角色创建能力。从“角色授权”查看已有角色，再保存应用配置。 | 无法通过应用配置创建新角色。已有角色选权和应用配置保存仍按各自权限执行。 |
-| 停用的新应用已配置有效独立登录资格，暂未授给启用角色，部分已启用受控API暂无映射。提交 `activate=false`。 | 合法目录可保存，应用仍停用，外部登录拒绝。保存已启用应用时保留启用状态，缺映射的受控操作仍按当前授权拒绝。 |
+| 停用的新应用已配置有效独立登录资格，暂未授给启用角色，部分已启用受控API暂无映射。提交 `activate=false`。 | 合法目录可保存，应用仍停用，外部登录拒绝。保存已启用应用时保留启用状态，没有映射的接口不会凭空获得授权。 |
 | 选中的登录资格不存在、已停用、属于API类型或映射了业务API。分别提交保存及保存并启用请求。 | 均返回400 `ONBOARDING_INVALID`，应用状态及原配置保持。 |
 | 登录项与受控接口配置已合法，尚无角色获授，分别通过保存并启用和目录启用。 | 应用启用，状态为 `CONNECTED`。未取得该应用登录资格的员工登录仍返回403。 |
 | 已启用受控接口缺少有效映射，或一个菜单同时映射启用与停用接口且无其他有效映射。 | 返回400 `ONBOARDING_INVALID`，提示补齐对应接口的权限映射，原状态和关系保持。 |
@@ -567,7 +567,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
-- [操作配置](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalOnboardingMetadataBoundaryTest.java)　条件角色元数据损坏保守拒绝，序列化失败不返回假摘要。
+- [配置指纹](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalOnboardingMetadataBoundaryTest.java)　序列化失败时拒绝生成配置指纹。
 - [接入诊断](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalOnboardingOrchestrationBoundaryTest.java)　待接入协议失败按实际状态分类，不能把网络或口令错误当成预期拒绝。
 
 </details>
@@ -581,7 +581,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 <details>
 <summary>TC-R22 对应源码与断言</summary>
 
-- **TC-R22 正常及范围。** 同一角色含两个应用的权限，保存当前应用的角色子集并再次读取，核对其他应用及人员角色关系仍在。撤回本应用 LOGIN 后旧令牌拒绝，移除操作目录后操作查询返回 404。 [R22OnboardingContractTest.R22_ReconfigureAndRevokeLogin](../backend/src/test/java/com/municipal/rbaccore/r22/R22OnboardingContractTest.java)
+- **TC-R22 正常及范围。** 同一角色含两个应用的权限，保存当前应用的角色子集并再次读取，核对其他应用及人员角色关系仍在。撤回本应用 LOGIN 后旧令牌拒绝，未登记为 API 短码的方法名返回 404。 [R22OnboardingContractTest.R22_ReconfigureAndRevokeLogin](../backend/src/test/java/com/municipal/rbaccore/r22/R22OnboardingContractTest.java)
 - **TC-R22 边界。** 真实 `OPTIONS /auth/me` 依次在启用前、启用后、停用后返回 403、200、403，获准时返回精确 Origin。固定来源、不同来源和管理入口 CORS 通过外部 HTTP 测试核对。跨系统关系拒绝并保持原映射。空地址、含凭据或片段、大小写与端口边界另按值对象测试。 [R22_DynamicIdentityOrigin](../backend/src/test/java/com/municipal/rbaccore/r22/R22OnboardingContractTest.java) · [R22ExternalIdentityContractTest](../backend/src/test/java/com/municipal/rbaccore/r22/R22ExternalIdentityContractTest.java) · [R22IdentityOriginBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r22/R22IdentityOriginBoundaryTest.java)
 
 - 后端补充用例　[R22ApplicationIdentityBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/infrastructure/persistence/entity/R22ApplicationIdentityBoundaryTest.java) · [R22JpaApplicationIsolationTest](../backend/src/test/java/com/municipal/rbaccore/r22/R22JpaApplicationIsolationTest.java) · [R22ResourceContractTest](../backend/src/test/java/com/municipal/rbaccore/r22/R22ResourceContractTest.java)
@@ -636,7 +636,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | TC-R24-C | 有登录和菜单但无按钮时直接调用人员及部门写接口。另用有角色授撤和候选权限的负责人操作范围外员工。 | 缺按钮时写接口返回 403。目标越界时即使有按钮权限，候选及授撤仍返回 403，角色集合保持原值。只授菜单未授登录时管理登录返回 403。 |
 | TC-R24-D | 在目录、角色选权、应用配置和应用的角色授权中展开、折叠、搜索子项并切应用。搜索“查看部门树”，查看人员管理菜单及其读取项详情。只勾选该菜单并保存，再查看和移除已独立授予的基础读取。 | 登录项优先，新增权限时不能选择登录资格为上级。搜索保留匹配权限的业务祖先，清空恢复原折叠状态。父项与子项独立选择，跨应用草稿保留。部门管理、人员管理按菜单显示。查询人员和查看部门树归入人员管理菜单详情，可查看原编码并返回。仅选该菜单时只提交其 ID，新增员工未勾选。已有独立授权可单独撤销。旧目录中未被菜单覆盖的辅助读取显示为“独立查看项”。用平铺目录重复操作，人员管理可展开新增员工，登录资格没有展开箭头。只选新增员工时，新增授权仅含其原 ID，父级保持不变。摘要显示业务名称与类别，技术目录可检查 API 类型与映射。 |
 | TC-R24-E | 检查侧栏和直达人员、部门及应用配置页。用只有人员读取的旧授权重复操作，再在请求间撤销读取。切应用时模拟候选拒绝且本人授权刷新暂时失败，之后恢复刷新。 | 侧栏和直达页均使用当前实际读取权限，应用配置另核对五级和可信根。旧人员角色仍能读取列表，缺树权限时禁用部门筛选。确认撤权后关闭失效入口或操作。刷新暂时失败时暂停操作，重新确认可访问后恢复未提交的选权草稿。 |
-| TC-R24-F | 用仓库的课程接入配置构造登录、菜单和操作目录，分别提供正确关系、非菜单父级或成环关系。再次读取既有回执。 | 新目录的 LOGIN、四个一级业务菜单及独立的 IDR、IDU 均无上级。只有显式配置的操作挂到业务菜单下，短码和角色映射保留。将 LOGIN 设为父项或子项、指定非法父级或成环均在生成写入前拒绝。布局字段不改变既有回执的摘要。 |
+| TC-R24-F | 用仓库的课程接入配置构造登录、菜单和业务权限目录，分别提供正确关系、非菜单父级或成环关系。再次读取既有回执。 | 新目录的 LOGIN、四个一级业务菜单及独立的 IDR、IDU 均无上级。只有显式配置的操作挂到业务菜单下，短码和角色映射保留。将 LOGIN 设为父项或子项、指定非法父级或成环均在生成写入前拒绝。布局字段不改变既有回执的摘要。 |
 | TC-R24-G | 分别撤回权限树、API 目录或映射详情的一项读取权，通过业务拒绝触发权限刷新。 | 已失权的目录、详情和编辑器关闭。另一目录仍获准时切换到该目录。 |
 | TC-R24-I | 仅授登录及角色与权限、资源与API、鉴权日志菜单，分别读取详情、尝试写入并撤回日志菜单。 | 可读取角色权限、权限与 API 映射、日志详情。不能保存角色权限或映射。撤回后同一令牌再读日志详情返回 403。工作台不作为授权候选。 |
 | TC-R24-H | 从空库生成虚构验收数据，核对两个应用的权限层级。以演示管理员读取后端权限树和自身角色授权，进入资源与API，展开人员管理菜单。 | 登录资格没有子项。六个 RBAC 业务菜单均在根节点，系统管理员直接持有全部七项。人员管理菜单仅映射查询人员和查看部门树，新增员工可见为独立按钮。课程操作按接入配置归组。 |
@@ -710,7 +710,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 - **FullPower 领域测试。** 角色实例向协作者取得候选与当前图，拒绝成环且保留自身父集合，合法重提更新同一实例。 [满血角色继承](../backend/src/test/java/com/municipal/rbaccore/r27/R27FullPowerRoleAggregateTest.java)
 
-- **TC-R27 正常。** 通过管理接口建立多层、多父关系。核对继承菜单、按钮、实际 API、本人和员工明细、去重来源及启停时的权限重算。外部身份验证课程 LOGIN、同应用 API、条件角色按应用匹配、统一主体及原 token 的后续结果。 [角色继承 HTTP](../backend/src/test/java/com/municipal/rbaccore/r27/R27RoleHierarchyHttpTest.java) · [外部会话 HTTP](../backend/src/test/java/com/municipal/rbaccore/r27/R27InheritedExternalIdentityHttpTest.java)
+- **TC-R27 正常。** 通过管理接口建立多层、多父关系。核对继承菜单、按钮、实际 API、本人和员工明细、去重来源及启停时的权限重算。外部身份验证课程 LOGIN、同应用 API、父链不能跨应用补齐权限、统一主体及原 token 的后续结果。 [角色继承 HTTP](../backend/src/test/java/com/municipal/rbaccore/r27/R27RoleHierarchyHttpTest.java) · [外部会话 HTTP](../backend/src/test/java/com/municipal/rbaccore/r27/R27InheritedExternalIdentityHttpTest.java)
 - **TC-R27 异常与边界。** 非法父集合、自继承、跨层环、反向边并发、部门范围、候选子集及最后维护者保护均使用真实 HTTP 与 MySQL。浏览器验证保存、循环错误提示、草稿保留及回读，并核对原会话刷新后菜单和独立按钮分别撤销。 [角色继承 HTTP](../backend/src/test/java/com/municipal/rbaccore/r27/R27RoleHierarchyHttpTest.java) · [真实浏览器](../frontend/e2e/r27-role-hierarchy.spec.mjs)
 
 - **TC-R27 边界**。父角色标识错配、读写越权或保存冲突时不能替换父关系。核对冲突与存储故障的响应及回滚。　[R27DddHierarchyPropagationTest](../backend/src/test/java/com/municipal/rbaccore/r27/R27DddHierarchyPropagationTest.java) · [R27FullPowerHierarchyPropagationTest](../backend/src/test/java/com/municipal/rbaccore/r27/R27FullPowerHierarchyPropagationTest.java) · [R27RoleGraphBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r27/R27RoleGraphBoundaryTest.java) · [R27RoleParentTransactionHttpTest](../backend/src/test/java/com/municipal/rbaccore/r27/R27RoleParentTransactionHttpTest.java)
@@ -877,12 +877,12 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 | 用例 | 数据与操作 | 可核对结果 |
 | --- | --- | --- |
-| TC-R33-A | A 应用登记受控操作，账号拥有匹配方法和路径模板的有效映射。查询 `GET /auth/api-permissions/{operationId}`。 | 返回 200，带原 `operationId` 及 `allowed=true`。 |
-| TC-R33-B | 每次只改变一个条件，移除关联、停用目标 API、只授同路径不同方法，或只授 B 应用同方法路径。用 A 的原令牌查询。 | 每类返回 200 和 `allowed=false`。 |
-| TC-R33-C | 操作不存在、只登记在 B，或传入含空格的操作标识。 | 前两类返回 404 `API_OPERATION_NOT_FOUND`，格式非法返回 400。 |
-| TC-R33-D | 设置只对指定角色执行全局门禁。分别使用命中角色且没有映射、命中角色且有映射、不命中任何指定角色的会话查询。另验证无条件角色名单但要求权限、以及明确不要求权限两类操作。 | 条件门禁依次返回 `false`、`true`、`true`。要求权限且名单为空时所有调用者均按实际映射判定。明确不要求权限时返回 `true`。接入应用继续按自身对象规则决定能否执行实际操作。 |
+| TC-R33-A | 员工拥有 A 应用的 API 权限短码及完整有效映射。查询 `GET /auth/api-permissions/{operationId}`。 | 返回 200，回显短码及 `allowed=true`。 |
+| TC-R33-B | 分别撤销映射、停用目标 API、只在 B 应用授予同名短码，再用 A 的原令牌查询。 | A 仍登记该权限，各次均返回 200 和 `allowed=false`。 |
+| TC-R33-C | 查询未知短码、仅在 B 登记的短码，或传入含空格的编码。 | 前两类返回 404 `API_OPERATION_NOT_FOUND`，非法格式返回 400。 |
+| TC-R33-D | 将未登记为 API 权限的普通方法名作为短码查询。 | 返回 404，方法名不能替代权限编码。 |
 | TC-R33-E | 通过课程身份适配请求一个有多条必要路由的短码。先准备完整集合，再移除其中一条必要路由。 | 完整集合返回 `allowed=true`，缺任一必要路由时返回 `allowed=false`。 |
-| TC-R33-F | 已登录人员查询本应用的受控操作，在隔离 MySQL 统计本次授权的组织祖先查询。 | 正确匹配返回 `allowed=true`，组织祖先查询执行一次。 |
+| TC-R33-F | 已登录人员查询本应用的 API 权限码，在隔离 MySQL 统计本次授权的组织祖先查询。 | 正确匹配返回 `allowed=true`，组织祖先查询执行一次。 |
 | TC-R33-G | 使用外部令牌读取 `GET /auth/api-permissions`，再按码单查。依次停用一条必要路由、一个权限，撤销至只留 LOGIN，再恢复。 | 集合仅有当前受众有效的 API 短码，升序去重。每步单查回显短码且 allowed 与集合一致。仅登录时 operationIds 为空数组。 |
 | TC-R33-H | 匿名、管理端令牌、停用应用分别查集合。再让课程接入上游返回无效集合或断连。 | 依次返回 401、401、403。接入层不能以空集代替错误，返回 503。 |
 
@@ -891,8 +891,8 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 - **TC-R33-G、H 全局权限集合。** [真实 HTTP](../backend/src/test/java/com/municipal/rbaccore/r33/R33ExternalIdentityContractTest.java)逐项比对集合、登录资格、受众、停用路由和撤权。[继承投影](../backend/src/test/java/com/municipal/rbaccore/r27/R27InheritedExternalIdentityHttpTest.java)验证父角色贡献。[接入网关](../scripts/tests/test_r33_deployment_gateway.py)核对上游缺字段、停用映射、依赖失效和精确路由。
 
-- **TC-R33-A～D 正常和异常。** `GET /auth/api-permissions/{operationId}` 返回登记标识和精确方法、路径匹配结果。停用 API、撤映射、同路径错方法、另一应用同一路由均 `allowed=false`；未知及只登记在他应用返回 404，标识含空格返回 400 `INVALID_ARGUMENT`。条件角色门禁只限制配置中的角色，不受条件约束的对象操作仍允许接到业务鉴权。 [R33ExternalIdentityContractTest 的 ApiAuthorityUsesCurrentMapping、OnlyMatchesApplicationMethodAndTemplate、MixedOperationKeepsObjectBoundary](../backend/src/test/java/com/municipal/rbaccore/r33/R33ExternalIdentityContractTest.java)
-- **TC-R33-E、F 边界。** 一项必要 API 停用后多路由短码不再导出。MySQL 统计一次操作判定只查一次组织祖先。离线目录解析坏字段/坏 JSON 失败关闭，使用文件入口而无 HTTP。课程对象许可另见 TC-R36-H。 [R33ExternalIdentityContractTest 的 CoarseAuthorityFailsClosed、TeacherCreateCoversItsLookupPrerequisite、OperationReadsAuthorizationFactsOnce](../backend/src/test/java/com/municipal/rbaccore/r33/R33ExternalIdentityContractTest.java) · [R33OperationCatalogBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r33/R33OperationCatalogBoundaryTest.java)
+- **TC-R33-A～D 正常和异常。** 单项检查仅接受已登记的 API 权限短码。授权变更后复用原令牌，核对不同应用的同名短码不会串用，方法名不能代替权限编码。 [短码与同名隔离](../backend/src/test/java/com/municipal/rbaccore/r33/R33ExternalIdentityContractTest.java)
+- **TC-R33-E、F 边界。** 多路由缺一项时拒绝，课程接入层再次复核必要路由。一次权限判定只查一次组织祖先。 [课程路由复核](../scripts/tests/test_r33_onboarding_initialization.py) · [多路由短码与查询次数](../backend/src/test/java/com/municipal/rbaccore/r33/R33ExternalIdentityContractTest.java)
 
 - 脚本补充用例　[test_r33_course_integration_fixture](../scripts/tests/test_r33_course_integration_fixture.py) · [test_r33_deployment_gateway](../scripts/tests/test_r33_deployment_gateway.py) · [test_r33_onboarding_initialization](../scripts/tests/test_r33_onboarding_initialization.py)
 
@@ -1001,7 +1001,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | TC-R37-A | 成功登录 RBAC 或外部应用；分别使用错口令、有效凭据但无准入权的账号登录。 | 成功记录 `LOGIN_SUCCESS`、`allowed=true` 和适用应用编码；失败记录 `LOGIN_FAILED`、`allowed=false` 和实际 HTTP 状态。 |
 | TC-R37-B | 缺令牌、损坏令牌和有效但无目标操作权的令牌分别访问受控接口。 | 401 记录 `UNAUTHENTICATED`、`allowed=false`；真实门禁产生的 403 记录 `AUTHORIZATION`、`allowed=false`。 |
 | TC-R37-C | 有权执行的普通操作返回 200；另执行已过 API 门禁但目标不存在的操作，使业务返回 404。 | 事件均为 `AUTHORIZATION`、`allowed=true`，分别记录实际状态 200 和 404。 |
-| TC-R37-D | 已准入外部账号分别查询已授与未授短码、已授与未授操作标识。 | 每次返回 200 并记录 `PERMISSION_CHECK`。真为 `allowed=true`，假为 `allowed=false` 及 `PERMISSION_NOT_GRANTED`。 |
+| TC-R37-D | 已准入外部账号分别查询已授与未授短码、已授与未授 API 短码。 | 每次返回 200 并记录 `PERMISSION_CHECK`。真为 `allowed=true`，假为 `allowed=false` 及 `PERMISSION_NOT_GRANTED`。 |
 
 <details>
 <summary>TC-R37 对应源码与断言</summary>

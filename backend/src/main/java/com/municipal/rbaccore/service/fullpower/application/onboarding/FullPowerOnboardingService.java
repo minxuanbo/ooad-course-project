@@ -51,7 +51,7 @@ public class FullPowerOnboardingService implements OnboardingUseCase {
 
   /** 技术端口只解析文档，范围和资格由当前策略负责。 */
   @Override
-  public List<OnboardingPlan.Operation> preview(String header, Long id, String document) {
+  public List<OnboardingPlan.Api> preview(String header, Long id, String document) {
     checkTarget(header, id);
     return reader.read(document);
   }
@@ -175,16 +175,6 @@ public class FullPowerOnboardingService implements OnboardingUseCase {
                         value.enabled(),
                         value.apiKeys()))
             .toList(),
-        plan.operations().stream()
-            .map(
-                value ->
-                    new ApplicationOnboarding.Operation(
-                        value.operationId(),
-                        value.method(),
-                        value.path(),
-                        value.requiresPermission(),
-                        value.permissionRoles()))
-            .toList(),
         plan.roleGrants().stream()
             .map(value -> new ApplicationOnboarding.Grant(value.roleId(), value.permissionCodes()))
             .toList());
@@ -211,16 +201,6 @@ public class FullPowerOnboardingService implements OnboardingUseCase {
                             value.parentCode(),
                             value.enabled(),
                             value.apiKeys()))
-                .toList(),
-            source.operations().stream()
-                .map(
-                    value ->
-                        new OnboardingPlan.Operation(
-                            value.operationId(),
-                            value.method(),
-                            value.path(),
-                            value.requiresPermission(),
-                            value.permissionRoles()))
                 .toList(),
             source.roleGrants().stream()
                 .map(value -> new OnboardingPlan.Grant(value.roleId(), value.permissionCodes()))

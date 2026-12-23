@@ -184,10 +184,10 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 
 ### 6.1 基础规则
 
-- MySQL 8.4 使用 InnoDB，表和列采用 `snake_case`。19 张表统一使用 `utf8mb4` 与 `utf8mb4_0900_bin`，登录标识按字符串精确匹配，保留前导零。
+- MySQL 8.4 使用 InnoDB，表和列采用 `snake_case`。18 张表统一使用 `utf8mb4` 与 `utf8mb4_0900_bin`，登录标识按字符串精确匹配，保留前导零。
 - 六个核心实体使用 `BIGINT AUTO_INCREMENT` 主键。多对多关系以双方 ID 构成联合主键，应用配置沿用应用 ID，缓存版本表只允许 `id = 1`。
 - 员工密码保存 BCrypt 摘要，姓名、手机号保存 AES 密文。手机号精确检索使用 `phone_lookup`。用户资料、用户角色和角色权限分别用 `info_signature`、`roles_signature` 和 `permissions_signature` 校验。
-- 新库依次执行[核心与授权 SQL](../deploy/rbac-core-schema.sql)和[运行支撑 SQL](../deploy/rbac-core-runtime.sql)，共 16 张和 3 张表。启动配置为 `sql.init.mode=never`、`hibernate.ddl-auto=validate`，不会自动建表或重做首次授权。
+- 新库依次执行[核心与授权 SQL](../deploy/rbac-core-schema.sql)和[运行支撑 SQL](../deploy/rbac-core-runtime.sql)，共 16 张和 2 张表。启动配置为 `sql.init.mode=never`、`hibernate.ddl-auto=validate`，不会自动建表或重做首次授权。
 
 ### 6.2 MySQL 唯一规则与完整性
 
@@ -201,7 +201,7 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 | 同一父边只存一次 | `role_inheritance(role_id, parent_role_id)` 联合主键，`CHECK` 禁止自身为父 | 拒绝多级环，沿可用父链合并有效权限 |
 | 约束成员不重复 | 两张成员表分别按规则 ID 与成员 ID 组成主键，`required_member` 标明必需项，删除规则时级联删除成员 | 区分关系类型，按含停用配置的父链复核基数、互斥和共现 |
 | 同一来源与首次授权回执不重复 | `import_sources(source_type, source_key)` 唯一，`user_id` 另设唯一索引。`bootstrap_receipts.seed_key` 为主键 | 核对来源摘要，重跑时保留人工维护结果 |
-| 每个应用一份接入配置，操作标识在应用内唯一 | `application_profiles.system_id` 为主键，`api_operations` 的主键为 `(system_id, operation_id)` | 核对草稿指纹、路由和角色授权差异 |
+| 每个应用一份接入配置 | `application_profiles.system_id` 既是主键又引用应用 | 同一应用的登录资格必须启用，且不能映射业务接口 |
 
 例如新增部门时，服务检查父子类型和管理范围，数据库拦截同一父节点下的重名。设置角色继承时，`CHECK` 拦截 A 继承 A，A → B → A 这样的间接环由业务逻辑在根锁内检查。授予权限时还要核实权限与 API 同属一个应用，单列外键只能证明两者各自存在。
 
@@ -214,10 +214,10 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 | 部门可用角色与继承 | `role_department_rules`、`role_inheritance` | 2 |
 | RBAC2 规则及成员 | `role_constraints`、`role_constraint_roles`、`role_constraint_permissions` | 3 |
 | 导入与授权回执 | `import_sources`、`bootstrap_receipts` | 2 |
-| 应用接入 | `application_profiles`、`api_operations` | 2 |
+| 应用接入 | `application_profiles` | 1 |
 | 授权版本 | `authorization_cache_state` | 1 |
 
-前两组是九张核心表，后五组是十张支撑表。RBAC 审计事件及序号保存在 MongoDB，课程档案和课程业务审计使用各自的 MySQL 库。
+前两组是九张核心表，后五组是九张支撑表。RBAC 审计事件及序号保存在 MongoDB，课程档案和课程业务审计使用各自的 MySQL 库。
 
 ### 6.4 从业务操作到表和索引
 
@@ -256,7 +256,7 @@ CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
 
 ### 6.5 撤权、事务与缓存版本（R45、R46）
 
-19 张表中，`bootstrap_receipts` 只记录首次授权结果，`authorization_cache_state` 保存当前版本。其余 17 张表各自定义 `AFTER INSERT`、`AFTER UPDATE` 和 `AFTER DELETE` 三类行级触发器，共 51 个。版本是 UUID，不代表变更次数。以下以撤销直接角色为例。
+18 张表中，`bootstrap_receipts` 只记录首次授权结果，`authorization_cache_state` 保存当前版本。其余 16 张表各自定义 `AFTER INSERT`、`AFTER UPDATE` 和 `AFTER DELETE` 三类行级触发器，共 48 个。版本是 UUID，不代表变更次数。以下以撤销直接角色为例。
 
 ```sql
 CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
@@ -285,7 +285,7 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 | `UserQueryService.list/tree`、`UserManagementService.assignableRoles`、`RoleService.list`、`ResourceService.searchSystems/apis` | `REQUIRED`，`REPEATABLE_READ` | 同一次查询中的范围、筛选、总数、条目及已装配的角色信息使用同一快照。 |
 | `DepartmentService.list`、`OverviewService.overview` | `REQUIRED`，`REPEATABLE_READ` | 范围、部门树和参与聚合的人数来自同一快照。 |
 | `AuthenticationUseCase.changePassword` | `REQUIRED`，`READ_COMMITTED` | 检查管理令牌，取得共同根锁后重验本人、账号状态和有效登录资格。核验旧密码后更新 BCrypt 哈希和资料签名，提交后撤销本人各受众的会话。 |
-| `ApplicationIdentityService` 的登录、本人、权限与操作鉴权、用户查询和目录 | `REQUIRED`，`REPEATABLE_READ` | 应用状态、账号、角色、权限及操作目录共同参与判定，使用同一请求的数据库快照。目录计数与条目保持一致。退出只撤销进程内会话。 |
+| `ApplicationIdentityService` 的登录、本人、权限与操作鉴权、用户查询和目录 | `REQUIRED`，`REPEATABLE_READ` | 应用状态、账号、角色、权限及其接口映射共同参与判定，使用同一请求的数据库快照。目录计数与条目保持一致。退出只撤销进程内会话。 |
 | `OnboardingService` 的快照、导入预览与诊断 | `REQUIRED`，`REPEATABLE_READ` | 配置、引用和指纹读取保持一致。可选探测调用独立的 HTTP 身份入口，由该入口重新读取授权。 |
 | `InitialAuthorizationService.preview` | `REQUIRED`，`REPEATABLE_READ` | 核对来源、目录和回执；预检路径只生成清单。随后单独调用的 `initialAdminUsername` 使用池默认隔离。 |
 | 管理登录与 MVC 入口预检 | `REQUIRED`，`REPEATABLE_READ` | 同一快照校验人员资料、成员和签名；写事务仍在根锁后重新鉴权。 |
@@ -361,7 +361,7 @@ OpenAPI 定义 58 项操作（49 项管理操作，含4项RBAC2约束操作，�
 | `GET /systems/{id}/onboarding`、同路径的 `POST /import`、`POST /check`、`POST /complete` | 共同根有效五级及目标应用预检。保存流程在根锁后核实当前身份、该操作、应用、角色选权写权限、指纹及维护者。 |
 | `POST /auth/login`、`POST /auth/logout`、`GET /me`、`GET /me/permissions` | 管理身份由认证用例处理。登录验证凭据及有效 LOGIN，退出保留原会话语义，本人查询复核当前有效 LOGIN。 |
 
-外部应用走独立 `/auth` 协议。登录核对应用启用与接入状态、凭据和当前应用授权。退出仅撤该令牌。本人与权限短码查询重读有效授权。`GET /auth/users/{userId}`、`GET /auth/departments`、`GET /auth/departments/{departmentId}/users` 先按固定的真实 GET 路由检查本应用的有效 API，再读目标或目录。`GET /auth/api-permissions/{operationId}` 优先使用全局权限码，其他名称从本应用登记的操作解析方法与模板，再按角色条件和对应映射决定放行。课程对象权限仍由课程系统判断。外部鉴权/目录用例在原 `REPEATABLE_READ` 事务中读取同一次授权投影，复用其中的同应用有效路由，全新的请求重新读取。
+外部应用走独立 `/auth` 协议。登录核对应用启用与接入状态、凭据和当前应用授权。退出仅撤该令牌。本人与权限短码查询重读有效授权。`GET /auth/users/{userId}`、`GET /auth/departments`、`GET /auth/departments/{departmentId}/users` 先按固定的真实 GET 路由检查本应用的有效 API，再读目标或目录。`GET /auth/api-permissions/{operationId}` 沿用课程协议的参数名称，只接受当前应用登记的 API 权限短码。授权集合包含该短码时才返回允许，未知短码返回 404。课程对象权限仍由课程系统判断。外部鉴权/目录用例在原 `REPEATABLE_READ` 事务中读取同一次授权投影，复用其中的同应用有效路由，全新的请求重新读取。
 
 匿名 401 由过滤器记录。可识别的入口拒绝由预检记录，进入用例的最终授权结果由切面记录。已记录的请求使用同一请求标识跳过过滤器回填，避免同次拒绝写两条。已获准但在 MVC 层校验失败的 400 无拒绝鉴权事件。外部身份和目录使用过滤器记录，权限码和操作检查记录独立的权限核验结果。外部目录通过路由门禁后，若最终范围校验返回 403，审计以最终拒绝及稳定错误码为准。 [认证与会话用例](backend-test-cases.md) · [外部应用用例](backend-test-cases.md) · [验收记录](backend-test-cases.md#验证记录)
 
@@ -440,7 +440,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | Permission | 维护资源的类型、父节点及 API 映射 | 父项为菜单、树无环、资源与路由同属一个应用 |
 | ApiResource | 保持应用、方法和路径不变，只改变启用状态 | 受影响的有效路由与维护资格 |
 | Department | 维护名称、类型、上级与删除状态 | 父子类型、不重名、可信根保护及已有人员或下级引用 |
-| ApplicationSystem | 维护名称、状态和应用准入 | 登录项、受控操作映射、已有引用及维护资格 |
+| ApplicationSystem | 维护名称、状态和应用准入 | 登录项、启用接口的权限映射、已有引用及维护资格 |
 | ApplicationOnboarding | 以应用编号为入口，成批保存权限树、路由映射和应用内的角色授权 | 配置完整性、当前指纹、启用条件与保留项 |
 | ConstraintRule | 定义员工持有角色或角色持有权限的限制 | 规则类型、成员范围及已有配置是否满足规则 |
 
@@ -476,7 +476,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | --- | --- | --- |
 | createSystem 登记 | 新编码、写权限及输入合法 | PENDING，停用 |
 | save 仅保存 | 计划校验通过，activate=false | 原状态，原启停值 |
-| patchSystem 启用或 save 同时启用 | 操作者有权，独立登录项有效，已启用的受控操作映射完整，其他配置检查通过 | CONNECTED，启用。无需预先授给角色 |
+| patchSystem 启用或 save 同时启用 | 操作者有权，独立登录项有效，已启用的启用接口的权限映射完整，其他配置检查通过 | CONNECTED，启用。无需预先授给角色 |
 | patchSystem 停用 | 已获相应写权限且保护检查通过 | PENDING，停用，保留配置 |
 | 任一校验失败 | 如保留项丢失、越权或最后维护者不足 | 事务回滚，不产生状态迁移 |
 
@@ -536,7 +536,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 ###### 9.2.3.3.8 ApplicationOnboarding 聚合
 
-[ApplicationOnboarding](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/ApplicationOnboarding.java) · 配置值包含入口、登录项、API、权限、受控操作和角色授权。可以先保存再启用。启用检查不要求已经分配给角色。
+[ApplicationOnboarding](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/ApplicationOnboarding.java) · 配置值包含入口、登录项、API、权限映射和角色授权。可以先保存再启用。启用检查不要求已经分配给角色。
 
 [![FullPower ApplicationOnboarding 聚合根及直接协作对象](design/aggregate-applicationonboarding.png)](design/aggregate-applicationonboarding.svg)
 
@@ -864,7 +864,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | `GET /auth/departments` | `ApplicationIdentityUseCase.departments` | 共用部门投影与计数 |
 | `GET /auth/departments/{departmentId}/users` | `ApplicationIdentityUseCase.departmentUsers` | 共用直属人员分页网关 |
 | `GET /auth/api-permissions` | `ApplicationIdentityUseCase.apiPermissions` | 复用当前应用投影，仅筛选位置不同 |
-| `GET /auth/api-permissions/{operationId}` | `ApplicationIdentityUseCase.apiAllowed` | 相同登记短码与操作目录分支 |
+| `GET /auth/api-permissions/{operationId}` | `ApplicationIdentityUseCase.apiAllowed` | 按当前受众的权限目录判定短码 |
 | `POST /api/systems` | `ResourceUseCase.createSystem` | 仅登记停用目录，未执行启用流程 |
 | `PATCH /api/systems/{id}` | `ResourceUseCase.patchSystem` | 均先检查启用条件再写状态 |
 | `DELETE /api/systems/{id}` | `ResourceUseCase.removeSystem` | 均先核对引用再移除 |

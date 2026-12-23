@@ -1,6 +1,5 @@
 package com.municipal.rbaccore.service.structured.onboarding;
 
-import com.municipal.rbaccore.infrastructure.onboarding.OperationMetadataJson;
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.port.error.BusinessException;
@@ -31,8 +30,6 @@ public class StructuredOnboardingService implements OnboardingUseCase {
   private final ApiResourceJpaRepository apis;
   private final RoleJpaRepository roles;
   private final ApplicationProfileJpaRepository profiles;
-  private final ApiOperationJpaRepository operations;
-  private final OperationMetadataJson json;
 
   private final StructuredGlobalManagementAccess access;
   private final StructuredPersonnelAuthority authority;
@@ -57,7 +54,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
 
   /** 规范解析为只读预览，不修改角色。 */
   @Override
-  public List<OnboardingPlan.Operation> preview(String header, Long id, String document) {
+  public List<OnboardingPlan.Api> preview(String header, Long id, String document) {
     checkTarget(header, id);
     return reader.read(document);
   }
@@ -193,7 +190,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
     for (OnboardingPlan.Permission permission : current.plan().permissions())
       if (!permissionIndex.containsKey(permission.code()))
         errors.add("已有权限须保留，可显式停用：" + permission.code());
-    Set<String> effectivelyMappedApis = new HashSet<>();
+    Set<String> mapped = new HashSet<>();
     for (OnboardingPlan.Permission permission : desired.permissions()) {
       if (new HashSet<>(permission.apiKeys()).size() != permission.apiKeys().size())
         errors.add("API映射重复：" + permission.code());
@@ -204,7 +201,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
             && permission.apiKeys().stream()
                 .allMatch(key -> apiIndex.containsKey(key) && apiIndex.get(key).enabled());
         if (fullyMapped) {
-          effectivelyMappedApis.addAll(permission.apiKeys());
+          mapped.addAll(permission.apiKeys());
         } else if (permission.type().equals("API")) {
           errors.add("启用API权限须完整映射启用接口：" + permission.code());
         }
@@ -236,25 +233,13 @@ public class StructuredOnboardingService implements OnboardingUseCase {
         || !login.enabled()
         || login.type().equals("API")
         || !login.apiKeys().isEmpty()) errors.add("请在「菜单与权限」中选择一个已启用、未绑定业务接口的菜单或按钮作为登录资格");
-    Set<String> operationIds = new HashSet<>();
-    Set<String> roleCodes =
-        roles.stream()
-            .map(OnboardingSnapshot.RoleOption::code)
-            .collect(java.util.stream.Collectors.toSet());
-    for (OnboardingPlan.Operation operation : desired.operations()) {
-      if (!operationIds.add(operation.operationId()))
-        errors.add("操作编码重复。请在「API 接口」中为每项操作填写不同编码。重复编码为 " + operation.operationId());
-      if (new HashSet<>(operation.permissionRoles()).size() != operation.permissionRoles().size()
-          || !roleCodes.containsAll(operation.permissionRoles()))
-        errors.add("操作条件角色不存在或重复：" + operation.operationId());
-      if (operation.requiresPermission()) {
-        String key = operation.method() + " " + operation.path();
-        if (!apiIndex.containsKey(key)) errors.add("请在「API 接口」中登记受控操作对应的接口。操作编码为 " + operation.operationId());
-        else if (activating
-            && apiIndex.get(key).enabled()
-            && !effectivelyMappedApis.contains(key))
-          errors.add("请在「菜单与权限」中为受控操作关联已启用的权限和接口。操作编码为 " + operation.operationId());
-      }
+    // 手工登记与导入的接口使用同一启用条件，不允许角色例外。
+    if (activating) {
+      apiIndex.forEach(
+          (key, api) -> {
+            if (api.enabled() && !mapped.contains(key))
+              errors.add("请在「菜单与权限」中关联已启用的权限，或停用此接口：" + key);
+          });
     }
     Set<Long> roleIds =
         roles.stream()
@@ -302,17 +287,6 @@ public class StructuredOnboardingService implements OnboardingUseCase {
                             .toList()))
             .sorted(Comparator.comparing(OnboardingPlan.Permission::code))
             .toList();
-    List<OnboardingPlan.Operation> operationValues =
-        operations.findBySystemIdOrderByIdOperationIdAsc(system.getId()).stream()
-            .map(
-                row ->
-                    new OnboardingPlan.Operation(
-                        row.getId().getOperationId(),
-                        row.getHttpMethod(),
-                        row.getPathTemplate(),
-                        row.isRequiresPermission(),
-                        json.read(row.getPermissionRoles()).stream().sorted().toList()))
-            .toList();
     List<OnboardingPlan.Grant> grants =
         roleRows.stream()
             .map(
@@ -334,7 +308,6 @@ public class StructuredOnboardingService implements OnboardingUseCase {
             profile == null ? null : profile.getLoginPermissionCode(),
             apiValues,
             permissionValues,
-            operationValues,
             grants);
     SystemResult view = cn.edu.xmu.clonefactory.util.CloneFactory.copy(new SystemResult(), system);
     view.setEnabled(system.isEnabled());
@@ -429,24 +402,6 @@ public class StructuredOnboardingService implements OnboardingUseCase {
         if (!row.getPermissions().contains(permission)) row.grantPermission(permission);
       roles.save(row);
     }
-    Set<String> ids =
-        desired.operations().stream()
-            .map(OnboardingPlan.Operation::operationId)
-            .collect(java.util.stream.Collectors.toSet());
-    List<ApiOperationEntity> removed =
-        operations.findBySystemIdOrderByIdOperationIdAsc(system.getId()).stream()
-            .filter(row -> !ids.contains(row.getId().getOperationId()))
-            .toList();
-    operations.deleteAll(removed);
-    for (OnboardingPlan.Operation value : desired.operations())
-      operations.save(
-          new ApiOperationEntity(
-              system,
-              value.operationId(),
-              value.method(),
-              value.path(),
-              value.requiresPermission(),
-              json.write(value.permissionRoles())));
     ApplicationProfileEntity profile =
         profiles
             .findById(system.getId())

@@ -34,7 +34,7 @@ async function setup(page, mode = 'admin') {
         roles: [],
         plan: {
           baseFingerprint: 'a'.repeat(64), entryUrl: null, loginPermissionCode: null,
-          apis: [], permissions: [], operations: [], roleGrants: [],
+          apis: [], permissions: [], roleGrants: [],
         },
       }
     } else {

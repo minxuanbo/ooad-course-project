@@ -24,14 +24,13 @@ class R24CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
         directory = Path(__file__).resolve().parents[2] / 'integrations/course'
         self.configuration = json.loads((directory / 'initialization.json').read_text(encoding='utf-8'))
         self.catalog = json.loads((directory / 'catalog.json').read_text(encoding='utf-8'))
-        self.operations = json.loads((directory / 'operations.json').read_text(encoding='utf-8'))['operations']
         self.protection = PersonnelProtection('fixture', bytes(32), bytes([1]) * 32)
 
     def test_tc_r24_course_initialization_organizes_existing_permissions_without_new_grants(self):
         """新目录的登录、菜单和操作关系与当前课程导航一致。"""
         plan = plan_initialization(self.snapshot, self.configuration, self.catalog)
         sql = '\n'.join(rbac_initialization_sql(
-            plan, self.configuration, self.catalog, self.operations, self.protection))
+            plan, self.configuration, self.catalog, self.protection))
         permissions = [line for line in sql.splitlines() if line.startswith('INSERT INTO permissions(')]
         groups = {
             'MCO': ('MCOR', 'MCOE', 'MCOD', 'MCOT', 'CV', 'CR', 'CRS', 'CE', 'CD', 'CC', 'CTM'),
@@ -103,13 +102,13 @@ class R24CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
         """旧回执匹配时跳过两库写入，避免既有目录和授权被重置。"""
         previous_configuration = dict(self.configuration)
         previous_configuration.pop('permissionParents')
-        old_receipt = manifest(self.snapshot, previous_configuration, {**self.catalog, 'operations': self.operations})
+        old_receipt = manifest(self.snapshot, previous_configuration, self.catalog)
         rbac = Mock()
         rbac.rows.return_value = [{'hash': old_receipt}]
         course = Mock()
         with (patch('initialize_course_integration.protected_snapshot', return_value=self.snapshot),
               patch.object(PersonnelProtection, 'from_runtime', return_value=self.protection)):
-            result = initialize(rbac, course, self.configuration, self.catalog, True, self.operations)
+            result = initialize(rbac, course, self.configuration, self.catalog, True)
         self.assertTrue(result['skipped'])
         self.assertFalse(result['applied'])
         rbac.execute.assert_not_called()
@@ -123,7 +122,7 @@ class R24CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
                         {'missing': 'MCO'}, {'LOGIN': 'MCO'}, {'MCO': 'LOGIN'}, {'IDR': 'LOGIN'}):
             with self.subTest(parents=parents), self.assertRaisesRegex(ValueError, 'COURSE_PERMISSION_TREE_INVALID'):
                 config = {**self.configuration, 'permissionParents': parents}
-                rbac_initialization_sql(plan, config, self.catalog, self.operations, self.protection)
+                rbac_initialization_sql(plan, config, self.catalog, self.protection)
 
 
 if __name__ == '__main__':

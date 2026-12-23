@@ -13,7 +13,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepos
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionSource;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.SystemResult;
 import com.municipal.rbaccore.service.port.role.RoleType;
@@ -125,7 +125,7 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
 
   private final PermissionJpaRepository permissions;
   private final ManagedApplications applications;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
   private final RoleJpaRepository roles;
 
   /** 当前账号的有效API按完整同系统启用链计算。 */
@@ -179,7 +179,7 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
                                       String loginCode =
                                           loginCodes.computeIfAbsent(
                                               permission.getSystem().getCode(),
-                                              code -> operations.loginCodeFor(code).orElse(""));
+                                              code -> catalog.loginCodeFor(code).orElse(""));
                                       EffectivePermissionResult item =
                                           effective.computeIfAbsent(
                                               permission.getId(),

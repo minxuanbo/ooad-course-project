@@ -10,7 +10,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.RoleDepartme
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.role.CreateRoleCommand;
 import com.municipal.rbaccore.service.port.role.ReplaceRolePermissionsCommand;
 import com.municipal.rbaccore.service.port.role.RolePageResult;
@@ -60,7 +60,7 @@ public class FunctionalRoleService implements RoleUseCase {
   private final RequestContext requests;
   private final FunctionalPersonnelAuthority authority;
   private final DepartmentJpaRepository departments;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
 
   /** 读取按实际 API 鉴权，角色定义继续使用可信根门禁。 */
   @Override
@@ -244,7 +244,7 @@ public class FunctionalRoleService implements RoleUseCase {
                 permission -> {
                   Optional<String> login =
                       loginCodes.computeIfAbsent(
-                          permission.getSystem().getCode(), operations::loginCodeFor);
+                          permission.getSystem().getCode(), catalog::loginCodeFor);
                   return new RolePermissionsResult.Item(
                       permission.getId(),
                       permission.getSystem().getId(),

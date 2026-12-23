@@ -3,7 +3,6 @@ package com.municipal.rbaccore.r21;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.municipal.rbaccore.infrastructure.onboarding.OperationMetadataJson;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationSystemEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.port.onboarding.*;
@@ -51,8 +50,6 @@ class R21FunctionalOnboardingOrchestrationBoundaryTest {
             mock(ApiResourceJpaRepository.class),
             roleRows,
             mock(ApplicationProfileJpaRepository.class),
-            mock(ApiOperationJpaRepository.class),
-            new OperationMetadataJson(new com.fasterxml.jackson.databind.ObjectMapper()),
             functionalAccess,
             authority,
             mock(ManagementAuthorization.class),
@@ -72,7 +69,6 @@ class R21FunctionalOnboardingOrchestrationBoundaryTest {
             "LOGIN",
             List.of(),
             List.of(new OnboardingPlan.Permission("LOGIN", "登录", "BUTTON", null, true, List.of())),
-            List.of(),
             List.of(new OnboardingPlan.Grant(3L, List.of("LOGIN"))));
     OnboardingReport report = functional.check("header", 2L, desired, "tester", "secret");
     assertTrue(report.configurationValid(), report.errors().toString());

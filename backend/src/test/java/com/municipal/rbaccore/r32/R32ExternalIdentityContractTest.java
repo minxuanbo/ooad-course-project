@@ -26,10 +26,10 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-resource-test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R32ExternalIdentityContractTest extends ExternalIdentityContractFixture {
-  /** 节点显式允许的角色同时进入身份投影和该角色控制的操作门禁。 */
+  /** 部门角色可贡献本应用的有效权限。 */
   @Test
-  @DisplayName("TC-R32 部门角色编码与按角色核验的 API 权限一致")
-  void R32_UsesCurrentDepartmentRoleForConditionalOperation() {
+  @DisplayName("TC-R32 部门角色选权后原会话获得对应短码")
+  void R32_DepartmentRoleContributesPermission() {
     String admin = adminLogin();
     long role =
         request(
@@ -52,10 +52,6 @@ class R32ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     request(USER_ROLES, HttpMethod.PUT, admin, Map.of("ids", List.of(2L, role)), 200);
     jdbc.update("DELETE FROM role_permissions WHERE role_id=2 AND permission_id=103");
     fixtureData().rolePermissions(2);
-    jdbc.update(
-        "UPDATE api_operations SET requires_permission=1,permission_roles=?"
-            + " WHERE system_id=2 AND operation_id='createTerm'",
-        "[\"shared-term-reviewer\"]");
 
     String token = courseLogin();
     assertFalse(

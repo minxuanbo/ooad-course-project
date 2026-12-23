@@ -3,7 +3,6 @@ package com.municipal.rbaccore.r21;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.municipal.rbaccore.infrastructure.onboarding.OperationMetadataJson;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationSystemEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.ddd.application.onboarding.DddOnboardingService;
@@ -60,8 +59,6 @@ class R21OnboardingOrchestrationBoundaryTest {
             mock(ApiResourceJpaRepository.class),
             roleRows,
             mock(ApplicationProfileJpaRepository.class),
-            mock(ApiOperationJpaRepository.class),
-            new OperationMetadataJson(new com.fasterxml.jackson.databind.ObjectMapper()),
             structuredAccess,
             authority,
             mock(ManagementAuthorization.class),
@@ -71,7 +68,7 @@ class R21OnboardingOrchestrationBoundaryTest {
     OnboardingRepository repository = mock(OnboardingRepository.class);
     ApplicationOnboarding.Configuration empty =
         new ApplicationOnboarding.Configuration(
-            null, null, List.of(), List.of(), List.of(), List.of());
+            null, null, List.of(), List.of(), List.of());
     when(repository.find(any()))
         .thenReturn(
             Optional.of(
@@ -113,7 +110,6 @@ class R21OnboardingOrchestrationBoundaryTest {
             "LOGIN",
             List.of(),
             List.of(new OnboardingPlan.Permission("LOGIN", "登录", "BUTTON", null, true, List.of())),
-            List.of(),
             List.of(new OnboardingPlan.Grant(3L, List.of("LOGIN"))));
     OnboardingUseCase fullPower = FullPowerProbeFixture.service(actor, codec, probe);
     for (OnboardingUseCase service : List.of(structured, ddd, fullPower)) {

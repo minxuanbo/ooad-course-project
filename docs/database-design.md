@@ -352,7 +352,7 @@ role_department_rules 使用联合主键 (role_id, department_id)，两列分别
 
 ## 接入元数据支撑表
 
-以下两表使应用接入可在界面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。[核心 SQL](../deploy/rbac-core-schema.sql) 与[运行支撑 SQL](../deploy/rbac-core-runtime.sql) 共定义 19 张 MySQL 表，MongoDB 集合单独列出；核心图保留六实体，物理模型包含全部支撑关系。
+应用接入配置由应用管理页面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。[核心 SQL](../deploy/rbac-core-schema.sql) 与[运行支撑 SQL](../deploy/rbac-core-runtime.sql) 共定义 18 张 MySQL 表，MongoDB 集合单独列出；核心图保留六实体，物理模型包含全部支撑关系。
 
 ### application_profiles
 
@@ -363,20 +363,6 @@ role_department_rules 使用联合主键 (role_id, department_id)，两列分别
 | login_permission_code | VARCHAR(100) | 是 | 本应用独立登录项编码；无profile的旧应用沿原准入语义 |
 
 外键fk_profile_system无级联删除。登录项属于动态业务关联，保存事务校验同应用且启用，不以同名跨系统权限放行。
-
-### api_operations
-
-| 字段 | SQL类型 | 可空 | 作用 |
-| --- | --- | --- | --- |
-| system_id | BIGINT | 否 | 联合主键及外键systems.id |
-| operation_id | VARCHAR(128) | 否 | 应用内唯一稳定操作标识；不同应用可同名 |
-| http_method | VARCHAR(16) | 否 | 映射到真实API的方法 |
-| path_template | VARCHAR(512) | 否 | 映射到真实API的路径模板 |
-| requires_permission | BIT(1) | 否 | 是否进入全局API权限门禁 |
-| permission_roles | LONGTEXT | 否 | JSON字符串数组；指定哪些配置角色适用全局门禁 |
-
-联合主键(system_id,operation_id)、fk_operation_system、ck_operation_method、ck_operation_roles_json。permission_roles不是给人员授角色，不能代替课程对象范围；多operationId允许指向同一路由。运行每次读库，移除操作即404，无文件回退。已有权限/API只停用，接入操作元数据允许明确差量移除。
-
 
 ### 授权缓存版本
 

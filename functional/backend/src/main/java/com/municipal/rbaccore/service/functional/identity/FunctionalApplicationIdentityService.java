@@ -34,7 +34,7 @@ public class FunctionalApplicationIdentityService implements ApplicationIdentity
   private final UserJpaRepository users;
   private final RequestContext requests;
   private final IdentityDirectoryGateway directory;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
   private final FunctionalDepartmentScopeService scope;
 
   /** 凭据正确、应用启用且已有有效授权时签发独立受众令牌。 */
@@ -121,28 +121,20 @@ public class FunctionalApplicationIdentityService implements ApplicationIdentity
   @Override
   public List<String> apiPermissions(String header) {
     ApplicationIdentityResult identity = current(header);
-    Set<String> codes = operations.apiCodes(identity.system());
+    Set<String> codes = catalog.apiCodes(identity.system());
     return ApplicationPermissions.apiCodes(identity.permissions(), codes);
   }
 
-  /** 读取操作元数据后用当前直接映射判断，全局放行不代替课程对象级授权。 */
+  /** 对当前应用的已登记短码作实时判断，未知编码返回未找到。 */
   @Override
   public boolean apiAllowed(String header, String operationId) {
     ApplicationIdentityResult identity = current(header);
-    Set<String> codes = operations.apiCodes(identity.system());
-    if (codes.contains(operationId)) {
-      boolean granted = ApplicationPermissions.apiCodes(identity.permissions(), codes).contains(operationId);
-      requests.permissionCheck(granted);
-      return granted;
-    }
-    ApiOperationCatalog.Operation operation =
-        operations
-            .find(identity.system(), operationId)
-            .orElseThrow(
-                () -> new BusinessException(404, "API_OPERATION_NOT_FOUND", "没有找到对应的API操作"));
-    boolean allowed = ApplicationPermissions.allowsOperation(identity, operation);
-    requests.permissionCheck(allowed);
-    return allowed;
+    Set<String> codes = catalog.apiCodes(identity.system());
+    if (!codes.contains(operationId))
+      throw new BusinessException(404, "API_OPERATION_NOT_FOUND", "没有找到对应的 API 权限码");
+    boolean granted = ApplicationPermissions.apiCodes(identity.permissions(), codes).contains(operationId);
+    requests.permissionCheck(granted);
+    return granted;
   }
 
   /** 实际目录或查人操作必须有本应用API映射，最终判定统一进入鉴权日志。 */

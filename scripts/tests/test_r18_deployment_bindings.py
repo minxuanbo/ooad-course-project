@@ -23,8 +23,9 @@ class R18DeploymentBindingsTest(DeploymentBindingsFixture, unittest.TestCase):
                 args = initialize.call_args.args
                 self.assertEqual('course-project-management', args[3]['system'])
                 self.assertEqual(apply, args[4])
-                self.assertTrue(args[5])
-                self.assertEqual({'course-project-management'}, {operation['system'] for operation in args[5]})
+                self.assertEqual(5, len(args))
+                self.assertEqual(17, len(set(args[3]['authorities'])))
+                self.assertTrue(set(args[3]['authorities']).issubset(args[3]['routes']))
 
 
 if __name__ == '__main__':

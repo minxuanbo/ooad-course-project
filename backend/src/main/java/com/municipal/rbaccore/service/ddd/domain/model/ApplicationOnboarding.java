@@ -36,19 +36,6 @@ public record ApplicationOnboarding(
     }
   }
 
-  /** 复杂对象操作可通过显式元数据留给接入方判断。 */
-  public record Operation(
-      String operationId,
-      String method,
-      String path,
-      Boolean requiresPermission,
-      List<String> permissionRoles) {
-    /** 操作门禁快照不与外部列表共享。 */
-    public Operation {
-      permissionRoles = List.copyOf(permissionRoles);
-    }
-  }
-
   /** 仅替换当前应用子集，不调整人员角色。 */
   public record Grant(Long roleId, List<String> permissionCodes) {
     /** 已校验选权不可通过原始集合修改。 */
@@ -66,13 +53,11 @@ public record ApplicationOnboarding(
       String loginPermissionCode,
       List<Api> apis,
       List<Permission> permissions,
-      List<Operation> operations,
       List<Grant> roleGrants) {
     /** 子配置均为不可变值，聚合持有输入集合的独立快照。 */
     public Configuration {
       apis = List.copyOf(apis);
       permissions = List.copyOf(permissions);
-      operations = List.copyOf(operations);
       roleGrants = List.copyOf(roleGrants);
     }
   }
@@ -94,7 +79,7 @@ public record ApplicationOnboarding(
     for (Permission permission : current.permissions())
       if (!permissionIndex.containsKey(permission.code()))
         errors.add("已有权限须保留，可显式停用：" + permission.code());
-    Set<String> effectivelyMappedApis = new HashSet<>();
+    Set<String> mapped = new HashSet<>();
     for (Permission permission : desired.permissions()) {
       if (new HashSet<>(permission.apiKeys()).size() != permission.apiKeys().size())
         errors.add("API映射重复：" + permission.code());
@@ -106,7 +91,7 @@ public record ApplicationOnboarding(
                 && permission.apiKeys().stream()
                     .allMatch(key -> apiIndex.containsKey(key) && apiIndex.get(key).enabled());
         if (fullyMapped) {
-          effectivelyMappedApis.addAll(permission.apiKeys());
+          mapped.addAll(permission.apiKeys());
         } else if (permission.type() == Type.API) {
           errors.add("启用API权限须完整映射启用接口：" + permission.code());
         }
@@ -136,21 +121,13 @@ public record ApplicationOnboarding(
     Permission login = permissionIndex.get(desired.loginPermissionCode());
     if (login == null || !login.enabled() || login.type() == Type.API || !login.apiKeys().isEmpty())
       errors.add("请在「菜单与权限」中选择一个已启用、未绑定业务接口的菜单或按钮作为登录资格");
-    Set<String> operationIds = new HashSet<>();
-    Set<String> roleCodes =
-        roles.stream().map(RoleOption::code).collect(java.util.stream.Collectors.toSet());
-    for (Operation operation : desired.operations()) {
-      if (!operationIds.add(operation.operationId()))
-        errors.add("操作编码重复。请在「API 接口」中为每项操作填写不同编码。重复编码为 " + operation.operationId());
-      if (new HashSet<>(operation.permissionRoles()).size() != operation.permissionRoles().size()
-          || !roleCodes.containsAll(operation.permissionRoles()))
-        errors.add("操作条件角色不存在或重复：" + operation.operationId());
-      if (operation.requiresPermission()) {
-        String key = operation.method() + " " + operation.path();
-        if (!apiIndex.containsKey(key)) errors.add("请在「API 接口」中登记受控操作对应的接口。操作编码为 " + operation.operationId());
-        else if (activating && apiIndex.get(key).enabled() && !effectivelyMappedApis.contains(key))
-          errors.add("请在「菜单与权限」中为受控操作关联已启用的权限和接口。操作编码为 " + operation.operationId());
-      }
+    // 手工登记与导入的接口使用同一启用条件，不允许角色例外。
+    if (activating) {
+      apiIndex.forEach(
+          (key, api) -> {
+            if (api.enabled() && !mapped.contains(key))
+              errors.add("请在「菜单与权限」中关联已启用的权限，或停用此接口：" + key);
+          });
     }
     Set<Long> roleIds =
         roles.stream().map(RoleOption::id).collect(java.util.stream.Collectors.toSet());

@@ -14,7 +14,6 @@ import type { Role, Schema } from '../types/contracts'
 
 type Snapshot = Schema<'OnboardingSnapshotVO'>
 type Plan = Schema<'OnboardingPlanDTO'>
-type Operation = Schema<'OnboardingOperation'>
 type RegisteredApi = Schema<'OnboardingApi'>
 type Permission = Schema<'OnboardingPermission'>
 
@@ -33,7 +32,7 @@ const sections = [
 ]
 const section = ref('apis'), busy = ref(false), error = ref('')
 const snapshot = ref<Snapshot | null>(null), draft = ref<Plan | null>(null)
-const openApiDocument = ref(''), preview = ref<Operation[]>([]), importSelection = ref<string[]>([]), overwrite = ref(false)
+const openApiDocument = ref(''), preview = ref<RegisteredApi[]>([]), importSelection = ref<string[]>([])
 const selectedPermission = ref(0), selectedRole = ref(''), report = ref<Schema<'OnboardingReportVO'> | null>(null)
 const permissionSearch = ref(''), grantSearch = ref('')
 const testAccount = ref(''), testPassword = ref(''), diagnosticPlan = ref('')
@@ -43,7 +42,7 @@ const pendingRole = ref<Role | null>(null)
 const roleSelect = ref<HTMLSelectElement | null>(null)
 const retryRoleRead = ref<HTMLButtonElement | null>(null)
 const methods: RegisteredApi['method'][] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
-const apiForm = ref<{ method: RegisteredApi['method']; path: string; operationId: string }>({ method: 'GET', path: '', operationId: '' })
+const apiForm = ref<{ method: RegisteredApi['method']; path: string }>({ method: 'GET', path: '' })
 /** 配置由 JSON 数据组成，深拷贝后可独立编辑并比较。 */
 function copy<Value>(value: Value): Value {
   return JSON.parse(JSON.stringify(value)) as Value
@@ -139,7 +138,6 @@ function acceptSnapshot(result: Snapshot) {
   report.value = null
   preview.value = []
   importSelection.value = []
-  overwrite.value = false
   testAccount.value = ''
   testPassword.value = ''
   denied.value = false
@@ -158,7 +156,7 @@ async function load() {
     if (active) {
       acceptSnapshot(result)
       openApiDocument.value = ''
-      apiForm.value = { method: 'GET', path: '', operationId: '' }
+      apiForm.value = { method: 'GET', path: '' }
     }
   } catch (e) {
     if (active && errorField(e, 'code') === 'ONBOARDING_RBAC_RESERVED' && resourcePageAvailable(canRoute))
@@ -169,19 +167,18 @@ async function load() {
   }
 }
 
-/** 导入先预览，保留现有操作例外与停用状态，同名覆盖必须单独选择。 */
+/** 导入先预览，同一路由再次导入时保留原启停状态。 */
 async function parse() {
   if (!editable.value || !may('/import') || busy.value || !openApiDocument.value.trim()) return
   busy.value = true
   error.value = ''
   preview.value = []
   importSelection.value = []
-  overwrite.value = false
   try {
     const result = await api(`${prefix}/import`, 'POST', { document: openApiDocument.value })
     if (!active) return
-    preview.value = result.operations
-    importSelection.value = preview.value.map((item) => item.operationId)
+    preview.value = result.apis
+    importSelection.value = preview.value.map((item) => apiKey(item))
   } catch (e) {
     if (active) error.value = errorText(e)
   } finally {
@@ -212,19 +209,14 @@ async function fileSelected(event: Event) {
 /** 应用到草稿仍不写服务器，也不隐式给角色授予接口权限。 */
 function applyImport() {
   if (!editable.value || !may('/import') || busy.value || !draft.value) return
-  for (const operation of preview.value.filter((item) => importSelection.value.includes(item.operationId))) {
-    const index = draft.value.operations.findIndex((item) => item.operationId === operation.operationId)
-    if (index >= 0 && !overwrite.value) continue
-    if (index < 0) draft.value.operations.push(copy(operation))
-    else draft.value.operations[index] = copy(operation)
-    const key = apiKey(operation)
-    if (!draft.value.apis.some((item) => apiKey(item) === key)) {
-      draft.value.apis.push({ method: operation.method, path: operation.path, enabled: true })
+  for (const route of preview.value) {
+    const key = apiKey(route)
+    if (importSelection.value.includes(key) && !draft.value.apis.some(item => apiKey(item) === key)) {
+      draft.value.apis.push(copy(route))
     }
   }
   preview.value = []
   importSelection.value = []
-  overwrite.value = false
 }
 
 /** 只有本次新草稿项可移除，已有正式目录用停用保留编号和引用。 */
@@ -484,30 +476,23 @@ async function changeEnabled() {
   }
 }
 
-/** 手工登记稳定路由，选择填写的操作标识用于外部实际鉴权。 */
+/** 同一应用按 HTTP 方法与路径模板唯一登记接口。 */
 function addApi() {
   if (!editable.value || busy.value || !draft.value) return
   error.value = ''
-  const { method, path, operationId } = apiForm.value
+  const { method, path } = apiForm.value
   const routePath = path.trim()
-  const id = operationId.trim()
   if (!methods.includes(method) || !routePath.startsWith('/') || /[\s?#]/.test(routePath) ||
-      routePath.length > 512 || (id && !/^[A-Za-z0-9_.-]{1,128}$/.test(id))) {
-    error.value = '请输入有效的路径模板及操作标识。'
+      routePath.length > 512) {
+    error.value = '请输入有效的路径模板。'
     return
   }
-  if (draft.value.apis.some(item => item.method === method && item.path === routePath) ||
-      (id && draft.value.operations.some(item => item.operationId === id))) {
-    error.value = 'API 方法与路径或操作标识已存在。'
+  if (draft.value.apis.some(item => item.method === method && item.path === routePath)) {
+    error.value = 'API 方法与路径已存在。'
     return
   }
   draft.value.apis.push({ method, path: routePath, enabled: true })
-  if (id) {
-    draft.value.operations.push({
-      operationId: id, method, path: routePath, requiresPermission: true, permissionRoles: [],
-    })
-  }
-  apiForm.value = { method: 'GET', path: '', operationId: '' }
+  apiForm.value = { method: 'GET', path: '' }
 }
 
 function isNewApi(item: RegisteredApi) {
@@ -519,7 +504,6 @@ function canRemoveDraftApi(item: RegisteredApi) {
   if (!plan) return false
   const key = apiKey(item)
   return isNewApi(item) &&
-    !plan.operations.some((operation) => apiKey(operation) === key) &&
     !plan.permissions.some((permission) => permission.apiKeys.includes(key))
 }
 
@@ -600,9 +584,6 @@ onUnmounted(() => {
           <input v-model="apiForm.path" placeholder="/items/{id}" required
             maxlength="512" :disabled="!editable || busy" />
         </label>
-        <label>操作标识（可选）
-          <input v-model="apiForm.operationId" maxlength="128" :disabled="!editable || busy" />
-        </label>
         <button v-if="mayEdit" type="submit" class="secondary" :disabled="!editable || busy">添加 API</button>
       </form>
       <p class="muted">变更路由时登记新接口并调整映射，再停用旧接口以保留其记录。</p>
@@ -623,14 +604,10 @@ onUnmounted(() => {
         </button>
         <div v-if="preview.length" class="import-preview">
           <h4>导入预览</h4>
-          <label v-for="item in preview" :key="item.operationId" class="check">
-            <input v-model="importSelection" type="checkbox" :value="item.operationId"
+          <label v-for="item in preview" :key="apiKey(item)" class="check">
+            <input v-model="importSelection" type="checkbox" :value="apiKey(item)"
               :disabled="!editable || !may('/import') || busy" />
-            {{ item.method }} {{ item.path }} · {{ item.operationId }}
-          </label>
-          <label class="check">
-            <input v-model="overwrite" type="checkbox" :disabled="!editable || !may('/import') || busy" />
-            用导入内容更新同名操作及条件门禁
+            {{ apiKey(item) }}
           </label>
           <button v-if="mayEdit && may('/import')" class="primary" :disabled="!editable || !importSelection.length || busy"
             @click="applyImport">应用到草稿</button>
@@ -655,7 +632,7 @@ onUnmounted(() => {
               <td>
                 <button v-if="isNewApi(item) && mayEdit" class="text-button danger"
                   :disabled="!editable || busy || !canRemoveDraftApi(item)"
-                  :title="!canRemoveDraftApi(item) ? '请先解除草稿中的映射及操作标识' : ''"
+                  :title="!canRemoveDraftApi(item) ? '请先解除草稿中的权限映射' : ''"
                   @click="removeDraftApi(item)">移除草稿 API</button>
               </td>
             </tr>
@@ -663,39 +640,6 @@ onUnmounted(() => {
           </tbody>
         </table>
       </div>
-
-      <details v-if="draft.operations.length">
-        <summary>操作标识（{{ draft.operations.length }}项）</summary>
-        <p class="muted">接入应用仍须校验业务对象权限。操作标识以方法和路径定位 API。</p>
-        <div class="table-scroll">
-          <table aria-label="操作标识列表">
-            <thead><tr><th scope="col">标识</th><th scope="col">接口</th><th scope="col">权限判断</th>
-              <th scope="col">条件角色</th><th scope="col">操作</th></tr></thead>
-            <tbody>
-              <tr v-for="(item, index) in draft.operations" :key="item.operationId">
-                <td class="mono">{{ item.operationId }}</td>
-                <td class="mono route-path">{{ apiKey(item) }}</td>
-                <td>
-                  <label class="check">
-                    <input v-model="item.requiresPermission" type="checkbox" :disabled="!editable || busy" />
-                    需要权限
-                  </label>
-                </td>
-                <td>
-                  <input :value="item.permissionRoles.join(',')" aria-label="条件角色编码"
-                    :disabled="!editable || busy" placeholder="留空表示所有角色"
-                    @change="item.permissionRoles = ($event.target as HTMLInputElement).value.split(',').map(value => value.trim()).filter(Boolean)"
-                  />
-                </td>
-                <td>
-                  <button v-if="mayEdit" class="text-button danger" :disabled="!editable || busy"
-                    @click="draft.operations.splice(index, 1)">移除操作标识</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </details>
     </section>
 
     <section v-else-if="section === 'permissions'" class="configuration-section" aria-labelledby="permission-heading">
@@ -918,7 +862,7 @@ onUnmounted(() => {
 .configuration-section select, .configuration-section input:not([type=checkbox]) { width: 100%; }
 .api-form {
   display: grid;
-  grid-template-columns: minmax(95px, .8fr) minmax(210px, 2fr) minmax(155px, 1.4fr) auto;
+  grid-template-columns: minmax(95px, .8fr) minmax(210px, 3fr) auto;
   gap: 14px;
   align-items: end;
 }
@@ -941,7 +885,8 @@ onUnmounted(() => {
 .permission-choice { display: block; text-align: left; flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 12px 14px; border: 0; border-bottom: 1px solid #edf1f6; background: white; color: #34506f; }
 .permission-choice small { display: block; margin-top: 4px; font-size: 11px; color: #526a8c; }
 .permission-choice.selected { background: #eef3ff; color: #315ff2; }
-.permission-form label:first-child { margin-top: 0; }
+/* 首行独立字段不留顶距。同一行的类型与上级菜单沿用相同间距。 */
+.permission-form > label:first-child { margin-top: 0; }
 .permission-grant { min-width: 0; overflow-wrap: anywhere; }
 .permission-grant small { color: #526a8c; }
 .change-row { border-bottom: 1px solid #e8eef6; padding: 12px 0; font-size: 13px; }

@@ -8,10 +8,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.municipal.rbaccore.api.onboarding.dto.OnboardingCheckDTO;
 import com.municipal.rbaccore.api.onboarding.dto.OnboardingPlanDTO;
 import com.municipal.rbaccore.infrastructure.onboarding.JsonOnboardingCodec;
-import com.municipal.rbaccore.infrastructure.onboarding.OperationMetadataJson;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationProfileJpaRepository;
 import com.municipal.rbaccore.infrastructure.web.IdentityWebConfiguration;
-import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
 import java.util.Arrays;
 import java.util.List;
@@ -20,26 +18,15 @@ import org.junit.jupiter.api.Test;
 
 /** 验证应用接入资料、指纹、表单及开放登录的领域边界。 */
 class R21FunctionalOnboardingMetadataBoundaryTest {
-  /** 有效JSON也可能不符合条件角色结构，不能因此静默关闭全局门禁。 */
+  /** 摘要失败时禁止发布，状态变化应改变指纹。 */
   @Test
-  @DisplayName("TC-R21 条件角色元数据损坏保守拒绝，序列化失败不返回假摘要")
-  void R21_MetadataAndFingerprintFailures() throws Exception {
-    OperationMetadataJson json = new OperationMetadataJson(new ObjectMapper());
-    assertEquals(List.of("a", "b"), json.read(json.write(List.of("b", "a"))));
-    for (String invalid :
-        List.of("broken", "null", "{}", "[null]", "[\"bad role\"]", "[\"a\",\"a\"]"))
-      assertEquals(
-          "DATA_CONFLICT",
-          assertThrows(BusinessException.class, () -> json.read(invalid)).getCode());
+  @DisplayName("TC-R21 序列化失败时拒绝生成配置指纹")
+  void R21_FingerprintFailures() throws Exception {
     ObjectMapper broken = mock(ObjectMapper.class);
-    when(broken.writeValueAsString(any()))
-        .thenThrow(new JsonProcessingException("isolated-serialization") {});
-    assertThrows(
-        IllegalStateException.class, () -> new OperationMetadataJson(broken).write(List.of("a")));
     when(broken.writeValueAsBytes(any()))
         .thenThrow(new JsonProcessingException("isolated-digest") {});
     OnboardingPlan plan =
-        new OnboardingPlan("", null, null, List.of(), List.of(), List.of(), List.of());
+        new OnboardingPlan("", null, null, List.of(), List.of(), List.of());
     assertThrows(
         IllegalStateException.class,
         () -> new JsonOnboardingCodec(broken).fingerprint(plan, List.of()));
@@ -64,7 +51,7 @@ class R21FunctionalOnboardingMetadataBoundaryTest {
             null, " ", "http://example.com", "https://example.com", "http:/missing-host")) {
       OnboardingPlanDTO value =
           new OnboardingPlanDTO(
-              "a".repeat(64), url, "LOGIN", List.of(), List.of(), List.of(), List.of());
+              "a".repeat(64), url, "LOGIN", List.of(), List.of(), List.of());
       assertEquals(!"http:/missing-host".equals(url), value.isEntryUrlValid());
     }
     assertNotNull(

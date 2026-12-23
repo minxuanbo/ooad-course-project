@@ -3,7 +3,6 @@ package com.municipal.rbaccore.service.functional.core;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Api;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Grant;
-import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Operation;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Permission;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingSnapshot.RoleOption;
 import java.util.HashSet;
@@ -36,7 +35,6 @@ public final class OnboardingDecision {
     Set<String> mapped = desired.permissions().stream().filter(Permission::enabled)
         .filter(permission -> fullyMapped(permission, apis))
         .flatMap(permission -> permission.apiKeys().stream()).collect(Collectors.toUnmodifiableSet());
-    Set<String> roleCodes = roles.stream().map(RoleOption::code).collect(Collectors.toUnmodifiableSet());
     Set<Long> roleIds = roles.stream().map(RoleOption::id).collect(Collectors.toUnmodifiableSet());
 
     return Stream.of(
@@ -50,8 +48,8 @@ public final class OnboardingDecision {
             .flatMap(permission -> permissionProblems(permission, apis, permissions)),
         message(!validLogin(desired.loginPermissionCode(), permissions),
             "请在「菜单与权限」中选择一个已启用、未绑定业务接口的菜单或按钮作为登录资格"),
-        withDuplicates(desired.operations(), Operation::operationId, (operation, duplicate) ->
-            operationProblems(operation, duplicate, roleCodes, apis, mapped, activating)),
+        desired.apis().stream().filter(api -> activating && api.enabled() && !mapped.contains(api.key()))
+            .map(api -> "请在「菜单与权限」中关联已启用的权限，或停用此接口：" + api.key()),
         withDuplicates(desired.roleGrants(), Grant::roleId, (grant, duplicate) -> Stream.concat(
             message(duplicate || !roleIds.contains(grant.roleId()),
                 "角色不存在或重复：" + grant.roleId()),
@@ -122,24 +120,6 @@ public final class OnboardingDecision {
   private static boolean validLogin(String code, Map<String, Permission> permissions) {
     Permission login = code == null ? null : permissions.get(code);
     return login != null && login.enabled() && !"API".equals(login.type()) && login.apiKeys().isEmpty();
-  }
-
-  /** 只有启用阶段才强制所有受控启用接口能从一个有效权限通行。 */
-  private static Stream<String> operationProblems(
-      Operation operation, boolean duplicate, Set<String> roleCodes,
-      Map<String, Api> apis, Set<String> mapped, boolean activating) {
-    String key = operation.method() + " " + operation.path();
-    Api api = apis.get(key);
-    return Stream.of(
-        message(duplicate,
-            "操作编码重复。请在「API 接口」中为每项操作填写不同编码。重复编码为 " + operation.operationId()),
-        message(repeated(operation.permissionRoles()) || !roleCodes.containsAll(operation.permissionRoles()),
-            "操作条件角色不存在或重复：" + operation.operationId()),
-        message(operation.requiresPermission() && api == null,
-            "请在「API 接口」中登记受控操作对应的接口。操作编码为 " + operation.operationId()),
-        message(operation.requiresPermission() && activating && api != null && api.enabled() && !mapped.contains(key),
-            "请在「菜单与权限」中为受控操作关联已启用的权限和接口。操作编码为 " + operation.operationId()))
-        .flatMap(Function.identity());
   }
 
   /** 统一比较保持原始长度的关系和唯一编号的个数。 */

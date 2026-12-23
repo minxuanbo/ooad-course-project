@@ -814,7 +814,7 @@ export interface paths {
         };
         /**
          * 查询当前应用全部有效的全局 API 权限码
-         * @description 按 Bearer 令牌受众和当前授权返回去重升序短码。排除登录资格、菜单、按钮和旧操作名。仅有登录资格时返回空数组。业务对象另行鉴权。
+         * @description 按 Bearer 令牌受众和当前授权返回去重升序短码。排除登录资格、菜单和按钮。仅有登录资格时返回空数组。业务对象另行鉴权。
          */
         get: operations["listApiAuthorities"];
         put?: never;
@@ -834,7 +834,7 @@ export interface paths {
         };
         /**
          * 查询当前用户的全局API门禁
-         * @description operationId 优先匹配当前应用 API 权限码，按授权集合判断并回显原码。已登记但停用的码返回 false。其他标识按当前应用的显式接入元数据定位；有全局权限要求时核当前有效API映射。显式声明仅对象授权的操作返回全局门禁允许，业务系统仍需校验课程、班级、小组或本人关系。未知操作404 API_OPERATION_NOT_FOUND；allowed=false仍返回200，不代表执行过业务API。
+         * @description operationId 为当前应用 API 权限短码。按当前实际授权返回 allowed 并回显短码。已登记但停用或未获授权返回 200 和 false，未知短码返回 404 API_OPERATION_NOT_FOUND。接入系统负责业务对象鉴权。
          */
         get: operations["checkApplicationApiAuthority"];
         put?: never;
@@ -920,7 +920,7 @@ export interface paths {
         put?: never;
         /**
          * 预览导入OpenAPI
-         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。只读解析，不访问远端URL或写库。所有导入操作默认requiresPermission=true，既有条件覆盖须前端显式选择。
+         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。只读解析，不访问远端URL或写库。只提取 HTTP 方法与路径，按路由去重预览，不改变已登记接口状态。
          */
         post: operations["previewOnboardingOpenApi"];
         delete?: never;
@@ -960,7 +960,7 @@ export interface paths {
         put?: never;
         /**
          * 保存应用配置并兼容一次提交启用
-         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。共同根锁后重验权限、完整指纹和配置，原子保存差量。activate=false保持应用当前状态。兼容activate=true或旧双确认请求，按提交后的配置校验启用条件，通过后保存配置并原子写入enabled=true、CONNECTED。启用要求独立登录项有效，且每个启用的受控操作都有合法有效权限映射。可以在启用后授予角色，实际登录仍检查员工当前的有效登录资格。权限的全部映射须指向启用的同应用API。实际修改本应用角色子集另需对应选权API。已有API和权限ID及其他应用授权和人员角色关联保持原值。诊断独立执行。
+         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。共同根锁后重验权限、完整指纹和配置，原子保存差量。activate=false保持应用当前状态。兼容activate=true或旧双确认请求，按提交后的配置校验启用条件，通过后保存配置并原子写入enabled=true、CONNECTED。启用要求独立登录项有效，且每个启用的接口都关联了有效权限。可以在启用后授予角色，实际登录仍检查员工当前的有效登录资格。权限的全部映射须指向启用的同应用API。实际修改本应用角色子集另需对应选权API。已有API和权限ID及其他应用授权和人员角色关联保持原值。诊断独立执行。
          */
         post: operations["completeOnboarding"];
         delete?: never;
@@ -1761,27 +1761,18 @@ export interface components {
             enabled: boolean;
             apiKeys: string[];
         };
-        OnboardingOperation: {
-            operationId: string;
-            /** @enum {string} */
-            method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
-            path: string;
-            requiresPermission: boolean;
-            permissionRoles: string[];
-        };
         OnboardingGrant: {
             /** Format: int64 */
             roleId: number;
             permissionCodes: string[];
         };
-        /** @description 入口为空或合法HTTP(S)且无userinfo/fragment，用于展示及动态身份Origin。保存须包含有效独立登录项及最新指纹。已有API方法和路径、权限编码和ID为稳定引用。更换路由时添加新记录，明确调整映射和操作元数据，再停用旧记录。角色只更新明确提交的本应用权限子集，其他应用和人员角色关联保持原值。 */
+        /** @description 入口为空或合法HTTP(S)且无userinfo/fragment，用于展示及动态身份Origin。保存须包含有效独立登录项及最新指纹。已有API方法和路径、权限编码和ID为稳定引用。更换路由时添加新记录，明确调整权限映射，再停用旧记录。角色只更新明确提交的本应用权限子集，其他应用和人员角色关联保持原值。 */
         OnboardingPlanDTO: {
             baseFingerprint: string;
             entryUrl?: string | null;
             loginPermissionCode: string;
             apis: components["schemas"]["OnboardingApi"][];
             permissions: components["schemas"]["OnboardingPermission"][];
-            operations: components["schemas"]["OnboardingOperation"][];
             roleGrants: components["schemas"]["OnboardingGrant"][];
         };
         OnboardingPlanVO: {
@@ -1790,7 +1781,6 @@ export interface components {
             loginPermissionCode: string | null;
             apis: components["schemas"]["OnboardingApi"][];
             permissions: components["schemas"]["OnboardingPermission"][];
-            operations: components["schemas"]["OnboardingOperation"][];
             roleGrants: components["schemas"]["OnboardingGrant"][];
         };
         OnboardingRoleVO: {
@@ -1808,11 +1798,11 @@ export interface components {
             roles: components["schemas"]["OnboardingRoleVO"][];
         };
         OnboardingImportDTO: {
-            /** @description 内联OpenAPI3 JSON或YAML文本。拒绝重复键、集合别名、深度超限、路径外部引用、重复operationId，最多1000项。 */
+            /** @description 内联OpenAPI3 JSON或YAML文本。拒绝重复键、集合别名、深度超限、路径外部引用、重复路由，最多1000项。 */
             document: string;
         };
         OnboardingImportVO: {
-            operations: components["schemas"]["OnboardingOperation"][];
+            apis: components["schemas"]["OnboardingApi"][];
         };
         /** @description 测试账号和密码须同时为空或同时非空；只用于本次RBAC本机真实HTTP探测，不持久化、不入日志。检查当前已发布配置，不把草稿当作已生效。 */
         OnboardingCheckDTO: {

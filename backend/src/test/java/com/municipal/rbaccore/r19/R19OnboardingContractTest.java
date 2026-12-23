@@ -32,13 +32,11 @@ class R19OnboardingContractTest extends OnboardingContractFixture {
   void R19_SaveManualRouteAndKeepPreviousIdentity() {
     String admin = token();
     Map<String, Object> desired = mutable(plan(admin));
-    desired.put("operations", List.of());
     desired.put("roleGrants", List.of());
     call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 200);
     long originalId = jdbc.queryForObject(
         "SELECT id FROM api_resources WHERE system_id=2 AND http_method='GET' AND path_template='/documents'",
         Long.class);
-    assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM api_operations", Integer.class));
 
     desired = mutable(mapper.convertValue(
         call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan"), Map.class));
@@ -89,8 +87,9 @@ class R19OnboardingContractTest extends OnboardingContractFixture {
                     "{\"openapi\":\"3.0.3\",\"paths\":{\"/documents\":{\"get\":{\"operationId\":\"listDocuments\"}}}}"),
                 200)
             .path("data");
-    assertEquals("listDocuments", preview.path("operations").get(0).path("operationId").asText());
-    assertTrue(preview.path("operations").get(0).path("requiresPermission").asBoolean());
+    assertEquals("/documents", preview.path("apis").get(0).path("path").asText());
+    assertTrue(preview.path("apis").get(0).path("enabled").asBoolean());
+    assertFalse(preview.has("operations"));
     assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM api_resources", Long.class));
   }
 
@@ -124,7 +123,7 @@ class R19OnboardingContractTest extends OnboardingContractFixture {
         permission.put("parentCode", "");
       }
     }
-    rows(desired, "operations").getFirst().put("requiresPermission", false);
+    rows(desired, "apis").getFirst().put("enabled", false);
     rows(desired, "roleGrants").stream()
         .filter(row -> ((Number) row.get("roleId")).intValue() == 3)
         .findFirst()

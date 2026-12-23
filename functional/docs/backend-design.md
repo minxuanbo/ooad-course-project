@@ -69,10 +69,10 @@
 
 ### 6.1 基础规则
 
-- MySQL 8.4 使用 InnoDB，表和列采用 `snake_case`。19 张表统一使用 `utf8mb4` 与 `utf8mb4_0900_bin`，登录标识按字符串精确匹配，保留前导零。
+- MySQL 8.4 使用 InnoDB，表和列采用 `snake_case`。18 张表统一使用 `utf8mb4` 与 `utf8mb4_0900_bin`，登录标识按字符串精确匹配，保留前导零。
 - 六个核心实体使用 `BIGINT AUTO_INCREMENT` 主键。多对多关系以双方 ID 构成联合主键，应用配置沿用应用 ID，缓存版本表只允许 `id = 1`。
 - 员工密码保存 BCrypt 摘要，姓名、手机号保存 AES 密文。手机号精确检索使用 `phone_lookup`。用户资料、用户角色和角色权限分别用 `info_signature`、`roles_signature` 和 `permissions_signature` 校验。
-- 新库依次执行[核心与授权 SQL](../../deploy/rbac-core-schema.sql)和[运行支撑 SQL](../../deploy/rbac-core-runtime.sql)，共 16 张和 3 张表。启动配置为 `sql.init.mode=never`、`hibernate.ddl-auto=validate`，不会自动建表或重做首次授权。
+- 新库依次执行[核心与授权 SQL](../../deploy/rbac-core-schema.sql)和[运行支撑 SQL](../../deploy/rbac-core-runtime.sql)，共 16 张和 2 张表。启动配置为 `sql.init.mode=never`、`hibernate.ddl-auto=validate`，不会自动建表或重做首次授权。
 
 ### 6.2 MySQL 唯一规则与完整性
 
@@ -86,7 +86,7 @@
 | 同一父边只存一次 | `role_inheritance(role_id, parent_role_id)` 联合主键，`CHECK` 禁止自身为父 | 拒绝多级环，沿可用父链合并有效权限 |
 | 约束成员不重复 | 两张成员表分别按规则 ID 与成员 ID 组成主键，`required_member` 标明必需项，删除规则时级联删除成员 | 区分关系类型，按含停用配置的父链复核基数、互斥和共现 |
 | 同一来源与首次授权回执不重复 | `import_sources(source_type, source_key)` 唯一，`user_id` 另设唯一索引。`bootstrap_receipts.seed_key` 为主键 | 核对来源摘要，重跑时保留人工维护结果 |
-| 每个应用一份接入配置，操作标识在应用内唯一 | `application_profiles.system_id` 为主键，`api_operations` 的主键为 `(system_id, operation_id)` | 核对草稿指纹、路由和角色授权差异 |
+| 每个应用一份接入配置 | `application_profiles.system_id` 既是主键又引用应用 | 同一应用的登录资格必须启用，且不能映射业务接口 |
 
 例如同时提交两个员工资料变更，两个计算结果都可能满足各自的输入条件。服务必须在锁后复查当前事实，最终由唯一索引阻止重复写入。计划中的 `ACCEPTED` 只表示通过本次计算，在事务提交前仍可能因唯一键、维护者保护或授权约束而回滚。
 
@@ -99,10 +99,10 @@
 | 部门可用角色与继承 | `role_department_rules`、`role_inheritance` | 2 |
 | RBAC2 规则及成员 | `role_constraints`、`role_constraint_roles`、`role_constraint_permissions` | 3 |
 | 导入与授权回执 | `import_sources`、`bootstrap_receipts` | 2 |
-| 应用接入 | `application_profiles`、`api_operations` | 2 |
+| 应用接入 | `application_profiles` | 1 |
 | 授权版本 | `authorization_cache_state` | 1 |
 
-前两组是九张核心表，后五组是十张支撑表。RBAC 审计事件及序号保存在 MongoDB，课程档案和课程业务审计使用各自的 MySQL 库。
+前两组是九张核心表，后五组是九张支撑表。RBAC 审计事件及序号保存在 MongoDB，课程档案和课程业务审计使用各自的 MySQL 库。
 
 ### 6.4 从业务操作到表和索引
 
@@ -141,7 +141,7 @@ CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
 
 ### 6.5 撤权、事务与缓存版本（R45、R46）
 
-19 张表中，`bootstrap_receipts` 只记录首次授权结果，`authorization_cache_state` 保存当前版本。其余 17 张表各自定义 `AFTER INSERT`、`AFTER UPDATE` 和 `AFTER DELETE` 三类行级触发器，共 51 个。版本是 UUID，不代表变更次数。以下以撤销直接角色为例。
+18 张表中，`bootstrap_receipts` 只记录首次授权结果，`authorization_cache_state` 保存当前版本。其余 16 张表各自定义 `AFTER INSERT`、`AFTER UPDATE` 和 `AFTER DELETE` 三类行级触发器，共 48 个。版本是 UUID，不代表变更次数。以下以撤销直接角色为例。
 
 ```sql
 CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
@@ -215,7 +215,7 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 | --- | --- | --- |
 | 登记 | 编码未占用且输入合法 | 停用、PENDING |
 | 配置 | 保存草稿且未要求启用 | 新应用仍停用，可继续配置 |
-| 启用 | 登录项和受控操作映射等配置检查通过 | 启用、CONNECTED，可先不分配角色 |
+| 启用 | 登录项和启用接口的权限映射等配置检查通过 | 启用、CONNECTED，可先不分配角色 |
 | 停用 | 通过操作权限与写后保护 | 停用、PENDING，配置保留 |
 | 提交矛盾的启停字段 | 启用标记与接入状态含义相反 | 拒绝，原状态不变 |
 

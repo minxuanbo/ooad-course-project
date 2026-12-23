@@ -9,7 +9,7 @@ import com.municipal.rbaccore.service.ddd.domain.model.policy.AuthorizationPolic
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionSource;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.resource.SystemResult;
@@ -85,7 +85,7 @@ public final class DddResults {
 
   /** 映射领域产生的有效权限，并独立展示已授角色与关联应用。 */
   public static EffectivePermissionsResult permissionOverview(
-      AuthorizationFacts facts, Set<String> registered, ApiOperationCatalog operations, boolean global) {
+      AuthorizationFacts facts, Set<String> registered, ApplicationPermissionCatalog catalog, boolean global) {
     Map<String, String> loginCodes = new HashMap<>();
     List<EffectivePermissionResult> permissions =
         AuthorizationPolicy.permissionsWithSources(facts, registered).entrySet().stream()
@@ -95,7 +95,7 @@ public final class DddResults {
                   String loginCode =
                       loginCodes.computeIfAbsent(
                           permission.system().code(),
-                          code -> operations.loginCodeFor(code).orElse(""));
+                          code -> catalog.loginCodeFor(code).orElse(""));
                   return effectivePermission(permission, entry.getValue(), loginCode, global);
                 })
             .toList();

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 
-from initialize_course_integration import operation_catalog_sql, permission_parents
+from initialize_course_integration import application_profile_sql, permission_parents
 from personnel_protection import PersonnelProtection
 from ui_acceptance_fixture import FixtureProtection, FixtureUser, fixture_sql
 
@@ -66,9 +66,7 @@ def rbac_sql(*, r36=False, protection=None):
                 next_api += 1
             statements.append(f'INSERT INTO permission_apis VALUES({ids[code]},{api_ids[route]});')
     if r36:
-        system = 'course-project-management'
-        operations = json.loads((ROOT / 'integrations/course/operations.json').read_text(encoding='utf-8'))
-        statements.extend(operation_catalog_sql('2', system, operations['operations'], login))
+        statements.append(application_profile_sql('2', login))
         login_id = ids[login]
         inherited_user = seed.users[18]
         statements.extend([

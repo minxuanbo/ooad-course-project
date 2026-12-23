@@ -1,6 +1,5 @@
 package com.municipal.rbaccore.service.functional.core;
 
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog.Operation;
 import com.municipal.rbaccore.service.port.identity.ApplicationIdentityResult;
 import com.municipal.rbaccore.service.port.security.RbacCatalog.Route;
 import java.util.Comparator;
@@ -9,9 +8,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
-/** 计算外部应用可见权限、准入和操作门禁，只使用不可变投影。 */
+/** 计算外部应用可见权限、准入和 API 权限短码，只使用不可变投影。 */
 public final class ApplicationPermissions {
   private ApplicationPermissions() {}
 
@@ -27,8 +25,8 @@ public final class ApplicationPermissions {
     }
   }
 
-  /** 只包含授权来源计算需要的角色编码和直接权限编号。 */
-  public record Contribution(String role, Set<Long> permissionIds) {
+  /** 保留每个授权来源的直接权限编号。 */
+  public record Contribution(Set<Long> permissionIds) {
     /** 继承分组不能写入已载入的权限关系。 */
     public Contribution {
       permissionIds = Set.copyOf(permissionIds);
@@ -64,27 +62,16 @@ public final class ApplicationPermissions {
     List<String> roles = grants.stream()
         .filter(grant -> grant.contributors().stream().anyMatch(source -> contributes(source, visibleIds)))
         .map(Grant::assignedRole).distinct().sorted().toList();
-    Set<String> operationRoles = Stream.concat(roles.stream(),
-        grants.stream().flatMap(grant -> grant.contributors().stream())
-            .filter(source -> contributes(source, visibleIds)).map(Contribution::role))
-        .collect(Collectors.toUnmodifiableSet());
     Map<String, List<Route>> routes = visible.stream().collect(Collectors.toUnmodifiableMap(
         Permission::code, permission -> permission.mappings().stream().map(Mapping::route)
             .sorted(Comparator.comparing(Route::method).thenComparing(Route::path)).toList()));
     return new ApplicationIdentityResult(user.toString(), roles,
-        visible.stream().map(Permission::code).distinct().sorted().toList(), system, routes, operationRoles);
+        visible.stream().map(Permission::code).distinct().sorted().toList(), system, routes);
   }
 
   /** 取目标目录和已验证投影的交集，不读取仓储或请求上下文。 */
   public static List<String> apiCodes(List<String> visible, Set<String> registered) {
     return visible.stream().filter(registered::contains).distinct().sorted().toList();
-  }
-
-  /** 全局门禁不替代课程业务系统的对象级授权。 */
-  public static boolean allowsOperation(ApplicationIdentityResult identity, Operation operation) {
-    boolean gated = operation.requiresPermission() && (operation.permissionRoles().isEmpty()
-        || identity.operationRoleCodes().stream().anyMatch(operation.permissionRoles()::contains));
-    return !gated || identity.allowsRoute(operation.method(), operation.path());
   }
 
   /** 应用只暴露对此应用存在可见权限的实际贡献者。 */

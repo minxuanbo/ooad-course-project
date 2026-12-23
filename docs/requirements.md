@@ -258,7 +258,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 **验收**　取消不写入。保存只新增选中操作，已登记接口的方法、路径和 ID 不变。同一路径的不同 HTTP 方法可分别登记。
 
-**边界**　重复操作编号或无法解析的文档被拒绝。替换路由时新增接口、更新映射与操作元数据、停用旧接口。
+**边界**　无需提供 operationId。方法和路径组合重复或无法解析时拒绝导入。替换路由时新增接口、更新权限映射、停用旧接口。
 
 [测试用例](backend-test-cases.md) · [API 草稿与导入 HTTP](../backend/src/test/java/com/municipal/rbaccore/r19/R19OnboardingContractTest.java) · [OpenAPI 解析](../backend/src/test/java/com/municipal/rbaccore/r19/R19OpenApiImportBoundaryTest.java) · [API 配置界面](../frontend/render-tests/r19-onboarding.spec.mjs) · [登记至保存的浏览器测试](../frontend/e2e/r19-structured.spec.mjs)
 
@@ -278,7 +278,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 ### R21 保存配置并启用应用
 
-**操作**　在启用和停用状态分别保存配置。为停用应用登记独立登录项和完整的受控操作映射，跳过角色授权后尝试启用。
+**操作**　在启用和停用状态分别保存配置。为停用应用登记独立登录项和每个启用接口的权限映射，跳过角色授权后尝试启用。
 
 **验收**　保存配置不改变启停状态。配置完整即可启用，状态变为 CONNECTED。管理员可选择角色、有权时新建角色或跳过。诊断可单独执行。
 
@@ -286,7 +286,7 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 [测试用例](backend-test-cases.md) · [配置保存与启用 HTTP](../backend/src/test/java/com/municipal/rbaccore/r21/R21OnboardingContractTest.java) · [保存与启用的聚合边界](../backend/src/test/java/com/municipal/rbaccore/r21/R21OnboardingMetadataBoundaryTest.java) · [探测结果](../backend/src/test/java/com/municipal/rbaccore/r21/R21OnboardingOrchestrationBoundaryTest.java) · [应用内新增角色、保存与启停界面](../frontend/render-tests/r21-onboarding.spec.mjs) · [应用内新增角色真实浏览器验证](../frontend/e2e/r21-structured.spec.mjs)
 
-**函数式验证**　[操作配置](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalOnboardingMetadataBoundaryTest.java) · [接入诊断](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalOnboardingOrchestrationBoundaryTest.java)
+**函数式验证**　[配置指纹](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalOnboardingMetadataBoundaryTest.java) · [接入诊断](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalOnboardingOrchestrationBoundaryTest.java)
 
 ### R22 隔离应用授权和浏览器来源
 
@@ -426,11 +426,11 @@ RBAC 管应用准入和全局操作权限。教师、学生档案和课程对象
 
 **操作**　先读取本应用已获授权的接口短码集合，再逐个按短码查询。撤销至只剩登录资格后重复查询。
 
-**验收**　集合按升序去重，单个短码的允许结果与集合一致。仅有登录权时集合为空。其他操作标识按本应用登记的规则判断。
+**验收**　集合按升序去重，单个短码的允许结果与集合一致。仅有登录权时集合为空。已登记但未获授权的短码返回 `allowed=false`。
 
-**边界**　未知操作返回 404，格式非法返回 400。其他应用相同的路径或同一路径的不同方法不代替当前授权。课程对象权限仍由课程系统检查。
+**边界**　未知短码和未登记为 API 权限的操作名返回 404，格式非法返回 400。其他应用的同名短码不能替代本应用的授权。课程对象权限仍由课程系统检查。
 
-[测试用例](backend-test-cases.md) · [操作标识和鉴权 HTTP](../backend/src/test/java/com/municipal/rbaccore/r33/R33ExternalIdentityContractTest.java) · [操作目录边界](../backend/src/test/java/com/municipal/rbaccore/r33/R33OperationCatalogBoundaryTest.java)
+[测试用例](backend-test-cases.md) · [权限短码鉴权 HTTP](../backend/src/test/java/com/municipal/rbaccore/r33/R33ExternalIdentityContractTest.java)
 
 **函数式验证**　[应用鉴权](../functional/backend/src/test/java/com/municipal/rbaccore/r33/R33FunctionalApplicationPermissionTest.java) · [权限映射](../functional/backend/src/test/java/com/municipal/rbaccore/r33/R33FunctionalApplicationViewTest.java)
 

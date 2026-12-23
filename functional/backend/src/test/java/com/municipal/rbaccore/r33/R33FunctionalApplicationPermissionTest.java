@@ -7,7 +7,6 @@ import com.municipal.rbaccore.service.functional.core.ApplicationPermissions.Con
 import com.municipal.rbaccore.service.functional.core.ApplicationPermissions.Grant;
 import com.municipal.rbaccore.service.functional.core.ApplicationPermissions.Mapping;
 import com.municipal.rbaccore.service.functional.core.ApplicationPermissions.Permission;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog.Operation;
 import com.municipal.rbaccore.service.port.identity.ApplicationIdentityResult;
 import com.municipal.rbaccore.service.port.security.RbacCatalog.Route;
 import java.util.List;
@@ -35,16 +34,13 @@ class R33FunctionalApplicationPermissionTest {
     assertThat(ApplicationPermissions.admits(List.of(), Optional.empty())).isFalse();
 
     ApplicationIdentityResult identity = ApplicationPermissions.project(8L, "course", visible, List.of(
-        new Grant("employee", List.of(new Contribution("teacher", Set.of(1L, 2L)),
-            new Contribution("other", Set.of(3L))))));
+        new Grant("employee", List.of(new Contribution(Set.of(1L, 2L)),
+            new Contribution(Set.of(3L))))));
     assertThat(identity.roles()).containsExactly("employee");
     assertThat(identity.permissions()).containsExactly("LOGIN", "TC");
-    assertThat(identity.operationRoleCodes()).containsExactlyInAnyOrder("employee", "teacher");
-    assertThat(ApplicationPermissions.allowsOperation(identity,
-        new Operation("POST", "/terms", true, Set.of("teacher")))).isTrue();
-    assertThat(ApplicationPermissions.allowsOperation(identity,
-        new Operation("GET", "/terms", true, Set.of("teacher")))).isFalse();
-    assertThat(ApplicationPermissions.allowsOperation(identity,
-        new Operation("GET", "/terms", true, Set.of("other")))).isTrue();
+    assertThat(identity.allowsRoute("POST", "/terms")).isTrue();
+    assertThat(identity.allowsRoute("GET", "/terms")).isFalse();
+    assertThat(ApplicationPermissions.apiCodes(identity.permissions(), Set.of("TC", "TD")))
+        .containsExactly("TC");
   }
 }

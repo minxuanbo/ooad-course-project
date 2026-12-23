@@ -9,7 +9,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.functional.auth.FunctionalAuthenticationService;
 import com.municipal.rbaccore.service.functional.security.*;
 import com.municipal.rbaccore.service.functional.user.FunctionalUserManagementService;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.security.*;
 import com.municipal.rbaccore.service.port.user.*;
 import com.municipal.rbaccore.shared.PersonnelManagementHttpFixture;
@@ -89,7 +89,7 @@ class R29FunctionalEmptyPermissionCandidatesTest extends PersonnelManagementHttp
             departments,
             permissionRows,
             applications,
-            mock(ApiOperationCatalog.class),
+            mock(ApplicationPermissionCatalog.class),
             roleRows);
     return new FunctionalUserManagementService(
         applications,

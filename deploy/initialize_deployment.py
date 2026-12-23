@@ -76,11 +76,11 @@ class Database:
             connection.commit()
 
 
-def initialize(rbac, course, configuration, catalog, apply=False, operations=None):
+def initialize(rbac, course, configuration, catalog, apply=False):
     """先核对所有来源及冲突，再提交课程绑定，最后发布RBAC角色；中断可重试。"""
     protection = PersonnelProtection.from_runtime()
     snapshot = protected_snapshot(rbac, protection)
-    fingerprint = manifest(snapshot, configuration, catalog if operations is None else {**catalog, 'operations': operations})
+    fingerprint = manifest(snapshot, configuration, catalog)
     receipts = rbac.rows("SELECT JSON_OBJECT('hash',manifest_sha256) FROM bootstrap_receipts WHERE seed_key="
                          + sql_text(configuration['seedKey']) + ';')
     if receipts:
@@ -99,10 +99,10 @@ def initialize(rbac, course, configuration, catalog, apply=False, operations=Non
     teachers = course.rows("SELECT JSON_OBJECT('id',id,'user_id',user_id,'no',employee_no,'deleted',deleted_at IS NOT NULL) FROM teacher;")
     students = course.rows("SELECT JSON_OBJECT('id',id,'user_id',user_id,'no',student_no,'status',status) FROM student;")
     course_sql, report = reconcile_bindings(plan, teachers, students)
-    statements = rbac_initialization_sql(plan, configuration, catalog, operations, protection)
+    statements = rbac_initialization_sql(plan, configuration, catalog, protection)
     if apply:
         course.execute(course_sql)
-        publish_rbac(rbac, statements, plan, configuration, catalog, operations, protection)
+        publish_rbac(rbac, statements, plan, configuration, catalog, protection)
     return {'skipped': False, 'applied': apply, 'users': len(plan['people']),
             'teachers': len(plan['teachers']), 'students': len(plan['students']),
             'courseAdministrators': len(plan['administrators']), 'bindings': report,
@@ -120,7 +120,7 @@ def main():
     catalog = json.loads((ROOT / 'integrations/course/catalog.json').read_text(encoding='utf-8'))
     rbac = Database('rbac_core', 'rbac', '/run/secrets/rbac_db_password')
     course = Database('course_project', 'course_app', '/run/secrets/course_db_password')
-    course_report = initialize(rbac, course, configuration, catalog, args.apply, json.loads((ROOT / 'integrations/course/operations.json').read_text(encoding='utf-8'))['operations'])
+    course_report = initialize(rbac, course, configuration, catalog, args.apply)
     print(json.dumps({'course': course_report}, ensure_ascii=False))
 
 

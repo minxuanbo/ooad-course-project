@@ -153,7 +153,6 @@ public abstract class RoleManagementHttpFixture extends MongoAuditFixture {
     auditCollection().deleteMany(com.mongodb.client.model.Filters.empty());
     for (String table :
         List.of(
-            "api_operations",
             "application_profiles",
             "bootstrap_receipts",
             "import_sources",

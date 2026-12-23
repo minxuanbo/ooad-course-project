@@ -22,7 +22,6 @@ class R40JpaSchemaContractTest extends ModelDatabaseFixture {
     }
     assertEquals(
         List.of(
-            "api_operations",
             "api_resources",
             "application_profiles",
             "bootstrap_receipts",

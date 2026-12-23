@@ -26,7 +26,7 @@ class R33FunctionalApplicationViewTest extends PermissionProjectionBoundaryFixtu
   @DisplayName("TC-R33 外部投影排除异应用与停用映射，未完成接入时拒绝业务授权")
   void R33_rejectsInvalidApplicationMappingsBeforeProjection() {
     FunctionalApplicationViewReader reader =
-        new FunctionalApplicationViewReader(users, permissions, functional, operations);
+        new FunctionalApplicationViewReader(users, permissions, functional, catalog);
     PermissionEntity view = new PermissionEntity(other, "view", "外部查看", PermissionType.API);
     setField(view, "id", 7L);
     role.grantPermission(view);

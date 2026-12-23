@@ -98,9 +98,9 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
     call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 200);
   }
 
-  /** 部分映射停用的菜单或按钮不能满足受控操作的开放条件。 */
+  /** 部分映射停用的菜单或按钮不能满足启用接口的开放条件。 */
   @Test
-  @DisplayName("TC-R21 受控操作须有可实际生效的权限映射")
+  @DisplayName("TC-R21 启用接口须有可实际生效的权限映射")
   void R21_RejectActivationWithIneffectiveMapping() {
     String admin = token();
     Map<String, Object> desired = mutable(plan(admin));
@@ -118,7 +118,7 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
     JsonNode diagnosis =
         call(HttpMethod.POST, WIZARD + "/check", admin, Map.of("plan", saved), 200).path("data");
     assertFalse(diagnosis.path("configurationValid").asBoolean());
-    assertTrue(diagnosis.path("errors").toString().contains("listDocuments"));
+    assertTrue(diagnosis.path("errors").toString().contains("GET /documents"));
     JsonNode rejected =
         call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", saved, "activate", true), 400);
     assertEquals("ONBOARDING_INVALID", rejected.path("code").asText());
@@ -137,9 +137,10 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
             .path("accessToken")
             .asText();
     assertTrue(
-        call(HttpMethod.GET, "/auth/api-permissions/listDocuments", access, null, 200)
+        call(HttpMethod.GET, "/auth/permissions/DOC_READ", access, null, 200)
             .path("allowed")
             .asBoolean());
+    call(HttpMethod.GET, "/auth/api-permissions/DOC_READ", access, null, 404);
   }
 
   /** 停用即时影响已有令牌，重新启用前仍须检查原有配置与授权。 */
@@ -162,7 +163,7 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
     call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 403);
     JsonNode after = call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan");
     assertNotEquals(before.path("baseFingerprint"), after.path("baseFingerprint"));
-    for (String field : List.of("apis", "permissions", "operations", "roleGrants", "loginPermissionCode")) {
+    for (String field : List.of("apis", "permissions", "roleGrants", "loginPermissionCode")) {
       assertEquals(before.path(field), after.path(field));
     }
     Map<String, Object> withoutLogin = snapshotPlan(admin);
@@ -230,7 +231,7 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
 
   /** 完成接入真正写入运行期目录，原JWT下一次查询读取当前数据库。 */
   @Test
-  @DisplayName("TC-R21 完成接入后动态operationId生效，原授权和人员角色保留")
+  @DisplayName("TC-R21 完成接入后新权限短码生效，原授权和人员角色保留")
   void R21_PublishAndUseDynamicCatalog() {
     String admin = token();
     long usersBefore = jdbc.queryForObject("SELECT COUNT(*) FROM user_roles", Long.class);
@@ -282,7 +283,7 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
             .path("accessToken")
             .asText();
     assertTrue(
-        call(HttpMethod.GET, "/auth/api-permissions/listDocuments", application, null, 200)
+        call(HttpMethod.GET, "/auth/api-permissions/DOC_READ", application, null, 200)
             .path("allowed")
             .asBoolean());
     long api =
@@ -291,12 +292,12 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
             Long.class);
     call(HttpMethod.PATCH, API_BY_ID.formatted(api), admin, Map.of("enabled", false), 200);
     assertFalse(
-        call(HttpMethod.GET, "/auth/api-permissions/listDocuments", application, null, 200)
+        call(HttpMethod.GET, "/auth/api-permissions/DOC_READ", application, null, 200)
             .path("allowed")
             .asBoolean());
     call(HttpMethod.PATCH, API_BY_ID.formatted(api), admin, Map.of("enabled", true), 200);
     assertTrue(
-        call(HttpMethod.GET, "/auth/api-permissions/listDocuments", application, null, 200)
+        call(HttpMethod.GET, "/auth/api-permissions/DOC_READ", application, null, 200)
             .path("allowed")
             .asBoolean());
     call(

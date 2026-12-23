@@ -37,7 +37,6 @@ async function setup(page, mode = 'admin') {
       { code: 'DOC_MENU', name: '文档管理', type: 'MENU', parentCode: null, enabled: true, apiKeys: ['GET /documents'] },
       { code: 'DOC_READ', name: '查询文档', type: 'BUTTON', parentCode: 'DOC_MENU', enabled: true, apiKeys: ['GET /documents'] },
     ],
-    operations: [],
     roleGrants: [{ roleId: 3, permissionCodes: mode === 'new' ? [] : ['LOGIN', 'DOC_MENU', 'DOC_READ'] }],
   }
   if (mode === 'legacy-login') {
@@ -106,7 +105,7 @@ async function setup(page, mode = 'admin') {
         await route.fulfill({
           status: 400,
           json: { code: 'ONBOARDING_INVALID', requestId: 'fixture-config-request',
-            message: '请在「菜单与权限」中选择登录资格；请为受控操作关联已启用的权限和接口' },
+            message: '请在「菜单与权限」中选择登录资格；请在「菜单与权限」中关联已启用的权限，或停用此接口：GET /documents' },
         })
         return
       }
@@ -118,9 +117,9 @@ async function setup(page, mode = 'admin') {
     } else if (path.endsWith('/onboarding/import') && method === 'POST') {
       state.previews.push(request.postDataJSON())
       data = {
-        operations: [
-          { operationId: 'listDocuments', method: 'GET', path: '/documents', requiresPermission: true, permissionRoles: [] },
-          { operationId: 'readDocument', method: 'GET', path: '/documents/{id}', requiresPermission: true, permissionRoles: [] },
+        apis: [
+          { method: 'GET', path: '/documents', enabled: true },
+          { method: 'GET', path: '/documents/{id}', enabled: true },
         ],
       }
     } else if (path.endsWith('/onboarding/check') && method === 'POST') {

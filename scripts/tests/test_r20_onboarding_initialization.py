@@ -1,23 +1,22 @@
-"""R20 首次接入元数据显式安装、边界拒绝与回执保留。"""
+"""R20 核验首次接入使用的权限与路由配置。"""
 import json
 from pathlib import Path
-import sys
 import unittest
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-if __package__:
-    from .onboarding_initialization_fixture import OnboardingInitializationFixture
-else:
-    from onboarding_initialization_fixture import OnboardingInitializationFixture
 
 
-class R20OnboardingInitializationTest(OnboardingInitializationFixture, unittest.TestCase):
-    def test_tc_r20_course_controlled_operations_have_real_api_mappings(self):
-        """首次配置的每个全局受控操作均须具备同应用真实API及短码映射。"""
-        root = Path(__file__).resolve().parents[2]
-        catalog = json.loads((root / 'integrations/course/catalog.json').read_text(encoding='utf-8'))
-        operations = json.loads((root / 'integrations/course/operations.json').read_text(encoding='utf-8'))['operations']
-        mapped = {tuple(route) for routes in catalog['routes'].values() for route in routes}
-        missing = [operation['operationId'] for operation in operations
-                   if operation['requiresPermission'] and (operation['method'], operation['path']) not in mapped]
-        self.assertEqual([], missing)
+class R20OnboardingInitializationTest(unittest.TestCase):
+    def test_tc_r20_course_authorities_have_real_api_mappings(self):
+        """每个课程 API 短码均须对应有效路由，登录项不能绑定接口。"""
+        root = Path(__file__).resolve().parents[2] / 'integrations/course'
+        catalog = json.loads((root / 'catalog.json').read_text(encoding='utf-8'))
+        configuration = json.loads((root / 'initialization.json').read_text(encoding='utf-8'))
+        self.assertNotIn(configuration['admissionPermission'], catalog['routes'])
+        self.assertEqual(17, len(set(catalog['authorities'])))
+        for code in catalog['authorities']:
+            with self.subTest(code=code):
+                routes = catalog['routes'][code]
+                self.assertTrue(routes)
+                self.assertEqual(len(routes), len(set(map(tuple, routes))))
+                for method, path in routes:
+                    self.assertIn(method, {'GET', 'POST', 'PUT', 'PATCH', 'DELETE'})
+                    self.assertTrue(path.startswith('/'))

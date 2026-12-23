@@ -36,12 +36,6 @@ public record OnboardingPlanDTO(
     @Valid
     List<
         @NotNull
-        OperationDTO> operations,
-    @NotNull
-    @Size(max = 2000)
-    @Valid
-    List<
-        @NotNull
         GrantDTO> roleGrants) {
   /** 入口地址只用于展示，不允许凭据或片段，也不由后端抓取该地址。 */
   @AssertTrue(message = "入口地址须为不含凭据的HTTP或HTTPS地址")
@@ -95,29 +89,6 @@ public record OnboardingPlanDTO(
           @NotBlank
           @Size(max = 520)
           String> apiKeys) {}
-
-  /** operationId的条件角色仍为显式配置，不按教师或学生写死规则。 */
-  @CopyTo(OnboardingPlan.Operation.class)
-  public record OperationDTO(
-      @NotBlank
-      @Pattern(regexp = "[A-Za-z0-9_.-]{1,128}")
-      String operationId,
-      @NotBlank
-      @Pattern(regexp = "GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS")
-      String method,
-      @NotBlank
-      @Size(max = 512)
-      @Pattern(regexp = "/[^\\s?#]*")
-      String path,
-      @NotNull
-      Boolean requiresPermission,
-      @NotNull
-      @Size(max = 2000)
-          List<
-              @NotBlank
-              @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
-              String>
-              permissionRoles) {}
 
   /** 只能提交本应用权限编码，其他应用关联不属于请求体。 */
   @CopyTo(OnboardingPlan.Grant.class)

@@ -184,7 +184,6 @@
                     <include>**/r21/R21IdentityProtocolProbeBoundaryTest.java</include>
                     <include>**/r22/R22IdentityOriginBoundaryTest.java</include>
                     <include>**/r22/R22JpaApplicationIsolationTest.java</include>
-                    <include>**/r33/R33OperationCatalogBoundaryTest.java</include>
                     <include>**/r37/R37ManagedAuditTest.java</include>
                     <include>**/r38/R38AuditWriterBoundaryTest.java</include>
                     <include>**/r38/R38RequestAuditPrivacyTest.java</include>

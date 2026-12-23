@@ -85,9 +85,7 @@ def run(args):
                 'operationId': 'TC', 'allowed': True}
             if base == args.gateway:
                 assert set(codes) == set(catalog['authorities'])
-                q('课程端拒绝旧操作名', base, '/auth/api-permissions/createTerm', 404, token=token)
-            else:
-                assert q('旧操作仍可查询', base, '/auth/api-permissions/createTerm', 200, token=token)['allowed']
+            q('旧操作名不能替代权限短码', base, '/auth/api-permissions/createTerm', 404, token=token)
             assert q('未知操作拒绝', base, '/auth/api-permissions/noSuchOperation', 404,
                      token=token)['code'] == 'API_OPERATION_NOT_FOUND'
             assert q('未知字符串身份404', base, '/auth/users/sso-not-present', 404,
@@ -99,10 +97,9 @@ def run(args):
         q('其他会话仍然有效', args.rbac, '/auth/me', 200, token=teacher)
         for path in ['/auth/departments', f'/auth/departments/{root_id}/users']:
             q('普通教师无目录权限', args.rbac, path, 403, token=teacher)
-        assert not q('普通教师无全局学期管理权', args.rbac, '/auth/api-permissions/createTerm', 200,
+        assert not q('普通教师无全局学期管理权', args.rbac, '/auth/api-permissions/TC', 200,
                      token=teacher)['allowed']
-        assert q('对象业务仍交课程校验', args.rbac, '/auth/api-permissions/getCourse', 200,
-                 token=teacher)['allowed']
+        q('课程对象方法名不能替代权限短码', args.rbac, '/auth/api-permissions/getCourse', 404, token=teacher)
 
         admin = login('admin', args.rbac)
         systems = q('定位真实应用目录', args.rbac, '/api/systems', 200, token=management)['data']
@@ -111,7 +108,7 @@ def run(args):
                  token=management)['data']['items']
         for path, method, target, expected in [
                 ('/auth/departments', 'GET', '/auth/departments', 403),
-                ('/terms', 'POST', '/auth/api-permissions/createTerm', 200)]:
+                ('/terms', 'POST', '/auth/api-permissions/TC', 200)]:
             api = next(item for item in apis if item['path'] == path and item['method'] == method)
             assert api['enabled'] is True, 'PRESERVE_EXISTING_DISABLED_CONFIGURATION'
             endpoint = '/api/api-resources/' + str(api['id'])

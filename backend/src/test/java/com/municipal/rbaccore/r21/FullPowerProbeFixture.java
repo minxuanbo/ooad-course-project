@@ -35,7 +35,7 @@ final class FullPowerProbeFixture {
                     new ApplicationSystem(
                         2L, "example", "示例", true, ApplicationSystem.Connection.PENDING),
                     new ApplicationOnboarding.Configuration(
-                        null, null, List.of(), List.of(), List.of(), List.of()),
+                        null, null, List.of(), List.of(), List.of()),
                     List.of(
                         new ApplicationOnboarding.RoleOption(
                             3L, "employee", "员工", "SYSTEM_BUILTIN", true)))));

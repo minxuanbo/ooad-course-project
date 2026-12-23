@@ -47,10 +47,6 @@ class R27InheritedExternalIdentityHttpTest extends ExternalIdentityContractFixtu
     String parents = "/api/roles/" + alias + "/parents";
     request(parents, HttpMethod.PUT, admin, Map.of("ids", List.of(2L)), 200);
     request(USER_ROLES, HttpMethod.PUT, admin, Map.of("ids", List.of(alias)), 200);
-    jdbc.update(
-        "UPDATE api_operations SET requires_permission=1, permission_roles=?"
-            + " WHERE system_id=2 AND operation_id='createTerm'",
-        "[\"r29-course\"]");
     String token = courseLogin();
     JsonNode identity = request(ME, HttpMethod.GET, token, null, 200);
     assertEquals("2", identity.path("subject").asText());
@@ -91,13 +87,9 @@ class R27InheritedExternalIdentityHttpTest extends ExternalIdentityContractFixtu
         Map.of("ids", List.of(rbacPermission)),
         200);
     request(parents, HttpMethod.PUT, admin, Map.of("ids", List.of(2L, rbacOnly)), 200);
-    jdbc.update(
-        "UPDATE api_operations SET permission_roles=?"
-            + " WHERE system_id=2 AND operation_id='createTerm'",
-        "[\"r41-rbac-only\"]");
-    assertTrue(
+    assertFalse(
         request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean(),
-        "仅有其他应用权限的父角色不能触发课程 API 的条件门禁");
+        "仅有其他应用权限的父角色不能授予课程短码");
     assertFalse(
         request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
 

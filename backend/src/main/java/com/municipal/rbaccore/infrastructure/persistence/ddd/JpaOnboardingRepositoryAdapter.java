@@ -1,6 +1,5 @@
 package com.municipal.rbaccore.infrastructure.persistence.ddd;
 
-import com.municipal.rbaccore.infrastructure.onboarding.OperationMetadataJson;
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
@@ -24,8 +23,6 @@ public class JpaOnboardingRepositoryAdapter implements OnboardingRepository {
   private final ApiResourceJpaRepository apis;
   private final RoleJpaRepository roles;
   private final ApplicationProfileJpaRepository profiles;
-  private final ApiOperationJpaRepository operations;
-  private final OperationMetadataJson json;
 
   /** 提前检查和导入预览只读取应用自身。 */
   @Override
@@ -70,17 +67,6 @@ public class JpaOnboardingRepositoryAdapter implements OnboardingRepository {
                             .toList()))
             .sorted(Comparator.comparing(ApplicationOnboarding.Permission::code))
             .toList();
-    List<ApplicationOnboarding.Operation> operationValues =
-        operations.findBySystemIdOrderByIdOperationIdAsc(system.getId()).stream()
-            .map(
-                row ->
-                    new ApplicationOnboarding.Operation(
-                        row.getId().getOperationId(),
-                        row.getHttpMethod(),
-                        row.getPathTemplate(),
-                        row.isRequiresPermission(),
-                        json.read(row.getPermissionRoles()).stream().sorted().toList()))
-            .toList();
     List<ApplicationOnboarding.Grant> grants =
         roleRows.stream()
             .map(
@@ -108,7 +94,6 @@ public class JpaOnboardingRepositoryAdapter implements OnboardingRepository {
             profile == null ? null : profile.getLoginPermissionCode(),
             apiValues,
             permissionValues,
-            operationValues,
             grants);
     return new ApplicationOnboarding(
         application,
@@ -197,24 +182,6 @@ public class JpaOnboardingRepositoryAdapter implements OnboardingRepository {
         if (!row.getPermissions().contains(permission)) row.grantPermission(permission);
       roles.save(row);
     }
-    Set<String> ids =
-        desired.operations().stream()
-            .map(ApplicationOnboarding.Operation::operationId)
-            .collect(java.util.stream.Collectors.toSet());
-    List<ApiOperationEntity> removed =
-        operations.findBySystemIdOrderByIdOperationIdAsc(system.getId()).stream()
-            .filter(row -> !ids.contains(row.getId().getOperationId()))
-            .toList();
-    operations.deleteAll(removed);
-    for (ApplicationOnboarding.Operation value : desired.operations())
-      operations.save(
-          new ApiOperationEntity(
-              system,
-              value.operationId(),
-              value.method(),
-              value.path(),
-              value.requiresPermission(),
-              json.write(value.permissionRoles())));
     ApplicationProfileEntity profile =
         profiles
             .findById(system.getId())

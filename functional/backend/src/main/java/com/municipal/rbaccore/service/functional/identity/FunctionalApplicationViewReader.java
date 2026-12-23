@@ -9,7 +9,7 @@ import com.municipal.rbaccore.service.functional.core.ApplicationPermissions;
 import com.municipal.rbaccore.service.functional.security.FunctionalEffectivePermissionService;
 import com.municipal.rbaccore.service.port.cache.CacheNames;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.identity.ApplicationIdentityResult;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
@@ -29,7 +29,7 @@ public class FunctionalApplicationViewReader {
   private final UserJpaRepository users;
   private final PermissionJpaRepository permissions;
   private final FunctionalEffectivePermissionService effective;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
 
   /** 当前事务专用数据，缓存只存最终的协议投影。 */
   record Access(Map<RoleEntity, Set<RoleEntity>> sources, List<ApplicationPermissions.Permission> permissions) {
@@ -49,7 +49,7 @@ public class FunctionalApplicationViewReader {
         .collect(Collectors.toUnmodifiableSet());
     List<ApplicationPermissions.Permission> visible = ApplicationPermissions.visible(
         permissions.directPermissions(id, permissionIds, Set.of(system)).stream().map(this::facts).toList());
-    if (visible.isEmpty() || !ApplicationPermissions.admits(visible, operations.loginPermission(system))) {
+    if (visible.isEmpty() || !ApplicationPermissions.admits(visible, catalog.loginPermission(system))) {
       throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "该账号没有此应用的有效授权");
     }
     return new Access(sources, visible);
@@ -82,7 +82,7 @@ public class FunctionalApplicationViewReader {
 
   /** 路由门禁只需贡献者的短码和直接权限编号。 */
   private ApplicationPermissions.Contribution contribution(RoleEntity role) {
-    return new ApplicationPermissions.Contribution(role.getCode(), role.getPermissions().stream()
+    return new ApplicationPermissions.Contribution(role.getPermissions().stream()
         .map(PermissionEntity::getId).collect(Collectors.toUnmodifiableSet()));
   }
 }

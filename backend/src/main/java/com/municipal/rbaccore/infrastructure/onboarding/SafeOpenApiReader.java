@@ -13,7 +13,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 public class SafeOpenApiReader implements OpenApiReader {
   /** 重复键、别名、过深文档及外部路径引用均保守拒绝。 */
   @Override
-  public List<OnboardingPlan.Operation> read(String document) {
+  public List<OnboardingPlan.Api> read(String document) {
     try {
       LoaderOptions options = new LoaderOptions();
       options.setAllowDuplicateKeys(false);
@@ -25,8 +25,8 @@ public class SafeOpenApiReader implements OpenApiReader {
           || !(root.get("openapi") instanceof String version)
           || !version.matches("3[.][01][.].+")) throw new IllegalArgumentException();
       if (!(root.get("paths") instanceof Map<?, ?> paths)) throw new IllegalArgumentException();
-      List<OnboardingPlan.Operation> result = new ArrayList<>();
-      Set<String> ids = new HashSet<>();
+      List<OnboardingPlan.Api> result = new ArrayList<>();
+      Set<String> routes = new HashSet<>();
       for (Map.Entry<?, ?> path : paths.entrySet()) {
         if (!(path.getKey() instanceof String template)
             || !template.startsWith("/")
@@ -38,20 +38,18 @@ public class SafeOpenApiReader implements OpenApiReader {
           String method = String.valueOf(entry.getKey()).toUpperCase(Locale.ROOT);
           if (!Set.of("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS").contains(method))
             continue;
-          if (!(entry.getValue() instanceof Map<?, ?> operation)
-              || !(operation.get("operationId") instanceof String id)
-              || !id.matches("[A-Za-z0-9_.-]{1,128}")
-              || !ids.add(id)) throw new IllegalArgumentException();
-          result.add(new OnboardingPlan.Operation(id, method, template, true, List.of()));
+          if (!(entry.getValue() instanceof Map<?, ?>) || !routes.add(method + " " + template))
+            throw new IllegalArgumentException();
+          result.add(new OnboardingPlan.Api(method, template, true));
         }
       }
       if (result.isEmpty() || result.size() > 1000) throw new IllegalArgumentException();
       return result.stream()
-          .sorted(Comparator.comparing(OnboardingPlan.Operation::operationId))
+          .sorted(Comparator.comparing(OnboardingPlan.Api::key))
           .toList();
     } catch (RuntimeException exception) {
       throw BusinessException.bad(
-          "OPENAPI_INVALID", "请提供有效OpenAPI3 JSON/YAML，路径须内联且operationId唯一，最多1000项");
+          "OPENAPI_INVALID", "请提供有效的 OpenAPI 3 JSON/YAML，路径须内联且方法与路径组合唯一，最多 1000 项");
     }
   }
 }

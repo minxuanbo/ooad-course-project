@@ -10,7 +10,7 @@ import com.municipal.rbaccore.service.ddd.domain.repository.PermissionRepository
 import com.municipal.rbaccore.service.ddd.domain.repository.RoleRepository;
 import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.role.*;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
@@ -40,7 +40,7 @@ public class DddRoleService implements RoleUseCase {
   private final DddRequestAccess requests;
   private final UserRepository users;
   private final OrganizationRepository organizations;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
 
   /** 读取按实际 API 鉴权，角色定义继续使用可信根门禁。 */
   @Override
@@ -176,7 +176,7 @@ public class DddRoleService implements RoleUseCase {
                 permission -> {
                   Optional<String> login =
                       loginCodes.computeIfAbsent(
-                          permission.system().code(), operations::loginCodeFor);
+                          permission.system().code(), catalog::loginCodeFor);
                   return new RolePermissionsResult.Item(
                       permission.id(),
                       permission.system().id(),

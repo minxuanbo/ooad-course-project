@@ -1,4 +1,4 @@
 package com.municipal.rbaccore.api.identity.vo;
 
-/** API全局门禁查询只返回操作标识及判断结果，不泄漏所需权限码。 */
+/** 沿用课程协议字段名，回显查询的 API 权限短码及判断结果。 */
 public record ApplicationApiAuthorityVO(String operationId, boolean allowed) {}

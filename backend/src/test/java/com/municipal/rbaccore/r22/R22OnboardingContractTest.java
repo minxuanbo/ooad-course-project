@@ -54,7 +54,6 @@ class R22OnboardingContractTest extends OnboardingContractFixture {
             "SELECT id FROM permissions WHERE system_id=2 AND code='DOC_READ'", Long.class);
     JsonNode published = call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan");
     desired = mutable(mapper.convertValue(published, Map.class));
-    rows(desired, "operations").getFirst().put("requiresPermission", false);
     rows(desired, "permissions").get(0).put("parentCode", "");
     rows(desired, "roleGrants").stream()
         .filter(item -> ((Number) item.get("roleId")).intValue() == 3)
@@ -94,7 +93,7 @@ class R22OnboardingContractTest extends OnboardingContractFixture {
             .path("accessToken")
             .asText();
     assertTrue(
-        call(HttpMethod.GET, "/auth/api-permissions/listDocuments", application, null, 200)
+        call(HttpMethod.GET, "/auth/api-permissions/DOC_READ", application, null, 200)
             .path("allowed")
             .asBoolean());
     List<Long> ids =
@@ -108,15 +107,6 @@ class R22OnboardingContractTest extends OnboardingContractFixture {
     call(HttpMethod.GET, APPLICATION_ME, application, null, 403);
     call(HttpMethod.PUT, ROLE_PERMISSIONS, admin, Map.of("ids", ids), 200);
     call(HttpMethod.GET, APPLICATION_ME, application, null, 200);
-    published = call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan");
-    desired = mutable(mapper.convertValue(published, Map.class));
-    desired.put("operations", List.of());
-    call(
-        HttpMethod.POST,
-        WIZARD + "/complete",
-        admin,
-        Map.of("plan", desired, "businessConfirmed", true, "revocationConfirmed", true),
-        200);
     call(HttpMethod.GET, "/auth/api-permissions/listDocuments", application, null, 404);
   }
 

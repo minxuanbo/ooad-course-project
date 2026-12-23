@@ -42,7 +42,7 @@ public abstract class ExternalIdentityContractFixture extends MongoAuditFixture 
   protected static final String APP_LOGOUT = "/auth/logout";
   protected static final String DIRECTORY = "/auth/departments";
   protected static final String DEPARTMENT_USERS = "/auth/departments/1/users";
-  protected static final String API_AUTHORITY = "/auth/api-permissions/createTerm";
+  protected static final String API_AUTHORITY = "/auth/api-permissions/TC";
   protected static final String PERMISSION_QUERY = "/auth/permissions/TC";
   protected static final String LOGS = "/api/authorization-logs";
   @Autowired
@@ -69,7 +69,6 @@ public abstract class ExternalIdentityContractFixture extends MongoAuditFixture 
     auditCollection().deleteMany(com.mongodb.client.model.Filters.empty());
     for (String table :
         List.of(
-            "api_operations",
             "application_profiles",
             "bootstrap_receipts",
             "import_sources",
@@ -168,23 +167,6 @@ public abstract class ExternalIdentityContractFixture extends MongoAuditFixture 
     jdbc.update("INSERT INTO permission_apis VALUES(108,106),(108,105)");
     jdbc.update("INSERT INTO role_permissions VALUES(1,108),(2,108)");
     data.rolePermissions(1, 2, 3);
-    // 显式安装测试操作目录；产品启动不会读取文件或重授角色。
-    try (java.io.InputStream input =
-        getClass().getResourceAsStream("/identity-test-operations.json")) {
-      for (JsonNode operation :
-          new com.fasterxml.jackson.databind.ObjectMapper().readTree(input).path("operations")) {
-        jdbc.update(
-            "INSERT INTO"
-                + " api_operations(system_id,operation_id,http_method,path_template,requires_permission,permission_roles)"
-                + " SELECT id,?,?,?,?,? FROM systems WHERE code=?",
-            operation.path("operationId").asText(),
-            operation.path("method").asText(),
-            operation.path("path").asText(),
-            operation.path("requiresPermission").asBoolean(),
-            operation.has("permissionRoles") ? operation.path("permissionRoles").toString() : "[]",
-            operation.path("system").asText());
-      }
-    }
   }
 
   /** 从老师既有登录协议取得课程应用受众JWT。 */

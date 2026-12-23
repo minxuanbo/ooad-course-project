@@ -28,7 +28,6 @@ test('TC-R19 手工新增替代路由，停用旧接口并保存', async ({ page
   await expect(table.getByRole('row')).toHaveCount(2)
 
   await path.fill('/documents/v2')
-  await page.getByLabel('操作标识（可选）', { exact: true }).fill('listDocumentsV2')
   await add.click()
   await table.getByRole('checkbox', { name: '启用 GET /documents', exact: true }).uncheck()
   await expect(table.getByText('/documents/v2', { exact: true })).toBeVisible()
@@ -42,9 +41,7 @@ test('TC-R19 手工新增替代路由，停用旧接口并保存', async ({ page
     { method: 'GET', path: '/documents', enabled: false },
     { method: 'GET', path: '/documents/v2', enabled: true },
   ])
-  expect(state.plan.operations[0]).toMatchObject({
-    operationId: 'listDocumentsV2', method: 'GET', path: '/documents/v2', requiresPermission: true,
-  })
+  expect(state.plan).not.toHaveProperty('operations')
   expect(state.plan.permissions.find((item) => item.code === 'DOC_MENU').apiKeys).toEqual(['GET /documents'])
 })
 
@@ -62,13 +59,13 @@ test('TC-R19 OpenAPI 预览可选部分操作，保存后才写入', async ({ pa
   }))
   await page.getByRole('button', { name: '预览导入', exact: true }).click()
   await expect(page.getByRole('heading', { name: '导入预览', exact: true })).toBeVisible()
-  await page.getByRole('checkbox', { name: 'GET /documents · listDocuments', exact: true }).uncheck()
+  await page.getByRole('checkbox', { name: 'GET /documents', exact: true }).uncheck()
   await page.getByRole('button', { name: '应用到草稿', exact: true }).click()
   expect(state.writes).toEqual([])
-  expect(state.plan.operations).toEqual([])
+  expect(state.plan.apis).toHaveLength(1)
   await page.getByRole('button', { name: '保存配置', exact: true }).click()
   await expect(page.getByText('应用配置已保存。', { exact: true })).toBeVisible()
-  expect(state.plan.operations.map(({ operationId }) => operationId)).toEqual(['readDocument'])
+  expect(state.plan.apis.map(({ path }) => path)).toEqual(['/documents', '/documents/{id}'])
   expect(state.plan.roleGrants).toEqual(baselineRoles)
   expect(state.previews).toHaveLength(1)
   expect(state.unexpected).toEqual([])

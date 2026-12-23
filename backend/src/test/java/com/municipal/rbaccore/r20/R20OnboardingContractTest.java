@@ -15,7 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.context.ActiveProfiles;
 
-/** 验证权限树、操作标识及映射的配置边界。 */
+/** 验证权限树及接口映射的配置边界。 */
 @SpringBootTest(
     classes = RuntimeConfiguration.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -93,18 +93,6 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
     cases.add(value -> rows(value, "permissions").get(1).put("type", "API"));
     cases.add(value -> rows(value, "permissions").get(1).put("apiKeys", List.of("GET /documents")));
     cases.add(
-        value ->
-            rows(value, "operations")
-                .add(new LinkedHashMap<>(rows(value, "operations").getFirst())));
-    cases.add(
-        value -> rows(value, "operations").getFirst().put("permissionRoles", List.of("missing")));
-    cases.add(
-        value ->
-            rows(value, "operations")
-                .getFirst()
-                .put("permissionRoles", List.of("employee", "employee")));
-    cases.add(value -> rows(value, "operations").getFirst().put("path", "/missing"));
-    cases.add(
         value -> {
           rows(value, "permissions").get(3).put("type", "BUTTON");
           rows(value, "permissions").get(3).put("apiKeys", List.of());
@@ -136,6 +124,5 @@ class R20OnboardingContractTest extends OnboardingContractFixture {
     }
     assertEquals(
         0, jdbc.queryForObject("SELECT COUNT(*) FROM application_profiles", Integer.class));
-    assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM api_operations", Integer.class));
   }
 }

@@ -46,7 +46,7 @@ public class OnboardingController {
       OnboardingImportDTO dto) {
     return new OnboardingImportVO(
         service.preview(header, id, dto.document()).stream()
-            .map(value -> CloneFactory.copy((OnboardingPlanVO.OperationVO) null, value))
+            .map(value -> CloneFactory.copy((OnboardingPlanVO.ApiVO) null, value))
             .toList());
   }
 
@@ -106,9 +106,6 @@ public class OnboardingController {
         dto.permissions().stream()
             .map(value -> CloneFactory.copy((OnboardingPlan.Permission) null, value))
             .toList(),
-        dto.operations().stream()
-            .map(value -> CloneFactory.copy((OnboardingPlan.Operation) null, value))
-            .toList(),
         dto.roleGrants().stream()
             .map(value -> CloneFactory.copy((OnboardingPlan.Grant) null, value))
             .toList());
@@ -127,9 +124,6 @@ public class OnboardingController {
                 .toList(),
             source.permissions().stream()
                 .map(value -> CloneFactory.copy((OnboardingPlanVO.PermissionVO) null, value))
-                .toList(),
-            source.operations().stream()
-                .map(value -> CloneFactory.copy((OnboardingPlanVO.OperationVO) null, value))
                 .toList(),
             source.roleGrants().stream()
                 .map(value -> CloneFactory.copy((OnboardingPlanVO.GrantVO) null, value))

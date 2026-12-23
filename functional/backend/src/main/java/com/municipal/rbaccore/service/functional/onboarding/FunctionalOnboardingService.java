@@ -1,6 +1,5 @@
 package com.municipal.rbaccore.service.functional.onboarding;
 
-import com.municipal.rbaccore.infrastructure.onboarding.OperationMetadataJson;
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.functional.core.OnboardingDecision;
@@ -32,8 +31,6 @@ public class FunctionalOnboardingService implements OnboardingUseCase {
   private final ApiResourceJpaRepository apis;
   private final RoleJpaRepository roles;
   private final ApplicationProfileJpaRepository profiles;
-  private final ApiOperationJpaRepository operations;
-  private final OperationMetadataJson json;
 
   private final FunctionalGlobalManagementAccess access;
   private final FunctionalPersonnelAuthority authority;
@@ -58,7 +55,7 @@ public class FunctionalOnboardingService implements OnboardingUseCase {
 
   /** 规范解析为只读预览，不修改角色。 */
   @Override
-  public List<OnboardingPlan.Operation> preview(String header, Long id, String document) {
+  public List<OnboardingPlan.Api> preview(String header, Long id, String document) {
     checkTarget(header, id);
     return reader.read(document);
   }
@@ -200,17 +197,6 @@ public class FunctionalOnboardingService implements OnboardingUseCase {
                             .toList()))
             .sorted(Comparator.comparing(OnboardingPlan.Permission::code))
             .toList();
-    List<OnboardingPlan.Operation> operationValues =
-        operations.findBySystemIdOrderByIdOperationIdAsc(system.getId()).stream()
-            .map(
-                row ->
-                    new OnboardingPlan.Operation(
-                        row.getId().getOperationId(),
-                        row.getHttpMethod(),
-                        row.getPathTemplate(),
-                        row.isRequiresPermission(),
-                        json.read(row.getPermissionRoles()).stream().sorted().toList()))
-            .toList();
     List<OnboardingPlan.Grant> grants =
         roleRows.stream()
             .map(
@@ -232,7 +218,6 @@ public class FunctionalOnboardingService implements OnboardingUseCase {
             profile == null ? null : profile.getLoginPermissionCode(),
             apiValues,
             permissionValues,
-            operationValues,
             grants);
     SystemResult view = cn.edu.xmu.clonefactory.util.CloneFactory.copy(new SystemResult(), system);
     view.setEnabled(system.isEnabled());
@@ -327,24 +312,6 @@ public class FunctionalOnboardingService implements OnboardingUseCase {
         if (!row.getPermissions().contains(permission)) row.grantPermission(permission);
       roles.save(row);
     }
-    Set<String> ids =
-        desired.operations().stream()
-            .map(OnboardingPlan.Operation::operationId)
-            .collect(java.util.stream.Collectors.toSet());
-    List<ApiOperationEntity> removed =
-        operations.findBySystemIdOrderByIdOperationIdAsc(system.getId()).stream()
-            .filter(row -> !ids.contains(row.getId().getOperationId()))
-            .toList();
-    operations.deleteAll(removed);
-    for (OnboardingPlan.Operation value : desired.operations())
-      operations.save(
-          new ApiOperationEntity(
-              system,
-              value.operationId(),
-              value.method(),
-              value.path(),
-              value.requiresPermission(),
-              json.write(value.permissionRoles())));
     ApplicationProfileEntity profile =
         profiles
             .findById(system.getId())

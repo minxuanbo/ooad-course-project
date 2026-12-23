@@ -4,7 +4,7 @@ import com.municipal.rbaccore.service.ddd.application.support.DddWrite;
 import com.municipal.rbaccore.service.ddd.domain.model.*;
 import com.municipal.rbaccore.service.ddd.domain.repository.*;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.resource.*;
 import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.security.ManagementAccessUseCase;
@@ -27,7 +27,7 @@ public class DddResourceService implements ResourceUseCase {
   private final ApiResourceRepository apis;
   private final OnboardingRepository onboarding;
   private final UserRepository users;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
   private final ManagementAccessUseCase access;
   private final DddWrite writes;
 
@@ -141,7 +141,7 @@ public class DddResourceService implements ResourceUseCase {
   public List<ResourcePermissionResult> tree(String header, Long systemId) {
     access.require(header);
     ApplicationSystem system = selectSystem(systemId);
-    String loginCode = operations.loginCodeFor(system.code()).orElse(null);
+    String loginCode = catalog.loginCodeFor(system.code()).orElse(null);
     Map<Long, ResourcePermissionResult> nodes = new LinkedHashMap<>();
     Map<Long, Permission> tree = new LinkedHashMap<>();
     permissions.tree(system).forEach(permission -> tree.put(permission.id(), permission));

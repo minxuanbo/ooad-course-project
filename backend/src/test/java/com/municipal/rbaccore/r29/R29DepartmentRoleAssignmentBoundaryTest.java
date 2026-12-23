@@ -70,7 +70,7 @@ class R29DepartmentRoleAssignmentBoundaryTest extends RoleBoundaryFixture {
                 f.departments,
                 f.permissionRows,
                 () -> Set.of("rbac"),
-                mock(com.municipal.rbaccore.service.port.identity.ApiOperationCatalog.class),
+                mock(com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog.class),
                 mock(
                     com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository
                         .class));

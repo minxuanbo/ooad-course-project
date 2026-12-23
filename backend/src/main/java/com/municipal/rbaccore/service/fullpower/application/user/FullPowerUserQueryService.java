@@ -8,7 +8,7 @@ import com.municipal.rbaccore.service.fullpower.domain.repository.UserRepository
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.user.*;
 import java.util.List;
@@ -27,7 +27,7 @@ public class FullPowerUserQueryService implements UserQueryUseCase {
   private final UserRepository users;
   private final AuthorizationRepository authorization;
   private final ManagedApplications applications;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
   private final FullPowerScope scope;
   private final FullPowerDepartmentView departments;
 
@@ -84,7 +84,7 @@ public class FullPowerUserQueryService implements UserQueryUseCase {
             .facts(new User.Key(id))
             .orElseThrow(() -> new BusinessException(404, "RESOURCE_NOT_FOUND", "人员不存在"));
     boolean global = OrganizationPolicy.global(scope.facts(), target.user().department().id());
-    return FullPowerResults.permissionOverview(target, applications.codes(), operations, global);
+    return FullPowerResults.permissionOverview(target, applications.codes(), catalog, global);
   }
 
   /** 最新有效身份只在本次查询中复用。 */

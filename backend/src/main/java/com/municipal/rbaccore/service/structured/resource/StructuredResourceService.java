@@ -9,7 +9,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJ
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.resource.ApiPageResult;
 import com.municipal.rbaccore.service.port.resource.ApiQuery;
 import com.municipal.rbaccore.service.port.resource.ApiResult;
@@ -56,7 +56,7 @@ public class StructuredResourceService implements ResourceUseCase {
   private final ApplicationSystemJpaRepository systems;
   private final PermissionJpaRepository permissions;
   private final ApiResourceJpaRepository apis;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
   private final StructuredGlobalManagementAccess access;
   private final StructuredPersonnelAuthority authority;
   private final StructuredOnboardingService onboarding;
@@ -167,7 +167,7 @@ public class StructuredResourceService implements ResourceUseCase {
   public List<ResourcePermissionResult> tree(String header, Long systemId) {
     access.require(header);
     ApplicationSystemEntity system = selectSystem(systemId);
-    String loginCode = operations.loginCodeFor(system.getCode()).orElse(null);
+    String loginCode = catalog.loginCodeFor(system.getCode()).orElse(null);
     Map<Long, ResourcePermissionResult> indexed = new LinkedHashMap<>();
     for (PermissionEntity permission : permissions.findBySystemIdOrderByIdAsc(system.getId())) {
       ResourcePermissionResult result = permissionResult(permission);

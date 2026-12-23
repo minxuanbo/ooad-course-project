@@ -231,7 +231,7 @@ def require_no_role_constraints(database):
         raise ValueError('COURSE_INITIALIZATION_REQUIRES_UNCONFIGURED_ROLE_RULES')
 
 
-def publish_rbac(database, statements, plan, configuration, catalog, operations, protection):
+def publish_rbac(database, statements, plan, configuration, catalog, protection):
     """根锁后重新校验计划，新关系、签名和回执在同一 MySQL 事务内提交。"""
     with database.connect() as connection, connection.cursor() as cursor:
         cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
@@ -242,7 +242,7 @@ def publish_rbac(database, statements, plan, configuration, catalog, operations,
         snapshot = read_snapshot(CursorQuery(cursor), protection)
         refreshed = plan_initialization(snapshot, configuration, catalog)
         refreshed['manifest'] = manifest(snapshot, configuration,
-            catalog if operations is None else {**catalog, 'operations': operations})
+            catalog)
         if refreshed != plan:
             raise ValueError('INITIALIZATION_MANIFEST_CHANGED')
         require_no_role_constraints(CursorQuery(cursor))
@@ -287,31 +287,10 @@ def course_bindings_sql(plan, teachers, students):
     return '\n'.join(statements + ['COMMIT;'])
 
 
-def operation_catalog_sql(system_variable, system, operations, login_code):
-    """显式首次安装接入元数据，不在产品启动或回执重跑时覆盖运行配置。"""
-    if not isinstance(operations, list) or any(not isinstance(op, dict) for op in operations):
-        raise ValueError('OPERATION_CATALOG_INVALID')
-    statements = ['INSERT INTO application_profiles(system_id,login_permission_code) VALUES('
-                  + system_variable + ',' + sql_text(login_code) + ');']
-    seen = set()
-    for operation in operations:
-        ident = operation.get('operationId', '')
-        method, path = operation.get('method', ''), operation.get('path', '')
-        roles = operation.get('permissionRoles', [])
-        if (operation.get('system') != system or not isinstance(ident, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', ident)
-                or ident in seen or not isinstance(method, str) or method not in {'GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'}
-                or not isinstance(path, str) or not path.startswith('/') or len(path) > 512 or re.search(r'[?#\s]', path)
-                or not isinstance(operation.get('requiresPermission'), bool)
-                or not isinstance(roles, list)
-                or any(not isinstance(role, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,99}', role) for role in roles)
-                or len(set(roles)) != len(roles)):
-            raise ValueError('OPERATION_CATALOG_INVALID')
-        seen.add(ident)
-        values = [sql_text(ident), sql_text(method), sql_text(path),
-                  '1' if operation['requiresPermission'] else '0', sql_text(json.dumps(sorted(roles)))]
-        statements.append('INSERT INTO api_operations(system_id,operation_id,http_method,path_template,requires_permission,permission_roles) VALUES('
-                          + system_variable + ',' + ','.join(values) + ');')
-    return statements
+def application_profile_sql(system_variable, login_code):
+    """首次登记登录资格，权限映射仅由权限目录生成。"""
+    return ('INSERT INTO application_profiles(system_id,login_permission_code) VALUES('
+            + system_variable + ',' + sql_text(login_code) + ');')
 
 
 def permission_parents(configuration, codes, routes):
@@ -335,7 +314,7 @@ def permission_parents(configuration, codes, routes):
     return parents
 
 
-def rbac_initialization_sql(plan, configuration, catalog, operations, protection):
+def rbac_initialization_sql(plan, configuration, catalog, protection):
     """生成受根锁保护的写入序列，提交由发布端统一执行。"""
     roles = plan['role_codes']
     statements = []
@@ -389,20 +368,19 @@ def rbac_initialization_sql(plan, configuration, catalog, operations, protection
                     'administrators': '@course_administrator'}[key]
         for ident in plan[key]:
             statements.append(f'INSERT INTO user_roles VALUES({ident},{variable});')
-    if operations is not None:
-        statements.extend(operation_catalog_sql('@course_system', plan['system'], operations, login))
+    statements.append(application_profile_sql('@course_system', login))
     statements.append('INSERT INTO bootstrap_receipts(seed_key,manifest_sha256,completed_at) VALUES('
                       + sql_text(configuration['seedKey']) + ',' + sql_text(plan['manifest']) + ',UTC_TIMESTAMP(3));')
     return statements
 
 
-def initialize(rbac, course, configuration, catalog, apply=False, operations=None):
+def initialize(rbac, course, configuration, catalog, apply=False):
     """先建立课程本地绑定，再原子授RBAC角色；中断重跑不重复创建或重置。"""
     protection = PersonnelProtection.from_runtime()
     snapshot = protected_snapshot(rbac, protection)
     receipts = rbac.rows('SELECT JSON_OBJECT(\'hash\',manifest_sha256) FROM bootstrap_receipts WHERE seed_key='
                          + sql_text(configuration['seedKey']) + ';')
-    fingerprint = manifest(snapshot, configuration, catalog if operations is None else {**catalog, 'operations': operations})
+    fingerprint = manifest(snapshot, configuration, catalog)
     if receipts:
         if receipts[0]['hash'] != fingerprint:
             raise ValueError('INITIALIZATION_MANIFEST_CHANGED')
@@ -419,10 +397,10 @@ def initialize(rbac, course, configuration, catalog, apply=False, operations=Non
     teachers = course.rows("SELECT JSON_OBJECT('user_id',user_id,'no',employee_no,'deleted',deleted_at IS NOT NULL) FROM teacher;")
     students = course.rows("SELECT JSON_OBJECT('user_id',user_id,'no',student_no) FROM student;")
     course_sql = course_bindings_sql(plan, teachers, students)
-    statements = rbac_initialization_sql(plan, configuration, catalog, operations, protection)
+    statements = rbac_initialization_sql(plan, configuration, catalog, protection)
     if apply:
         course.execute(course_sql)
-        publish_rbac(rbac, statements, plan, configuration, catalog, operations, protection)
+        publish_rbac(rbac, statements, plan, configuration, catalog, protection)
     return {'skipped': False, 'applied': apply, 'users': len(plan['people']),
             'teachers': len(plan['teachers']), 'students': len(plan['students']),
             'courseAdministrators': len(plan['administrators']), 'manifest': fingerprint}
@@ -436,7 +414,6 @@ def main():
     parser.add_argument('--course-client', required=True, type=Path)
     parser.add_argument('--configuration', type=Path, default=ROOT / 'integrations/course/initialization.json')
     parser.add_argument('--catalog', type=Path, default=ROOT / 'integrations/course/catalog.json')
-    parser.add_argument('--operations', type=Path, default=ROOT / 'integrations/course/operations.json')
     parser.add_argument('--report', required=True, type=Path)
     parser.add_argument('--apply', action='store_true')
     args = parser.parse_args()
@@ -446,7 +423,7 @@ def main():
     configuration = json.loads(args.configuration.read_text(encoding='utf-8-sig'))
     catalog = json.loads(args.catalog.read_text(encoding='utf-8-sig'))
     result = initialize(Mysql(args.mysql, args.rbac_client, 'rbac_core'),
-                        Mysql(args.mysql, args.course_client, 'course_project'), configuration, catalog, args.apply, json.loads(args.operations.read_text(encoding='utf-8-sig'))['operations'])
+                        Mysql(args.mysql, args.course_client, 'course_project'), configuration, catalog, args.apply)
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
     print(json.dumps(result, ensure_ascii=False))

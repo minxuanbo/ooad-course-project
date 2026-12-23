@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.municipal.rbaccore.service.ddd.application.support.DddResults;
 import com.municipal.rbaccore.service.ddd.domain.model.ApiResource;
 import com.municipal.rbaccore.shared.DddPermissionBoundaryFixture;
-import java.util.Optional;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,7 +27,7 @@ class R09DddNavigationSourceTest extends DddPermissionBoundaryFixture {
     return DddResults.permissionOverview(
             facts(Set.of(permission(rbac, apis))),
             Set.of("rbac"),
-            (system, operation) -> Optional.empty(),
+            org.mockito.Mockito.mock(ApplicationPermissionCatalog.class),
             true)
         .permissions()
         .getFirst()

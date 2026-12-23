@@ -171,7 +171,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON rbac_core.* TO 'rbac_local'@'localhost';
 SHOW TABLES;
 ```
 
-在空库依次执行上述两份 SQL 后应有 19 张 MySQL 表，RBAC 审计集合另在 MongoDB 中核对。MySQL 表包含部门可用角色、角色继承、RBAC2 约束和授权缓存版本表。建表阶段没有继承边，五个基础角色的初始授权由后续首次授权步骤写入。应用使用 `ddl-auto=validate` 和 `sql.init.mode=never`；启动只校验结构。其他操作系统可使用等价的环境变量和 MySQL 客户端命令。
+在空库依次执行上述两份 SQL 后应有 18 张 MySQL 表，RBAC 审计集合另在 MongoDB 中核对。MySQL 表包含部门可用角色、角色继承、RBAC2 约束和授权缓存版本表。建表阶段没有继承边，五个基础角色的初始授权由后续首次授权步骤写入。应用使用 `ddl-auto=validate` 和 `sql.init.mode=never`；启动只校验结构。其他操作系统可使用等价的环境变量和 MySQL 客户端命令。
 
 <a id="reproduction-3-配置、导入及首次授权"></a>
 
@@ -257,7 +257,7 @@ npm run dev
 | RBAC Vue | 5173 | API_TARGET=http://127.0.0.1:8081 |
 | 课程 Vue | 5174 | VITE_API_BASE_URL=http://127.0.0.1:8080；VITE_IDENTITY_BASE_URL=http://127.0.0.1:8085；VITE_MOCK_ENABLED=false |
 
-RBAC启动前开启外部身份入口；操作目录由独立首次接入脚本显式导入api_operations，后续在应用配置中维护，启动不重授或重导入：
+RBAC启动前开启外部身份入口；首次接入脚本登记登录资格、权限与接口映射，后续在应用配置中维护，启动不重授或重导入：
 
 ```powershell
 $env:APP_IDENTITY_ENABLED='true'
@@ -285,4 +285,4 @@ python integrations/course/local_identity_gateway.py --database .local/your-run/
 
 ## 应用后续接入
 
-首次课程配置显式读取`integrations/course/operations.json`并写入application_profiles/api_operations，清单纳入首次回执摘要。相同回执直接跳过并保留后续界面维护结果。改变首次输入须明确处理来源差异。新应用登记后可进入“应用配置”，也可从应用列表选“配置应用”。管理员可以在停用期间手工登记API或从OpenAPI预览选入，保存并校验接口映射及登录项后启用，角色授权可随后配置。接入系统自行实现并校验业务对象权限。
+首次接入读取 `integrations/course/catalog.json` 和 `initialization.json`，登记登录资格并将目录及配置纳入回执摘要。相同回执直接跳过并保留后续界面维护结果。改变首次输入须明确处理来源差异。新应用登记后可进入“应用配置”，也可从应用列表选“配置应用”。管理员可以在停用期间手工登记API或从OpenAPI预览选入，保存并校验接口映射及登录项后启用，角色授权可随后配置。接入系统自行实现并校验业务对象权限。

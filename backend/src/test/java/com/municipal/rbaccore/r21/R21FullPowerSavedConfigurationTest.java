@@ -29,7 +29,6 @@ class R21FullPowerSavedConfigurationTest {
             "login",
             List.of(),
             List.of(login),
-            List.of(),
             List.of(new Grant(4L, List.of("login"))));
     return new ApplicationOnboarding(
         app, configuration, List.of(new RoleOption(4L, "READER", "读者", "GLOBAL_CUSTOM", true)));

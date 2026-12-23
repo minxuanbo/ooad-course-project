@@ -16,7 +16,7 @@ class R19OpenApiImportBoundaryTest {
   void R19_OpenApiGrammar() {
     SafeOpenApiReader reader = new SafeOpenApiReader();
     assertEquals(
-        "read",
+        "GET /items",
         reader
             .read(
                 "openapi: 3.1.0\n"
@@ -26,7 +26,7 @@ class R19OpenApiImportBoundaryTest {
                     + "    get:\n"
                     + "      operationId: read")
             .getFirst()
-            .operationId());
+            .key());
     List<String> invalid =
         List.of(
             "null",
@@ -39,10 +39,7 @@ class R19OpenApiImportBoundaryTest {
             "{openapi: 3.0.0, paths: {/a: 1}}",
             "{openapi: 3.0.0, paths: {/a: {$ref: other.yaml}}}",
             "{openapi: 3.0.0, paths: {/a: {get: 1}}}",
-            "{openapi: 3.0.0, paths: {/a: {get: {}}}}",
-            "{openapi: 3.0.0, paths: {/a: {get: {operationId: 1}}}}",
-            "{openapi: 3.0.0, paths: {/a: {get: {operationId: bad!}}}}",
-            "{openapi: 3.0.0, paths: {/a: {get: {operationId: read}, post: {operationId: read}}}}",
+        "{openapi: 3.0.0, paths: {/a: {get: {}, GET: {}}}}",
             "{openapi: 3.0.0, paths: {}}",
             "{openapi: 3.0.0, paths: {'/a?b': {get: {operationId: read}}}}",
             "{openapi: 3.0.0, paths: {12: {get: {operationId: read}}}}",

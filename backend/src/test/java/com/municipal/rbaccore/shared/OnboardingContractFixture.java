@@ -79,20 +79,6 @@ public abstract class OnboardingContractFixture {
     permissions.add(permission("DOC_READ", "读取文档", "API", "DOC_MENU", List.of("GET /documents")));
     plan.put("permissions", permissions);
     plan.put(
-        "operations",
-        List.of(
-            Map.of(
-                "operationId",
-                "listDocuments",
-                "method",
-                "GET",
-                "path",
-                "/documents",
-                "requiresPermission",
-                true,
-                "permissionRoles",
-                List.of())));
-    plan.put(
         "roleGrants",
         List.of(
             Map.of(

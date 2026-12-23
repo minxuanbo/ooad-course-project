@@ -13,7 +13,7 @@ import com.municipal.rbaccore.service.ddd.domain.model.policy.*;
 import com.municipal.rbaccore.service.ddd.domain.repository.*;
 import com.municipal.rbaccore.service.port.department.DepartmentType;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.role.*;
 import com.municipal.rbaccore.service.port.security.*;
 import com.municipal.rbaccore.service.port.user.*;
@@ -146,7 +146,7 @@ public abstract class RoleBoundaryFixture {
               requests,
               authority,
               departments,
-              mock(ApiOperationCatalog.class));
+              mock(ApplicationPermissionCatalog.class));
       personnel =
           new StructuredUserManagementService(
               () -> Set.of("rbac"),
@@ -188,7 +188,7 @@ public abstract class RoleBoundaryFixture {
               requests,
               users,
               organizations,
-              mock(ApiOperationCatalog.class));
+              mock(ApplicationPermissionCatalog.class));
     }
   }
 }

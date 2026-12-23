@@ -123,7 +123,7 @@ PATCH /api/systems/{id}至少提供name、enabled、connectionStatus之一。外
 
 目录未知ID沿既有范围边界返回403 MANAGEMENT_SCOPE_DENIED，重复code返回409 APPLICATION_CODE_CONFLICT，并发或存储冲突返回409 DATA_CONFLICT。所有写同根锁后复核当前身份、实际API及可信根，并检查同一启用根用户仍有五级、LOGIN及完整K。停用RBAC破坏该资格时返回409 LAST_ADMIN_REQUIRED并回滚。
 
-停用期间可继续维护外部应用API、operationId、权限和角色子集。启用后依据员工的当前登录资格与实际API权限判定每次请求。停用后，新登录及原令牌的下一次受控请求均拒绝。业务对象规则由接入应用执行。
+停用期间可继续维护外部应用API、权限和角色子集。启用后依据员工的当前登录资格与实际API权限判定每次请求。停用后，新登录及原令牌的下一次受控请求均拒绝。业务对象规则由接入应用执行。
 
 ### 日志快照
 
@@ -131,7 +131,7 @@ PATCH /api/systems/{id}至少提供name、enabled、connectionStatus之一。外
 
 LogPageVO.systems提供日志筛选所需全部已登记应用（id/code/name/enabled），包含停用项；目录不随本次日志筛选缩小，读取沿日志API及可信根资格，不要求资源目录API。页面使用名称下拉并提交稳定appCode，旧日志仍可按编码定位。
 
-LOGIN_SUCCESS/LOGIN_FAILED表示RBAC凭据及应用准入结果。课程系统按统一身份主体读取本地Teacher/Student档案并决定工作区。实际调用的短码与operationId权限查询以PERMISSION_CHECK留痕，每个查询一次，allowed为真实真假结果；false仍可HTTP200，reason=PERMISSION_NOT_GRANTED，不是一次课程业务HTTP403。AUTHORIZATION继续表示RBAC实际执行的门禁。课程使用/auth/me取权限后自行执行的对象判定和业务结果留在课程日志，RBAC不伪造自己未收到的功能执行记录。
+LOGIN_SUCCESS/LOGIN_FAILED表示RBAC凭据及应用准入结果。课程系统按统一身份主体读取本地Teacher/Student档案并决定工作区。实际调用的权限与 API 短码查询以PERMISSION_CHECK留痕，每个查询一次，allowed为真实真假结果；false仍可HTTP200，reason=PERMISSION_NOT_GRANTED，不是一次课程业务HTTP403。AUTHORIZATION继续表示RBAC实际执行的门禁。课程使用/auth/me取权限后自行执行的对象判定和业务结果留在课程日志，RBAC不伪造自己未收到的功能执行记录。
 
 未携带或无法核实令牌的真实身份请求保留UNAUTHENTICATED记录，主体可空。运维健康检查使用内网Actuator，不使用匿名身份请求；已有探测噪声作为原始历史保留，不能通过批量删除日志或屏蔽全部401解决。
 
@@ -154,7 +154,7 @@ clientIp沿过滤器→最小安全事件→持久化→Result/VO完整传递；
 | 403 PERMISSION_DENIED | 缺当前方法/模板的实际API权，不靠角色名称判断 |
 | 403 MANAGEMENT_SCOPE_DENIED | 部门/根/系统范围、人员自身保护或可授予子集不满足 |
 | 404 RESOURCE_NOT_FOUND | 获准读取的人员、角色或部门目标不存在；有范围要求的候选或写入继续按各入口的目标检查顺序处理 |
-| 404 IDENTITY_USER_NOT_FOUND / IDENTITY_DEPARTMENT_NOT_FOUND / API_OPERATION_NOT_FOUND | 外部身份用户、有效部门或当前应用操作不存在 |
+| 404 IDENTITY_USER_NOT_FOUND / IDENTITY_DEPARTMENT_NOT_FOUND / API_OPERATION_NOT_FOUND | 外部身份用户、有效部门或当前应用 API 权限码不存在 |
 | 409 DATA_CONFLICT / LAST_ADMIN_REQUIRED | 唯一性/并发冲突或写后无完整维护者，全回滚 |
 | 500 INTERNAL_ERROR | 安全内部错误，带requestId，不泄露SQL/栈/请求体/秘密 |
 
@@ -178,7 +178,7 @@ GET /api/overview在同一快照聚合全公司人数、启停人数、有效组
 
 九项可选端点为POST /auth/login、POST /auth/logout、GET /auth/me、GET /auth/permissions/{permission}、GET /auth/departments、GET /auth/departments/{departmentId}/users、GET /auth/api-permissions、GET /auth/api-permissions/{operationId}及GET /auth/users/{userId}。以APP_IDENTITY_ENABLED开启，成功响应不包装data，错误保持稳定code/message/requestId。账号本地工号/手机号规则沿用，systems只接收一个已登记外部应用；RBAC管理端仍使用原入口及准入。system响应字段为服务端受众，应用停用、账号停用或授权撤回均在下一请求生效。
 
-`GET /auth/api-permissions` 返回 `{"operationIds":["CR","CV"]}`。按本次受众取 API 类型的有效短码，排除显式登录项、菜单、按钮和旧操作名。多来源去重，升序返回。仅有 LOGIN 时返回空数组。已登记的短码在 `GET /auth/api-permissions/{operationId}` 优先，响应回显原码与布尔 allowed，停用或撤销后为 false。其他名称沿用原操作目录，未知名称返回 404。课程网关再按老师的 17 个 AuthorityCodes 和必需路由收窄集合，不把 IDR、IDU 发给课程登录上下文。缺字段或依赖断连时拒绝，详见[课程接入](course-integration.md)。
+`GET /auth/api-permissions` 返回 `{"operationIds":["CR","CV"]}`。按本次受众取 API 类型的有效短码，排除显式登录项、菜单和按钮。多来源去重，升序返回。仅有 LOGIN 时返回空数组。`GET /auth/api-permissions/{operationId}` 的路径参数只接受当前应用的 API 权限编码。响应回显原码和布尔值 allowed，停用或撤销后为 false。未知短码返回 404。课程网关再按老师的 17 个 AuthorityCodes 和必需路由收窄集合，不把 IDR、IDU 发给课程登录上下文。缺字段或依赖断连时拒绝，详见[课程接入](course-integration.md)。
 
 角色代码全局唯一，权限可跨应用。历史 DEPARTMENT_CUSTOM 优先使用任职部门显式配置，缺少显式记录时兼容既有有效历史归属子树。默认 GLOBAL_CUSTOM 的节点配置控制部门管理者的授撤资格，已授权限仍按角色和应用实际状态判断。目录包含停用应用供维护。外部应用启停时同步写入enabled和connectionStatus，外部登录、短码及API路由逐请求同时检查enabled与CONNECTED。API类型权限须非空映射且所有路由同系统启用才导出短码。菜单、按钮可以不映射API，独立控制展示和登录资格。不同应用同名短码分别计算，受众隔离。RBAC完整维护者K仍覆盖原17项管理路由。
 
@@ -196,7 +196,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 通用身份查人是实际受控操作，其API映射判定由用例登记到请求上下文，再由统一过滤器记录一次AUTHORIZATION事件；通过门禁后的目标404仍是鉴权允许，HTTP状态独立记录。普通/auth/me和/permissions元数据查询不冒充课程业务执行或把allowed=false的数据值写为查询HTTP被拒。查人路径使用字符串标识；本RBAC签发正安全整数字符串，超界数字400，其他不存在字符串在鉴权后返回404 IDENTITY_USER_NOT_FOUND。
 
 
-外部身份使用HS256 JWT，只有sub、aud、iss、iat、exp、jti，权限仍逐请求重算。退出204只撤当前外部令牌，撤权后也允许本人退出；管理端退出协议保持原有200。目录接口使用page从1开始/pageSize默认20最大100，各自校验当前应用的实际API映射。部门目录省略父节点时返回可信组织根，指定有效父节点时查直接下级；直属人员目录按指定有效部门查询五个最小字段。未知或已删除的部门对获准调用者返回404。operationId通过api_operations逐请求读取，同应用内匹配；全局门禁通过后，课程对象仍由课程系统鉴权。统一身份审计另设两项独立端点。 [完整身份契约](backend-design.md#83-接入应用与课程系统)
+外部身份使用HS256 JWT，只有sub、aud、iss、iat、exp、jti，权限仍逐请求重算。退出204只撤当前外部令牌，撤权后也允许本人退出；管理端退出协议保持原有200。目录接口使用page从1开始/pageSize默认20最大100，各自校验当前应用的实际API映射。部门目录省略父节点时返回可信组织根，指定有效父节点时查直接下级；直属人员目录按指定有效部门查询五个最小字段。未知或已删除的部门对获准调用者返回404。单项查询逐请求核对同应用 API 短码及授权；全局门禁通过后，课程对象仍由课程系统鉴权。统一身份审计另设两项独立端点。 [完整身份契约](backend-design.md#83-对象级权限与课程接入)
 
 <a id="api-map"></a>
 
@@ -281,14 +281,14 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 
 应用配置的读取、导入预览、诊断与写入分别授权。四项操作要求可信根直属、有有效五级和对应实际API，K仍为17项。不存在或范围外应用返回403，RBAC自身返回409 ONBOARDING_RBAC_RESERVED。
 
-配置快照包含入口说明、独立登录项、API及operationId目录、权限树和角色的本应用权限子集。手工编辑和应用OpenAPI预览项只改当前草稿，导入接口只读解析内联规范。已登记API以方法和路径标识并保存ID。更换时新增替代API，按需显式调整映射和操作元数据，再停用旧API；旧记录、仍指向它的引用和历史日志可追溯。导入时若要保留同一个operationId并改指替代API，须显式勾选覆盖同名操作，核对条件门禁并保存。权限编码及ID也须保留。每次保存检查同应用父级和映射、无环、启用API型权限映射启用的同应用API及操作元数据引用。独立LOGIN是无业务API映射的启用菜单或按钮。只有本应用角色子集实际变化时才额外校验角色选权API，其他应用权限和人员角色关联保持原值。
+配置快照包含入口地址、独立登录资格、API、权限树和角色在本应用的授权。导入预览返回 `apis`，每项包括 `method`、`path` 和 `enabled`。只解析内联路径，忽略规范里的 operationId，不写库。保存时已有 API 的方法与路径、权限编码和 ID 保持稳定。替换接口须新增路由、修改映射再停用旧路由。角色授权只修改明确提交的本应用子集。独立登录资格必须是启用且未关联业务接口的菜单或按钮。启用的 API 类型权限必须有完整有效的同应用映射。实际变更角色授权另需选权权限。
 
 写入在共同根锁后重验资格、实际API、最新指纹与配置关系，原子保存差量并执行维护者保护。指纹覆盖配置以及应用身份、名称、启停、接入状态和角色定义摘要。
 
 | 提交方式 | 条件和效果 |
 | --- | --- |
 | `activate=false` | 保存有效配置并保持应用当前状态。可在停用期间先保存目录，再完成角色选权和受控API映射。 |
-| `PATCH enabled=true` | 核对当前已保存配置。独立登录项有效，每个启用的受控操作都有有效权限映射，且映射均指向启用的同应用接口。通过后原子启用应用，可随后授予角色。实际登录逐请求检查个人的有效登录资格。 |
+| `PATCH enabled=true` | 核对当前已保存配置。独立登录项有效，每个启用的 API 都有有效权限映射，且映射均指向启用的同应用接口。通过后原子启用应用，可随后授予角色。实际登录逐请求检查个人的有效登录资格。 |
 | `activate=true` | 兼容一次请求保存并启用，按保存后的配置执行相同启用检查，全部通过才写入。 |
 | 旧请求 | `activate`缺省或为null时，`businessConfirmed`与`revocationConfirmed`均为true时保存并校验启用。提供布尔型`activate`时以它为准。 |
 | 停用 | PATCH enabled=false、旧字段PENDING或DELETE统一停用，目录及角色授权保留。已发令牌的下一次受控访问按应用当前状态判定。 |
