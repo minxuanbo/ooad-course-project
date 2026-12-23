@@ -45,8 +45,8 @@ test('TC-R19 手工新增替代路由，停用旧接口并保存', async ({ page
   expect(state.plan.permissions.find((item) => item.code === 'DOC_MENU').apiKeys).toEqual(['GET /documents'])
 })
 
-/** 预览及加入部分选中操作不产生服务器权限和资源变更。 */
-test('TC-R19 OpenAPI 预览可选部分操作，保存后才写入', async ({ page }) => {
+/** 预览及加入部分选中接口不产生服务器权限和资源变更。 */
+test('TC-R19 OpenAPI 预览可选部分接口，保存后才写入', async ({ page }) => {
   const state = await openConfiguration(page)
   const baselineRoles = structuredClone(state.plan.roleGrants)
   await page.getByText('从 OpenAPI 导入', { exact: true }).click()
@@ -68,5 +68,34 @@ test('TC-R19 OpenAPI 预览可选部分操作，保存后才写入', async ({ pa
   expect(state.plan.apis.map(({ path }) => path)).toEqual(['/documents', '/documents/{id}'])
   expect(state.plan.roleGrants).toEqual(baselineRoles)
   expect(state.previews).toHaveLength(1)
+  expect(state.unexpected).toEqual([])
+})
+
+/** 导入与旧记录相同的路由时保留原状态，只有新增接口进入草稿。 */
+test('TC-R19 空选不可导入，全选不会重复添加或启用已停用的接口', async ({ page }) => {
+  const state = await openConfiguration(page)
+  const existing = page.getByRole('checkbox', { name: '启用 GET /documents', exact: true })
+  await existing.uncheck()
+  await page.getByText('从 OpenAPI 导入', { exact: true }).click()
+  await page.getByLabel('OpenAPI内容', { exact: true }).fill(JSON.stringify({
+    openapi: '3.0.3',
+    paths: { '/documents': { get: {} }, '/documents/{id}': { get: {} } },
+  }))
+  await page.getByRole('button', { name: '预览导入', exact: true }).click()
+  const apply = page.getByRole('button', { name: '应用到草稿', exact: true })
+  const routes = ['GET /documents', 'GET /documents/{id}'].map(name =>
+    page.getByRole('checkbox', { name, exact: true }))
+  for (const route of routes) await route.uncheck()
+  await expect(apply).toBeDisabled()
+  for (const route of routes) await route.check()
+  await apply.click()
+  await expect(existing).not.toBeChecked()
+  expect(state.writes).toEqual([])
+  await page.getByRole('button', { name: '保存配置', exact: true }).click()
+  await expect(page.getByText('应用配置已保存。', { exact: true })).toBeVisible()
+  expect(state.plan.apis).toEqual([
+    { method: 'GET', path: '/documents', enabled: false },
+    { method: 'GET', path: '/documents/{id}', enabled: true },
+  ])
   expect(state.unexpected).toEqual([])
 })

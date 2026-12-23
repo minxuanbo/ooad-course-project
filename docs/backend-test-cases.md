@@ -495,9 +495,9 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 <details>
 <summary>TC-R19 对应源码与断言</summary>
 
-- **TC-R19 正常。** `GET /api/systems/{id}/onboarding` 读目录和指纹，`POST .../import` 的合法 JSON 预览返回 `listDocuments` 且库中 API 数不变。`POST .../complete` 保存手工 API，停止旧路由后保留其 ID，权限关联明确转向不同 ID 的新路由。 [R19OnboardingContractTest 的 SnapshotAndReadOnlyImport、SaveManualRouteAndKeepPreviousIdentity、RevokeMappingAndRetainApi](../backend/src/test/java/com/municipal/rbaccore/r19/R19OnboardingContractTest.java)
-- **TC-R19 异常与边界。** 删除已有路由返回 400 `ONBOARDING_INVALID` 并保留原 API。白盒解析接受有效 YAML 及 1、1000 项，拒绝 0、1001 项、重复键、重复标识、缺字段、外链、坏方法结构与非法路径，解析失败用 `OPENAPI_INVALID` 表示。 [R19OnboardingContractTest](../backend/src/test/java/com/municipal/rbaccore/r19/R19OnboardingContractTest.java) · [R19OpenApiImportBoundaryTest.R19_OpenApiGrammar](../backend/src/test/java/com/municipal/rbaccore/r19/R19OpenApiImportBoundaryTest.java)
-- **TC-R19 浏览器边界。** 预览后选部分操作、手工登记和停止旧路由通过构建渲染检查，真实浏览器登记后验证草稿保存才获取持久 ID。仍有部分坏规范只在白盒直接解析覆盖，预览空选、全选和同名操作覆盖没有同等的真实浏览器证据。 [R19 配置页渲染](../frontend/render-tests/r19-onboarding.spec.mjs) · [R19 登记至保存浏览器](../frontend/e2e/r19-structured.spec.mjs)
+- **TC-R19 正常。** `GET /api/systems/{id}/onboarding` 读目录和指纹，`POST .../import` 的合法 JSON 预览返回 `GET /documents` 且库中 API 数不变。`POST .../complete` 保存手工 API，停止旧路由后保留其 ID，权限关联明确转向不同 ID 的新路由。 [R19OnboardingContractTest 的 SnapshotAndReadOnlyImport、SaveManualRouteAndKeepPreviousIdentity、RevokeMappingAndRetainApi](../backend/src/test/java/com/municipal/rbaccore/r19/R19OnboardingContractTest.java)
+- **TC-R19 异常与边界。** 删除已有路由返回 400 `ONBOARDING_INVALID` 并保留原 API。白盒解析接受有效 YAML 及 1、1000 项，拒绝 0、1001 项、重复键、重复的方法与路径组合、缺字段、外链、坏方法结构与非法路径，解析失败用 `OPENAPI_INVALID` 表示。 [R19OnboardingContractTest](../backend/src/test/java/com/municipal/rbaccore/r19/R19OnboardingContractTest.java) · [R19OpenApiImportBoundaryTest.R19_OpenApiGrammar](../backend/src/test/java/com/municipal/rbaccore/r19/R19OpenApiImportBoundaryTest.java)
+- **TC-R19 浏览器边界。** 浏览器渲染测试核对空选、部分勾选、全选和重复导入，已有停用路由不重复添加或自动启用。连接真实后端的浏览器用例核对手工登记、导入、保存及回读。畸形规范由解析器白盒测试覆盖。 [R19 配置页渲染](../frontend/render-tests/r19-onboarding.spec.mjs) · [R19 登记至保存浏览器](../frontend/e2e/r19-structured.spec.mjs)
 
 **函数式工程**
 
@@ -858,7 +858,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 <details>
 <summary>TC-R32 对应源码与断言</summary>
 
-- **Task 4 补项。** 真实 HTTP 核对当前节点显式允许的共享角色进入外部本人角色编码。据此触发的操作在实际路由权限缺失时拒绝，补授路由后用同一令牌可访问。 [部门角色与实际操作门禁](../backend/src/test/java/com/municipal/rbaccore/r32/R32ExternalIdentityContractTest.java)
+- **Task 4 补项。** 真实 HTTP 核对当前节点显式允许的共享角色进入外部本人角色编码。角色尚未获得相应 API 权限时请求返回拒绝，补授后用同一令牌查询得到允许。 [部门角色与权限短码](../backend/src/test/java/com/municipal/rbaccore/r32/R32ExternalIdentityContractTest.java)
 
 - **TC-R32-A、B 正常。** `GET /auth/me` 返回当前应用、主体与所授有效短码；同码跨应用仅输出本应用路由，重复角色来源只导出一次。改名不改编码，撤一个来源仍为 `allowed=true`，停用最后来源后立即从本人及短码查询中消失。 [R32ExternalIdentityContractTest.R32_ProjectsCurrentApplicationAndDeduplicatesRoleSources](../backend/src/test/java/com/municipal/rbaccore/r32/R32ExternalIdentityContractTest.java)
 - **TC-R32-C、D 异常与边界。** 任意已登记应用按实际数据发令牌及导出角色，撤去其唯一资格后原令牌读本人返回 403。不存在短码和管理端令牌访问外部本人已有 HTTP 检查。权限所属应用停用/待接入有白盒用例。真实 HTTP 另核对历史映射同时关联本应用和跨应用 API 时拒绝短码、管理端回读完整映射、修改启停字段保留原关联，显式修复后同一令牌重新取得资格。人员移出部门角色适用子树的持久关系和管理授权由 TC-R17 核对，当前缺同一场景的外部 `/auth/me` 角色和短码组合断言。 [R32ExternalIdentityContractTest.R32_RegisteredApplicationIsGeneric](../backend/src/test/java/com/municipal/rbaccore/r32/R32ExternalIdentityContractTest.java) · [R32IdentityBoundaryTest](../backend/src/test/java/com/municipal/rbaccore/r32/R32IdentityBoundaryTest.java) · [身份受众和未知短码 HTTP](../backend/src/test/java/com/municipal/rbaccore/r03/R03ExternalIdentityContractTest.java) · [R17RoleTransferCleanupHttpTest](../backend/src/test/java/com/municipal/rbaccore/r17/R17RoleTransferCleanupHttpTest.java)

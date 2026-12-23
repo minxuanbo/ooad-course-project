@@ -111,19 +111,19 @@ public abstract class IdentityReadFixture {
       OrganizationRepository organizations = mock(OrganizationRepository.class);
       ApplicationSystemRepository systems = mock(ApplicationSystemRepository.class);
       when(systems.catalog()).thenReturn(List.of(system));
-      ApplicationPermissionCatalog dddOperations = mock(ApplicationPermissionCatalog.class);
+      ApplicationPermissionCatalog dddCatalog = mock(ApplicationPermissionCatalog.class);
       ddd =
           new DddApplicationIdentityService(
               auth,
               tokens,
               () -> null,
-              new DddApplicationViewReader(authorization, dddOperations),
+              new DddApplicationViewReader(authorization, dddCatalog),
               mock(UserRepository.class),
               systems,
               requests,
               organizations,
               directory,
-              dddOperations);
+              dddCatalog);
     }
   }
 }

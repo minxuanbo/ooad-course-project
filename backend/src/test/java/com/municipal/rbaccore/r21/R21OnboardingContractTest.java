@@ -32,6 +32,8 @@ import org.springframework.web.servlet.HandlerMapping;
     })
 @ActiveProfiles("core-user-test")
 class R21OnboardingContractTest extends OnboardingContractFixture {
+  private static final String DOCUMENT_READ = "/auth/permissions/DOC_READ";
+  private static final String DOCUMENT_API = "/auth/api-permissions/DOC_READ";
   private static final String MISSING_SYSTEM_SETUP = "/api/systems/999999/onboarding";
   private static final String RBAC_SETUP = "/api/systems/1/onboarding";
   private static final String INVALID_SYSTEM_SETUP = "/api/systems/bad/onboarding";
@@ -137,10 +139,10 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
             .path("accessToken")
             .asText();
     assertTrue(
-        call(HttpMethod.GET, "/auth/permissions/DOC_READ", access, null, 200)
+        call(HttpMethod.GET, DOCUMENT_READ, access, null, 200)
             .path("allowed")
             .asBoolean());
-    call(HttpMethod.GET, "/auth/api-permissions/DOC_READ", access, null, 404);
+    call(HttpMethod.GET, DOCUMENT_API, access, null, 404);
   }
 
   /** 停用即时影响已有令牌，重新启用前仍须检查原有配置与授权。 */
@@ -283,7 +285,7 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
             .path("accessToken")
             .asText();
     assertTrue(
-        call(HttpMethod.GET, "/auth/api-permissions/DOC_READ", application, null, 200)
+        call(HttpMethod.GET, DOCUMENT_API, application, null, 200)
             .path("allowed")
             .asBoolean());
     long api =
@@ -292,12 +294,12 @@ class R21OnboardingContractTest extends OnboardingContractFixture {
             Long.class);
     call(HttpMethod.PATCH, API_BY_ID.formatted(api), admin, Map.of("enabled", false), 200);
     assertFalse(
-        call(HttpMethod.GET, "/auth/api-permissions/DOC_READ", application, null, 200)
+        call(HttpMethod.GET, DOCUMENT_API, application, null, 200)
             .path("allowed")
             .asBoolean());
     call(HttpMethod.PATCH, API_BY_ID.formatted(api), admin, Map.of("enabled", true), 200);
     assertTrue(
-        call(HttpMethod.GET, "/auth/api-permissions/DOC_READ", application, null, 200)
+        call(HttpMethod.GET, DOCUMENT_API, application, null, 200)
             .path("allowed")
             .asBoolean());
     call(

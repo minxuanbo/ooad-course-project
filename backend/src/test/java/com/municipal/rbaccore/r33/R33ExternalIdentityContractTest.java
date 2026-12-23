@@ -31,6 +31,9 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-resource-test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R33ExternalIdentityContractTest extends ExternalIdentityContractFixture {
+  private static final String LEGACY_METHOD = "/auth/api-permissions/objectOperation";
+  private static final String UNREGISTERED_CODE = "/auth/api-permissions/missingOperation";
+  private static final String OTHER_APPLICATION_CODE = "/auth/api-permissions/otherApplicationOnly";
   private static final String INVALID_OPERATION_AUTHORITY = "/auth/api-permissions/invalid operation";
 
   @Autowired
@@ -144,7 +147,7 @@ class R33ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   void R33_rejectLegacyOperation() {
     assertEquals(
         "API_OPERATION_NOT_FOUND",
-        request("/auth/api-permissions/objectOperation", HttpMethod.GET, courseLogin(), null, 404)
+        request(LEGACY_METHOD, HttpMethod.GET, courseLogin(), null, 404)
             .path("code")
             .asText());
   }
@@ -167,7 +170,7 @@ class R33ExternalIdentityContractTest extends ExternalIdentityContractFixture {
         request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
     assertEquals(
         "API_OPERATION_NOT_FOUND",
-        request("/auth/api-permissions/missingOperation", HttpMethod.GET, token, null, 404)
+        request(UNREGISTERED_CODE, HttpMethod.GET, token, null, 404)
             .path("code")
             .asText());
     assertEquals(
@@ -187,12 +190,13 @@ class R33ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     jdbc.update("INSERT INTO api_resources(id,system_id,http_method,path_template,enabled)"
         + " VALUES(109,3,'POST','/terms',1)");
     jdbc.update("INSERT INTO permissions(id,system_id,code,name,type,enabled)"
-        + " VALUES(109,3,'TC','另一应用的新增学期', 'API',1)");
-    jdbc.update("INSERT INTO permission_apis(permission_id,api_id) VALUES(109,109)");
-    jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES(2,109)");
+        + " VALUES(109,3,'TC','另一应用的新增学期','API',1),"
+        + "(110,3,'otherApplicationOnly','另一应用的独有权限','API',1)");
+    jdbc.update("INSERT INTO permission_apis(permission_id,api_id) VALUES(109,109),(110,109)");
+    jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES(2,109),(2,110)");
     fixtureData().rolePermissions(2);
     assertFalse(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
-    assertEquals("API_OPERATION_NOT_FOUND", request("/auth/api-permissions/otherApplicationOnly",
+    assertEquals("API_OPERATION_NOT_FOUND", request(OTHER_APPLICATION_CODE,
         HttpMethod.GET, token, null, 404).path("code").asText());
   }
 }

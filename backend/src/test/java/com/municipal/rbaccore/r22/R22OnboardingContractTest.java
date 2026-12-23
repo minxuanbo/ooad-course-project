@@ -28,6 +28,8 @@ import org.springframework.test.context.ActiveProfiles;
     })
 @ActiveProfiles("core-user-test")
 class R22OnboardingContractTest extends OnboardingContractFixture {
+  private static final String DOCUMENT_API = "/auth/api-permissions/DOC_READ";
+  private static final String DOCUMENT_METHOD = "/auth/api-permissions/listDocuments";
   private static final String ROLE_PERMISSIONS = "/api/roles/3/permissions";
 
   private static final String APPLICATION_ME = "/auth/me";
@@ -93,7 +95,7 @@ class R22OnboardingContractTest extends OnboardingContractFixture {
             .path("accessToken")
             .asText();
     assertTrue(
-        call(HttpMethod.GET, "/auth/api-permissions/DOC_READ", application, null, 200)
+        call(HttpMethod.GET, DOCUMENT_API, application, null, 200)
             .path("allowed")
             .asBoolean());
     List<Long> ids =
@@ -107,7 +109,7 @@ class R22OnboardingContractTest extends OnboardingContractFixture {
     call(HttpMethod.GET, APPLICATION_ME, application, null, 403);
     call(HttpMethod.PUT, ROLE_PERMISSIONS, admin, Map.of("ids", ids), 200);
     call(HttpMethod.GET, APPLICATION_ME, application, null, 200);
-    call(HttpMethod.GET, "/auth/api-permissions/listDocuments", application, null, 404);
+    call(HttpMethod.GET, DOCUMENT_METHOD, application, null, 404);
   }
 
   /** 新前端来源随显式接入启用，不要求改环境变量或重启。 */

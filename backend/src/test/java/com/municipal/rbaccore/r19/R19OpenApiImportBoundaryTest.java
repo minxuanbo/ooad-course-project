@@ -39,7 +39,7 @@ class R19OpenApiImportBoundaryTest {
             "{openapi: 3.0.0, paths: {/a: 1}}",
             "{openapi: 3.0.0, paths: {/a: {$ref: other.yaml}}}",
             "{openapi: 3.0.0, paths: {/a: {get: 1}}}",
-        "{openapi: 3.0.0, paths: {/a: {get: {}, GET: {}}}}",
+            "{openapi: 3.0.0, paths: {/a: {get: {}, GET: {}}}}",
             "{openapi: 3.0.0, paths: {}}",
             "{openapi: 3.0.0, paths: {'/a?b': {get: {operationId: read}}}}",
             "{openapi: 3.0.0, paths: {12: {get: {operationId: read}}}}",

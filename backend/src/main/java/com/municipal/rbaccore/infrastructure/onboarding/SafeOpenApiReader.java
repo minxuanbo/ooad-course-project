@@ -38,9 +38,10 @@ public class SafeOpenApiReader implements OpenApiReader {
           String method = String.valueOf(entry.getKey()).toUpperCase(Locale.ROOT);
           if (!Set.of("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS").contains(method))
             continue;
-          if (!(entry.getValue() instanceof Map<?, ?>) || !routes.add(method + " " + template))
+          OnboardingPlan.Api api = new OnboardingPlan.Api(method, template, true);
+          if (!(entry.getValue() instanceof Map<?, ?>) || !routes.add(api.key()))
             throw new IllegalArgumentException();
-          result.add(new OnboardingPlan.Api(method, template, true));
+          result.add(api);
         }
       }
       if (result.isEmpty() || result.size() > 1000) throw new IllegalArgumentException();
