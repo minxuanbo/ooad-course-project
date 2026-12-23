@@ -31,6 +31,7 @@ public final class OrganizationHierarchy {
   /** 同一次读取中的任职范围、路由授权和角色归属。 */
   public record Access(int level, boolean global, Long own, boolean create, boolean edit,
                        boolean delete, Long root, Set<Long> owners, Set<Long> writable) {
+    /** 复制角色所属部门和可写部门集合，防止外部修改影响后续判断。 */
     public Access {
       owners = Set.copyOf(owners);
       writable = Set.copyOf(writable);

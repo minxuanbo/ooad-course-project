@@ -11,6 +11,15 @@ class R21RoleDeletionContractTest extends DeletionContractFixture {
   private static final String ROLES = "/api/roles/";
   private static final String CUSTOM = ROLES + "4";
 
+  /** 数据库拒绝删除时，调用方收到稳定冲突码，原角色可以继续使用。 */
+  @Test
+  @DisplayName("TC-R21 删除角色遇到数据库引用冲突时保留角色")
+  void R21_deleteConflictKeepsRole() {
+    String admin = token(1);
+    rejectDeleteConflict("roles", CUSTOM, admin);
+    assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM roles WHERE id=4", Integer.class));
+  }
+
   /** 启用状态无关，只有不承担任何职责的自定义角色允许删除。 */
   @Test
   @DisplayName("TC-R21 删除空角色后再次删除返回不存在，停用的空角色也可删除")

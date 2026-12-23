@@ -240,6 +240,7 @@ class R13PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
     assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class));
   }
 
+  /** 构造只含工号、姓名、任职部门和初始密码的新增请求。 */
   private Map<String, Object> createPayload(String username, long departmentId) {
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("username", username);

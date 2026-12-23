@@ -5,11 +5,11 @@ import java.util.Map;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 
-/** 产品HTTP入口，按配置互斥装配structured或DDD业务实现。 */
+/** 主工程 HTTP 入口，按配置装配 Structured、DDD 或 FullPower 中的一套业务实现。 */
 public final class RbacApplication {
   private RbacApplication() {}
 
-  /** 显式加载整改配置，不扫描旧Controller、JDBC初始化或数据库会话。 */
+  /** 加载 application-core-runtime 配置，以 Servlet 模式启动管理端和外部应用接口。 */
   public static void main(String[] args) {
     SpringApplication application = new SpringApplication(RuntimeConfiguration.class);
     application.setWebApplicationType(WebApplicationType.SERVLET);

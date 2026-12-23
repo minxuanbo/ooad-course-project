@@ -25,7 +25,6 @@ import org.springframework.test.context.ActiveProfiles;
     })
 @ActiveProfiles("core-user-test")
 class R18ApplicationConfigurationContractTest extends ApplicationConfigurationContractFixture {
-  private static final String CONFIGURATION = CONFIGURATION_ROOT + "/save";
   private static final String PERMISSION = "/api/permissions/";
 
   /** 固定的登录资格不能被资源维护入口停用或用作业务菜单的父节点。 */
@@ -53,7 +52,7 @@ class R18ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     String admin = token();
     Map<String, Object> valid = mutable(plan(admin));
     valid.put("roleGrants", List.of());
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", valid), 200);
+    call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", valid), 200);
     long permissionId = jdbc.queryForObject(
         "SELECT id FROM permissions WHERE system_id=2 AND code='DOC_READ'", Long.class);
 
@@ -66,18 +65,18 @@ class R18ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     permissions.put("name", "修改后文档读取");
     permissions.put("apiKeys", List.of("GET /api/users"));
     assertEquals("APPLICATION_CONFIGURATION_INVALID",
-        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired), 400)
+        call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", desired), 400)
             .path("code").asText());
     permissions.put("apiKeys", List.of("GET /documents"));
     permissions.put("parentCode", "LOGIN");
     assertEquals("APPLICATION_CONFIGURATION_INVALID",
-        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired), 400)
+        call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", desired), 400)
             .path("code").asText());
     assertEquals("读取文档",
         jdbc.queryForObject("SELECT name FROM permissions WHERE id=?", String.class, permissionId));
 
     permissions.put("parentCode", "DOC_MENU");
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired), 200);
+    call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", desired), 200);
     assertEquals("修改后文档读取",
         jdbc.queryForObject("SELECT name FROM permissions WHERE id=?", String.class, permissionId));
   }
@@ -127,7 +126,7 @@ class R18ApplicationConfigurationContractTest extends ApplicationConfigurationCo
       mutation.accept(desired);
       call(
           HttpMethod.POST,
-          CONFIGURATION_ROOT + "/save",
+          SAVE_CONFIGURATION,
           admin,
           Map.of("plan", desired),
           400);

@@ -28,11 +28,9 @@ async function classes(id, pkg, service, port, method, peers) {
     pkg + '/' + service + '.java', 'utf8')
   if (!src.includes(' ' + method.split('(')[0] + '(')) throw Error(method)
   const boxes = [node(service, 840, 530, '', '+ ' + method, '', 472)], edges = []
-  if (port) {
-    if (!src.includes('implements ' + port)) throw Error(port)
-    boxes.push(node(port, 840, 205, '', '+ ' + method, 'interface', 472))
-    edges.push([service, port, 'triangle'])
-  }
+  if (!src.includes('implements ' + port)) throw Error(port)
+  boxes.push(node(port, 840, 205, '', '+ ' + method, 'interface', 472))
+  edges.push([service, port, 'triangle'])
   for (const [x, y, name, ops, field, type = '', count] of peers) {
     if (!src.includes(name) || (field && !src.includes(' ' + field + ';'))) throw Error(service + ' → ' + name)
     boxes.push(node(name, 840 + 570 * x, 530 + 325 * y, '', ops, type, 424))
@@ -67,22 +65,6 @@ await classes('permissions', 'role', 'FunctionalRoleService', 'RoleUseCase',
     [0, 1, 'PermissionAssignments', '*+ registered(existing, apps) : boolean|*+ replacement(...) : Optional<Set<Long>>'],
     [1, 1, 'RoleEntity', '+ replacePermissions(selected)'],
   ])
-await classes('configuration', 'configuration', 'FunctionalApplicationConfigurationService', 'ApplicationConfigurationUseCase',
-  'save() : ApplicationConfigurationSnapshot', [
-    access, [1, 0, 'RoleJpaRepository', '+ findAll(sort)|+ save(role)', 'roles', 'interface'],
-    [1, -1, 'ApplicationSystemJpaRepository', '+ findById(id)', 'systems', 'interface'],
-    [-1, 1, 'ManagementAuthorization', '+ allows(userId, method, path)', 'authorization', 'interface'],
-    [0, 1, 'ApplicationConfigurationDecision', '*+ decide(current, desired, roles) : Decision|*+ problems(...) : List<String>'],
-    [1, 1, 'PermissionJpaRepository', '+ save(permission)|+ flush()', 'permissions', 'interface'],
-    [-1, -1, 'ApiResourceJpaRepository', '+ save(api)', 'apis', 'interface'],
-  ])
-await classes('constraints', 'constraint', 'FunctionalConstraintValidator', null, 'validateCurrent() : void', [
-  [0, -1, 'RoleConstraintJpaRepository', '+ findAllByOrderByIdAsc()', 'rules', 'interface'],
-  [-1, 0, 'FunctionalConstraintType', '+ decision() : BiPredicate', 'types', '', '0..*'],
-  [1, 0, 'ConstraintRelationQueries', '+ roleParents()|+ userRoles()|+ rolePermissions()|+ conflictNames()', 'queries'],
-  [0, 1, 'ConstraintRules', '*+ firstViolation(...) : Optional<Violation>|*+ permitsCorequisite(rule, members) : boolean|*- violation(...) : Violation'],
-  [1, 1, 'RoleInheritance', '+ RoleInheritance(edges)|+ configured(roots) : Set<Long>'],
-])
 
 // 共同的根锁、鉴权与提交步骤见设计文档第 7 节。异常从实际抛出点直接返回调用者。
 {
@@ -148,53 +130,5 @@ await classes('constraints', 'constraint', 'FunctionalConstraintValidator', null
       fragment('opt', '新集合不合法', 0, 1, () => exception(1, 0, 'BusinessException (400)'))
       call(1, 6, 'replacePermissions(selected)')
       call(1, 7, 'saveAndFlush(role)')
-    })
-}
-{
-  const { draw, call, fragment, exception } = sequence('FunctionalApplicationConfigurationService',
-    'save(header, id, desired)', [': ApplicationConfigurationDecision', 'authorization: ManagementAuthorization',
-      'apis: ApiResourceJpaRepository', 'permissions: PermissionJpaRepository', 'roles: RoleJpaRepository'])
-  await draw('sequence-configuration', '保存配置节选 · 用锁内快照比对指纹，按草稿差异决定是否追加授权检查。',
-    '同一组输入产生相同的问题列表。资源配置与角色授权分开判定，成功后在同一事务保存。', () => {
-      call(1, 1, 'system = select(id)')
-      call(1, 1, 'catalog = load(system)')
-      call(1, 1, 'before = project(system, catalog)')
-      call(1, 2, 'decision = decide(old, desired, roles)')
-      fragment('opt', 'Stale · 指纹过期', 0, 1, () => exception(1, 0, 'BusinessException (409)'))
-      fragment('opt', 'Invalid · 草稿无效', 0, 1, () => exception(1, 0, 'BusinessException (400)'))
-      fragment('opt', 'Changes 中角色授权有变化', 0, 3, () => {
-        call(1, 3, 'ok = allows(actorId, method, path)')
-        fragment('opt', '无选权写权限', 0, 1, () => exception(1, 0, 'BusinessException (403)'))
-      })
-      call(1, 1, 'persist(system, changes, catalog)', () => {
-        fragment('loop', '本应用 API', 1, 4, () => call(1, 4, 'save(api)'))
-        fragment('loop', '先保存权限定义，再保存父边和映射', 1, 5, () => call(1, 5, 'save(permission)'))
-        fragment('loop', '本应用授权确有变化的角色', 1, 6, () => call(1, 6, 'save(role)'))
-        call(1, 5, 'flush()')
-      })
-      call(1, 1, 'result = current(system)')
-    })
-}
-{
-  const { draw, call, fragment, exception } = sequence('FunctionalConstraintValidator',
-    'validateCurrent()', ['rules: RoleConstraintJpaRepository', 'type: FunctionalConstraintType',
-      'queries: ConstraintRelationQueries', ': ConstraintRules', 'graph: RoleInheritance'])
-  await draw('sequence-constraints', '写后复核 · 只展开规则非空的分支。每条规则先绑定对应的判定函数。',
-    '核心按规则顺序和主体编号查找首个冲突，冻结直接来源和继承来源。校验器仅在冲突时查名称，再抛出业务异常。', () => {
-      call(1, 2, 'rows = findAllByOrderByIdAsc()')
-      fragment('loop', '每条规则', 1, 3, () =>
-        call(1, 1, 'bound = check(row)', () => call(1, 3, 'permits = decision()')))
-      call(1, 4, 'edges = roleParents()')
-      fragment('opt', '有用户角色规则', 1, 4, () => call(1, 4, 'users = userRoles()'))
-      fragment('opt', '有角色权限规则', 1, 4, () => call(1, 4, 'grants = rolePermissions()'))
-      call(1, 5, 'hit = firstViolation(rules, g, u, p)', () => {
-        fragment('loop', '每个不同的角色编号', 5, 6, () => call(5, 6, 'closure = configured(roots)'))
-        fragment('opt', '首个违规主体', 5, 6, () => call(5, 5, 'hit = violation(rule, id, closure, u, p)'))
-      })
-      fragment('opt', '存在冲突', 0, 4, () =>
-        call(1, 1, 'reject(hit)', () => {
-          call(1, 4, 'names = conflictNames(rule, id, roles)')
-          exception(1, 0, 'ConstraintConflict (409)')
-        }))
     })
 }

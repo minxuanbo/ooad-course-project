@@ -24,6 +24,20 @@ public abstract class DeletionContractFixture extends ApplicationManagementContr
     assertNull(response.getBody());
   }
 
+  /** 让最终删除触发外键冲突，异常时也清理本次隔离库的触发器。 */
+  protected void rejectDeleteConflict(String table, String path, String admin) {
+    jdbc.execute(
+        "CREATE TRIGGER reject_delete BEFORE DELETE ON " + table + " FOR EACH ROW"
+            + " SIGNAL SQLSTATE '23000' SET MYSQL_ERRNO=1451, MESSAGE_TEXT='isolated delete conflict'");
+    try {
+      String message = rejected(path, admin, 409, "DATA_CONFLICT");
+      assertFalse(message.isBlank());
+      assertFalse(message.contains("isolated delete conflict"));
+    } finally {
+      jdbc.execute("DROP TRIGGER reject_delete");
+    }
+  }
+
   /** 同时核对拒绝的 HTTP 状态与业务原因，返回可供管理员阅读的错误说明。 */
   protected String rejected(String path, String bearer, int status, String code) {
     ResponseEntity<JsonNode> response = call(HttpMethod.DELETE, path, bearer, null);

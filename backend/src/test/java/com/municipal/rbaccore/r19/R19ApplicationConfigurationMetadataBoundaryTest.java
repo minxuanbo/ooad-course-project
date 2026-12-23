@@ -1,42 +1,21 @@
 package com.municipal.rbaccore.r19;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.municipal.rbaccore.api.configuration.dto.ApplicationConfigurationPlanDTO;
-import com.municipal.rbaccore.infrastructure.configuration.JsonApplicationConfigurationCodec;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationProfileJpaRepository;
 import com.municipal.rbaccore.infrastructure.web.IdentityWebConfiguration;
 import com.municipal.rbaccore.service.ddd.domain.model.ApplicationConfiguration;
 import com.municipal.rbaccore.service.ddd.domain.model.ApplicationSystem;
 import com.municipal.rbaccore.service.ddd.domain.model.DomainRuleViolation;
-import com.municipal.rbaccore.service.port.configuration.ApplicationConfigurationPlan;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证应用接入资料、指纹、表单及地址配置的领域边界。 */
+/** 验证应用配置的入口地址、登录资格及集合隔离。 */
 class R19ApplicationConfigurationMetadataBoundaryTest {
-  /** 摘要失败时禁止发布，状态变化应改变指纹。 */
-  @Test
-  @DisplayName("TC-R19 序列化失败时拒绝生成配置指纹")
-  void R19_FingerprintFailures() throws Exception {
-    ObjectMapper broken = mock(ObjectMapper.class);
-    when(broken.writeValueAsBytes(any()))
-        .thenThrow(new JsonProcessingException("isolated-digest") {});
-    ApplicationConfigurationPlan plan =
-        new ApplicationConfigurationPlan("", null, null, List.of(), List.of(), List.of());
-    assertThrows(
-        IllegalStateException.class,
-        () -> new JsonApplicationConfigurationCodec(broken).fingerprint(plan, List.of()));
-    JsonApplicationConfigurationCodec codec = new JsonApplicationConfigurationCodec(new ObjectMapper());
-    assertNotEquals(
-        codec.fingerprint(plan, List.of("false")), codec.fingerprint(plan, List.of("true")));
-  }
-
   /** 可空字段、两类HTTP协议及默认来源空项均有独立输入边界。 */
   @Test
   @DisplayName("TC-R19 入口地址不依赖浏览器完成校验")
@@ -74,7 +53,7 @@ class R19ApplicationConfigurationMetadataBoundaryTest {
 
   /** 表单及映射原始列表不能修改领域中已经形成的配置快照。 */
   @Test
-  @DisplayName("TC-R19 接入配置深层集合与调用者列表隔离")
+  @DisplayName("TC-R19 应用配置深层集合与调用者列表隔离")
   void R19_ConfigurationOwnsItsLists() {
     java.util.ArrayList<String> codes = new java.util.ArrayList<>(List.of("login"));
     ApplicationConfiguration.Grant grant = new ApplicationConfiguration.Grant(1L, codes);

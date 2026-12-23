@@ -24,7 +24,8 @@ import org.springframework.util.Assert;
 @Table(
     name = "roles",
     uniqueConstraints =
-        @UniqueConstraint(name = "uk_role_code", columnNames = "code"))
+        @UniqueConstraint(name = "uk_role_code", columnNames = "code")
+)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @cn.edu.xmu.clonefactory.CopyTo({RoleResult.class})
@@ -56,7 +57,8 @@ public class RoleEntity {
   @JoinColumn(
       name = "owner_department_id",
       foreignKey =
-          @ForeignKey(name = "fk_role_owner_department"))
+          @ForeignKey(name = "fk_role_owner_department")
+  )
   private DepartmentEntity ownerDepartment;
 
   /** 节点当前配置的角色资格，历史子树例外用显式拒绝表示。 */
@@ -64,7 +66,9 @@ public class RoleEntity {
   @org.hibernate.annotations.BatchSize(size = 32)
   @CollectionTable(
       name = "role_department_rules",
-      joinColumns = @JoinColumn(name = "role_id"))
+      joinColumns =
+          @JoinColumn(name = "role_id")
+  )
   @MapKeyColumn(name = "department_id")
   @Column(name = "allowed", nullable = false)
   @Getter(AccessLevel.NONE)
@@ -82,8 +86,11 @@ public class RoleEntity {
   }
 
   @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "application_id", foreignKey =
-      @ForeignKey(name = "fk_role_application"))
+  @JoinColumn(
+      name = "application_id",
+      foreignKey =
+          @ForeignKey(name = "fk_role_application")
+  )
   private ApplicationSystemEntity application;
 
   @Column(nullable = false)
@@ -97,13 +104,18 @@ public class RoleEntity {
   @JoinTable(
       name = "role_permissions",
       joinColumns =
-          @JoinColumn(name = "role_id", foreignKey =
-                  @ForeignKey(name = "fk_role_permission_role")),
+          @JoinColumn(
+              name = "role_id",
+              foreignKey =
+                  @ForeignKey(name = "fk_role_permission_role")
+          ),
       inverseJoinColumns =
           @JoinColumn(
               name = "permission_id",
               foreignKey =
-                      @ForeignKey(name = "fk_role_permission_permission")))
+                  @ForeignKey(name = "fk_role_permission_permission")
+          )
+  )
   @Getter(AccessLevel.NONE)
   private Set<PermissionEntity> permissions = new LinkedHashSet<>();
 
@@ -156,7 +168,8 @@ public class RoleEntity {
       joinColumns =
           @JoinColumn(name = "role_id"),
       inverseJoinColumns =
-          @JoinColumn(name = "parent_role_id"))
+          @JoinColumn(name = "parent_role_id")
+  )
   @Getter(AccessLevel.NONE)
   private Set<RoleEntity> parents = new LinkedHashSet<>();
 

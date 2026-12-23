@@ -51,7 +51,7 @@ public class FullPowerJpaApiResourceRepositoryAdapter implements ApiResourceRepo
         page -> page.stream().map(FullPowerJpaDomainMapper::api).toList());
   }
 
-  /** API 启停保留权限关联，事务刷新在原有冲突转译边界内执行。 */
+  /** 仅保存接口启停状态，保留路径、请求方法和权限关联。 */
   @Override
   public ApiResource save(ApiResource api) {
     return JpaWriteErrors.persist(
@@ -60,8 +60,7 @@ public class FullPowerJpaApiResourceRepositoryAdapter implements ApiResourceRepo
         () -> {
           ApiResourceEntity row = rows.findById(api.id()).orElseThrow();
           row.setEnabled(api.enabled());
-          rows.flush();
-          return FullPowerJpaDomainMapper.api(row);
+          return FullPowerJpaDomainMapper.api(rows.save(row));
         });
   }
 }

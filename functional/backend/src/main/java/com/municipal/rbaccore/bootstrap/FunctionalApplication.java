@@ -9,7 +9,7 @@ import org.springframework.boot.WebApplicationType;
 public final class FunctionalApplication {
   private FunctionalApplication() {}
 
-  /** 显式加载整改配置，不扫描旧Controller、JDBC初始化或数据库会话。 */
+  /** 加载 application-core-runtime 配置，以 Servlet 模式启动管理端和外部应用接口。 */
   public static void main(String[] args) {
     SpringApplication application = new SpringApplication(RuntimeConfiguration.class);
     application.setWebApplicationType(WebApplicationType.SERVLET);

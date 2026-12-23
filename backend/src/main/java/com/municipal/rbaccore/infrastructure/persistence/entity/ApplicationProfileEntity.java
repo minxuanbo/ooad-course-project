@@ -14,8 +14,11 @@ public class ApplicationProfileEntity {
 
   @MapsId
   @OneToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "system_id", foreignKey =
-      @ForeignKey(name = "fk_profile_system"))
+  @JoinColumn(
+      name = "system_id",
+      foreignKey =
+          @ForeignKey(name = "fk_profile_system")
+  )
   private ApplicationSystemEntity system;
 
   @Column(name = "entry_url", length = 512)

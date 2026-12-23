@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.*;
 
-/** 接入外壳读取草稿与实际配置，执行校验、根锁、持久化及地址更新。 */
+/** 在根锁内读取最新应用配置，调用纯函数校验草稿并保存目录和角色授权变更。 */
 @Service
 @RequiredArgsConstructor
 @Transactional(isolation = Isolation.REPEATABLE_READ)
@@ -92,7 +92,7 @@ public class FunctionalApplicationConfigurationService implements ApplicationCon
     }
   }
 
-  /** 接入维护要求当前有效五级，使用最近一次门禁校验得到的账号。 */
+  /** 使用本次鉴权得到的账号，确认其有效管理级别为五级。 */
   private void requireAdministrator(CurrentIdentity actor) {
     if (authority.level(actor) != 5) throw BusinessException.scopeDenied();
   }
@@ -106,7 +106,7 @@ public class FunctionalApplicationConfigurationService implements ApplicationCon
     return system;
   }
 
-  /** 支持目录启用在根锁内复用已有检查，检查对象以已保存配置为准。 */
+  /** 启用应用前在根锁内复核已保存的配置。 */
   @Transactional(propagation = Propagation.MANDATORY)
   public void requireReady(ApplicationSystemEntity system) {
     ApplicationConfigurationSnapshot saved = current(system);
@@ -243,12 +243,12 @@ public class FunctionalApplicationConfigurationService implements ApplicationCon
         row =
             new PermissionEntity(
                 system, value.code(), value.name(), PermissionType.valueOf(value.type()));
-        permissionRows.put(value.code(), row);
       }
       row.rename(value.name());
       row.changeType(PermissionType.valueOf(value.type()));
       row.setEnabled(value.enabled());
-      permissions.save(row);
+      // 新权限先取得主键，后续角色授权签名依赖持久化编号。
+      if (row.getId() == null) permissionRows.put(value.code(), permissions.save(row));
     }
     for (ApplicationConfigurationPlan.Permission value : desired.permissions()) {
       PermissionEntity row = permissionRows.get(value.code());
@@ -262,7 +262,6 @@ public class FunctionalApplicationConfigurationService implements ApplicationCon
         if (!desiredApis.contains(old)) row.unmapApi(old);
       for (ApiResourceEntity selected : desiredApis)
         if (!row.getApis().contains(selected)) row.mapApi(selected);
-      permissions.save(row);
     }
     Map<Long, RoleEntity> roleRows = new HashMap<>();
     catalog.roles().forEach(role -> roleRows.put(role.getId(), role));
@@ -279,6 +278,7 @@ public class FunctionalApplicationConfigurationService implements ApplicationCon
         if (!row.getPermissions().contains(permission)) row.grantPermission(permission);
       roles.save(row);
     }
-    permissions.flush();
+    // 在当前保存边界检查映射唯一约束，失败时目录和角色授权一起回滚。
+    permissions.saveAllAndFlush(permissionRows.values());
   }
 }

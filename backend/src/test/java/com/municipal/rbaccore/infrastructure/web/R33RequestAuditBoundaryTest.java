@@ -9,12 +9,14 @@ import org.springframework.mock.web.*;
 
 /** 核对审计过滤器对非 API 请求的处理。 */
 class R33RequestAuditBoundaryTest {
+  private static final String VIEW_PERMISSION = "/auth/api-permissions/CV";
+
   /** 最终拒绝优先于先前的权限判定，不得把拒绝记录成 OK。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R33 权限校验通过后请求被拒绝仍应记为失败")
   void R33_finalRejectionOverridesCheck() throws Exception {
     AuditWriter writer = mock(AuditWriter.class);
-    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/auth/api-permissions/CV");
+    MockHttpServletRequest request = new MockHttpServletRequest("GET", VIEW_PERMISSION);
     MockHttpServletResponse response = new MockHttpServletResponse();
     new RequestAuditFilter(writer, new ClientIpResolver(""))
         .doFilterInternal(request, response, (req, res) -> {

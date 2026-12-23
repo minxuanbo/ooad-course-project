@@ -21,6 +21,8 @@ import org.junit.jupiter.api.Test;
 
 /** 核对可读范围与写权限的独立判断。 */
 class R11RoleOwnedDepartmentWriteFlagsTest extends RoleBoundaryFixture {
+  private static final String DEPARTMENT_TEMPLATE = "/api/departments/{id}";
+
   /** 没有人员和下级仍有角色所属时，删除能力必须明确关闭。 */
   @Test
   @DisplayName("TC-R11 DDD空部门存在所属角色时不显示删除能力")
@@ -28,7 +30,7 @@ class R11RoleOwnedDepartmentWriteFlagsTest extends RoleBoundaryFixture {
     UserRepository users = mock(UserRepository.class);
     ManagementAuthorization authorization = mock(ManagementAuthorization.class);
     when(authorization.routes(1L))
-        .thenReturn(Set.of(new RbacCatalog.Route("DELETE", "/api/departments/{id}")));
+        .thenReturn(Set.of(new RbacCatalog.Route("DELETE", DEPARTMENT_TEMPLATE)));
     User admin = user(root, Set.of(new Role(1L, "admin", "管理员", 5, true, Set.of())));
     when(users.statistics(any())).thenReturn(new OrganizationFacts.Statistics(0, 0, List.of()));
     DddDepartmentView view = new DddDepartmentView(users, authorization);

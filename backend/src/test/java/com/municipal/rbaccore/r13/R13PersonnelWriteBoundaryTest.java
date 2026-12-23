@@ -15,6 +15,8 @@ import org.mockito.ArgumentCaptor;
 
 /** 核对新增员工标识处理及人员写操作锁后遇到的目标变化。 */
 class R13PersonnelWriteBoundaryTest extends PersonnelWriteFixture {
+  private static final String USER_LIST = "/api/users";
+
   /** 空必填字段留给校验器处理，空白手机号视作未提供。 */
   @Test
   @DisplayName("TC-R13 新增员工的姓名、工号和手机号规范化")
@@ -77,7 +79,7 @@ class R13PersonnelWriteBoundaryTest extends PersonnelWriteFixture {
 
   /** 同一登录标识由服务统一查重，命令可直接携带空白手机号。 */
   private CreateUserCommand newEmployee(String phone) {
-    when(requests.operation()).thenReturn(new RequestContext.Operation("POST", "/api/users"));
+    when(requests.operation()).thenReturn(new RequestContext.Operation("POST", USER_LIST));
     CreateUserCommand command = new CreateUserCommand();
     command.setUsername("001");
     command.setName("员工");

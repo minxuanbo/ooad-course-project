@@ -116,8 +116,9 @@ class R05AuthorizationLoadingTest {
       assertTrue(statements <= 40, "授权装载SQL过多：" + statements);
       System.out.printf("R05_AUTHORIZATION_LOADING permissions=%d statements=%d%n", plannedPermissions, statements);
 
-      permissions.findById(permissionId).orElseThrow().setEnabled(false);
-      permissions.flush();
+      PermissionEntity revokedPermission = permissions.findById(permissionId).orElseThrow();
+      revokedPermission.setEnabled(false);
+      permissions.saveAndFlush(revokedPermission);
       entityManager.clear();
       AuthorizationFacts revoked = repository.facts(new User.Key(userId)).orElseThrow();
       assertTrue(AuthorizationPolicy.routes(revoked).isEmpty(), "新读取必须反映数据库撤权");

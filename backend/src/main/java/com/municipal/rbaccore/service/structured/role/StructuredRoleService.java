@@ -283,8 +283,7 @@ public class StructuredRoleService implements RoleUseCase {
         throw new BusinessException(409, "ROLE_IN_USE", "角色仍参与继承，请先解除与父角色和子角色的关系。");
       if (refs.getRuleCount() > 0)
         throw new BusinessException(409, "ROLE_IN_USE", "授权约束仍引用该角色，请先调整约束。");
-      roles.delete(target);
-      roles.flush();
+      roles.deleteUnreferenced(target.getId());
       return null;
     });
   }

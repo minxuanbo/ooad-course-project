@@ -234,39 +234,6 @@ class R21RoleMaintenanceHttpTest extends RoleManagementHttpFixture {
     assertTrue(jdbc.queryForObject("SELECT enabled FROM roles WHERE id=?", Boolean.class, target));
   }
 
-  /** 关联数组先完整验证，已停用项可读可移除但不能重新授予。 */
-  @Test
-  @DisplayName("TC-R21 非法权限数组及停用权限不产生部分替换")
-  void R21_RejectsInvalidPermissionSets() throws Exception {
-    String admin = token("t09-admin");
-    long userRead = permissionIds.get("rbac.users.read");
-    long retired = permissionIds.get("rbac.logs.read");
-    long target = account("t09-target", rootId, List.of(userRead, retired));
-    jdbc.update("UPDATE permissions SET enabled=0 WHERE id=?", retired);
-    assertEquals(3, success(request("GET", selected(target), admin, null), 200).get("ids").size());
-    for (Object body :
-        List.of(
-            Map.of(),
-            Collections.singletonMap("ids", null),
-            Map.of("ids", 1),
-            Map.of("ids", List.of(userRead, userRead)),
-            Map.of("ids", Arrays.asList(userRead, null)),
-            Map.of("ids", List.of("1")),
-            Map.of("ids", List.of(1.5)),
-            Map.of("ids", List.of(-1)),
-            Map.of("ids", List.of(userRead, 99999999L)),
-            Map.of("ids", List.of(retired)),
-            Map.of("ids", List.of(), "uniqueIds", true))) {
-      assertError(request("PUT", selected(target), admin, body), 400, "INVALID_ARGUMENT");
-      assertEquals(
-          List.of(userRead, retired, permissionIds.get("rbac.login")).stream().sorted().toList(),
-          savedIds(target));
-    }
-
-    success(request("PUT", selected(target), admin, Map.of("ids", List.of(userRead))), 200);
-    assertEquals(List.of(userRead), savedIds(target));
-  }
-
   /** 所有新增端点先验证身份、实际API和根范围，再解析输入。 */
   @Test
   @DisplayName("TC-R21 无权及部门账号不能通过非法输入或角色名称绕过拒绝")

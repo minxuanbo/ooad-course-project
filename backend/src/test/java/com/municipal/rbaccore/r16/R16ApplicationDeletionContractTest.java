@@ -41,6 +41,16 @@ class R16ApplicationDeletionContractTest extends DeletionContractFixture {
         "SELECT COUNT(*) FROM permissions WHERE system_id=? AND code='LOGIN'", Integer.class, id));
   }
 
+  /** 最后一条删除失败时，先前清除的入口资料和登录资格必须一并恢复。 */
+  @Test
+  @DisplayName("TC-R16 删除应用遇到数据库引用冲突时整组回滚")
+  void R16_deleteConflictRestoresRegistration() {
+    String admin = token(1);
+    long id = register(admin);
+    rejectDeleteConflict("systems", registration(id), admin);
+    checkRows(id, 1);
+  }
+
   /** 验证停用可恢复，删除后即使同编码重新登记也不能沿用旧会话。 */
   @Test
   @DisplayName("TC-R16 仅登录资格的启用或停用应用可删除，同码重建隔离新旧登录")

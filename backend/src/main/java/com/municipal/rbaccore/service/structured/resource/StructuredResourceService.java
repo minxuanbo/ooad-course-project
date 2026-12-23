@@ -336,7 +336,7 @@ public class StructuredResourceService implements ResourceUseCase {
         () -> {
           ApiResourceEntity api = api(id);
           CloneFactory.copyNotNull(api, command);
-          apis.saveAndFlush(api);
+          apis.save(api);
           return apiResult(api);
         });
   }

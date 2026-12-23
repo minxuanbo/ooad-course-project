@@ -32,13 +32,16 @@ class R38ArchitectureDependencyTest {
   private static final Path SOURCE =
       PROJECT.resolve("backend/src/main/java/com/municipal/rbaccore");
 
-  /** 同一后端中保留两套独立的业务实现。 */
+  /** 主工程包含三套业务实现，独立函数式实现不进入主工程源码目录。 */
   @Test
-  @DisplayName("TC-R38 两套业务实现位于同一个后端")
-  void R38_SingleBackendContainsBothStrategies() {
+  @DisplayName("TC-R38 主工程包含结构化、DDD 和满血模型，函数式实现独立")
+  void R38_MainBackendContainsThreeStrategies() {
     assertTrue(Files.isDirectory(SOURCE.resolve("service/structured")), "缺少独立backend及结构化业务层");
     assertTrue(Files.isDirectory(SOURCE.resolve("service/ddd/domain/repository")));
     assertTrue(Files.isDirectory(SOURCE.resolve("service/ddd/application")));
+    assertTrue(Files.isDirectory(SOURCE.resolve("service/fullpower/domain/repository")));
+    assertTrue(Files.isDirectory(SOURCE.resolve("service/fullpower/application")));
+    assertFalse(Files.exists(SOURCE.resolve("service/functional")));
     assertFalse(Files.exists(PROJECT.resolve("src/main/java")), "不得留下第二份后端源码");
   }
 

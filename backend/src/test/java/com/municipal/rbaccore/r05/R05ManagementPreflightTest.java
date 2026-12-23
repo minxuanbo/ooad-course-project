@@ -29,6 +29,9 @@ import org.springframework.web.servlet.HandlerMapping;
 
 /** 核对管理请求在参数绑定前的授权边界。 */
 class R05ManagementPreflightTest {
+  private static final String INVALID_API_ID_PATH = "/api/api-resources/not-an-id";
+  private static final String API_RESOURCE_TEMPLATE = "/api/api-resources/{id}";
+  private static final String PERMISSION_TREE = "/api/permissions/tree";
   private static final String ICON = "/favicon.ico";
 
   private static final String ROLES = "/api/roles";
@@ -53,9 +56,9 @@ class R05ManagementPreflightTest {
             mock(RoleConstraintUseCase.class),
             mock(AuditWriter.class));
     MockHttpServletRequest request =
-        new MockHttpServletRequest("PATCH", "/api/api-resources/not-an-id");
+        new MockHttpServletRequest("PATCH", INVALID_API_ID_PATH);
     request.addHeader("Authorization", "Bearer test");
-    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/api-resources/{id}");
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, API_RESOURCE_TEMPLATE);
     HandlerMethod handler =
         new HandlerMethod(
             new ResourceController(resources),
@@ -63,7 +66,7 @@ class R05ManagementPreflightTest {
     assertTrue(preflight.preHandle(request, new MockHttpServletResponse(), handler));
     verify(access).require("Bearer test");
     verifyNoInteractions(resources);
-    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/permissions/tree");
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, PERMISSION_TREE);
     request.setAttribute(
         HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, java.util.Map.of("id", "9"));
     assertTrue(preflight.preHandle(request, new MockHttpServletResponse(), handler));
@@ -157,10 +160,10 @@ class R05ManagementPreflightTest {
             mock(RoleConstraintUseCase.class),
             mock(AuditWriter.class));
     MockHttpServletRequest request =
-        new MockHttpServletRequest("GET", "/api/permissions/tree");
+        new MockHttpServletRequest("GET", PERMISSION_TREE);
     request.addHeader("Authorization", "Bearer test");
     request.addParameter("systemId", "9");
-    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/permissions/tree");
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, PERMISSION_TREE);
     request.setAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, Map.of());
     HandlerMethod handler =
         new HandlerMethod(

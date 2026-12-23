@@ -7,6 +7,7 @@ import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.infrastructure.persistence.entity.DepartmentEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ImportSourceEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
+import com.municipal.rbaccore.infrastructure.persistence.repository.ImportSourceJpaRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
 @ActiveProfiles("core-http-test")
 @Transactional
 class R37SourceProtectionTest {
+  @Autowired
+  private ImportSourceJpaRepository sources;
+
   @Autowired
   EntityManager entities;
 
@@ -48,8 +52,7 @@ class R37SourceProtectionTest {
     entities.persist(user);
     ImportSourceEntity source = ImportSourceEntity.employee(
         "r38-source", 1, "fixture", original, user);
-    entities.persist(source);
-    entities.flush();
+    sources.saveAndFlush(source);
 
     String stored = jdbc.queryForObject("SELECT source_json FROM import_sources WHERE id=?",
         String.class, source.getId());

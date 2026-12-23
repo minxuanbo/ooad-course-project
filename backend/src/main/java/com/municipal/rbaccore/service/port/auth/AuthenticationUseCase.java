@@ -1,6 +1,6 @@
 package com.municipal.rbaccore.service.port.auth;
 
-/** 共享认证用例，结构化和DDD使用同一输入输出及应用受众协议。 */
+/** 各实现共用的认证契约，统一账号验证、令牌签发和应用受众校验。 */
 public interface AuthenticationUseCase {
 
   /** 双入口定位唯一账号并校验管理准入。 */

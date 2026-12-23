@@ -47,7 +47,7 @@ class R20ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     Map<String, Object> desired = plan(admin);
     call(
         HttpMethod.POST,
-        CONFIGURATION_ROOT + "/save",
+        SAVE_CONFIGURATION,
         admin,
         Map.of("plan", desired),
         200);
@@ -68,7 +68,7 @@ class R20ApplicationConfigurationContractTest extends ApplicationConfigurationCo
             + " WHERE rp.role_id=3 AND p.system_id=1 ORDER BY rp.permission_id", Long.class);
     call(
         HttpMethod.POST,
-        CONFIGURATION_ROOT + "/save",
+        SAVE_CONFIGURATION,
         admin,
         Map.of("plan", desired),
         200);
@@ -112,9 +112,9 @@ class R20ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     call(HttpMethod.GET, DOCUMENT_METHOD, application, null, 404);
   }
 
-  /** 新前端来源随显式接入启用，不要求改环境变量或重启。 */
+  /** 应用启用后允许已登记来源的跨域预检，停用后立即拒绝。 */
   @Test
-  @DisplayName("TC-R20 新应用前端Origin启用后动态放行，移除后立即拒绝")
+  @DisplayName("TC-R20 启用应用后放行已登记来源的预检，停用后立即拒绝")
   void R20_DynamicIdentityOrigin() {
     String admin = token();
     HttpHeaders headers = new HttpHeaders();

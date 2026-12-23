@@ -136,7 +136,7 @@ class R35ImportJpaContractTest {
     }
   }
 
-  /** 缺少初始化输入不得开始文件读取或写入；两套实现遵循同一配置错误协议。 */
+  /** 缺少初始化凭据时返回配置错误，人员、部门和导入来源表均应为空。 */
   @Test
   @DisplayName("TC-R35 缺少初始化凭据时不创建任何组织或账号")
   void R35_RejectsMissingCredentialsBeforeWriting() {

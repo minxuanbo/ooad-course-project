@@ -43,7 +43,8 @@ public class RoleConstraintEntity {
   @CollectionTable(
       name = "role_constraint_roles",
       joinColumns =
-          @JoinColumn(name = "constraint_id"))
+          @JoinColumn(name = "constraint_id")
+  )
   @MapKeyColumn(name = "role_id")
   @Column(name = "required_member", nullable = false)
   private Map<Long, Boolean> roleMembers = new LinkedHashMap<>();
@@ -53,7 +54,8 @@ public class RoleConstraintEntity {
   @CollectionTable(
       name = "role_constraint_permissions",
       joinColumns =
-          @JoinColumn(name = "constraint_id"))
+          @JoinColumn(name = "constraint_id")
+  )
   @MapKeyColumn(name = "permission_id")
   @Column(name = "required_member", nullable = false)
   private Map<Long, Boolean> permissionMembers = new LinkedHashMap<>();

@@ -60,7 +60,7 @@ public class JpaApiResourceRepositoryAdapter implements ApiResourceRepository {
         () -> {
           ApiResourceEntity row = rows.findById(api.id()).orElseThrow();
           row.setEnabled(api.enabled());
-          return JpaDomainMapper.api(rows.saveAndFlush(row));
+          return JpaDomainMapper.api(rows.save(row));
         });
   }
 }

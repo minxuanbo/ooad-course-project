@@ -8,13 +8,15 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 /** 代理边界验证IPv4/IPv6、伪造头和配置错误，不进行外部DNS或HTTP访问。 */
 class R33ClientIpTest {
+  private static final String EXTERNAL_LOGIN = "/auth/login";
+
   /** 实际过滤器把核实来源附加至最终安全事件，未建立请求上下文时不伪造来源。 */
   @Test
   @org.junit.jupiter.api.DisplayName("TC-R33 实际过滤器把核实来源附加至最终安全事件，未建立请求上下文时不伪造来源")
   void R33_FilterPersistsTrustedSource() throws Exception {
     com.municipal.rbaccore.service.port.audit.AuditWriter writer = org.mockito.Mockito.mock(com.municipal.rbaccore.service.port.audit.AuditWriter.class);
     RequestAuditFilter filter = new RequestAuditFilter(writer, new ClientIpResolver("10.20.0.0/16"));
-    MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/login");
+    MockHttpServletRequest request = new MockHttpServletRequest("POST", EXTERNAL_LOGIN);
     request.setRemoteAddr("10.20.1.2");
     request.addHeader("X-Forwarded-For", "203.0.113.8");
     filter.doFilter(request, new org.springframework.mock.web.MockHttpServletResponse(), (incoming, response) -> {});

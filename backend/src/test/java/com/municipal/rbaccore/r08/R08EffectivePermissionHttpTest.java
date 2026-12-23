@@ -240,6 +240,7 @@ class R08EffectivePermissionHttpTest extends PersonnelManagementHttpFixture {
     fixtureData().userRoles(userId);
   }
 
+  /** 按编码查找有效权限，未授权时返回空值。 */
   private JsonNode find(JsonNode items, String code) {
     return findField(items.path("permissions"), "code", code);
   }
@@ -252,6 +253,7 @@ class R08EffectivePermissionHttpTest extends PersonnelManagementHttpFixture {
     return null;
   }
 
+  /** 统计同一权限编码在结果中出现的次数，检查合并后是否重复。 */
   private int count(JsonNode items, String code) {
     int found = 0;
     for (JsonNode item : items.path("permissions")) {
@@ -260,6 +262,7 @@ class R08EffectivePermissionHttpTest extends PersonnelManagementHttpFixture {
     return found;
   }
 
+  /** 按响应顺序提取贡献该权限的角色编码。 */
   private List<String> sourceCodes(JsonNode item) {
     List<String> codes = new ArrayList<>();
     item.get("sources").forEach(source -> codes.add(source.get("roleCode").asText()));

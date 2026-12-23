@@ -2,7 +2,7 @@ package com.municipal.rbaccore.service.port.identity;
 
 import java.util.Optional;
 
-/** 外部身份目录的复杂读取投影，应用授权由两套业务服务分别完成。 */
+/** 外部身份目录的复杂读取投影，应用授权由各业务实现独立判断。 */
 public interface IdentityDirectoryGateway {
   /** 读取未删除部门的最小投影，供入口校验根节点和目标是否存在。 */
   Optional<ApplicationDepartmentResult> department(Long id);

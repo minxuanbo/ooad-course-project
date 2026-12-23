@@ -32,7 +32,6 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
   private static final String INVALID_SYSTEM_SETUP = "/api/systems/bad/configuration";
   private static final String API_BY_ID = "/api/api-resources/%s";
 
-  private static final String CONFIGURATION = CONFIGURATION_ROOT + "/save";
   private static final String APPLICATION = "/api/systems/2";
   private static final String APPLICATION_ME = "/auth/me";
 
@@ -45,7 +44,7 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     rows(desired, "permissions").removeIf(row -> "DOC_READ".equals(row.get("code")));
     desired.put("roleGrants", List.of());
     call(HttpMethod.PATCH, APPLICATION, admin, Map.of("enabled", true), 200);
-    JsonNode saved = call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desiredWithCurrentFingerprint(admin, desired)), 200)
+    JsonNode saved = call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", desiredWithCurrentFingerprint(admin, desired)), 200)
         .path("data");
     assertTrue(saved.at("/system/enabled").asBoolean());
     assertEquals(1, saved.at("/plan/apis").size());
@@ -54,14 +53,14 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
         Integer.class));
     call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 403);
     desired.put("roleGrants", List.of(Map.of("roleId", 3, "permissionCodes", List.of("LOGIN"))));
-    call(HttpMethod.POST, CONFIGURATION, admin,
+    call(HttpMethod.POST, SAVE_CONFIGURATION, admin,
         Map.of("plan", desiredWithCurrentFingerprint(admin, desired)), 200);
     String access = call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 200)
         .path("accessToken").asText();
     call(HttpMethod.GET, DOCUMENT_API, access, null, 404);
     Map<String, Object> withButton = mutable(plan(admin));
     rows(withButton, "permissions").get(3).put("type", "BUTTON");
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", withButton), 200);
+    call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", withButton), 200);
     assertTrue(call(HttpMethod.GET, DOCUMENT_READ, access, null, 200).path("allowed").asBoolean());
     call(HttpMethod.GET, DOCUMENT_API, access, null, 404);
   }
@@ -78,7 +77,7 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
   @DisplayName("TC-R19 停用保留配置，下一次请求按应用启停状态判断")
   void R19_CloseLoginAndReopenWithoutChangingConfiguration() {
     String admin = token();
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", plan(admin)), 200);
+    call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", plan(admin)), 200);
     call(HttpMethod.PATCH, APPLICATION, admin, Map.of("enabled", true), 200);
     String access = call(HttpMethod.POST, EXTERNAL_LOGIN, "", externalCredentials(), 200)
         .path("accessToken").asText();
@@ -122,7 +121,7 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
   @Test
   @DisplayName("TC-R19 应用配置页匿名及无API账号在解析输入前拒绝")
   void R19_RejectBeforeParsing() {
-    for (String path : List.of(CONFIGURATION_ROOT + "/import", CONFIGURATION)) {
+    for (String path : List.of(IMPORT_OPENAPI, SAVE_CONFIGURATION)) {
       call(HttpMethod.POST, path, "", Map.of(), 401);
       call(HttpMethod.POST, path, token(2), Map.of(), 403);
     }
@@ -139,9 +138,9 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     assertEquals("MANAGEMENT_SCOPE_DENIED", missing.path("code").asText());
   }
 
-  /** 完成接入真正写入运行期目录，原JWT下一次查询读取当前数据库。 */
+  /** 保存应用配置后，使用原令牌再次查询即可读到新权限。 */
   @Test
-  @DisplayName("TC-R19 完成接入后新权限短码生效，原授权和人员角色保留")
+  @DisplayName("TC-R19 保存应用配置后新权限短码生效，原授权和人员角色保留")
   void R19_PublishAndUseDynamicCatalog() {
     String admin = token();
     long usersBefore = jdbc.queryForObject("SELECT COUNT(*) FROM user_roles", Long.class);
@@ -154,7 +153,7 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     JsonNode published =
         call(
                 HttpMethod.POST,
-                CONFIGURATION_ROOT + "/save",
+                SAVE_CONFIGURATION,
                 admin,
                 Map.of("plan", plan),
                 200)
@@ -207,7 +206,7 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
             .asBoolean());
     call(
         HttpMethod.POST,
-        CONFIGURATION_ROOT + "/save",
+        SAVE_CONFIGURATION,
         admin,
         Map.of("plan", plan),
         409);
@@ -220,16 +219,16 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     String admin = token();
     Map<String, Object> changed = plan(admin);
     changed.put("entryUrl", "https://other.example");
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", changed), 400);
+    call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", changed), 400);
     Map<String, Object> desired = plan(admin);
     for (Object bad : List.of("", "a".repeat(65))) {
       desired.put("baseFingerprint", bad);
-      call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired), 400);
+      call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", desired), 400);
     }
     desired = mutable(plan(admin));
     rows(desired, "apis").add(null);
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired), 400);
-    call(HttpMethod.POST, CONFIGURATION_ROOT + "/import", admin, Map.of("document", "x".repeat(1048577)), 400);
+    call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", desired), 400);
+    call(HttpMethod.POST, IMPORT_OPENAPI, admin, Map.of("document", "x".repeat(1048577)), 400);
     call(HttpMethod.GET, RBAC_SETUP, admin, null, 409);
     call(HttpMethod.GET, INVALID_SYSTEM_SETUP, admin, null, 400);
 
@@ -276,7 +275,7 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
 
   /** 校验失败必须指出对应的业务原因，不能被表单格式错误掩盖。 */
   private void assertInvalidPlan(String admin, Map<String, Object> draft, String reason) {
-    JsonNode failure = call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", draft), 400);
+    JsonNode failure = call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", draft), 400);
     assertEquals("APPLICATION_CONFIGURATION_INVALID", failure.path("code").asText());
     assertTrue(failure.path("message").asText().contains(reason));
   }
@@ -290,7 +289,7 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     jdbc.update("UPDATE permissions SET enabled=0 WHERE id=999");
     call(
         HttpMethod.POST,
-        CONFIGURATION_ROOT + "/save",
+        SAVE_CONFIGURATION,
         admin,
         Map.of("plan", desired),
         409);
@@ -298,14 +297,14 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     jdbc.update("UPDATE systems SET name='其他管理员改名' WHERE id=2");
     call(
         HttpMethod.POST,
-        CONFIGURATION_ROOT + "/save",
+        SAVE_CONFIGURATION,
         admin,
         Map.of("plan", desired),
         409);
     desired = plan(admin);
     call(
         HttpMethod.POST,
-        CONFIGURATION_ROOT + "/save",
+        SAVE_CONFIGURATION,
         admin,
         Map.of("plan", desired),
         200);
@@ -338,7 +337,7 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
         "OPENAPI_INVALID",
         call(
                 HttpMethod.POST,
-                CONFIGURATION_ROOT + "/import",
+                IMPORT_OPENAPI,
                 admin,
                 Map.of("document", "openapi: 2.0\npaths: {}"),
                 400)
@@ -350,7 +349,7 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     Map<String, Object> desired = plan(admin);
     desired.put("loginPermissionCode", "missing");
     JsonNode invalid = call(
-        HttpMethod.POST, CONFIGURATION_ROOT + "/save", admin,
+        HttpMethod.POST, SAVE_CONFIGURATION, admin,
         Map.of("plan", desired), 400);
     assertEquals("APPLICATION_CONFIGURATION_INVALID", invalid.path("code").asText());
     assertTrue(invalid.path("message").asText().contains("登录资格"));
@@ -360,7 +359,7 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
         "APPLICATION_CONFIGURATION_STALE",
         call(
                 HttpMethod.POST,
-                CONFIGURATION_ROOT + "/save",
+                SAVE_CONFIGURATION,
                 admin,
                 Map.of("plan", desired),
                 409)
@@ -383,7 +382,7 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     try {
       call(
           HttpMethod.POST,
-          CONFIGURATION_ROOT + "/save",
+          SAVE_CONFIGURATION,
           admin,
           Map.of("plan", plan(admin)),
           403);
