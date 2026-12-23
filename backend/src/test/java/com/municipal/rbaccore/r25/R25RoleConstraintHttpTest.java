@@ -67,7 +67,7 @@ class R25RoleConstraintHttpTest extends RoleManagementHttpFixture {
         .thenReturn(new RequestContext.Operation("POST", CONSTRAINTS));
     assertThat(queries.conflictNames(rule, employee, Set.of(role)).employee()).isNull();
     when(context.operation())
-        .thenReturn(new RequestContext.Operation("POST", "/api/users"));
+        .thenReturn(new RequestContext.Operation("POST", USERS));
     assertEquals("employee-conflict", queries.conflictNames(rule, employee, Set.of(role)).employee());
   }
 

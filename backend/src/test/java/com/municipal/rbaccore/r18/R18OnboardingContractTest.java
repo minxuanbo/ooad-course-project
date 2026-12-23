@@ -26,6 +26,7 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-user-test")
 class R18OnboardingContractTest extends OnboardingContractFixture {
   private static final String CONFIGURATION = WIZARD + "/complete";
+  private static final String PERMISSION = "/api/permissions/";
 
   /** 固定的登录资格不能被资源维护入口停用或用作业务菜单的父节点。 */
   @Test
@@ -34,12 +35,11 @@ class R18OnboardingContractTest extends OnboardingContractFixture {
     String admin = token();
     long login = jdbc.queryForObject(
         "SELECT id FROM permissions WHERE system_id=2 AND code='LOGIN'", Long.class);
-    String permissions = "/api/permissions/";
     assertEquals("INVALID_ARGUMENT",
-        call(HttpMethod.PATCH, permissions + login, admin, Map.of("enabled", false), 400)
+        call(HttpMethod.PATCH, PERMISSION + login, admin, Map.of("enabled", false), 400)
             .path("code").asText());
     assertEquals("INVALID_ARGUMENT",
-        call(HttpMethod.PATCH, permissions + 999, admin, Map.of("parentId", login), 400)
+        call(HttpMethod.PATCH, PERMISSION + 999, admin, Map.of("parentId", login), 400)
             .path("code").asText());
     assertTrue(jdbc.queryForObject("SELECT enabled FROM permissions WHERE id=?", Boolean.class, login));
     assertEquals(0, jdbc.queryForObject(

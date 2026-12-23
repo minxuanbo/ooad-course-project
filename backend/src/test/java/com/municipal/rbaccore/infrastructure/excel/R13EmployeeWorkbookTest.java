@@ -21,6 +21,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbookType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedConstruction;
 
 /** R13 核对批量新增员工模板中的可选部门、文件格式和人数上限。 */
 class R13EmployeeWorkbookTest {
@@ -73,7 +74,8 @@ class R13EmployeeWorkbookTest {
   void R13_templateCloseFailure() throws IOException {
     IOException failure = new IOException("close failed");
     try (XSSFWorkbook book = new XSSFWorkbook();
-        var ignored = mockConstruction(XSSFWorkbook.class, withSettings().defaultAnswer(delegatesTo(book)),
+        MockedConstruction<XSSFWorkbook> ignored = mockConstruction(
+            XSSFWorkbook.class, withSettings().defaultAnswer(delegatesTo(book)),
             (copy, context) -> doThrow(failure).when(copy).close())) {
       IllegalStateException error = assertThrows(IllegalStateException.class,
           () -> files.template(List.of(PATH)));
