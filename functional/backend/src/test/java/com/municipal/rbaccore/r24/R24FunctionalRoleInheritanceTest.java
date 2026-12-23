@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.municipal.rbaccore.service.functional.core.RoleAccess;
 import com.municipal.rbaccore.service.functional.core.RoleInheritance;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -40,9 +41,20 @@ class R24FunctionalRoleInheritanceTest {
   @DisplayName("TC-R24 函数式父边拒绝自环和跨层环")
   void R24_CycleDetectionUsesTheConfiguredGraph() {
     RoleInheritance graph = new RoleInheritance(Map.of(2L, Set.of(3L), 3L, Set.of(4L)));
+    assertThat(graph.planned(2L, Set.of(4L))).containsExactly(2L);
+    assertThat(graph.planned(2L, Set.of(3L, 4L))).containsExactly(2L, 3L, 4L);
     assertThat(graph.wouldCycle(4L, Set.of(4L))).isTrue();
     assertThat(graph.wouldCycle(4L, Set.of(2L))).isTrue();
     assertThat(graph.wouldCycle(1L, Set.of(2L, 3L))).isFalse();
     assertThat(graph.wouldCycle(1L, Set.of())).isFalse();
+  }
+
+  /** 校验父角色集合时不能用数量相等替代实际编号相等。 */
+  @Test
+  @DisplayName("TC-R24 父边先按编号核对，区分全部清空、缺失父项和错误替换")
+  void R24_resolvesParentIdsBeforeReadingGraph() {
+    assertThat(RoleInheritance.resolve(List.of(), Set.of())).contains(Set.of());
+    assertThat(RoleInheritance.resolve(List.of(2L), Set.of(3L))).isEmpty();
+    assertThat(RoleInheritance.resolve(List.of(2L, 2L), Set.of(2L))).isEmpty();
   }
 }

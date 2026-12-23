@@ -2,11 +2,12 @@ package com.municipal.rbaccore.r26;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
 import com.municipal.rbaccore.service.functional.core.PermissionAssignments.Permission;
+import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
 import com.municipal.rbaccore.service.functional.core.RoleAccess;
-import com.municipal.rbaccore.service.functional.core.RoleAssignments;
 import com.municipal.rbaccore.service.functional.core.RoleAssignments.Delegation;
+import com.municipal.rbaccore.service.functional.core.RoleAssignments;
+import com.municipal.rbaccore.service.port.role.RoleType;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,9 +29,23 @@ class R26FunctionalDelegationBoundaryTest {
     assertThat(RoleAssignments.permitsDelegation(outsider, null, true, scope)).isFalse();
     assertThat(RoleAssignments.permitsDelegation(leader, null, false, scope)).isFalse();
     assertThat(RoleAssignments.permitsDelegation(leader, null, true, scope)).isTrue();
-    assertThat(RoleAssignments.decide(new RoleAssignments.Proposal(Set.of(5L), Set.of(), Map.of())))
+    assertThat(RoleAssignments.decide(new RoleAssignments.Proposal(
+        Set.of(5L), Set.of(), leader, Map.of(), Set.of(), Set.of())))
         .isEqualTo(
-            new RoleAssignments.Plan(Set.of(), Set.of(), RoleAssignments.Status.OUT_OF_SCOPE));
+            new RoleAssignments.Plan(Set.of(), Set.of(), RoleAssignments.Status.CANNOT_REVOKE));
+  }
+
+  /** 仅新增历史部门角色或非管理员委派自定义角色时需要加载部门关系。 */
+  @Test
+  @DisplayName("TC-R26 停用角色不能新授，管理员撤回旧角色无需读取节点挂载")
+  void R26_scopeReads() {
+    Delegation admin = new Delegation(5, true, 8L, Set.of(8L), Set.of(8L));
+    Delegation leader = new Delegation(3, false, 8L, Set.of(8L), Set.of(8L));
+    assertThat(RoleAssignments.needsScope(admin, null, RoleType.DEPARTMENT_CUSTOM, true, true)).isTrue();
+    assertThat(RoleAssignments.needsScope(admin, null, RoleType.DEPARTMENT_CUSTOM, true, false)).isFalse();
+    assertThat(RoleAssignments.needsScope(leader, null, RoleType.DEPARTMENT_CUSTOM, false, true)).isFalse();
+    assertThat(RoleAssignments.needsScope(leader, null, RoleType.GLOBAL_CUSTOM, false, false)).isTrue();
+    assertThat(RoleAssignments.needsScope(leader, 2, RoleType.SYSTEM_BUILTIN, true, true)).isFalse();
   }
 
   /** 停用外部应用仍允许预配置，且对应权限必须在委派人的计划授权内。 */

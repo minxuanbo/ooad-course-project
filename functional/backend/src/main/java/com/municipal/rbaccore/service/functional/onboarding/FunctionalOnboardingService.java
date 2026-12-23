@@ -3,14 +3,14 @@ package com.municipal.rbaccore.service.functional.onboarding;
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.functional.core.OnboardingDecision;
+import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
+import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.onboarding.*;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.resource.SystemResult;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
-import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
-import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
@@ -68,15 +68,23 @@ public class FunctionalOnboardingService implements OnboardingUseCase {
           actor -> {
             requireAdministrator(actor);
             ApplicationSystemEntity system = select(id);
-            OnboardingSnapshot before = current(system);
-            match(before.plan(), desired);
-            List<String> errors = OnboardingDecision.problems(before.plan(), desired, before.roles());
-            if (!errors.isEmpty())
-              throw BusinessException.bad("ONBOARDING_INVALID", String.join("；", errors));
-            if (OnboardingDecision.changesGrants(before.plan().roleGrants(), desired.roleGrants())
-                && !authorization.allows(actor.id(), "PUT", "/api/roles/{id}/permissions"))
-              throw BusinessException.forbidden();
-            persist(system, desired);
+            Catalog catalog = load(system);
+            OnboardingSnapshot before = project(system, catalog);
+            OnboardingDecision.Decision decision =
+                OnboardingDecision.decide(before.plan(), desired, before.roles());
+            switch (decision) {
+              case OnboardingDecision.Stale stale ->
+                  throw new BusinessException(409, "ONBOARDING_STALE", "配置已变化，请重新读取应用配置");
+              case OnboardingDecision.Invalid invalid ->
+                  throw BusinessException.bad("ONBOARDING_INVALID", String.join("；", invalid.errors()));
+              case OnboardingDecision.Changes changes -> {
+                if (!changes.grants().isEmpty()
+                    && !authorization.allows(actor.id(), "PUT", "/api/roles/{id}/permissions")) {
+                  throw BusinessException.forbidden();
+                }
+                persist(system, changes, catalog);
+              }
+            }
             return current(system);
           });
     } catch (DataAccessException | TransactionException exception) {
@@ -98,12 +106,6 @@ public class FunctionalOnboardingService implements OnboardingUseCase {
     return system;
   }
 
-  /** 内容指纹不缓存权限，只阻止旧草稿覆盖别人刚保存的配置。 */
-  private void match(OnboardingPlan current, OnboardingPlan desired) {
-    if (!current.baseFingerprint().equals(desired.baseFingerprint()))
-      throw new BusinessException(409, "ONBOARDING_STALE", "配置已变化，请重新读取应用配置");
-  }
-
   /** 支持目录启用在根锁内复用已有检查，检查对象以已保存配置为准。 */
   @Transactional(propagation = Propagation.MANDATORY)
   public void requireReady(ApplicationSystemEntity system) {
@@ -115,11 +117,26 @@ public class FunctionalOnboardingService implements OnboardingUseCase {
 
   /** 一次读取本应用完整配置，角色集合只表达权限定义，不附带人员。 */
   private OnboardingSnapshot current(ApplicationSystemEntity system) {
+    return project(system, load(system));
+  }
 
-    List<ApiResourceEntity> apiRows = apis.findBySystemIdOrderByIdAsc(system.getId());
-    List<PermissionEntity> permissionRows = permissions.findBySystemIdOrderByIdAsc(system.getId());
-    List<RoleEntity> roleRows = roles.findAll(Sort.by("id"));
-    ApplicationProfileEntity profile = profiles.findById(system.getId()).orElse(null);
+  /** 仅限当前事务复用的托管行，不能传入纯函数或跨事务缓存。 */
+  private record Catalog(List<ApiResourceEntity> apis, List<PermissionEntity> permissions,
+                         List<RoleEntity> roles, ApplicationProfileEntity profile) {}
+
+  /** 读取指纹所需的目录，保存时复用本次读取的实体。 */
+  private Catalog load(ApplicationSystemEntity system) {
+    Long id = system.getId();
+    return new Catalog(apis.findBySystemIdOrderByIdAsc(id), permissions.findBySystemIdOrderByIdAsc(id),
+        roles.findAll(Sort.by("id")), profiles.findById(id).orElse(null));
+  }
+
+  /** 只把协议值送往核心，指纹同时覆盖应用和角色状态。 */
+  private OnboardingSnapshot project(ApplicationSystemEntity system, Catalog catalog) {
+    List<ApiResourceEntity> apiRows = catalog.apis();
+    List<PermissionEntity> permissionRows = catalog.permissions();
+    List<RoleEntity> roleRows = catalog.roles();
+    ApplicationProfileEntity profile = catalog.profile();
     List<OnboardingPlan.Api> apiValues =
         apiRows.stream()
             .map(
@@ -200,10 +217,11 @@ public class FunctionalOnboardingService implements OnboardingUseCase {
   }
 
   /** 写入只做差量，其他应用的权限和所有人员角色保持原样。 */
-  private void persist(ApplicationSystemEntity system, OnboardingPlan desired) {
+  private void persist(
+      ApplicationSystemEntity system, OnboardingDecision.Changes desired, Catalog catalog) {
 
     Map<String, ApiResourceEntity> apiRows = new LinkedHashMap<>();
-    for (ApiResourceEntity row : apis.findBySystemIdOrderByIdAsc(system.getId()))
+    for (ApiResourceEntity row : catalog.apis())
       apiRows.put(row.getHttpMethod() + " " + row.getPathTemplate(), row);
     for (OnboardingPlan.Api value : desired.apis()) {
       ApiResourceEntity row = apiRows.get(value.key());
@@ -215,7 +233,7 @@ public class FunctionalOnboardingService implements OnboardingUseCase {
       apis.save(row);
     }
     Map<String, PermissionEntity> permissionRows = new LinkedHashMap<>();
-    for (PermissionEntity row : permissions.findBySystemIdOrderByIdAsc(system.getId())) {
+    for (PermissionEntity row : catalog.permissions()) {
       row.moveTo(null);
       permissionRows.put(row.getCode(), row);
     }
@@ -246,8 +264,10 @@ public class FunctionalOnboardingService implements OnboardingUseCase {
         if (!row.getApis().contains(selected)) row.mapApi(selected);
       permissions.save(row);
     }
-    for (OnboardingPlan.Grant grant : desired.roleGrants()) {
-      RoleEntity row = roles.findById(grant.roleId()).orElseThrow();
+    Map<Long, RoleEntity> roleRows = new HashMap<>();
+    catalog.roles().forEach(role -> roleRows.put(role.getId(), role));
+    for (OnboardingPlan.Grant grant : desired.grants()) {
+      RoleEntity row = roleRows.get(grant.roleId());
       Set<PermissionEntity> selected =
           grant.permissionCodes().stream()
               .map(permissionRows::get)

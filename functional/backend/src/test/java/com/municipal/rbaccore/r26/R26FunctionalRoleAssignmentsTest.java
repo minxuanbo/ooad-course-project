@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.municipal.rbaccore.service.functional.core.RoleAccess;
-import com.municipal.rbaccore.service.functional.core.RoleAssignments;
-import com.municipal.rbaccore.service.functional.core.RoleAssignments.Eligibility;
+import com.municipal.rbaccore.service.functional.core.RoleAssignments.Role;
 import com.municipal.rbaccore.service.functional.core.RoleAssignments.Status;
+import com.municipal.rbaccore.service.functional.core.RoleAssignments;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -15,31 +15,38 @@ import org.junit.jupiter.api.Test;
 /** 确认函数式授撤只决定实际差量和拒绝原因。 */
 class R26FunctionalRoleAssignmentsTest {
 
-  /** 保留不可改项并允许新增和撤回各自已授权的变化。 */
-  @Test
-  @DisplayName("TC-R26 函数式授撤按实际差量保留锁定角色")
-  void R26_KeepsUntouchedLockedRoles() {
-    RoleAssignments.Plan change = RoleAssignments.decide(new RoleAssignments.Proposal(Set.of(1L, 2L), Set.of(1L, 3L), Map.of(
-        1L, new Eligibility(false, false), 2L, new Eligibility(false, true),
-        3L, new Eligibility(true, false))));
+  private final RoleAssignments.Delegation manager =
+      new RoleAssignments.Delegation(3, false, 10L, Set.of(10L), Set.of(10L));
 
+  /** 停用只影响新增，不能阻止获授权人员撤回原有关系。 */
+  @Test
+  @DisplayName("TC-R26 保留不可改项，允许撤回停用角色并增加同级基础角色")
+  void R26_KeepsUntouchedLockedRoles() {
+    Role disabled = new Role(2, false, new RoleAccess.Scope(false, false, null, Map.of()), Set.of());
+    Role active = new Role(3, false, new RoleAccess.Scope(true, false, null, Map.of()), Set.of());
+    RoleAssignments.Plan change = RoleAssignments.decide(new RoleAssignments.Proposal(
+        Set.of(1L, 2L), Set.of(1L, 3L), manager, Map.of(2L, disabled, 3L, active), Set.of(), Set.of()));
     assertThat(change.status()).isEqualTo(Status.ACCEPTED);
     assertThat(change.added()).containsExactly(3L);
     assertThat(change.removed()).containsExactly(2L);
     assertThatThrownBy(() -> change.removed().clear()).isInstanceOf(UnsupportedOperationException.class);
   }
 
-  /** 明确区分旧快照、未知编号和无权撤回。 */
+  /** 明确区分旧快照、未知编号、角色停用、部门不适用和无权撤回。 */
   @Test
   @DisplayName("TC-R26 函数式授撤拒绝未知、越权和过期快照")
   void R26_InvalidRequestsCannotProducePartialChanges() {
-    Map<Long, Eligibility> facts = Map.of(1L, new Eligibility(false, false));
-    RoleAssignments.Plan unknown = RoleAssignments.decide(new RoleAssignments.Proposal(Set.of(1L), Set.of(7L), facts));
-    RoleAssignments.Plan revoke = RoleAssignments.decide(new RoleAssignments.Proposal(Set.of(1L), Set.of(), facts));
-    assertThat(unknown.status()).isEqualTo(Status.UNKNOWN_ROLE);
-    assertThat(revoke.status()).isEqualTo(Status.OUT_OF_SCOPE);
-    assertThat(unknown.added()).isEmpty();
-    assertThat(revoke.removed()).isEmpty();
+    Role locked = new Role(5, false, new RoleAccess.Scope(true, false, null, Map.of()), Set.of());
+    Role disabled = new Role(1, false, new RoleAccess.Scope(false, false, null, Map.of()), Set.of());
+    Role elsewhere = new Role(null, true, new RoleAccess.Scope(true, true, 12L, Map.of()), Set.of());
+    for (Role role : java.util.List.of(locked, disabled, elsewhere)) {
+      RoleAssignments.Plan rejected = RoleAssignments.decide(new RoleAssignments.Proposal(
+          Set.of(), Set.of(1L), manager, Map.of(1L, role), Set.of(), Set.of()));
+      assertThat(rejected).isEqualTo(new RoleAssignments.Plan(Set.of(), Set.of(), Status.CANNOT_ASSIGN));
+    }
+    RoleAssignments.Plan revoke = RoleAssignments.decide(new RoleAssignments.Proposal(
+        Set.of(1L), Set.of(), manager, Map.of(1L, locked), Set.of(), Set.of()));
+    assertThat(revoke).isEqualTo(new RoleAssignments.Plan(Set.of(), Set.of(), Status.CANNOT_REVOKE));
     assertThat(RoleAssignments.stale(Set.of(1L), Set.of(2L))).isTrue();
     assertThat(RoleAssignments.stale(Set.of(1L), null)).isFalse();
   }

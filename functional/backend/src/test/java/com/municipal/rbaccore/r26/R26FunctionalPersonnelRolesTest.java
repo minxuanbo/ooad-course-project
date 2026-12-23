@@ -27,4 +27,26 @@ class R26FunctionalPersonnelRolesTest extends FunctionalPersonnelFixture {
     JsonNode revoked = success(request("GET", path, manager, null), 200);
     assertTrue(revoked.required("roles").isEmpty());
   }
+
+  /** 使用真实角色编号复现保留、撤回和增加，拒绝时直接核对数据库。 */
+  @Test
+  @DisplayName("TC-R26 同一请求撤回越权时禁止部分新增，保留锁定项后可整体替换")
+  void R26_rejectsPartialReplacement() throws Exception {
+    long locked = role("locked", List.of(permissionIds.get("rbac.resources.write")), true);
+    long old = role("old", List.of(), true);
+    long added = role("added", List.of(permissionIds.get("rbac.users.read")), true);
+    long employee = account("replacement", grandchildId, List.of(locked, old));
+    String manager = token(DEPT);
+    String path = userRoles(employee);
+    List<Long> before = List.of(locked, old);
+    assertError(request("PUT", path, manager, Map.of("expectedIds", before, "ids", List.of(old, added))),
+        403, "MANAGEMENT_SCOPE_DENIED");
+    assertEquals(before, savedRoleIds(employee));
+    List<Long> after = List.of(locked, added);
+    success(request("PUT", path, manager, Map.of("expectedIds", before, "ids", after)), 200);
+    assertEquals(after, savedRoleIds(employee));
+    assertError(request("PUT", path, manager, Map.of("expectedIds", before, "ids", List.of(locked))),
+        409, "USER_ROLES_CHANGED");
+    assertEquals(after, savedRoleIds(employee));
+  }
 }

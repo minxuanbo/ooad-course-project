@@ -1,9 +1,9 @@
 package com.municipal.rbaccore.service.functional.core;
 
-import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Api;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Grant;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Permission;
+import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingSnapshot.RoleOption;
 import java.util.HashSet;
 import java.util.List;
@@ -19,12 +19,48 @@ import java.util.stream.Stream;
 public final class OnboardingDecision {
   private OnboardingDecision() {}
 
-  /** 校验实际变化的角色权限，省略的角色不会被写入。 */
-  public static boolean changesGrants(List<Grant> before, List<Grant> proposed) {
-    Map<Long, Set<String>> current = before.stream().collect(Collectors.toUnmodifiableMap(
+  /** 指纹过期、草稿不合法和可执行变更互斥，拒绝时没有写入数据。 */
+  public sealed interface Decision permits Stale, Invalid, Changes {}
+
+  /** 指纹已变化，不再检查草稿或读取授权。 */
+  public record Stale() implements Decision {}
+
+  /** 保留原契约的错误顺序。 */
+  public record Invalid(List<String> errors) implements Decision {
+    /** 错误顺序与内容不再受调用方修改影响。 */
+    public Invalid {
+      errors = List.copyOf(errors);
+    }
+  }
+
+  /** 接口和权限按本应用完整替换，角色授权只包含实际变化的本应用子集。 */
+  public record Changes(List<Api> apis, List<Permission> permissions, List<Grant> grants)
+      implements Decision {
+    /** 共享协议值中的内层列表也可能来自可变的请求对象。 */
+    public Changes {
+      apis = List.copyOf(apis);
+      permissions = permissions.stream().map(item -> new Permission(item.code(), item.name(),
+          item.type(), item.parentCode(), item.enabled(), List.copyOf(item.apiKeys()))).toList();
+      grants = grants.stream().map(grant ->
+          new Grant(grant.roleId(), List.copyOf(grant.permissionCodes()))).toList();
+    }
+  }
+
+  /** 先检查版本，再校验目录，最后比较角色子集。省略的角色不产生撤权指令。 */
+  public static Decision decide(OnboardingPlan current, OnboardingPlan desired, List<RoleOption> roles) {
+    if (!current.baseFingerprint().equals(desired.baseFingerprint())) {
+      return new Stale();
+    }
+    List<String> errors = problems(current, desired, roles);
+    if (!errors.isEmpty()) {
+      return new Invalid(errors);
+    }
+    Map<Long, Set<String>> existing = current.roleGrants().stream().collect(Collectors.toUnmodifiableMap(
         Grant::roleId, grant -> Set.copyOf(grant.permissionCodes())));
-    return proposed.stream()
-        .anyMatch(grant -> !Set.copyOf(grant.permissionCodes()).equals(current.get(grant.roleId())));
+    List<Grant> changed = desired.roleGrants().stream()
+        .filter(grant -> !Set.copyOf(grant.permissionCodes()).equals(existing.get(grant.roleId())))
+        .toList();
+    return new Changes(desired.apis(), desired.permissions(), changed);
   }
 
   /** 根据校验阶段返回去重且有稳定顺序的中文错误。 */

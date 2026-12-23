@@ -1,16 +1,22 @@
 package com.municipal.rbaccore.service.functional.core;
 
+import com.municipal.rbaccore.service.functional.core.PermissionAssignments.Permission;
+import com.municipal.rbaccore.service.port.role.RoleType;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-/** 使用当前关联和每个角色的资格值生成整组授撤计划。 */
+/** 根据锁后的角色、部门和权限事实生成不可拆分的授撤计划。 */
 public final class RoleAssignments {
   private RoleAssignments() {}
 
-  /** 增加需要角色当前生效，撤回只要求调用者能维护相应关联。 */
-  public record Eligibility(boolean assignable, boolean revocable) {}
+  /** 变化角色的直接事实及启用父链权限。拒绝时允许保留截至首项越权的证据。 */
+  public record Role(Integer level, boolean custom, RoleAccess.Scope scope, Set<Permission> permissions) {
+    /** 深层元素为不可变权限值，集合与事务中的数据源隔离。 */
+    public Role {
+      permissions = Set.copyOf(permissions);
+    }
+  }
 
   /** 锁后读取的操作人级别、权限范围及目标部门事实。 */
   public record Delegation(int actorLevel, boolean administrator, Long department,
@@ -45,7 +51,8 @@ public final class RoleAssignments {
   public enum Status {
     ACCEPTED,
     UNKNOWN_ROLE,
-    OUT_OF_SCOPE
+    CANNOT_ASSIGN,
+    CANNOT_REVOKE
   }
 
   /** 保存前的不可变实际差量。 */
@@ -62,34 +69,65 @@ public final class RoleAssignments {
     return expected != null && !current.equals(expected);
   }
 
-  /** 同一锁内的配置和资格快照，后续计算不再接触实体或延迟加载的集合。 */
-  public record Proposal(Set<Long> current, Set<Long> proposed, Map<Long, Eligibility> eligibility) {
-    /** 在边界处冻结调用方提供的三个集合。 */
+  /** 保留项由当前集合证明存在，只有变化项需要角色明细。 */
+  public record Proposal(Set<Long> current, Set<Long> proposed, Delegation delegation,
+                         Map<Long, Role> roles, Set<Long> ownPermissions, Set<String> applications) {
+    /** 冻结操作人、关联和应用目录，计划不能随输入变化。 */
     public Proposal {
       current = Set.copyOf(current);
       proposed = Set.copyOf(proposed);
-      eligibility = Map.copyOf(eligibility);
+      roles = Map.copyOf(roles);
+      ownPermissions = Set.copyOf(ownPermissions);
+      applications = Set.copyOf(applications);
     }
   }
 
-  /** 先拒绝未知编号，再组合增授、撤回两个谓词。任一失败均返回空差量。 */
-  public static Plan decide(Proposal proposal) {
-    if (!proposal.eligibility().keySet().containsAll(proposal.proposed())) {
-      return new Plan(Set.of(), Set.of(), Status.UNKNOWN_ROLE);
+  /** 停用项不能新授。其余角色仅在检查旧归属或非管理员的委派范围时读取部门配置。 */
+  public static boolean needsScope(
+      Delegation actor, Integer level, RoleType type, boolean enabled, boolean adding) {
+    if (adding && !enabled) {
+      return false;
     }
+    return adding && type == RoleType.DEPARTMENT_CUSTOM || level == null && !actor.administrator();
+  }
+
+  /** 新授需启用且适用，撤回允许处理已停用角色。外层据此延迟读取父链。 */
+  public static boolean mayDelegate(Delegation actor, Integer level, boolean custom,
+                                    RoleAccess.Scope scope, boolean adding) {
+    return (!adding || scope.enabled() && RoleAccess.applicable(scope, actor.department(), actor.ancestors()))
+        && permitsDelegation(actor, level, custom, scope);
+  }
+
+  /** 计划权限对新增和撤回同样生效，比较权限编号而非接口路径。 */
+  public static boolean permits(Delegation actor, Role role, boolean adding,
+                                Set<Long> ownPermissions, Set<String> applications) {
+    return mayDelegate(actor, role.level(), role.custom(), role.scope(), adding)
+        && PermissionAssignments.withinSubset(role.permissions(), ownPermissions, applications);
+  }
+
+  /** 先查未知角色，再查新增和撤回资格。任一失败都不返回可写入的局部差量。 */
+  public static Plan decide(Proposal proposal) {
     Set<Long> added = difference(proposal.proposed(), proposal.current());
     Set<Long> removed = difference(proposal.current(), proposal.proposed());
-    Predicate<Map<Long, Eligibility>> allowed = eligible(added, Eligibility::assignable)
-        .and(eligible(removed, Eligibility::revocable));
-    return allowed.test(proposal.eligibility())
-        ? new Plan(added, removed, Status.ACCEPTED)
-        : new Plan(Set.of(), Set.of(), Status.OUT_OF_SCOPE);
+    if (!proposal.roles().keySet().containsAll(added)) {
+      return new Plan(Set.of(), Set.of(), Status.UNKNOWN_ROLE);
+    }
+    if (!allowed(proposal, added, true)) {
+      return new Plan(Set.of(), Set.of(), Status.CANNOT_ASSIGN);
+    }
+    if (!allowed(proposal, removed, false)) {
+      return new Plan(Set.of(), Set.of(), Status.CANNOT_REVOKE);
+    }
+    return new Plan(added, removed, Status.ACCEPTED);
   }
 
-  /** 对变化集合应用本次操作的资格判断，不可改但原样保留的关联不参加判断。 */
-  private static Predicate<Map<Long, Eligibility>> eligible(
-      Set<Long> changed, Predicate<Eligibility> check) {
-    return facts -> changed.stream().allMatch(id -> facts.containsKey(id) && check.test(facts.get(id)));
+  /** 缺少原角色事实时拒绝撤回，不把它视为没有权限的空角色。 */
+  private static boolean allowed(Proposal proposal, Set<Long> ids, boolean adding) {
+    return ids.stream().allMatch(id -> {
+      Role role = proposal.roles().get(id);
+      return role != null && permits(proposal.delegation(), role, adding,
+          proposal.ownPermissions(), proposal.applications());
+    });
   }
 
   /** 返回首次集合中独有的编号。 */

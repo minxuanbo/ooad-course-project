@@ -6,6 +6,7 @@ import com.municipal.rbaccore.service.functional.core.ConstraintRules;
 import com.municipal.rbaccore.service.functional.core.RoleInheritance;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,6 +15,17 @@ import org.junit.jupiter.api.Test;
 
 /** 直接验证函数式 RBAC2 的两类关系及具体规则。 */
 class R25FunctionalConstraintRulesTest {
+
+  /** 成员编号决定目录查询范围，必需端与触发端方向固定。 */
+  @Test
+  @DisplayName("TC-R25 共现成员计划区分触发端和必需端，冻结待核对的编号")
+  void R25_members() {
+    Definition rule = new Definition("导出须可读", Relation.ROLE_PERMISSION, "COREQUISITE",
+        List.of(11L), List.of(12L, 13L), null, null);
+    Map<Long, Boolean> plan = ConstraintRules.members(rule);
+    assertThat(plan).isEqualTo(Map.of(11L, false, 12L, true, 13L, true));
+    org.junit.jupiter.api.Assertions.assertThrows(UnsupportedOperationException.class, plan::clear);
+  }
 
   /** 基数只约束参加者，共现对未参加者放行，互斥区分单项与多项。 */
   @Test
@@ -60,5 +72,19 @@ class R25FunctionalConstraintRulesTest {
         Map.of(), grants)).contains(new ConstraintRules.Violation(permission, 1L, grants));
     assertThat(ConstraintRules.firstViolation(List.of(roleCheck), graph, Map.of(9L, Set.of(4L)), Map.of()))
         .isEmpty();
+  }
+
+  /** 来源集合可能来自事务查询，返回后不得随查询结果继续变化。 */
+  @Test
+  @DisplayName("TC-R25 冲突原因保留判定当时的权限来源")
+  void R25_freezesConflictEvidence() {
+    Set<Long> direct = new HashSet<>(Set.of(41L, 42L));
+    Definition rule = new Definition("权限互斥", Relation.ROLE_PERMISSION, "MUTEX",
+        List.of(41L, 42L), List.of(), null, null);
+    ConstraintRules.Violation conflict = ConstraintRules.firstViolation(
+        List.of(new ConstraintRules.Check(rule, ConstraintRules::permitsMutex)),
+        new RoleInheritance(Map.of()), Map.of(), Map.of(7L, direct)).orElseThrow();
+    direct.clear();
+    assertThat(conflict.sources()).containsEntry(7L, Set.of(41L, 42L));
   }
 }

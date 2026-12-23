@@ -1,10 +1,17 @@
 package com.municipal.rbaccore.r38;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.municipal.rbaccore.config.ImportStrategySelector;
+import com.municipal.rbaccore.service.functional.core.RoleAssignments;
+import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
@@ -16,10 +23,29 @@ class R38FunctionalBoundaryTest {
   @DisplayName("TC-R38 函数式核心只依赖 JDK、协议值和核心自身")
   void R38_core() {
     String core = "com.municipal.rbaccore.service.functional.core";
+    JavaClasses imported = new ClassFileImporter().importPackages(core);
     classes().that().resideInAPackage(core + "..")
         .should().onlyDependOnClassesThat().resideInAnyPackage(
-            "java..", core + "..", "com.municipal.rbaccore.service.port..")
-        .check(new ClassFileImporter().importPackages(core));
+            "java.lang..", "java.util..", core + "..", "com.municipal.rbaccore.service.port..")
+        .check(imported);
+    noClasses().should().dependOnClassesThat().resideInAnyPackage(
+        "java.util.concurrent..", "java.util.random..", "java.util.logging..").check(imported);
+    for (Class<?> impure : Arrays.asList(System.class, Runtime.class, java.util.Random.class,
+        java.util.Date.class)) {
+      noClasses().should().dependOnClassesThat().haveFullyQualifiedName(impure.getName()).check(imported);
+    }
+  }
+
+  /** 授撤决策应直接接收角色事实，不能要求外层先给出逐项授撤结论。 */
+  @Test
+  @DisplayName("TC-R38 授撤核心的公开输入不接收预先计算的授撤资格")
+  void R38_assignmentBoundary() {
+    assertEquals(Set.of("current", "proposed", "delegation", "roles", "ownPermissions", "applications"),
+        Arrays.stream(RoleAssignments.Proposal.class.getRecordComponents())
+            .map(java.lang.reflect.RecordComponent::getName).collect(Collectors.toSet()));
+    assertEquals(Set.of("level", "custom", "scope", "permissions"),
+        Arrays.stream(RoleAssignments.Role.class.getRecordComponents())
+            .map(java.lang.reflect.RecordComponent::getName).collect(Collectors.toSet()));
   }
 
   /** 主工程策略参数不得让 MVC 过滤器误以为存在响应式分流。 */

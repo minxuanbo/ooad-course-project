@@ -1,17 +1,21 @@
 package com.municipal.rbaccore.service.functional.resource;
 
 import cn.edu.xmu.clonefactory.util.CloneFactory;
-import com.municipal.rbaccore.service.functional.core.DeletionDecision;
-import com.municipal.rbaccore.service.functional.core.OnboardingDecision;
 import com.municipal.rbaccore.infrastructure.persistence.ApplicationSystemSpecifications;
-import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationProfileEntity;
-import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationProfileJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApiResourceEntity;
+import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationProfileEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationSystemEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationProfileJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
+import com.municipal.rbaccore.service.functional.core.DeletionDecision;
+import com.municipal.rbaccore.service.functional.core.OnboardingDecision;
+import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
+import com.municipal.rbaccore.service.functional.onboarding.FunctionalOnboardingService;
+import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
+import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
@@ -35,9 +39,6 @@ import com.municipal.rbaccore.service.port.security.IdentityTokenStore;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
-import com.municipal.rbaccore.service.functional.onboarding.FunctionalOnboardingService;
-import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
-import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -49,8 +50,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 登记应用资源的查询与维护，范围、树规则和完整K在服务事务内完成。 */
@@ -283,13 +284,11 @@ public class FunctionalResourceService implements ResourceUseCase {
           PermissionEntity permission = permission(permissionId);
           requireEditable(permission);
           List<ApiResourceEntity> selected = apis.findAllById(command.getIds());
-          if (selected.size() != command.getIds().size()
-              || selected.stream()
-                  .anyMatch(
-                      api -> !api.getSystem().getId().equals(permission.getSystem().getId()))) {
-            throw BusinessException.bad("INVALID_ARGUMENT", "API不存在或不属于当前系统");
-          }
-          Set<Long> wanted = new HashSet<>(command.getIds());
+          Map<Long, Long> owners = selected.stream().collect(java.util.stream.Collectors.toMap(
+              ApiResourceEntity::getId, api -> api.getSystem().getId()));
+          Set<Long> wanted = PermissionAssignments.mapping(
+              permission.getSystem().getId(), command.getIds(), owners)
+              .orElseThrow(() -> BusinessException.bad("INVALID_ARGUMENT", "API不存在或不属于当前系统"));
           for (ApiResourceEntity current : List.copyOf(permission.getApis())) {
             if (!wanted.contains(current.getId())) permission.unmapApi(current);
           }

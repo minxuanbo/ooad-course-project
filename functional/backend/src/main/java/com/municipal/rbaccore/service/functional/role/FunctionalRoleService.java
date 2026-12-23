@@ -8,8 +8,12 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJp
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleDepartmentPredicates;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
+import com.municipal.rbaccore.service.functional.auth.FunctionalAuthenticationService;
 import com.municipal.rbaccore.service.functional.core.DeletionDecision;
 import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
+import com.municipal.rbaccore.service.functional.security.FunctionalEffectivePermissionService;
+import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
+import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.role.CreateRoleCommand;
@@ -24,10 +28,6 @@ import com.municipal.rbaccore.service.port.role.UpdateRoleCommand;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.RequestContext;
-import com.municipal.rbaccore.service.functional.auth.FunctionalAuthenticationService;
-import com.municipal.rbaccore.service.functional.security.FunctionalEffectivePermissionService;
-import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
-import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -188,7 +188,7 @@ public class FunctionalRoleService implements RoleUseCase {
           List<PermissionEntity> selected = permissions.findAllById(command.getIds());
           List<PermissionAssignments.Permission> facts = selected.stream()
               .map(FunctionalEffectivePermissionService::permissionFacts).toList();
-          if (!PermissionAssignments.validReplacement(command.getIds().size(), facts, registeredSystems)) {
+          if (PermissionAssignments.replacement(command.getIds(), facts, registeredSystems).isEmpty()) {
             throw BusinessException.bad("INVALID_ARGUMENT", "只能保存已登记系统的启用权限");
           }
           role.replacePermissions(selected);

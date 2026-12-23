@@ -10,8 +10,11 @@ import com.municipal.rbaccore.infrastructure.onboarding.JsonOnboardingCodec;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationProfileJpaRepository;
 import com.municipal.rbaccore.infrastructure.web.IdentityWebConfiguration;
 import com.municipal.rbaccore.service.functional.core.OnboardingDecision;
-import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
+import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Grant;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Permission;
+import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
+import com.municipal.rbaccore.service.port.onboarding.OnboardingSnapshot.RoleOption;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -87,5 +90,28 @@ class R19FunctionalOnboardingMetadataBoundaryTest {
                 "functional",
                 false)
             .identityCors());
+  }
+
+  /** 指纹校验先于草稿，未提交和未改变的角色都不产生写入。 */
+  @Test
+  @DisplayName("TC-R19 过期草稿拒绝且不产生计划，有效草稿只写当前应用的变化")
+  void R19_freezesChangesAndRejectsStaleDrafts() {
+    Permission login = OnboardingDecision.initialLogin();
+    OnboardingPlan current = new OnboardingPlan("v1", null, "LOGIN", List.of(), List.of(login),
+        List.of(new Grant(1L, List.of()), new Grant(2L, List.of("LOGIN")), new Grant(3L, List.of())));
+    List<RoleOption> roles = List.of(new RoleOption(1L, "a", "甲", "CUSTOM", true),
+        new RoleOption(2L, "b", "乙", "CUSTOM", true));
+    OnboardingPlan invalid = new OnboardingPlan("v0", null, "LOGIN", List.of(), List.of(), List.of());
+    assertInstanceOf(OnboardingDecision.Stale.class, OnboardingDecision.decide(current, invalid, roles));
+    assertInstanceOf(OnboardingDecision.Invalid.class,
+        OnboardingDecision.decide(current, invalid.withFingerprint("v1"), roles));
+    List<String> codes = new ArrayList<>(List.of("LOGIN"));
+    OnboardingPlan desired = new OnboardingPlan("v1", null, "LOGIN", List.of(), List.of(login),
+        List.of(new Grant(1L, codes), new Grant(2L, codes)));
+    OnboardingDecision.Changes changes = assertInstanceOf(OnboardingDecision.Changes.class,
+        OnboardingDecision.decide(current, desired, roles));
+    codes.clear();
+    assertEquals(List.of(new Grant(1L, List.of("LOGIN"))), changes.grants());
+    assertThrows(UnsupportedOperationException.class, () -> changes.grants().getFirst().permissionCodes().clear());
   }
 }
