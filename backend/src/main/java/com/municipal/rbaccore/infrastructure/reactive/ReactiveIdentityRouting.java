@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.infrastructure.reactive;
 
+import com.municipal.rbaccore.infrastructure.web.IdentityRoutes;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -17,7 +18,7 @@ import org.springframework.http.server.reactive.ServletHttpHandlerAdapter;
 /** 将两个确切的 GET 交给 WebFlux 的异步 Servlet 适配器，其他请求继续 MVC。 */
 public final class ReactiveIdentityRouting implements Filter {
   public static final String MANAGEMENT = "/api/me";
-  public static final String EXTERNAL = "/auth/me";
+  public static final String EXTERNAL = IdentityRoutes.EXTERNAL;
   private final ServletHttpHandlerAdapter adapter;
   private final String dispatcherName;
   private final boolean externalEnabled;
@@ -64,17 +65,11 @@ public final class ReactiveIdentityRouting implements Filter {
   public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
       throws IOException, ServletException {
     HttpServletRequest http = (HttpServletRequest) request;
-    if (!matches(http, MANAGEMENT) && !(externalEnabled && matches(http, EXTERNAL))) {
+    if (!IdentityRoutes.matches(http, MANAGEMENT) && !(externalEnabled && IdentityRoutes.matches(http, EXTERNAL))) {
       chain.doFilter(request, response);
       return;
     }
     request.setAttribute("auditRecorded", true);
     adapter.service(request, response);
-  }
-
-  /** 精确匹配已选择的 GET，预检和其他 HTTP 方法保留原处理。 */
-  public static boolean matches(HttpServletRequest request, String path) {
-    return "GET".equals(request.getMethod())
-        && request.getRequestURI().equals(request.getContextPath() + path);
   }
 }

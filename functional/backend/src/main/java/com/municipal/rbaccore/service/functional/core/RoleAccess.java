@@ -1,0 +1,61 @@
+package com.municipal.rbaccore.service.functional.core;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/** 将任职、部门授权配置和启用状态组合成实际可贡献权限的角色来源。 */
+public final class RoleAccess {
+  private RoleAccess() {}
+
+  /** 角色适用性只需要这些值，历史归属仅保存有效部门的编号。 */
+  public record Scope(boolean enabled, boolean departmentRole, Long legacyOwner,
+                      Map<Long, Boolean> departmentRules) {
+    /** 按快照保存显式部门配置和停用覆盖。 */
+    public Scope {
+      departmentRules = Map.copyOf(departmentRules);
+    }
+  }
+
+  /** 单次决策的直接持有角色及其各个有效来源。 */
+  public record Source(Long assigned, List<Long> contributors) {
+    /** 来源可用于构建权限追溯，调用者不能改写。 */
+    public Source {
+      contributors = List.copyOf(contributors);
+    }
+  }
+
+  /** 节点显式配置优先，历史所属部门仅在目标祖先链中生效。 */
+  public static boolean departmentAvailable(Scope role, Long department, Set<Long> ancestors) {
+    return role.departmentRules().getOrDefault(department, legacyApplies(role, ancestors));
+  }
+
+  /** 模型中的空历史归属代表无有效部门。 */
+  public static boolean legacyApplies(Scope role, Set<Long> ancestors) {
+    return role.legacyOwner() != null && ancestors.contains(role.legacyOwner());
+  }
+
+  /** 只有历史部门角色以部门可用配置决定当前授予是否有效。 */
+  public static boolean applicable(Scope role, Long department, Set<Long> ancestors) {
+    return !role.departmentRole() || departmentAvailable(role, department, ancestors);
+  }
+
+  /** 每个直接持有角色单独追溯，菱形继承在同一来源链上去重。 */
+  public static List<Source> sources(
+      boolean userEnabled, Long department, Set<Long> ancestors, Set<Long> assigned,
+      Map<Long, Scope> roles, RoleInheritance inheritance) {
+    if (!userEnabled) {
+      return List.of();
+    }
+    Set<Long> allowed = roles.entrySet().stream()
+        .filter(entry -> entry.getValue().enabled() && applicable(entry.getValue(), department, ancestors))
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toUnmodifiableSet());
+    return assigned.stream()
+        .filter(allowed::contains)
+        .sorted()
+        .map(root -> new Source(root, inheritance.effective(Set.of(root), allowed)))
+        .toList();
+  }
+}

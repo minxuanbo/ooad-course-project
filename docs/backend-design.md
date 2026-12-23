@@ -2,25 +2,25 @@
 
 业务依据为[需求说明](requirements.md)，领域语义见[领域模型](#92-领域模型)，存储见[数据库设计](database-design.md)，HTTP契约见[OpenAPI](../api/openapi.yaml)。本文按模块职责、依赖方向、业务不变量和交互差异说明现行后端设计。
 
-同一后端工程提供 Structured、DDD 和 FullPower 三套实现，共用 HTTP 契约、Vue 和 MySQL。实际验证范围见[测试与验收](backend-test-cases.md#验证记录)。
+主工程提供 Structured、DDD 和 FullPower 三套实现，共用 HTTP 契约、Vue 和 MySQL。[函数式工程](../functional/docs/backend-design.md)独立构建和启动，使用相同的五个业务场景说明设计差异。实际验证范围见[测试与验收](backend-test-cases.md#验证记录)。
 
 [实现选择](#3-三种实现选择方式) · [三套包图](#91-包图) · [全局概念模型](#9221-全局概念模型) · [满血模型八个聚合](#9233-聚合根领域类图) · [同一接口对照](#93-三种模型差异最大的-api-设计) · [七项设计原则](#94-七项设计原则) · [接口索引](#95-接口索引)
 
 ## 1. 设计目标
 
-单仓库、单后端应用，共用 HTTP、数据库契约、前端和初始化来源。各策略应在身份、授权、范围、错误、持久化状态、回滚和并发下保持一致。技术基线为Java21、Boot3.5.6、JPA、MySQL8.4、AOP及真实CloneFactory0.0.2。
+主工程在同一个 JAR 内提供三套互斥实现。相同数据和请求应得到一致的身份、权限、错误与持久化结果，写入冲突也应有相同的回滚行为。技术基线为 Java 21、Spring Boot 3.5.6、JPA、MySQL 8.4、Spring AOP 和 CloneFactory 0.0.2。
 
-本RBAC自己保存口令并认证，不照搬课程项目的外部统一身份。课程按通用身份协议显式接入；授权投影可选使用 Redis，默认关闭。课程示例的语音与文件存储不属于 RBAC。
+RBAC 自行认证账号，课程系统通过通用身份协议接入。授权投影可使用 Redis 缓存，默认关闭。
 
-默认首次授权管理RBAC自身权限，通用应用目录按登记事实读取，课程独立配置接入，共用Vue、49 项管理 HTTP 操作与9项可选通用应用身份操作、稳定 HTTP 错误、MySQL 首次 SQL 和独立 MongoDB 审计集合、固定五级角色及17项完整维护能力集合K。初始只配置RBAC及课程；新增第三个系统无需修改后端，实际登录、短码及 API 仍要求应用启用。课程身份适配职责见[课程接入](course-integration.md)，各策略独立计算权限，不将业务实现放入共享port。
+首次授权只配置 RBAC 自身，课程系统另行接入。以后可从应用管理登记其他系统。58 项 HTTP 操作中，49 项用于管理端，9 项用于可选的外部身份协议。三套实现各自计算权限和五级角色的管理资格，共用 17 项完整维护能力的定义（下文简称 K）。
 
-共享用例端口隔离HTTP与业务实现，领域仓储隔离领域与持久化，配置互斥装配所选策略。RBAC负责本地账号认证与通用应用授权；课程业务及Teacher/Student绑定属于独立课程系统。
+共享用例端口隔离 HTTP 与业务逻辑。DDD 与 FullPower 通过各自的领域仓储隔离业务对象和持久化实体。教师、学生身份及课程对象权限由[课程系统](course-integration.md)维护。
 
 ## 2. 总体结构
 
 [![RBAC 四层总体结构与三套业务实现](design/overall-architecture.png)](design/overall-architecture.svg)
 
-以人员授权为例，Vue 发出一次请求，共享 API 校验输入，再由启动时选中的一套实现处理。底部的存储供各策略按需使用。课程前端只调用自己的后端，课程后端经接入服务访问统一身份协议。完整数据流和按 Java 依赖绘制的三张包图见[第 9.1 节](#91-包图)。
+图中展示管理端 MVC 主路径。Vue 经 HTTP 调用 Controller，Controller 委托共享用例接口。三套服务实现相同的契约，启动时只装配一套。Structured 直接读写 JPA，DDD 与 FullPower 通过各自的仓储接口和适配器读写。右侧单列共享会话与审计端口。FullPower 的两条响应式本人查询另见下文分流图，包依赖见[第 9.1 节](#91-包图)。
 
 ### 2.1 分层职责
 
@@ -92,7 +92,7 @@ app:
 | `Permission`、`Department` | 校验同应用 API 映射、权限树落点；维护部门父子类型、名称及退役条件 |
 | `ApplicationOnboarding`、`ConstraintRule` | 前者通过当前配置判断实际角色变更并改变应用状态；后者用锁内新读到的配置闭包判定合规，冲突使整笔写入回滚 |
 
-在同一 `PUT /api/roles/{id}/parents` 中，DDD 应用服务读取父图和候选角色，向独立的继承图提交变更。FullPower 应用服务锁后加载带直接父边的 `Role`，调用该实例的 `inheritFrom`，传入锁内可信根事实。角色实例核对操作者直属可信根且具备有效五级，再从 `RoleCatalog` 查询本次候选和全图，检查父角色存在性、自指和间接环；全部通过后修改自身父集合。应用服务保存实例的 `parentChange`，继续执行全局 RBAC2 约束、最后维护者保护及事务提交。 [FullPower 聚合测试](../backend/src/test/java/com/municipal/rbaccore/r41/R41FullPowerRoleAggregateTest.java) · [共享继承 HTTP 测试](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java)
+在同一 `PUT /api/roles/{id}/parents` 中，DDD 应用服务读取父图和候选角色，向独立的继承图提交变更。FullPower 应用服务锁后加载带直接父边的 `Role`，调用该实例的 `inheritFrom`，传入锁内可信根事实。角色实例核对操作者直属可信根且具备有效五级，再从 `RoleCatalog` 查询本次候选和全图，检查父角色存在性、自指和间接环；全部通过后修改自身父集合。应用服务保存实例的 `parentChange`，继续执行全局 RBAC2 约束、最后维护者保护及事务提交。 [FullPower 聚合测试](../backend/src/test/java/com/municipal/rbaccore/r27/R27FullPowerRoleAggregateTest.java) · [共享继承 HTTP 测试](../backend/src/test/java/com/municipal/rbaccore/r27/R27RoleHierarchyHttpTest.java)
 
 [查看角色继承的三套类图与防环顺序图](#932-整体替换父角色并防环)
 
@@ -132,7 +132,7 @@ Command/Query/Result与HTTP DTO/VO分离，Controller及预检/AOP注入service.
 | 用例端口组 | 输入/输出 | 关键约束 |
 | --- | --- | --- |
 | 认证与本人 | account/password或可信身份→身份及有效权限 | 双入口唯一、有效LOGIN准入、退出幂等 |
-| 组织人员查询 | 可选部门/q/状态/page/size→可见树/分页 | 范围先于筛选与计数，不返回范围外父节点 |
+| 组织人员查询 | 可选部门、关键字、状态和分页参数 → 部门树或人员页 | 按对应读取权限查询全公司，先筛选再计数。可授角色候选及写操作另查管理范围 |
 | 人员管理 | userId及roleIds/停用/目标部门→最新结果 | 子集、本人/管理员限制、调动双范围、根锁/K |
 | 角色与选权 | 角色查询/空权限新建/部分更新/整体选权 | 实际读取API可查全组织角色；定义/选权写要求共同根与实际API、编码唯一 |
 | 资源与映射 | 目录读取/允许字段更新/完整apiIds | 同系统、树规则、映射OR、根锁/K |
@@ -176,21 +176,99 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 - Redis 连接或解码失败时跳过缓存结果，按当前 MySQL 快照装配。故障恢复后仍按 MySQL 当前版本查键。TTL 默认 60 秒，由 `APP_CACHE_TTL_SECONDS` 配置，用于回收缓存键。
 - 默认 Redis 连接和读取超时为 500 ms，可通过 `REDIS_CONNECT_TIMEOUT` 和 `REDIS_TIMEOUT` 修改。独立指标 `rbac.cache.requests{cache,result}` 计数命中、未命中、读取错误。Redis 不纳入服务存活检查。
 
-缓存性能须在同一版本、相同数据和请求量下独立复测，见[工作流脚本](../frontend/e2e/r43-cache-workload.spec.mjs)。
+缓存性能须在同一版本、相同数据和请求量下独立复测，见[工作流脚本](../frontend/e2e/r46-cache-workload.spec.mjs)。
 
-## 6. MySQL物理设计约定
+## 6. MySQL 物理设计约定
+
+三套实现共用 `rbac_core`。Structured 通过 JPA 仓储直接维护关系，DDD 和 FullPower 由各自的适配器写入同一组表。FullPower 的 R2DBC 本人查询也读取这些表。完整字段、长度与外键见[物理字典](database-design.md#physical-model)。
 
 ### 6.1 基础规则
 
-沿Java21/JPA/MySQL8.4基线，显式rbac_core、utf8mb4_0900_bin、JPA validate、sql.init.mode=never。仅提供全新库首次SQL，不提供旧库升级；类型、空值及索引以[物理模型](database-design.md#physical-model)为准。
+- MySQL 8.4 使用 InnoDB，表和列采用 `snake_case`。19 张表统一使用 `utf8mb4` 与 `utf8mb4_0900_bin`，登录标识按字符串精确匹配，保留前导零。
+- 六个核心实体使用 `BIGINT AUTO_INCREMENT` 主键。多对多关系以双方 ID 构成联合主键，应用配置沿用应用 ID，缓存版本表只允许 `id = 1`。
+- 员工密码保存 BCrypt 摘要，姓名、手机号保存 AES 密文。手机号精确检索使用 `phone_lookup`。用户资料、用户角色和角色权限分别用 `info_signature`、`roles_signature` 和 `permissions_signature` 校验。
+- 新库依次执行[核心与授权 SQL](../deploy/rbac-core-schema.sql)和[运行支撑 SQL](../deploy/rbac-core-runtime.sql)，共 16 张和 3 张表。启动配置为 `sql.init.mode=never`、`hibernate.ddl-auto=validate`，不会自动建表或重做首次授权。
 
-### 6.2 唯一与关联规则
+### 6.2 MySQL 唯一规则与完整性
 
-工号唯一，非空手机号唯一；跨工号/手机号冲突由导入与认证业务额外保证。角色编码、API方法/模板、有效同级部门名及关系去重由数据库约束兜底，树无环、人员范围、角色子集及K由业务事务保证。部门删除保留来源墓碑，重复导入不复原维护结果。
+| 业务规则 | MySQL 实现 | 服务仍需检查 |
+| --- | --- | --- |
+| 同一上级下在用部门不重名 | `UNIQUE(parent_id, active_name)`。存储生成列在未删除时取 `TRIM(name)`，删除后取 `NULL` | 根节点的 `parent_id` 为空，唯一索引无法保证可信根唯一，须核对导入来源 |
+| 工号及已登记手机号分别唯一 | `users.username` 和 `users.phone_lookup` 各有唯一索引，允许多人未填手机号 | 一人的工号与另一人的手机号也不能冲突 |
+| 部门、角色、应用编码唯一 | `departments`、`roles`、`systems` 分别对 `code` 建唯一索引 | 角色管理级别、委派资格和应用准入独立判断 |
+| 权限码及 API 路由按应用区分 | `permissions(system_id, code)`、`api_resources(system_id, http_method, path_template)` 各自唯一 | 校验权限树、同应用映射和启用条件 |
+| 直接关系不重复 | `user_roles`、`role_permissions`、`permission_apis` 和 `role_department_rules` 以两端 ID 作联合主键 | 验证实际增删、目标部门和权限子集 |
+| 同一父边只存一次 | `role_inheritance(role_id, parent_role_id)` 联合主键，`CHECK` 禁止自身为父 | 拒绝多级环，沿可用父链合并有效权限 |
+| 约束成员不重复 | 两张成员表分别按规则 ID 与成员 ID 组成主键，`required_member` 标明必需项，删除规则时级联删除成员 | 区分关系类型，按含停用配置的父链复核基数、互斥和共现 |
+| 同一来源与首次授权回执不重复 | `import_sources(source_type, source_key)` 唯一，`user_id` 另设唯一索引。`bootstrap_receipts.seed_key` 为主键 | 核对来源摘要，重跑时保留人工维护结果 |
+| 每个应用一份接入配置，操作标识在应用内唯一 | `application_profiles.system_id` 为主键，`api_operations` 的主键为 `(system_id, operation_id)` | 核对草稿指纹、路由和角色授权差异 |
+
+例如新增部门时，服务检查父子类型和管理范围，数据库拦截同一父节点下的重名。设置角色继承时，`CHECK` 拦截 A 继承 A，A → B → A 这样的间接环由业务逻辑在根锁内检查。授予权限时还要核实权限与 API 同属一个应用，单列外键只能证明两者各自存在。
 
 ### 6.3 表分组
 
-三套实现共用 19 张 MySQL 表。九张核心表表达六个实体及三组多对多关系。十张支撑表中，三张记录约束及成员，其余七张分别记录部门可用角色、继承边、导入来源、首次授权回执、应用配置、操作目录及缓存版本。RBAC 鉴权日志和序号单独保存在 MongoDB。课程业务对象留在课程库。概念联系及表映射见[数据库设计](database-design.md)。
+| 用途 | 表名 | 数量 |
+| --- | --- | ---: |
+| 核心实体 | `departments`、`users`、`roles`、`systems`、`permissions`、`api_resources` | 6 |
+| 核心授权关系 | `user_roles`、`role_permissions`、`permission_apis` | 3 |
+| 部门可用角色与继承 | `role_department_rules`、`role_inheritance` | 2 |
+| RBAC2 规则及成员 | `role_constraints`、`role_constraint_roles`、`role_constraint_permissions` | 3 |
+| 导入与授权回执 | `import_sources`、`bootstrap_receipts` | 2 |
+| 应用接入 | `application_profiles`、`api_operations` | 2 |
+| 授权版本 | `authorization_cache_state` | 1 |
+
+前两组是九张核心表，后五组是十张支撑表。RBAC 审计事件及序号保存在 MongoDB，课程档案和课程业务审计使用各自的 MySQL 库。
+
+### 6.4 从业务操作到表和索引
+
+#### 同一上级下的部门重名（R14）
+
+部门软删除后还要保留导入来源。表里用 `deleted` 区分历史行，在数据库中计算用于查重的名字。下列定义摘自 `departments`。
+
+```sql
+active_name VARCHAR(191) GENERATED ALWAYS AS (IF(deleted=0,TRIM(name),NULL)) STORED,
+CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
+```
+
+假设部门 10 下已存在“项目一部”。在同一上级下再建“ 项目一部 ”会命中相同的索引键，换到部门 20 下则允许。原节点合法删除后，历史行的 `active_name` 为 `NULL`，可以在原上级下使用新编码重新建立同名部门。旧编码仍受 `uk_department_code` 约束。根节点的上级为空，另由服务校验可信根。
+
+#### 登录标识与受保护资料（R01、R15、R16、R43）
+
+| 操作 | 访问路径 | 为什么这样存 |
+| --- | --- | --- |
+| 以工号登录 | 按 `uk_user_username` 精确匹配 | 字符串保留前导零，避免把工号 `0017` 当成 `17` |
+| 以手机号登录 | 用同一规则计算检索值，按 `uk_user_phone` 查 `phone_lookup` | 手机号密文带随机性，不能依靠密文相等判断重复。未登记手机号时检索列允许为空 |
+| 修改手机号 | 锁后检查其他员工的工号和手机号，再更新 `phone`、`phone_lookup` 与 `info_signature` | 两个独立唯一索引无法发现甲的工号等于乙的手机号。冲突时原资料与签名一起保留 |
+
+#### 授权、继承与共现（R26–R31）
+
+从员工查权限，先用 `user_roles(user_id, role_id)` 找到直接角色，沿 `role_inheritance(role_id, parent_role_id)` 取得父链，再由 `role_permissions` 和 `permission_apis` 找到可访问的接口。联合主键的首列支持沿这条路径查找。反向查某个父角色影响哪些子角色时，使用单列索引 `ix_role_inheritance_parent(parent_role_id)`。不同来源可以授予同一项权限，最终按权限去重并保留可解释的来源。
+
+以“持有 A 时必须同时持有 B”为例，`role_constraints` 保存关系类型与 `COREQUISITE`。若 A、B 是角色，成员写入 `role_constraint_roles`。若它们是权限，成员写入 `role_constraint_permissions`。两种关系均把 A 标为触发项（`required_member=0`），B 标为必需项（`required_member=1`）。
+
+| 去重后的配置集合 | 执行共现校验 | 运行时仍需判断 |
+| --- | --- | --- |
+| 空集或只有 B | 通过，没有触发 A | B 本身是否启用和适用 |
+| 有 A，缺 B | 拒绝并回滚 | 继续使用提交前的配置 |
+| 有 A，父链提供 B | 通过，父链贡献计入一次 | 停用配置也计入约束，实际通行时仍需有效的授权路径 |
+
+基数的上下限由 `ck_role_constraint_bounds` 检查，非空下限为 0–64，非空上限为 1–64，同时指定时下限不能高于上限。规则处理器再核对成员数量和特定规则的参数组合。互斥要求同一主体在组内最多持有一项。
+
+### 6.5 撤权、事务与缓存版本（R45、R46）
+
+19 张表中，`bootstrap_receipts` 只记录首次授权结果，`authorization_cache_state` 保存当前版本。其余 17 张表各自定义 `AFTER INSERT`、`AFTER UPDATE` 和 `AFTER DELETE` 三类行级触发器，共 51 个。版本是 UUID，不代表变更次数。以下以撤销直接角色为例。
+
+```sql
+CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
+ AFTER DELETE ON user_roles FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+```
+
+1. Structured 直接更新实体，DDD 和 FullPower 由适配器保存领域变更。三套实现都在根锁内复查授权，删除对应 `user_roles` 行并更新用户的关系签名。触发器在同一个事务中修改版本。多行写入可能产生多次版本更新。
+2. 若会失去最后一名有效维护者或违反授权约束，整个事务回滚。原关系、签名和版本同时保留。
+3. 提交成功后，新请求在同一快照中读取版本和授权事实，旧缓存键无法命中新版本。若另一个角色仍提供相同权限，员工仍可访问对应接口。
+
+单行版本表让多实例共享撤权结果，代价是不同授权写入会竞争同一行。批量导入也会触发逐行更新。该设计优先保证撤权一致性，不能据此推断高并发写入的吞吐量。
 
 ## 7. 事务与一致性
 
@@ -232,17 +310,25 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 三套实现在同一 `READ_COMMITTED` 写事务中锁定同一可信根。锁前需要读取根 ID。若整个写入口改用 `REPEATABLE_READ`，锁前一致性读可能已经建立快照，等待根锁结束后普通查询仍可能沿用旧权限视图。现行隔离使锁后的普通查询读取在等待期间已提交的撤权和调动。现有悲观锁固定锁根行，扩大到范围锁定读会增加锁竞争和死锁风险。
 
-写步骤：开始应用事务→DDD由DddMaintenanceGuard通过领域仓储、structured由StructuredMaintenanceGuard通过JPA仓储，锁定同一来源证据核实的根→重新读取身份/启用状态、当前实际API、范围和必要级别→加载目标及所需领域事实→调用模型/策略→适配器保存→按修改后的状态重算K→提交。发生拒绝、唯一/FK冲突、死锁或保存故障，全事务回滚。取锁前的MVC预检不替代锁后检查。
+写事务先通过 `StructuredMaintenanceGuard`、`DddMaintenanceGuard` 或 `FullPowerMaintenanceGuard` 锁定同一个可信根。Structured 直接使用 JPA，另两套通过各自领域仓储取锁。锁后重读身份、实际 API、管理范围和目标，执行变更并重新计算维护能力与授权约束。锁前的 MVC 预检只对当次请求入口有效。
 
-应用配置保存用 `StructuredGlobalManagementAccess.writeAsActor` 或 `DddWrite.globalAsActor` 在根锁后核验当前会话、实际操作及可信根，再把已核验的操作人传给用例。用例核实有效五级和目标应用，读取一份保存前配置校验指纹，按实际角色选权差集决定是否检查额外的 PUT 权限。原实现又在同一锁内调用 `checkTarget` 检查同一个实际 API 与根，还构造本人身份视图并重复选择目标。DDD 提前预检和导入预览只查目标应用，保存成功后的聚合回读仍用于构造真实响应。根锁、写事务隔离与写后完整 K 检查均保留。
+应用接入分别通过 `StructuredGlobalManagementAccess.writeAsActor`、`DddWrite.globalAsActor` 和 `FullPowerWrite.globalAsActor` 把锁后确认的操作人交给用例。用例检查有效五级、目标应用和当前配置指纹。只有角色授权发生变化，才追加角色选权写权限检查。
 
 应用启用、部门角色定义和部门可用关系均使用锁后操作人，直接读取有效五级。应用启用校验已保存配置，已挂载的自定义角色与历史部门角色共用定义维护门槛，节点配置复核目标部门与持有关系。Structured 总览读取全组织目录并在同一快照聚合全公司启用人数。DDD 从可信公司根构造组织视图并复用领域统计。部分快捷操作标记仍按操作者的写入范围计算。查询仍使用既有事务隔离。
 
 K校验必须看见本事务的待提交变更。适配器保存时同步完整关联；只有确实需要在写边界捕获约束或让后续K查询看见写入，才使用saveAndFlush，不额外裸flush。不能在未同步的JPA旧实体图上或独立事务中检查K。检索候选维护者可按页批量取事实，一人完整成立即可；不缓存“曾经有管理员”。最后保留者必须启用、直属可信根、有效基础级别5，且其一个人的有效API覆盖原17项K。
 
-读/写不把授权存入Bearer；R43只缓存准入后的只读投影，读取同一数据库快照中的授权版本以隔离已提交变更；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志独立提交到 MongoDB，并执行脱敏和去重，业务日志写失败不能改变授权结论。
+读/写不把授权存入Bearer；R46只缓存准入后的只读投影，读取同一数据库快照中的授权版本以隔离已提交变更；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志独立提交到 MongoDB，并执行脱敏和去重，业务日志写失败不能改变授权结论。
 
 可信根由来源映射及真实组织覆盖核实，不能按名称或任意null父节点挑选。三套实现跨所有相关写入口使用同一个锁点，防止两个事务各将对方视为最后维护者。
+
+### 7.3 数据库错误与回滚
+
+授权冲突、唯一键冲突、外键冲突、死锁或保存失败都会中断写事务。应用服务或适配器在能识别冲突的边界转换错误。不能把未知存储故障一律报成参数错误。验收时在新事务中同时回读业务对象、关系签名及授权版本，确认没有部分写入。参见 [R45](requirements.md#r45-验证跨仓储回滚和对象映射)。
+
+### 7.4 审计日志
+
+MySQL 的业务结果和 MongoDB 的审计事件分别提交。授权拒绝可以留下事件，审计库故障也不会撤销已经完成的业务写入。独立事务、提交序号和查询快照见[审计存储](#53-rbac-审计存储与故障行为)。
 
 ## 8. API、安全与错误
 
@@ -254,7 +340,7 @@ OpenAPI 定义 58 项操作（49 项管理操作，含4项RBAC2约束操作，�
 
 ### 8.1 认证与错误翻译
 
-认证技术共用IdentityTokenStore、PasswordHashing、RequestContext，业务链独立：UserRepository按同一输入精确匹配工号/手机号→AuthenticationPolicy要求唯一、启用、口令符合→AuthorizationPolicy计算当前有效路由，DddAuthorizationService要求覆盖POST /api/auth/login→发令牌。未知/歧义/停用/错口令仍401 LOGIN_FAILED，正确口令但无管理准入仍403；不新增会话实体，也不依赖另一个统一身份提供方。
+三套实现共用 `IdentityTokenStore`、`PasswordHashing` 和 `RequestContext`。先按工号或手机号精确定位账号，核对唯一性、启用状态和密码，再核对当前应用的登录资格。以 DDD 为例，`AuthenticationPolicy` 检查凭据，`AuthorizationPolicy` 计算有效路由，`DddAuthorizationService` 核对管理端登录权限后才签发令牌。
 
 领域异常DomainViolation只包含领域原因和可公开提示，不携HTTP、SQL或JPA对象；application.support的DddFailureTranslator翻译为既有BusinessException及现行HTTP错误；通用应用准入错误为APPLICATION_ACCESS_DENIED，API Advice保持共用。基础设施在保存发生处把数据库冲突翻译为既有错误，不在全局Advice按表名判断。框架路由404/405仍沿共用Advice；离线初始化错误保持既有CLI语义。
 
@@ -279,15 +365,37 @@ OpenAPI 定义 58 项操作（49 项管理操作，含4项RBAC2约束操作，�
 
 匿名 401 由过滤器记录。可识别的入口拒绝由预检记录，进入用例的最终授权结果由切面记录。已记录的请求使用同一请求标识跳过过滤器回填，避免同次拒绝写两条。已获准但在 MVC 层校验失败的 400 无拒绝鉴权事件。外部身份和目录使用过滤器记录，权限码和操作检查记录独立的权限核验结果。外部目录通过路由门禁后，若最终范围校验返回 403，审计以最终拒绝及稳定错误码为准。 [认证与会话用例](backend-test-cases.md) · [外部应用用例](backend-test-cases.md) · [验收记录](backend-test-cases.md#验证记录)
 
-### 8.3 接入应用与课程系统
+### 8.3 对象级权限与课程接入
+
+管理端获授菜单读取权后可查询相应的全公司目录。员工有效权限详情单独授权，个人工作台只读本人。分配角色时，用例还需核对目标部门、同级上级保护、可委派权限和实际增删。仅有接口访问权不能越过这些检查。
 
 统一令牌标识主体与目标应用。应用目录依据当前登记数据构建，允许新增其他系统。课程教师和学生档案只存在于课程库。授予课程登录资格后，由课程系统根据用户选择的入口及本地档案判断是否进入工作区。见[课程接入与恢复](course-integration.md)和[协议约束](api-contract.md)。
+
+### 8.4 配置项
+
+| [运行配置](../backend/src/main/resources/application-core-runtime.yml) | 用途与默认值 |
+| --- | --- |
+| `APP_BACKEND_STRATEGY` | 默认 `structured`，可选 `ddd` 或 `fullpower`。 |
+| `APP_IDENTITY_ENABLED`、`IDENTITY_ALLOWED_ORIGINS` | 外部协议默认关闭，启用时核对允许的浏览器来源。 |
+| `IDENTITY_JWT_ISSUER`、`IDENTITY_JWT_SECRET` | 标识签发入口并验证签名，密钥由运行环境提供。 |
+| `APP_CACHE_ENABLED`、`APP_CACHE_NAMESPACE`、`APP_CACHE_TTL_SECONDS` | 默认关闭缓存，命名空间 `rbac`，过期时间 60 秒。撤权通过授权版本生效。 |
+
+### 8.5 错误映射
+
+| 请求结果 | 典型触发条件 | 调用方处理 |
+| --- | --- | --- |
+| 400 | 输入非法、接入计划未通过 | 修正字段后重新提交 |
+| 401 | 凭据错误或令牌失效 | 重新认证，不暴露账号是否存在 |
+| 403 | 已确认身份但缺少登录资格、操作权限或管理范围 | 核对当前授权和目标 |
+| 404 | 请求的资源不存在 | 重新读取目录 |
+| 409 | 授权快照过期、继承环、约束或并发冲突 | 刷新现状并重新确认变更 |
+| 500 / 503 | 未知内部故障 / 审计存储暂时不可读 | 保留请求标识，按[契约](api-contract.md)排查 |
 
 ## 9. 三套实现的设计与差异
 
 ### 9.1 包图
 
-总体图说明运行时调用方向，包图只画实际编译依赖。三套使用同一组 Controller 和用例接口，DDD、FullPower 各自定义仓储。
+每张图按列划分代码层，按行选择应用接入、角色选权和人员授角的代表类型。开放箭头表示直接依赖，空心三角表示代表类实现接口。DDD 与 FullPower 的持久化适配器指向各自的领域仓储接口。运行时的调用次序见[五组 API 设计](#93-三种模型差异最大的-api-设计)。
 
 #### Structured 包依赖
 
@@ -303,7 +411,7 @@ OpenAPI 定义 58 项操作（49 项管理操作，含4项RBAC2约束操作，�
 
 #### FullPower 包依赖
 
-人员通过 RoleCatalog 选择角色并读取继承关系，仓储接口继承该查询接口。图中按人员写路径选取代表类的依赖。RoleCatalog 的返回值还引用同一领域内的 Role，模型包和协作包存在双向类型依赖。
+人员通过 RoleCatalog 选择角色并读取继承关系，仓储接口继承该查询接口。RoleCatalog 的返回值还引用同一领域内的 Role，模型包和协作包存在双向类型依赖。
 
 [![FullPower 包图](design/package-fullpower.png)](design/package-fullpower.svg)
 
@@ -504,7 +612,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 写回后 retainOne 要求同一位启用的可信根直属用户同时具备有效五级、登录和完整 K17，并执行 constraints.validateCurrent。保存或 flush 尚未提交。最后维护者或 RBAC2 约束失败均回滚人员关联。审计记录拒绝不表示业务已提交。提交后原令牌在下一请求依当前授权判断，JWT 不携带权限快照。人员分配不建立课程档案。
 
-核对 [R15 授撤与子集、R16 根锁保护](backend-test-cases.md)、[HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelRoleGrantHttpTest.java)、[满血聚合](../backend/src/test/java/com/municipal/rbaccore/r15/R15FullPowerUserAggregateTest.java)和 [R42 约束](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)。
+核对 [R29 授撤与子集、R31 根锁保护](backend-test-cases.md)、[HTTP](../backend/src/test/java/com/municipal/rbaccore/r29/R29PersonnelRoleGrantHttpTest.java)、[满血聚合](../backend/src/test/java/com/municipal/rbaccore/r29/R29FullPowerUserAggregateTest.java)和 [R28 约束](../backend/src/test/java/com/municipal/rbaccore/r28/R28RoleConstraintHttpTest.java)。
 
 #### 9.3.2 整体替换父角色并防环
 
@@ -552,7 +660,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 [![FullPower 角色继承顺序图](design/sequence-role-hierarchy-write-fullpower.png)](design/sequence-role-hierarchy-write-fullpower.svg)
 
-核对 [R41 继承 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r41/R41RoleHierarchyHttpTest.java)与 [R42 约束回归](../backend/src/test/java/com/municipal/rbaccore/r42/R42RoleConstraintHttpTest.java)。父边变更还需满足授权约束与最后维护者保护。
+核对 [R27 继承 HTTP 用例](../backend/src/test/java/com/municipal/rbaccore/r27/R27RoleHierarchyHttpTest.java)与 [R28 约束回归](../backend/src/test/java/com/municipal/rbaccore/r28/R28RoleConstraintHttpTest.java)。父边变更还需满足授权约束与最后维护者保护。
 
 #### 9.3.3 角色权限整体替换
 
@@ -697,8 +805,8 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | 原则 | 可检查的决定 | 收益与局限 |
 | --- | --- | --- |
 | 单一职责 | UserController 转换请求，UserRoleAssignment 判委派，JpaUserRepositoryAdapter 保存 | HTTP 字段调整不触及授予规则。Structured 的人员服务仍集中多个流程 |
-| 开闭 | 三套校验器注入各自的规则类型列表，按类型代码查找；页面按类型元数据展示上下限或必需成员 | 在既有参数范围内，新增规则只需实现并注册类型。TC-R42-G 用奇数组合验证。需要全新参数时，须扩展契约和表单 |
-| 里氏替换 | 三个 replaceRoles 接受同一命令并遵守相同拒绝、回滚和结果约定 | 可用 R15、R16 替换验证。仅接口签名相同无法证明锁后行为相同 |
+| 开闭 | 三套校验器注入各自的规则类型列表，按类型代码查找；页面按类型元数据展示上下限或必需成员 | 在既有参数范围内，新增规则只需实现并注册类型。TC-R28-G 用奇数组合验证。需要全新参数时，须扩展契约和表单 |
+| 里氏替换 | 三个 replaceRoles 接受同一命令并遵守相同拒绝、回滚和结果约定 | 可用 R29、R31 替换验证。仅接口签名相同无法证明锁后行为相同 |
 | 依赖倒置 | DDD 依赖 UserRepository，FullPowerJpaUserRepositoryAdapter 实现满血版自己的端口 | 持久化可独立替换。每套映射都要保护字段和关联完整性 |
 | 接口隔离 | FullPower 的 User 只接收 RoleCatalog，RoleRepository 扩展该接口 | 聚合拿不到保存父边的操作。目录仍可能发生 I/O |
 | 迪米特 | User.changeRoles 委派给 canAssign、canRemove，角色自己判断 permitsDelegation | 调用者无需遍历角色内部结构。跨对象事实仍要在同一事务取得 |

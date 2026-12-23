@@ -1,36 +1,32 @@
 import { test, expect } from '@playwright/test'
 import { preview } from './prototype-alignment.fixture.mjs'
 
-test('TC-R14 角色停用有独立确认', async ({ page }) => {
-  await preview(page)
-  await page.goto('/roles')
-  const row = page.getByRole('row').filter({ hasText: 'DEMO_01' })
-  await row.getByRole('button', { name: '停用', exact: true }).click()
-  await page.getByRole('button', { name: '确认停用', exact: true }).click()
-  await expect(row).toContainText('已停用')
-})
-
-test('TC-R14 大目录保留停用应用，管理员可新建独立共享角色定义', async ({ page }) => {
-  await preview(page)
-  const writes = []
-  const systems = [{id:1,code:'rbac',name:'权限管理系统',enabled:true,connectionStatus:'CONNECTED'},
-    {id:2,code:'course-project-management',name:'课程管理系统',enabled:true,connectionStatus:'CONNECTED'},
-    ...Array.from({length:18},(_,i)=>({id:i+3,code:'APP_'+String(i+1).padStart(2,'0'),name:'业务系统'+(i+1),enabled:false,connectionStatus:'PENDING'}))]
-  await page.route('**/api/systems', route => route.fulfill({contentType:'application/json',body:JSON.stringify({code:'OK',data:systems})}))
-  await page.route('**/api/roles', async route => {
-    const body = route.request().postDataJSON()
-    writes.push(body)
-    await route.fulfill({status:201,contentType:'application/json',body:JSON.stringify({code:'OK',data:{id:99,...body,enabled:true,managementLevel:null}})})
-  })
-  await page.goto('/resources')
-  await expect(page.getByLabel('所属系统').locator('option')).toHaveCount(20)
-  await expect(page.getByLabel('所属系统').locator('option').filter({hasText:'已停用'})).toHaveCount(18)
-  await page.goto('/roles')
-  await page.getByRole('button', { name: '新建角色', exact: true }).click()
-  await page.getByLabel('角色编码',{exact:true}).fill('engineering-view')
-  await page.getByLabel('角色名称',{exact:true}).fill('工程资料查看')
-  await page.getByRole('button',{name:'保存',exact:true}).click()
-  await expect.poll(()=>writes.length).toBe(1)
-  expect(writes[0]).not.toHaveProperty('type')
-  expect(writes[0]).not.toHaveProperty('ownerDepartmentId')
+test('TC-R14 部门选择、直属员工与含下级、键盘创建及取消删除', async ({ page }) => {
+  const { requests } = await preview(page)
+  await page.goto('/departments')
+  await page
+    .locator('.department-tree .department-select')
+    .filter({ hasText: '工程管理部' })
+    .first()
+    .click()
+  await expect(page.locator('#current-department-title')).toHaveText('工程管理部')
+  await page.getByRole('button', { name: '查看员工', exact: true }).first().click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel('查看范围')).toHaveValue('DIRECT')
+  await dialog.getByLabel('查看范围').selectOption('SUBTREE')
+  await expect(dialog).toContainText('滨江项目部')
+  await page.keyboard.press('Escape')
+  expect(
+    requests.some(
+      (item) => item.path === '/users' && item.query.get('departmentScope') === 'SUBTREE',
+    ),
+  ).toBe(true)
+  await page.getByRole('button', { name: '新增下级', exact: true }).click()
+  await dialog.getByLabel('部门名称').fill('界面验收空项目')
+  await dialog.getByLabel('部门名称').press('Enter')
+  await expect(dialog).toBeHidden()
+  const row = page.getByRole('row').filter({ hasText: '界面验收空项目' })
+  await row.getByRole('button', { name: '删除', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(row).toBeVisible()
 })

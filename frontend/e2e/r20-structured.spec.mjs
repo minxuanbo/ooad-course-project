@@ -1,64 +1,126 @@
-import { expect, test } from '@playwright/test'
-import { api, login, nav, run } from './structured.fixture.mjs'
+import { test, expect } from '@playwright/test'
+import { login, api, nav, selectPermission, search, saveCollection } from './structured.fixture.mjs'
 
 test.skip(process.env.UI_ACCEPTANCE !== '1', '仅在独立的虚构验收库显式执行')
 
-/** 真实角色目录刷新必须接续应用草稿，并在用户明确保存后才授予新角色权限。 */
-test('TC-R20 应用配置内新建角色并继续保存原草稿', async ({ page }) => {
-  const roleCode = 'ui-task3-role-' + run
-  const roleName = '验收应用查阅员' + run
-  const apiPath = '/api/ui-role-catalog'
-  const button = name => page.getByRole('button', { name, exact: true })
-
+test('TC-R20 资源属性、API启停和映射的取消/保存/重载', async ({ page }) => {
   await login(page)
-  await nav(page, '应用管理')
-  await button('新增应用').click()
-  const applicationDialog = page.getByRole('dialog')
-  await applicationDialog.getByLabel('系统编码', { exact: true }).fill('ui-task3-role-app-' + run)
-  await applicationDialog.getByLabel('系统名称', { exact: true }).fill('角色配置验收' + run)
-  await applicationDialog.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(page).toHaveURL(/\/applications\/\d+\/onboarding$/)
-  const applicationId = new URL(page.url()).pathname.split('/')[2]
-  const prefix = '/systems/' + applicationId + '/onboarding'
-  const initial = await api(page, prefix)
+  await api(page, '/permissions/100', 'PATCH', {
+    type: 'BUTTON',
+    parentId: null,
+    enabled: true,
+  })
+  await api(page, '/permissions/100/apis', 'PUT', { ids: [] })
+  await api(page, '/api-resources/100', 'PATCH', { enabled: true })
+  await nav(page, '资源与API')
+  await selectPermission(page, 'ui.fixture.permission')
+  await page.getByRole('button', { name: '编辑属性' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox', { name: '类型', exact: true }).selectOption('MENU')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.permission-detail')).toContainText('按钮')
+  await page.getByRole('button', { name: '编辑属性' }).click()
+  await dialog.getByRole('combobox', { name: '类型', exact: true }).selectOption('MENU')
+  await dialog.getByLabel('启用资源').uncheck()
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存共享配置' }).click()
+  await expect(dialog).toBeHidden()
+  await page.reload()
+  await expect(page.locator('#page-actions').getByRole('button', { name: '刷新' })).toBeEnabled()
+  await selectPermission(page, 'ui.fixture.permission')
+  await expect(page.locator('.permission-detail')).toContainText('菜单')
+  await expect(page.locator('.permission-detail')).toContainText('停用')
+  await page.getByRole('button', { name: '配置映射' }).click()
+  await dialog.getByRole('textbox', { name: '搜索候选', exact: true }).fill('/api/ui-fixture')
+  await dialog.getByRole('button', { name: '查询', exact: true }).click()
+  await dialog.getByRole('checkbox', { name: /GET \/api\/ui-fixture/ }).check()
+  await saveCollection(page)
+  expect((await api(page, '/permissions/100/apis')).ids).toEqual([100])
+  await page.getByRole('button', { name: '配置映射' }).click()
+  await dialog.getByRole('button', { name: '移除ID 100', exact: true }).click()
+  await saveCollection(page, true)
+  expect((await api(page, '/permissions/100/apis')).ids).toEqual([])
+  await page.getByRole('button', { name: 'API资源', exact: true }).click()
+  await search(page, '搜索API资源', '/api/ui-fixture')
+  await page.getByRole('button', { name: '启停设置' }).click()
+  await dialog.getByLabel('启用资源').uncheck()
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存共享配置' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('tbody')).toContainText('停用')
+  await page.getByRole('button', { name: '启停设置' }).click()
+  await dialog.getByLabel('启用资源').check()
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存共享配置' }).click()
+  await expect(dialog).toBeHidden()
+  expect(
+    (await api(page, '/api-resources?systemId=1&q=ui-fixture&page=0&size=20')).items[0].enabled,
+  ).toBe(true)
+})
 
-  await page.getByLabel('路径模板', { exact: true }).fill(apiPath)
-  await button('添加 API').click()
-  await button('角色授权').click()
-  await button('新增角色').click()
-  const dialog = page.getByRole('dialog', { name: '新增角色', exact: true })
-  await dialog.getByLabel('角色编码', { exact: true }).fill(roleCode)
-  await dialog.getByLabel('角色名称', { exact: true }).fill(roleName)
-  await dialog.getByRole('button', { name: '保存角色', exact: true }).click()
-  await expect(dialog).toHaveCount(0)
-  const selected = page.getByRole('combobox', { name: '当前配置角色' })
-  await expect(selected.locator('option:checked')).toHaveText(roleName + ' · ' + roleCode)
+test('TC-R20 窄屏资源键盘导航、下拉、复选和二次确认', async ({ page }, testInfo) => {
+  await login(page)
+  await api(page, '/permissions/100', 'PATCH', {
+    type: 'MENU',
+    parentId: null,
+    enabled: false,
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('navigation').getByRole('link', { name: '资源与API', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#page-actions').getByRole('button', { name: '刷新' })).toBeEnabled()
+  await page.getByLabel('搜索权限名称或编码').focus()
+  await page.keyboard.type('ui.fixture.permission')
+  await page.locator('.permission-tree .permission-choice').last().click()
+  await page.getByRole('button', { name: '编辑属性' }).focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog')
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('combobox', { name: '父权限', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('combobox', { name: '类型', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('checkbox')).toBeFocused()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('button', { name: '保存', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('390-资源键盘确认.png') })
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeHidden()
+  const resource = (await api(page, '/permissions/tree?systemId=1')).find((item) => item.id === 100)
+  expect(resource.type).toBe('BUTTON')
+  expect(resource.enabled).toBe(true)
+})
 
-  const refreshed = await api(page, prefix)
-  const role = refreshed.roles.find(item => item.code === roleCode)
-  expect(role).toMatchObject({ name: roleName, type: 'GLOBAL_CUSTOM', enabled: true })
-  expect(refreshed.plan.baseFingerprint).not.toBe(initial.plan.baseFingerprint)
-  expect(refreshed.plan.apis).toEqual([])
-  expect(refreshed.plan.roleGrants.find(item => item.roleId === role.id)?.permissionCodes).toEqual([])
-
-  const grant = page.getByRole('checkbox', { name: '登录应用（LOGIN）', exact: true })
-  await expect(grant).not.toBeChecked()
-  await grant.check()
-  await button('保存配置').click()
-  await expect(page.locator('#notice')).toHaveText('应用配置已保存。')
-  const saved = await api(page, prefix)
-  expect(saved.system).toMatchObject({ enabled: false, connectionStatus: 'PENDING' })
-  expect(saved.plan.apis).toEqual([{ method: 'GET', path: apiPath, enabled: true }])
-  expect(saved.plan.roleGrants.find(item => item.roleId === role.id)?.permissionCodes).toEqual(['LOGIN'])
-
-  await expect(page.getByText('已停用', { exact: true })).toBeVisible()
-  await button('启用应用').click()
-  await expect(page.getByText('已启用', { exact: true })).toBeVisible()
-  expect((await api(page, prefix)).system).toMatchObject({ enabled: true, connectionStatus: 'CONNECTED' })
-
-  await button('停用应用').click()
-  await expect(page.getByText('已停用', { exact: true })).toBeVisible()
-  const stopped = await api(page, prefix)
-  expect(stopped.system).toMatchObject({ enabled: false, connectionStatus: 'PENDING' })
-  expect(stopped.plan.roleGrants.find(item => item.roleId === role.id)?.permissionCodes).toEqual(['LOGIN'])
+test('TC-R20 权限父级保存与移回根级，树查询保留祖先', async ({ page }) => {
+  await login(page)
+  await nav(page, '资源与API')
+  await selectPermission(page, 'ui.fixture.permission')
+  const target = page.locator('.permission-detail')
+  await target.getByRole('button', { name: '编辑属性' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox', { name: '父权限', exact: true }).selectOption('101')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存共享配置' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.locator('.permission-detail')).toContainText('验收父菜单')
+  expect(
+    (await api(page, '/permissions/tree?systemId=1'))
+      .find((item) => item.id === 101)
+      .children.map((item) => item.id),
+  ).toContain(100)
+  await target.getByRole('button', { name: '编辑属性' }).click()
+  await dialog.getByRole('combobox', { name: '父权限', exact: true }).selectOption('')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存共享配置' }).click()
+  await expect(dialog).toBeHidden()
+  expect(
+    (await api(page, '/permissions/tree?systemId=1')).find((item) => item.id === 100).parentId,
+  ).toBeNull()
 })

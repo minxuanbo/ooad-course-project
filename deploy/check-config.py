@@ -30,7 +30,7 @@ def validate_runtime(settings):
         if settings.get(key, 'ddd') not in common:
             raise ValueError('INVALID_' + key)
     endpoints = set()
-    for prefix, default in [('REDIS_', 'redis'), ('COURSE_REDIS_', 'course-redis')]:
+    for prefix, default in [('REDIS_', 'rbac-redis'), ('COURSE_REDIS_', 'course-redis')]:
         host = settings.get(prefix + 'HOST', default).lower().removesuffix('.')
         if not valid_redis_host(host):
             raise ValueError('INVALID_' + prefix + 'HOST')
@@ -71,10 +71,21 @@ def main():
         raise ValueError('INVALID_RBAC_PROTECTION_VERSION')
     if settings.get('APP_REPLICAS', '0') not in ('0', '1'):
         raise ValueError('SINGLE_REPLICA_REQUIRED')
+    # 仅允许华为云 SWR 仓库的明确版本或摘要，避免误拉公共仓库的同名镜像。
+    reference = re.compile(
+        r'swr\.[a-z0-9-]+\.myhuaweicloud\.com/[a-z0-9_./-]+'
+        r'(?::[A-Za-z0-9_][A-Za-z0-9_.-]*|@sha256:[0-9a-f]{64})')
     for key, value in settings.items():
-        if key.endswith('_IMAGE') and ('CHANGE_ME' in value or value.endswith(':latest')
-                                       or not re.search(r'(:[^/]+|@sha256:[0-9a-f]{64})$', value)):
+        if key.endswith('_IMAGE') and (not reference.fullmatch(value)
+                                       or value.lower().endswith(':latest')):
             raise ValueError('FIXED_IMAGE_REFERENCE_REQUIRED:' + key)
+    volumes = [settings.get(name + '_VOLUME', '') for name in
+               ('MYSQL', 'PROMETHEUS', 'RBAC_REDIS', 'COURSE_REDIS', 'MONGO', 'MONGO_CONFIG')]
+    if len(set(volumes)) != len(volumes) or not all(
+            re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', value) for value in volumes):
+        raise ValueError('UNIQUE_DATA_VOLUMES_REQUIRED')
+    if not re.fullmatch(r'[a-z][a-z0-9-]{0,61}[a-z0-9]', settings.get('MONGO_MEMBER_HOST', '')):
+        raise ValueError('INVALID_MONGO_MEMBER_HOST')
     for key in ('COURSE_PUBLIC_ORIGIN', 'RBAC_PUBLIC_ORIGIN'):
         parsed = urlsplit(settings[key])
         if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.path or parsed.query or parsed.fragment or parsed.username:
@@ -91,6 +102,10 @@ def main():
         return value if value is not None else os.environ[key]
     rendered = re.sub(r'\$\{([A-Z][A-Z0-9_]*)(?:(:-|:\?)([^}]*))?\}', substitute, text)
     stack = yaml.safe_load(rendered)
+    for name, service in stack['services'].items():
+        image = service['image']
+        if not reference.fullmatch(image) or image.lower().endswith(':latest'):
+            raise ValueError('FIXED_IMAGE_REFERENCE_REQUIRED:' + name)
     for config in stack['configs'].values():
         if not (root / 'deploy' / config['file']).resolve().is_file():
             raise ValueError('CONFIG_FILE_MISSING')

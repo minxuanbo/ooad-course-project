@@ -1,0 +1,14 @@
+**
+!backend/src/main/java/com/municipal/rbaccore/api/**
+!backend/src/main/java/com/municipal/rbaccore/bootstrap/*Command.java
+!backend/src/main/java/com/municipal/rbaccore/config/BootstrapCredentialsFactory.java
+!backend/src/main/java/com/municipal/rbaccore/config/ImportConfiguration.java
+!backend/src/main/java/com/municipal/rbaccore/config/RuntimeConfiguration.java
+!backend/src/main/java/com/municipal/rbaccore/service/port/**
+!backend/src/main/java/com/municipal/rbaccore/infrastructure/**
+**/infrastructure/reactive/**
+**/persistence/ddd/**
+**/persistence/fullpower/**
+**/ReactiveIdentityUseCase.java
+!functional/backend/pom.xml
+!functional/backend/src/main/**

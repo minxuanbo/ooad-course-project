@@ -1,0 +1,24 @@
+package com.municipal.rbaccore.r14;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.municipal.rbaccore.service.functional.core.OrganizationHierarchy;
+import com.municipal.rbaccore.service.port.department.DepartmentType;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 函数式层级决策区分可信总部与同类型的其他节点。 */
+class R14FunctionalTrustedRootTest {
+  /** 同为总部类型的节点仍要区分来源。 */
+  @Test
+  @DisplayName("TC-R14 只有可信总部能新增分公司")
+  void R14_requiresTrustedHeadquarters() {
+    assertThat(
+            OrganizationHierarchy.allows(
+                DepartmentType.HEADQUARTERS, DepartmentType.COMPANY, false))
+        .isFalse();
+    assertThat(
+            OrganizationHierarchy.allows(DepartmentType.HEADQUARTERS, DepartmentType.COMPANY, true))
+        .isTrue();
+  }
+}

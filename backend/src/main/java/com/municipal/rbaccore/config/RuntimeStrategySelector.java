@@ -51,5 +51,6 @@ final class RuntimeStrategySelector implements ImportSelector, EnvironmentAware 
     "com.municipal.rbaccore.service.fullpower.application",
     "com.municipal.rbaccore.infrastructure.persistence.fullpower"
   })
+  @Import(FullPowerReactiveConfiguration.class)
   static class FullPower {}
 }

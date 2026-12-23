@@ -1,26 +1,49 @@
 # 市政公司统一权限管理系统
 
-[总体结构图](docs/backend-design.md#2-总体结构) · [三套实现对照](docs/backend-design.md#93-三种模型差异最大的-api-设计) · [授权约束入口](docs/frontend-design.md#授权约束) · [全部现行文档](docs/README.md)
+为一家拥有 **110 个部门、10,000 名员工** 的市政公司管理多个应用的访问权限。员工用工号或手机号登录，管理者决定谁能进入哪个系统、看到哪些菜单、执行哪些操作。接入应用保留自己的业务判断，例如课程系统自行核对教师和学生档案。
 
-有人员读取权限可查询全公司，员工资料编辑、调动和角色分配受管理范围约束。统一管理用户、角色、菜单、按钮及 API 的授权。工号和手机号定位同一账号；实际有效授权决定操作能力，基础角色级别约束人员管理与授予范围。
+**Java 21 · Spring Boot · Vue 3 · MySQL · Redis · MongoDB**
 
-同一 Java 21 / Spring Boot / JPA 工程提供 Structured、DDD 和 FullPower 三套独立业务实现，共享 Vue 3 前端、HTTP 契约和 MySQL 结构。通过 `APP_BACKEND_STRATEGY=structured|ddd|fullpower` 互斥选择，默认 structured；服务器两系统均运行 DDD。管理端与外部应用统一使用通过 Bearer 携带的 HS256 JWT，权限逐请求鉴权，按授权版本复用身份投影。
+[功能需求](docs/requirements.md) · [架构与实现对比](docs/backend-design.md) · [独立函数式工程](functional/README.md) · [本地运行](#本地运行) · [文档索引](docs/README.md)
 
-## 文档入口
+## 从一次授权看系统如何工作
 
-| 阅读目的 | 文档 |
+假设项目部新来一位人事专员，需要查询全公司员工，暂时不能编辑人员资料。
+
+1. 管理员创建“人员查询员”角色，授予 RBAC 登录资格和人员管理菜单，再把这个角色设为项目部可用。
+2. 符合授予条件的部门负责人给专员分配角色。专员登录后能搜索全公司员工，在“我的权限”里可以查看授权来源。
+3. 专员没有资料编辑权限，页面隐藏编辑按钮。直接调用编辑 API 也会被拒绝。即使后来获授编辑权限，写入仍需通过管理范围和人员保护检查。
+4. 负责人撤回这个角色后，如果没有其他角色提供相同权限，专员用原令牌再次请求时就无法继续查询。审计人员可以按请求标识核对授权判定。
+
+## 核心能力
+
+| 场景 | 系统如何处理 |
 | --- | --- |
-| 范围与业务规则 | [文档导航](docs/README.md)、[需求](docs/requirements.md) |
-| 模型与实现 | [领域模型](docs/backend-design.md#92-领域模型)、[数据库](docs/database-design.md)、[后端](docs/backend-design.md)、[前端](docs/frontend-design.md) |
-| HTTP 与页面 | [OpenAPI](api/README.md)、[业务契约](docs/api-contract.md)、[页面接口对照](docs/api-contract.md#api-map) |
-| 数据与双系统接入 | [初始化](docs/initialization.md)、[课程接入](docs/course-integration.md) |
-| 运行与验证 | [本地复现](docs/initialization.md#reproduction)、[服务器部署](deploy/README.md)、[测试与验收](docs/backend-test-cases.md#验证记录)、[覆盖率复现](backend/README.md#7-jacoco-跨策略复现) |
-| 协作 | [贡献约定](CONTRIBUTING.md) |
+| 多应用接入 | 登记应用，导入 OpenAPI 或手工配置资源，将菜单和操作映射到接口。应用通过启用检查后，每位员工还需单独取得登录资格。 |
+| 组织与委派 | 部门节点维护可用角色。读取权限与写入范围分开判断，授撤角色时复核部门、级别、权限子集和最后一名有效维护者。 |
+| 继承与约束 | 合并直接角色及适用父链的权限，保留来源并拒绝继承环。在用户与角色、角色与权限两类关系上支持基数、互斥和有方向的共现。 |
+| 资料保护 | BCrypt 保存密码摘要，AES 保护姓名和手机号，HMAC 校验用户资料及两类授权关系。 |
+| 实时鉴权与审计 | Bearer JWT 标识身份和目标应用。每次请求重新判断准入，Redis 可按授权版本复用只读结果，MongoDB 单独记录审计事件。 |
 
-## 运行与数据
+## 同一套业务，四种实现
 
-本地先按[后端说明](backend/README.md)安装固定来源的真实 CloneFactory 0.0.2，在独立新库执行首次 SQL、资料导入、授权预览和首次授权，再启动后端。Vue 在 `frontend` 下执行 `npm ci`、`npm run dev`，默认 5173 代理后端 8081。产品启动只校验结构，不导入或重授角色。
+四种实现共用 Vue 管理端、[58 个 HTTP 操作](api/README.md)和[数据库结构](docs/database-design.md)。主工程在启动时通过 `APP_BACKEND_STRATEGY` 三选一，函数式工程独立构建和发布。
 
-三份原 Excel 保留原件；111 个组织来源合并为 110 个目标部门，10000 员工加独立 admin 共 10001 账号。员工与管理员的初始口令分别由必填配置提供，各账号独立 BCrypt 盐，无公开默认口令。核心初始化只登记RBAC，课程由独立配置接入，初始共两应用；原表其余18项不导入正式目录。未来通过应用管理和六步向导新增系统，PENDING配置完成前不提供实际通行，详见[初始化与复现](docs/initialization.md)。
+| 实现 | 在哪里选择 | 以给员工调整角色为例 |
+| --- | --- | --- |
+| 结构化 Structured | 主工程 `structured`，默认 | 服务查询仓储、判断实际增删，逐项更新托管实体。 |
+| 领域驱动 DDD | 主工程 `ddd` | 应用服务准备事实，领域对象验证后产生新状态，由领域仓储保存。 |
+| 满血模型 FullPower | 主工程 `fullpower` | 人员对象向角色目录查询，校验后修改自身。两条本人查询另走 WebFlux 和 R2DBC。 |
+| [函数式 Functional](functional/docs/backend-design.md) | 独立 Maven 工程、JAR、镜像和 Stack | 服务把数据整理成不可变输入，纯函数返回增授与撤回计划，事务服务执行计划。 |
 
-服务入口为 [课程系统](http://114.116.254.25/) 和 [RBAC](http://114.116.254.25:8088/)。当前源码包含应用接入、部门角色、逐请求授权及新版课程统一身份适配。实际发布版本、数据保留和验证范围见 [测试与验收](docs/backend-test-cases.md#验证记录)。
+[![主工程总体结构，点击查看三套实现的五组 API 设计](docs/design/overall-architecture.png)](docs/backend-design.md#93-三种模型差异最大的-api-设计)
+
+## 本地运行
+
+1. 按[后端构建说明](backend/README.md)准备 JDK 21、Maven 和固定来源的 CloneFactory 0.0.2。按[初始化流程](docs/initialization.md#reproduction)配置隔离数据库、密钥和初始口令。仅在新库执行首次 SQL、资料导入、授权预览和首次授权。
+2. 在仓库根目录选择一个后端启动。主工程按[启动配置](backend/README.md#3-新项目本地初始化与运行)运行，默认端口 `8081`。[函数式后端](functional/README.md)默认端口 `8082`。产品启动只校验结构。
+3. 进入 `frontend` 执行 `npm ci` 和 `npm run dev`，打开 [localhost:5173](http://localhost:5173/)。若选择函数式后端，启动前将 `API_TARGET` 设为 `http://127.0.0.1:8082`。
+
+**共享数据时只让一个后端承接同一入口的流量。** 会话索引保存在签发进程内，切换后需要重新登录。初始化另建独立 admin 账号，课程系统按[接入流程](docs/course-integration.md)单独登记。
+
+[测试与验收记录](docs/backend-test-cases.md#验证记录) · [部署说明](deploy/README.md) · [贡献约定](CONTRIBUTING.md)

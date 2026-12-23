@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener, urlopen
 import uuid
 
-from r25_course_login_probe import CourseLoginProbe
+from r36_course_login_probe import CourseLoginProbe
 
 
 class NoFixtureRedirects(HTTPRedirectHandler):
@@ -254,29 +254,29 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fixture',action='store_true',required=True)
     parser.add_argument('--rbac',default='http://127.0.0.1:8081');parser.add_argument('--course',default='http://127.0.0.1:8080')
-    parser.add_argument('--r25-only', action='store_true', help='只执行 R25 登录和绑定检查，使用新生成的 --r25 夹具')
+    parser.add_argument('--r36-only', action='store_true', help='只执行 R36 登录和绑定检查，使用新生成的 --r36 夹具')
     parser.add_argument('--report',required=True,type=Path);args=parser.parse_args()
     origins = [urlparse(value) for value in (args.rbac, args.course)]
     if any(origin.hostname not in {'127.0.0.1', 'localhost'} for origin in origins):
         parser.error('只允许本机隔离联调')
     open_request = urlopen
-    if args.r25_only:
+    if args.r36_only:
         if any(origin.scheme != 'http' or origin.username is not None or origin.path not in ('', '/')
                or origin.params or origin.query or origin.fragment for origin in origins):
-            parser.error('R25 必须使用无凭据的本机 HTTP 源地址')
+            parser.error('R36 必须使用无凭据的本机 HTTP 源地址')
         open_request = build_opener(ProxyHandler({}), NoFixtureRedirects()).open
     if not args.report.resolve().is_relative_to((Path(__file__).resolve().parents[1]/'.local').resolve()):raise ValueError('报告只允许.local目录')
     args.report.parent.mkdir(parents=True, exist_ok=True)
     verification = Verification(args.rbac.rstrip('/'), args.course.rstrip('/'),
                                 os.environ['UI_FIXTURE_PASSWORD'], open_request)
     try:
-        if args.r25_only:
+        if args.r36_only:
             CourseLoginProbe(verification).run()
         else:
             verification.run()
     except Exception as error:
-        if args.r25_only:
-            verification.evidence.append({'step': 'R25 验证未通过', 'errorType': type(error).__name__, 'pass': False})
+        if args.r36_only:
+            verification.evidence.append({'step': 'R36 验证未通过', 'errorType': type(error).__name__, 'pass': False})
         raise
     finally:
         args.report.write_text(json.dumps(verification.evidence,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')

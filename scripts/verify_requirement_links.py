@@ -7,6 +7,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 SUITES = (
+    "functional/backend/src/test/java", "functional/tests",
     "backend/src/test/java", "frontend/tests", "frontend/render-tests",
     "frontend/e2e", "backend/scripts/tests", "scripts/tests",
 )
@@ -31,8 +32,15 @@ def verify_java(path, text, key, errors):
     """检查本项目 JUnit 测试声明和两种 DisplayName 写法，不统计夹具方法。"""
     if not re.search(rf"\bclass\s+{path.stem}\b", text) or not path.name.endswith("Test.java"):
         errors.append(f"{path.name} 类名须与文件名一致并以 Test 结尾")
-    if re.fullmatch(r"r\d+", path.parent.name) and path.parent.name != key.lower():
-        errors.append(f"{path.name} 与需求目录不符")
+    if re.fullmatch(r"r\d+", path.parent.name):
+        if path.parent.name != key.lower():
+            errors.append(f"{path.name} 与需求目录不符")
+        if not re.search(rf"(?m)^package [\w.]+\.{key.lower()};$", text):
+            errors.append(f"{path.name} 包声明须以 {key.lower()} 结尾")
+    # 只核对注释开头声明的归属，正文仍可提及其他需求。
+    for tag in re.findall(r"(?m)^[ \t]*(?:/\*\*?|//|\*+)[ \t]*(R\d{2})(?!\d)", text):
+        if tag != key:
+            errors.append(f"{path.name} 注释标为 {tag}，应为 {key}")
     declarations = re.findall(
         r"(?m)^((?:  @[^\n]*\n|    [^\n]*\n|  \}\)\n)+)  (?:public )?void (\w+)\(",
         text,
@@ -51,21 +59,67 @@ def verify_java(path, text, key, errors):
     return count
 
 
+def verify_functional(rows, errors):
+    """独立工程只定制构建与响应式边界，共用验收条件和对应的测试文件。"""
+    directory = ROOT / "functional/docs"
+    local = sections(directory / "requirements.md", r"^### R(\d{2}) ")
+    if list(local) != list(rows):
+        errors.append("独立工程与主工程的需求编号或顺序不同")
+    for number, section in local.items():
+        key = f"函数式 R{number}"
+        main = rows.get(number, "").split("\n## ", 1)[0]
+        body = section.split("\n## ", 1)[0]
+        if main.partition("\n")[0] != body.partition("\n")[0]:
+            errors.append(f"{key} 标题不一致")
+        for label in ("操作", "验收", "边界"):
+            pattern = rf"(?m)^\*\*{label}\*\*[ \t　]+(.+)$"
+            values = re.findall(pattern, body)
+            if len(values) != 1 or not values[0].strip():
+                errors.append(f"{key} 需要一条{label}说明")
+            elif number not in {"44", "47"} and values != re.findall(pattern, main):
+                errors.append(f"{key} 的共用{label}说明与主工程不同")
+        links = LINK.findall(body)
+        cases = "../../docs/backend-test-cases.md"
+        if links.count(cases) != 1 or len(links) != len(set(links)):
+            errors.append(f"{key} 应引用整份用例，且不能重复链接")
+        sources = {(DOCS / item).resolve() for item in LINK.findall(main)}
+        expected = {file for file in sources if file.is_relative_to(ROOT / "functional")}
+        actual = set()
+        for link in links:
+            if link == cases:
+                continue
+            file = (directory / link).resolve()
+            match = TEST_NAME.match(file.name)
+            if not match or match[1] != number or file not in sources or not file.is_file():
+                errors.append(f"{key} 测试源码归属有误 {link}")
+            actual.add(file)
+        if not actual or not expected.issubset(actual):
+            errors.append(f"{key} 缺少对应的测试入口")
+
+
 def verify():
     """区分需求行的主要入口、覆盖说明中的补充源码和跨需求引用。"""
     rows = sections(DOCS / "requirements.md", r"^### R(\d{2}) ")
     coverage = sections(DOCS / "backend-test-cases.md", r"^### R(\d{2}) · ")
     errors = []
-    if set(rows) != {f"{i:02}" for i in range(1, LAST_REQUIREMENT + 1)}:
-        errors.append(f"需求编号应完整覆盖 R01 至 R{LAST_REQUIREMENT:02}")
+    expected = [f"{i:02}" for i in range(1, LAST_REQUIREMENT + 1)]
+    if list(rows) != expected:
+        errors.append(f"需求应从 R01 到 R{LAST_REQUIREMENT:02} 按自然数连续排列")
     if rows.keys() != coverage.keys():
         errors.append(f"覆盖说明编号差异 {sorted(rows.keys() ^ coverage.keys())}")
+    elif list(rows) != list(coverage):
+        errors.append("需求与测试用例的排列顺序不一致")
+    verify_functional(rows, errors)
     linked = set()
+    primary = set()
     for number, row in rows.items():
         key = f"R{number}"
         body = row.split("\n## ", 1)[0]
-        if not re.search(r"(?m)^\*\*验收\*\*\s+\S", body):
-            errors.append(f"{key} 缺少可观察的验收结果")
+        if number in coverage and body.partition("\n")[0] != coverage[number].partition("\n")[0]:
+            errors.append(f"{key} 需求和测试用例标题不同")
+        for label in ("操作", "验收", "边界"):
+            if not re.search(rf"(?m)^\*\*{label}\*\*[ \t　]+\S", body):
+                errors.append(f"{key} 缺少{label}说明")
         targets = LINK.findall(body)
         if targets.count("backend-test-cases.md") != 1:
             errors.append(f"{key} 应关联整份测试用例文档")
@@ -81,7 +135,14 @@ def verify():
                 errors.append(f"{key} 应指向同编号的完整文件 {link}")
             if not (DOCS / link).is_file():
                 errors.append(f"{key} 文件不存在 {link}")
-            linked.add((number, (DOCS / link).resolve()))
+            primary.add((number, (DOCS / link).resolve()))
+        # 课程建档走接入脚本，跨应用草稿由前端维护。
+        if number not in {"35", "25"} and not any(
+                link.startswith("../functional/backend/src/test/java/")
+                and Path(link).parent.name == key.lower()
+                and re.fullmatch(rf"{key}[A-Za-z0-9_]*Test\.java", Path(link).name)
+                for link in direct):
+            errors.append(f"{key} 缺少函数式工程的同编号测试")
         notes = coverage.get(number, "").split("\n## ", 1)[0]
         if f"TC-{key}" not in notes:
             errors.append(f"{key} 缺少覆盖说明")
@@ -110,7 +171,9 @@ def verify():
                     errors.append(f"测试文件缺少需求编号 {path.relative_to(ROOT)}")
                 continue
             count += 1
-            if (match[1], path) not in linked:
+            if suite.startswith("functional/") and (match[1], path) not in primary:
+                errors.append(f"需求未直接引用函数式测试 {path.relative_to(ROOT)}")
+            if (match[1], path) not in linked and (match[1], path) not in primary:
                 errors.append(f"没有同编号引用 {path.relative_to(ROOT)}")
             text = path.read_text(encoding="utf-8")
             if path.suffix == ".java":

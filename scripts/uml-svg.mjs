@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const require = createRequire(import.meta.url)
@@ -41,7 +41,9 @@ const markers = Object.entries({ open: line, triangle: line, filled: line, excep
   }).join('')
 
 export async function save(id, width, height, title, subtitle, body) {
-  const file = resolve('docs/design', id)
+  const directory = process.env.UML_OUTPUT_DIR || 'docs/design'
+  mkdirSync(directory, { recursive: true })
+  const file = resolve(directory, id)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
 <title>${escape(title)}</title><desc>${escape(subtitle)}</desc><defs>${markers}</defs>
 <rect width="100%" height="100%" fill="white"/>

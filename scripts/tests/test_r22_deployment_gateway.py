@@ -13,13 +13,18 @@ else:
 
 
 class R22GatewayTest(GatewayFixture, unittest.TestCase):
-    def test_tc_r22_partial_mapping_closes_whole_shortcode_then_recovers_without_cache(self):
-        """同一令牌每次都重新检查配置所需路由全集。"""
-        self.assertFalse(self.request('/auth/permissions/TCM')['body']['allowed'])
-        self.identity['permissionApis']['TCM'].append({'method': 'DELETE', 'path': '/current-term'})
-        self.assertTrue(self.request('/auth/permissions/TCM')['body']['allowed'])
-        self.identity['permissions'].remove('TCM')
-        self.assertFalse(self.request('/auth/permissions/TCM')['body']['allowed'])
+    def test_tc_r22_other_application_cannot_use_course_gateway(self):
+        self.identity['system'] = 'another-system'
+        self.assertEqual(403, self.request('/auth/me')['status'])
+        self.assertEqual(403, self.request('/auth/login', 'POST', raw=b'{"systems":["another-system"]}')['status'])
+
+    def test_tc_r22_cors_is_exact_and_preflight_does_not_call_identity(self):
+        self.assertEqual(403, self.request('/auth/me', origin='http://evil.test')['status'])
+        self.assertEqual([], self.calls)
+        result = self.request('/auth/me', 'OPTIONS', origin='http://course.test')
+        self.assertEqual(204, result['status'])
+        self.assertEqual('http://course.test', result['headers']['Access-Control-Allow-Origin'])
+        self.assertEqual([], self.calls)
 
 
 if __name__ == '__main__':

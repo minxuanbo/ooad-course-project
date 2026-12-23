@@ -1,0 +1,36 @@
+package com.municipal.rbaccore.service.functional.department;
+
+import cn.edu.xmu.clonefactory.util.CloneFactory;
+import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
+import com.municipal.rbaccore.service.port.department.*;
+import com.municipal.rbaccore.service.port.user.DepartmentResult;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 同一数据库快照聚合全公司人员状态和组织分布。 */
+@Service
+@RequiredArgsConstructor
+public class FunctionalOverviewService implements OverviewUseCase {
+  private final FunctionalDepartmentService departments;
+  private final UserJpaRepository users;
+
+  /** 从公司根读取目录，在同一事务聚合启停人数。 */
+  @Transactional(isolation = Isolation.REPEATABLE_READ)
+  public OverviewResult overview(String header) {
+    List<DepartmentResult> tree = departments.list(header);
+    DepartmentResult root = tree.getFirst();
+    OverviewResult result = CloneFactory.copy(new OverviewResult(), root);
+    result.setDepartmentId(root.getId());
+    result.setDepartmentName(root.getName());
+    List<Long> departmentIds = tree.stream().map(DepartmentResult::getId).toList();
+    result.setEnabledUsers(users.countByDepartmentIdInAndEnabledTrue(departmentIds));
+    result.setDisabledUsers(result.getTotalUsers() - result.getEnabledUsers());
+    result.setTotalDepartments(tree.size());
+    result.setDistribution(
+        tree.stream().filter(item -> root.getId().equals(item.getParentId())).toList());
+    return result;
+  }
+}
