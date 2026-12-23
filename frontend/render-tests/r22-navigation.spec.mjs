@@ -35,20 +35,20 @@ test('TC-R22 旧人员列表只读授权不依赖新增的菜单基础读取集�
 
 for (const canReadResources of [true, false]) {
   test(`TC-R22 直达RBAC应用配置时按资源目录读取权${canReadResources ? '跳转' : '拒绝跳转'}`, async ({ page }) => {
-    const grants = ['GET /api/systems/{id}/onboarding']
+    const grants = ['GET /api/systems/{id}/configuration']
     if (canReadResources) grants.push('GET /api/permissions/tree')
     const state = await fixture(page, grants)
-    await page.route('**/api/systems/41/onboarding', (route) => route.fulfill({
+    await page.route('**/api/systems/41/configuration', (route) => route.fulfill({
       status: 409,
-      json: { code: 'ONBOARDING_RBAC_RESERVED', message: 'RBAC自身请在资源与API中维护' },
+      json: { code: 'APPLICATION_CONFIGURATION_RBAC_RESERVED', message: 'RBAC自身请在资源与API中维护' },
     }))
 
-    await page.goto('/applications/41/onboarding')
+    await page.goto('/applications/41/configuration')
     if (canReadResources) {
       await expect(page).toHaveURL(/\/resources$/)
       await expect(page.getByRole('heading', { name: '资源与API', level: 1 })).toBeVisible()
     } else {
-      await expect(page).toHaveURL(/\/applications\/41\/onboarding$/)
+      await expect(page).toHaveURL(/\/applications\/41\/configuration$/)
       await expect(page.getByRole('alert')).toContainText('RBAC自身请在资源与API中维护')
       expect(state.calls.some(({ path }) => path === '/api/permissions/tree')).toBe(false)
     }

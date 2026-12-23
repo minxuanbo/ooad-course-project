@@ -21,9 +21,9 @@ test('TC-R19 应用配置内新建角色并继续保存原草稿', async ({ page
   const row = page.getByRole('row').filter({ hasText: 'ui-task3-role-app-' + run })
   await expect(row).toContainText('已启用')
   await row.getByRole('button', { name: '配置应用', exact: true }).click()
-  await expect(page).toHaveURL(/\/applications\/\d+\/onboarding$/)
+  await expect(page).toHaveURL(/\/applications\/\d+\/configuration$/)
   const applicationId = new URL(page.url()).pathname.split('/')[2]
-  const prefix = '/systems/' + applicationId + '/onboarding'
+  const prefix = '/systems/' + applicationId + '/configuration'
   const initial = await api(page, prefix)
 
   await page.getByLabel('路径模板', { exact: true }).fill(apiPath)

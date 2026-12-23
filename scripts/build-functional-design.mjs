@@ -67,12 +67,12 @@ await classes('permissions', 'role', 'FunctionalRoleService', 'RoleUseCase',
     [0, 1, 'PermissionAssignments', '*+ registered(existing, apps) : boolean|*+ replacement(...) : Optional<Set<Long>>'],
     [1, 1, 'RoleEntity', '+ replacePermissions(selected)'],
   ])
-await classes('onboarding', 'onboarding', 'FunctionalOnboardingService', 'OnboardingUseCase',
-  'save() : OnboardingSnapshot', [
+await classes('configuration', 'configuration', 'FunctionalApplicationConfigurationService', 'ApplicationConfigurationUseCase',
+  'save() : ApplicationConfigurationSnapshot', [
     access, [1, 0, 'RoleJpaRepository', '+ findAll(sort)|+ save(role)', 'roles', 'interface'],
     [1, -1, 'ApplicationSystemJpaRepository', '+ findById(id)', 'systems', 'interface'],
     [-1, 1, 'ManagementAuthorization', '+ allows(userId, method, path)', 'authorization', 'interface'],
-    [0, 1, 'OnboardingDecision', '*+ decide(current, desired, roles) : Decision|*+ problems(...) : List<String>'],
+    [0, 1, 'ApplicationConfigurationDecision', '*+ decide(current, desired, roles) : Decision|*+ problems(...) : List<String>'],
     [1, 1, 'PermissionJpaRepository', '+ save(permission)|+ flush()', 'permissions', 'interface'],
     [-1, -1, 'ApiResourceJpaRepository', '+ save(api)', 'apis', 'interface'],
   ])
@@ -151,11 +151,11 @@ await classes('constraints', 'constraint', 'FunctionalConstraintValidator', null
     })
 }
 {
-  const { draw, call, fragment, exception } = sequence('FunctionalOnboardingService',
-    'save(header, id, desired)', [': OnboardingDecision', 'authorization: ManagementAuthorization',
+  const { draw, call, fragment, exception } = sequence('FunctionalApplicationConfigurationService',
+    'save(header, id, desired)', [': ApplicationConfigurationDecision', 'authorization: ManagementAuthorization',
       'apis: ApiResourceJpaRepository', 'permissions: PermissionJpaRepository', 'roles: RoleJpaRepository'])
-  await draw('sequence-onboarding', '保存配置节选 · 用锁内快照比对指纹，按草稿差异决定是否追加授权检查。',
-    '同一组输入产生相同的问题列表。接入配置与角色授权分开判定，成功后在同一事务保存。', () => {
+  await draw('sequence-configuration', '保存配置节选 · 用锁内快照比对指纹，按草稿差异决定是否追加授权检查。',
+    '同一组输入产生相同的问题列表。资源配置与角色授权分开判定，成功后在同一事务保存。', () => {
       call(1, 1, 'system = select(id)')
       call(1, 1, 'catalog = load(system)')
       call(1, 1, 'before = project(system, catalog)')

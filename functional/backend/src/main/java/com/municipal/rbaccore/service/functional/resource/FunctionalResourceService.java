@@ -11,14 +11,14 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationP
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
 import com.municipal.rbaccore.service.functional.core.DeletionDecision;
-import com.municipal.rbaccore.service.functional.core.OnboardingDecision;
+import com.municipal.rbaccore.service.functional.core.ApplicationConfigurationDecision;
 import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
-import com.municipal.rbaccore.service.functional.onboarding.FunctionalOnboardingService;
+import com.municipal.rbaccore.service.functional.configuration.FunctionalApplicationConfigurationService;
 import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
 import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
-import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
+import com.municipal.rbaccore.service.port.configuration.ApplicationConfigurationPlan;
 import com.municipal.rbaccore.service.port.resource.ApiPageResult;
 import com.municipal.rbaccore.service.port.resource.ApiQuery;
 import com.municipal.rbaccore.service.port.resource.ApiResult;
@@ -69,7 +69,7 @@ public class FunctionalResourceService implements ResourceUseCase {
   private final ApplicationPermissionCatalog catalog;
   private final FunctionalGlobalManagementAccess access;
   private final FunctionalPersonnelAuthority authority;
-  private final FunctionalOnboardingService onboarding;
+  private final FunctionalApplicationConfigurationService configurations;
 
   /** 使用同一数据库谓词完成筛选、计数和分页，越末页保留真实总数。 */
   @Override
@@ -107,11 +107,11 @@ public class FunctionalResourceService implements ResourceUseCase {
           } catch (DataIntegrityViolationException exception) {
             throw new BusinessException(409, "APPLICATION_CODE_CONFLICT", "应用编码已经登记");
           }
-          OnboardingPlan.Permission login = OnboardingDecision.initialLogin();
+          ApplicationConfigurationPlan.Permission login = ApplicationConfigurationDecision.initialLogin();
           permissions.save(new PermissionEntity(
               system, login.code(), login.name(), PermissionType.valueOf(login.type())));
           profiles.saveAndFlush(new ApplicationProfileEntity(
-              system, OnboardingDecision.address(command.getEntryUrl()), login.code()));
+              system, ApplicationConfigurationDecision.address(command.getEntryUrl()), login.code()));
           return withEntries(List.of(systemResult(system))).getFirst();
         });
   }
@@ -126,12 +126,12 @@ public class FunctionalResourceService implements ResourceUseCase {
           boolean external = !RbacCatalog.SYSTEM_CODE.equals(system.getCode());
           if (external && (Boolean.TRUE.equals(command.getEnabled()) || command.getEntryUrl() != null)
               && authority.level(actor) != 5) throw BusinessException.scopeDenied();
-          if (external && Boolean.TRUE.equals(command.getEnabled())) onboarding.requireReady(system);
+          if (external && Boolean.TRUE.equals(command.getEnabled())) configurations.requireReady(system);
           if (command.getEntryUrl() != null) {
             if (!external) throw BusinessException.bad("INVALID_ARGUMENT", "本系统无需配置外部入口");
             ApplicationProfileEntity profile = profiles.findById(id).orElseThrow(
-                () -> BusinessException.bad("ONBOARDING_INVALID", "应用缺少登录资格，无法设置入口。"));
-            profile.changeEntry(OnboardingDecision.address(command.getEntryUrl()));
+                () -> BusinessException.bad("APPLICATION_CONFIGURATION_INVALID", "应用缺少登录资格，无法设置入口。"));
+            profile.changeEntry(ApplicationConfigurationDecision.address(command.getEntryUrl()));
           }
           CloneFactory.copyNotNull(system, command);
           if (command.getEnabled() != null) system.setEnabled(command.getEnabled());

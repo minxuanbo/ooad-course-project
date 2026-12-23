@@ -12,9 +12,9 @@ import Roles from './pages/Roles.vue'
 import Resources from './pages/Resources.vue'
 import AuditLogs from './pages/AuditLogs.vue'
 import Applications from './pages/Applications.vue'
-import Onboarding from './pages/Onboarding.vue'
+import ApplicationConfiguration from './pages/ApplicationConfiguration.vue'
 import { session, refreshSession, notify, canRoute } from './api.ts'
-import { applicationSetupWorkspace, canOpenWorkspace, workbenchWorkspace, workspaceNavigation } from './lib/workspaces.ts'
+import { applicationConfigurationWorkspace, canOpenWorkspace, workbenchWorkspace, workspaceNavigation } from './lib/workspaces.ts'
 import './style.css'
 const workspacePages = {
   '/applications': Applications,
@@ -39,11 +39,11 @@ const router = createRouter({
         meta: { title: workspace.label, workspace },
       })),
     {
-      path: applicationSetupWorkspace.path,
-      component: Onboarding,
+      path: applicationConfigurationWorkspace.path,
+      component: ApplicationConfiguration,
       meta: {
-        title: applicationSetupWorkspace.label,
-        workspace: applicationSetupWorkspace,
+        title: applicationConfigurationWorkspace.label,
+        workspace: applicationConfigurationWorkspace,
       },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },

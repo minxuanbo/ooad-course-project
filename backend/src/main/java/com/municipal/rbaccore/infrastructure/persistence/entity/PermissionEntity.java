@@ -89,7 +89,7 @@ public class PermissionEntity {
     this.type = type;
   }
 
-  /** 向导按实际业务菜单维护中文名称，稳定编码及主键不变。 */
+  /** 应用配置页按实际业务菜单维护中文名称，稳定编码及主键不变。 */
   public void rename(String name) {
     Assert.hasText(name, "权限名称不能为空");
     this.name = name.trim();

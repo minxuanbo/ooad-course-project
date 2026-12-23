@@ -48,7 +48,7 @@ public class FullPowerWrite {
         case ROLE_GRANTS_WRITE_DENIED -> BusinessException.forbidden();
         case INVALID_CHILD ->
             BusinessException.bad("DEPARTMENT_TYPE_INVALID", violation.getMessage());
-        case ONBOARDING_INVALID ->
+        case APPLICATION_CONFIGURATION_INVALID ->
             BusinessException.bad(violation.rule().name(), violation.getMessage());
         case UNKNOWN_ROLE_PARENT ->
             new BusinessException(404, "RESOURCE_NOT_FOUND", violation.getMessage());

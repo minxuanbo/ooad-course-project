@@ -80,13 +80,13 @@ public final class RbacCatalog {
     definitions.put("rbac.systems.write", List.of(route("PATCH", "/api/systems/{id}")));
     definitions.put("rbac.systems.remove", List.of(route("DELETE", "/api/systems/{id}")));
     definitions.put(
-        "rbac.systems.onboarding.read", List.of(route("GET", "/api/systems/{id}/onboarding")));
+        "rbac.systems.configuration.read", List.of(route("GET", "/api/systems/{id}/configuration")));
     definitions.put(
-        "rbac.systems.onboarding.import",
-        List.of(route("POST", "/api/systems/{id}/onboarding/import")));
+        "rbac.systems.configuration.import",
+        List.of(route("POST", "/api/systems/{id}/configuration/import")));
     definitions.put(
-        "rbac.systems.onboarding.complete",
-        List.of(route("POST", "/api/systems/{id}/onboarding/complete")));
+        "rbac.systems.configuration.save",
+        List.of(route("POST", "/api/systems/{id}/configuration/save")));
     definitions.put("rbac.roles.hierarchy.read", List.of(route("GET", "/api/roles/{id}/parents")));
     definitions.put("rbac.roles.hierarchy.write", List.of(route("PUT", "/api/roles/{id}/parents")));
     definitions.put("rbac.roles.constraints.read", List.of(route("GET", "/api/role-constraints")));
@@ -112,9 +112,9 @@ public final class RbacCatalog {
         Map.entry("rbac.users.import", "批量导入员工"),
         Map.entry("rbac.systems.delete", "删除应用"),
         Map.entry("rbac.roles.delete", "删除角色"),
-        Map.entry("rbac.systems.onboarding.read", "查看应用配置"),
-        Map.entry("rbac.systems.onboarding.import", "导入接入接口"),
-        Map.entry("rbac.systems.onboarding.complete", "保存应用配置"),
+        Map.entry("rbac.systems.configuration.read", "查看应用配置"),
+        Map.entry("rbac.systems.configuration.import", "预览应用接口"),
+        Map.entry("rbac.systems.configuration.save", "保存应用配置"),
         Map.entry("rbac.systems.create", "新增受管应用"),
         Map.entry("rbac.systems.page.read", "查询受管应用"),
         Map.entry("rbac.systems.write", "编辑和启用应用"),
@@ -251,9 +251,9 @@ public final class RbacCatalog {
             entry ->
                 !Set.of(
                         LOGIN_CODE,
-                        "rbac.systems.onboarding.read",
-                        "rbac.systems.onboarding.import",
-                        "rbac.systems.onboarding.complete",
+                        "rbac.systems.configuration.read",
+                        "rbac.systems.configuration.import",
+                        "rbac.systems.configuration.save",
                         "rbac.systems.create",
                         "rbac.systems.page.read",
                         "rbac.systems.write",

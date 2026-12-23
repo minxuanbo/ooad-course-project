@@ -21,7 +21,7 @@ const form = ref({ code: '', name: '', entryUrl: '' })
 const generation = new RequestGeneration()
 const may = (method: HttpMethod, path: string) => canRoute(method, path, true)
 const canReadConfiguration = () =>
-  session.me?.user.managementLevel === 5 && may('GET', '/systems/{id}/onboarding')
+  session.me?.user.managementLevel === 5 && may('GET', '/systems/{id}/configuration')
 let active = true
 
 /** 本系统直接进入原有资源维护，外部应用进入当前应用的配置。 */
@@ -31,7 +31,7 @@ function canConfigure(system: System) {
 
 function configure(system: System) {
   if (canConfigure(system)) {
-    return router.push(system.code === 'rbac' ? '/resources' : '/applications/' + system.id + '/onboarding')
+    return router.push(system.code === 'rbac' ? '/resources' : '/applications/' + system.id + '/configuration')
   }
 }
 

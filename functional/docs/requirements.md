@@ -101,7 +101,7 @@
 
 **边界**　刷新后不再显示已失去权限的入口。无权或目标受保护时隐藏操作按钮，直接访问受限页面也无法取得数据。
 
-[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[菜单可见性](../backend/src/test/java/com/municipal/rbaccore/r07/R07FunctionalNavigationTest.java) · **公共验证**　[入口和操作页面](../../frontend/render-tests/r07-permission-actions.spec.mjs) · [应用只读配置](../../frontend/render-tests/r07-onboarding.spec.mjs) · [导航决策](../../frontend/tests/r07-navigation.test.mjs) · [类型契约](../../frontend/tests/r07-http-contract.types.ts)
+[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[菜单可见性](../backend/src/test/java/com/municipal/rbaccore/r07/R07FunctionalNavigationTest.java) · **公共验证**　[入口和操作页面](../../frontend/render-tests/r07-permission-actions.spec.mjs) · [应用只读配置](../../frontend/render-tests/r07-application-configuration.spec.mjs) · [导航决策](../../frontend/tests/r07-navigation.test.mjs) · [类型契约](../../frontend/tests/r07-http-contract.types.ts)
 
 ### R08 查看本人或其他员工的有效权限
 
@@ -229,7 +229,7 @@
 
 **边界**　文档可以省略 `operationId`。拒绝无法解析的文档或重复的方法与路径组合。替换接口时先登记新路由并调整映射，再停用旧路由。
 
-[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[OpenAPI导入](../backend/src/test/java/com/municipal/rbaccore/r17/R17FunctionalOpenApiImportTest.java) · **公共验证**　[API 草稿与导入 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r17/R17OnboardingContractTest.java) · [OpenAPI 解析](../../backend/src/test/java/com/municipal/rbaccore/r17/R17OpenApiImportBoundaryTest.java)
+[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[OpenAPI导入](../backend/src/test/java/com/municipal/rbaccore/r17/R17FunctionalOpenApiImportTest.java) · **公共验证**　[API 草稿与导入 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r17/R17ApplicationConfigurationContractTest.java) · [OpenAPI 解析](../../backend/src/test/java/com/municipal/rbaccore/r17/R17OpenApiImportBoundaryTest.java)
 
 ### R18 维护权限树和接口映射
 
@@ -239,7 +239,7 @@
 
 **边界**　不能停用固定登录资格或在其下挂载权限。按钮下挂子节点、形成环、跨应用映射或启用接口型权限时缺少有效映射，均拒绝保存，原有层级和映射保持不变。
 
-[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[接口归属与映射](../backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalApiOwnershipTest.java) · **公共验证**　[应用权限保存 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r18/R18OnboardingContractTest.java) · [权限树与映射 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r18/R18ResourceContractTest.java) · [权限模型约束](../../backend/src/test/java/com/municipal/rbaccore/r18/R18PermissionTreeEntityTest.java)
+[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[接口归属与映射](../backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalApiOwnershipTest.java) · **公共验证**　[应用权限保存 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r18/R18ApplicationConfigurationContractTest.java) · [权限树与映射 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r18/R18ResourceContractTest.java) · [权限模型约束](../../backend/src/test/java/com/municipal/rbaccore/r18/R18PermissionTreeEntityTest.java)
 
 ### R19 保存应用配置
 
@@ -249,7 +249,7 @@
 
 **边界**　登录资格固定在顶层，不可替换或停用，也不能设置上级、包含下级或关联业务接口。版本过期时先返回 409，即使草稿还包含映射错误。重新读取后，配置无效返回 400。实际修改角色授权但没有选权写权限时返回 403。
 
-[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[配置指纹与授权差量](../backend/src/test/java/com/municipal/rbaccore/r19/R19FunctionalOnboardingMetadataBoundaryTest.java) · **公共验证**　[应用配置保存 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r19/R19OnboardingContractTest.java)
+[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[配置指纹与授权差量](../backend/src/test/java/com/municipal/rbaccore/r19/R19FunctionalApplicationConfigurationMetadataBoundaryTest.java) · **公共验证**　[应用配置保存 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r19/R19ApplicationConfigurationContractTest.java)
 
 ### R20 隔离不同应用的授权和浏览器来源
 
@@ -259,7 +259,7 @@
 
 **边界**　相似域名、不同端口或仅由停用应用登记的来源均不放行。跨域许可不代替账号和令牌鉴权。
 
-[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[来源匹配](../backend/src/test/java/com/municipal/rbaccore/r20/R20FunctionalCorsRoutingTest.java) · **公共验证**　[应用权限子集和来源 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r20/R20OnboardingContractTest.java) · [Origin 值边界](../../backend/src/test/java/com/municipal/rbaccore/r20/R20IdentityOriginBoundaryTest.java)
+[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[来源匹配](../backend/src/test/java/com/municipal/rbaccore/r20/R20FunctionalCorsRoutingTest.java) · **公共验证**　[应用权限子集和来源 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r20/R20ApplicationConfigurationContractTest.java) · [Origin 值边界](../../backend/src/test/java/com/municipal/rbaccore/r20/R20IdentityOriginBoundaryTest.java)
 
 ## 5. 角色配置与授权
 
@@ -335,7 +335,7 @@
 
 **边界**　无读取权限时隐藏入口。新增、修改和删除分别鉴权。存量授权与新规则冲突、提交的授权违反规则或并发写入发生冲突时返回 409，原数据不变。页面保留选择，指出冲突项和处理方法，涉及继承时说明来源。
 
-[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[规则方向与冲突来源](../backend/src/test/java/com/municipal/rbaccore/r25/R25FunctionalConstraintRulesTest.java) · **公共验证**　[HTTP 回归与扩展证明](../../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java) · [接入事务](../../backend/src/test/java/com/municipal/rbaccore/r25/R25ConstraintOnboardingHttpTest.java)
+[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[规则方向与冲突来源](../backend/src/test/java/com/municipal/rbaccore/r25/R25FunctionalConstraintRulesTest.java) · **公共验证**　[HTTP 回归与扩展证明](../../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java) · [接入事务](../../backend/src/test/java/com/municipal/rbaccore/r25/R25ConstraintApplicationConfigurationHttpTest.java)
 
 ### R26 为员工分配或撤销角色
 

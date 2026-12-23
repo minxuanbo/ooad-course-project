@@ -257,9 +257,9 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 应用管理 | `PATCH /api/systems/{id}` | 修改名称、入口地址或启用状态 | SystemPatchDTO | SystemVO |
 | 应用管理 | `DELETE /api/systems/{id}` | 停用应用，保留配置、授权和历史 | 无body | SystemVO |
 | 应用管理 | `DELETE /api/systems/{id}/registration` | 删除无业务资源和授权引用的误建应用 | 无 | 204 |
-| 应用配置 | `GET /api/systems/{id}/onboarding` | 读取配置和并发指纹 | 应用 ID | OnboardingSnapshotVO |
-| 应用配置 | `POST /api/systems/{id}/onboarding/import` | 预览导入的接口 | OnboardingImportDTO | OnboardingImportVO |
-| 应用配置 | `POST /api/systems/{id}/onboarding/complete` | 保存接口、权限和角色授权 | OnboardingCompleteDTO | OnboardingSnapshotVO |
+| 应用配置 | `GET /api/systems/{id}/configuration` | 读取配置和并发指纹 | 应用 ID | ApplicationConfigurationSnapshotVO |
+| 应用配置 | `POST /api/systems/{id}/configuration/import` | 预览导入的接口 | ApplicationConfigurationImportDTO | ApplicationConfigurationImportVO |
+| 应用配置 | `POST /api/systems/{id}/configuration/save` | 保存接口、权限和角色授权 | SaveApplicationConfigurationDTO | ApplicationConfigurationSnapshotVO |
 | 资源与映射 | `GET /api/systems` | 已登记系统目录 | 路径/query/无body，见规范 | 数组 |
 | 资源与映射 | `GET /api/permissions/tree` | 权限树目录 | 路径/query/无body，见规范 | 数组 |
 | 资源与映射 | `GET /api/api-resources` | API候选分页 | 路径/query/无body，见规范 | ApiPageVO |
@@ -303,11 +303,13 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 
 ## 应用配置与启停
 
-应用配置的读取、导入预览和保存分别授权，均须具备对应 API 和可信根直属有效五级资格。不存在或范围外应用返回 403，RBAC 自身返回 409 `ONBOARDING_RBAC_RESERVED`。
+应用配置的读取、导入预览和保存分别授权，均须具备对应 API 和可信根直属有效五级资格。不存在或范围外应用返回 403，RBAC 自身返回 409 `APPLICATION_CONFIGURATION_RBAC_RESERVED`。
 
 读取快照返回入口地址、固定登录资格、API、权限树及本应用相关角色授权。导入预览返回 `apis`，元素包含 `method`、`path` 和 `enabled`。只解析内联路径，忽略文档中的 `operationId`，不写库。已有 API 的方法与路径、权限编码和 ID 保持稳定。替换接口时先新增路由，调整映射后停用旧路由。
 
-`POST /api/systems/{id}/onboarding/complete` 只提交 `{plan}`。写入在共同根锁后重验资格、实际 API、指纹和配置关系，原子保存差量，并执行维护者及授权约束检查。指纹包含应用编号、编码、名称、启用状态、配置及角色定义摘要。
+应用配置可反复编辑，读取、导入预览和保存分别要求 `rbac.systems.configuration.read`、`rbac.systems.configuration.import` 和 `rbac.systems.configuration.save`。应用登记时创建固定登录资格。启停和入口地址在应用管理中单独维护。受保护的 RBAC 自身返回 409 和 `APPLICATION_CONFIGURATION_RBAC_RESERVED`。旧指纹优先返回 409 和 `APPLICATION_CONFIGURATION_STALE`，非法草稿返回 400 和 `APPLICATION_CONFIGURATION_INVALID`。
+
+`POST /api/systems/{id}/configuration/save` 只提交 `{plan}`。写入在共同根锁后重验资格、实际 API、指纹和配置关系，原子保存差量，并执行维护者及授权约束检查。指纹包含应用编号、编码、名称、启用状态、配置及角色定义摘要。
 
 | 操作 | 条件和效果 |
 | --- | --- |
@@ -317,6 +319,6 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 配置角色 | 可跳过。只更新明确提交的本应用权限子集，实际变更另需角色选权权限。 |
 | 应用启停 | 在应用列表维护。停用后，原令牌的下一次受控访问即被拒绝。 |
 
-配置指纹过期返回 409 `ONBOARDING_STALE`，无效的配置关系返回 400 `ONBOARDING_INVALID`，请求格式错误返回 400 `INVALID_ARGUMENT`，规范解析失败返回 400 `OPENAPI_INVALID`，持久化冲突返回 409 `DATA_CONFLICT`。写入失败整体回滚。
+配置指纹过期返回 409 `APPLICATION_CONFIGURATION_STALE`，无效的配置关系返回 400 `APPLICATION_CONFIGURATION_INVALID`，请求格式错误返回 400 `INVALID_ARGUMENT`，规范解析失败返回 400 `OPENAPI_INVALID`，持久化冲突返回 409 `DATA_CONFLICT`。写入失败整体回滚。
 
 `entryUrl` 用于工作台进入应用及校验浏览器来源，最长 512 个字符。只接受具有主机名的 HTTP 或 HTTPS 地址，显式端口范围为 1 至 65535，不能包含用户凭据或片段。动态来源按启用应用登记地址的协议、主机、端口精确匹配，固定来源仍按配置处理。跳转不携带令牌。业务对象的访问权限由接入应用判断。

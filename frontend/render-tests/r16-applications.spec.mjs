@@ -85,7 +85,7 @@ test('TC-R16 登记后不跳转且应用默认启用', async ({ page }) => {
   expect(state.writes).toEqual([
     { method: 'POST', path: '/api/systems', body: { code: 'third-system', name: '第三个系统', entryUrl: 'https://app.example.org' } },
   ])
-  expect(state.calls).not.toContain('GET /api/systems/2/onboarding')
+  expect(state.calls).not.toContain('GET /api/systems/2/configuration')
   expect(state.errors).toEqual([])
 })
 

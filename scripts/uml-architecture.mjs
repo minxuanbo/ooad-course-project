@@ -124,7 +124,10 @@ export async function packages(strategy) {
       rect(x - 180, y - 54, 360, 128, 'white', '#96a8bd') +
       rect(x - 180, y - 54, 5, 128, color, 'none') +
       text(x - 162, y - 19, pkg, 17, 'start', '#172c45', 700, 330) +
-      text(x - 162, y + 18, type, 17, 'start', '#24364a', 500, 330) +
+      (type.length > 43 && type.endsWith('RepositoryAdapter')
+        ? text(x - 162, y + 6, type.slice(0, -17), 16, 'start', '#24364a', 500, 330) +
+          text(x - 162, y + 26, 'RepositoryAdapter', 16, 'start', '#24364a', 500, 330)
+        : text(x - 162, y + 18, type, 17, 'start', '#24364a', 500, 330)) +
       text(x - 162, y + 52, purpose, 16, 'start', '#475d76')
     boxes.push({ name, x, y: y + 10, w: 360, h: 128, body, java, type, pkg })
   }
@@ -142,7 +145,7 @@ export async function packages(strategy) {
     edges.push([from, to, realizes ? 'triangle' : 'open'])
   }
   const rows = [
-    ['onboarding', 'Onboarding', 'Onboarding', '应用接入', 'ApplicationSystem'],
+    ['configuration', 'ApplicationConfiguration', 'ApplicationConfiguration', '应用配置', 'ApplicationSystem'],
     ['role', 'Role', 'Role', '角色选权', 'Role'],
     ['user', 'User', 'UserManagement', '人员授角', 'User'],
   ]

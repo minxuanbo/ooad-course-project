@@ -25,9 +25,9 @@ export const workbenchWorkspace = {
   path: '/', label: '工作台', group: '个人工作区', icon: 'overview', sessionOnly: true,
 } as const satisfies Workspace
 
-export const applicationSetupWorkspace = {
-  path: '/applications/:id/onboarding', label: '应用配置', group: '权限管理',
-  capability: '/systems/{id}/onboarding', global: true, managementLevel: 5,
+export const applicationConfigurationWorkspace = {
+  path: '/applications/:id/configuration', label: '应用配置', group: '权限管理',
+  capability: '/systems/{id}/configuration', global: true, managementLevel: 5,
 } as const satisfies Workspace
 
 /** 工作区入口统一使用业务名称和最新的服务端读取能力。 */

@@ -3,11 +3,11 @@ package com.municipal.rbaccore.r19;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.municipal.rbaccore.service.fullpower.domain.model.ApplicationOnboarding;
-import com.municipal.rbaccore.service.fullpower.domain.model.ApplicationOnboarding.Configuration;
-import com.municipal.rbaccore.service.fullpower.domain.model.ApplicationOnboarding.Grant;
-import com.municipal.rbaccore.service.fullpower.domain.model.ApplicationOnboarding.Permission;
-import com.municipal.rbaccore.service.fullpower.domain.model.ApplicationOnboarding.RoleOption;
+import com.municipal.rbaccore.service.fullpower.domain.model.ApplicationConfiguration;
+import com.municipal.rbaccore.service.fullpower.domain.model.ApplicationConfiguration.Configuration;
+import com.municipal.rbaccore.service.fullpower.domain.model.ApplicationConfiguration.Grant;
+import com.municipal.rbaccore.service.fullpower.domain.model.ApplicationConfiguration.Permission;
+import com.municipal.rbaccore.service.fullpower.domain.model.ApplicationConfiguration.RoleOption;
 import com.municipal.rbaccore.service.fullpower.domain.model.ApplicationSystem;
 import com.municipal.rbaccore.service.fullpower.domain.model.DomainRuleViolation;
 import com.municipal.rbaccore.service.fullpower.domain.model.Permission.Type;
@@ -15,11 +15,11 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 使用已保存配置启用应用时仍要重验登录资格，不能改写任何角色授权。 */
+/** 复核已保存配置时不得修改应用状态或已授角色。 */
 class R19FullPowerSavedConfigurationTest {
 
   /** 两份配置只改变登录权限的启用状态，保留已授角色。 */
-  private ApplicationOnboarding onboarding(boolean enabled) {
+  private ApplicationConfiguration configurations(boolean enabled) {
     ApplicationSystem app =
         new ApplicationSystem(3L, "docs", "文档", false);
     Permission login = new Permission("login", "登录", Type.BUTTON, null, enabled, List.of());
@@ -30,24 +30,25 @@ class R19FullPowerSavedConfigurationTest {
             List.of(),
             List.of(login),
             List.of(new Grant(4L, List.of("login"))));
-    return new ApplicationOnboarding(
+    return new ApplicationConfiguration(
         app, configuration, List.of(new RoleOption(4L, "READER", "读者", "GLOBAL_CUSTOM", true)));
   }
 
   /** 只有已保存的有效配置能使应用启用。 */
   @Test
-  @DisplayName("TC-R19 沿用已保存的登录定义与角色授权，登录项失效则不改变启用状态")
+  @DisplayName("TC-R19 校验配置不改变应用启停和角色授权，登录项失效时拒绝")
   void R19_activatesOnlyValidSavedConfigurations() {
-    ApplicationOnboarding valid = onboarding(true);
+    ApplicationConfiguration valid = configurations(true);
     Configuration before = valid.configuration();
-    valid.activateSaved();
-    assertThat(valid.application().enabled()).isTrue();
+    valid.requireValidSaved();
+    assertThat(valid.application().enabled()).isFalse();
+    assertThat(valid.application().revise(null, true).enabled()).isTrue();
     assertThat(valid.configuration()).isSameAs(before);
     assertThat(valid.configuration().roleGrants()).containsExactly(new Grant(4L, List.of("login")));
 
-    ApplicationOnboarding invalid = onboarding(false);
-    assertThat(assertThrows(DomainRuleViolation.class, invalid::activateSaved).rule())
-        .isEqualTo(DomainRuleViolation.Rule.ONBOARDING_INVALID);
+    ApplicationConfiguration invalid = configurations(false);
+    assertThat(assertThrows(DomainRuleViolation.class, invalid::requireValidSaved).rule())
+        .isEqualTo(DomainRuleViolation.Rule.APPLICATION_CONFIGURATION_INVALID);
     assertThat(invalid.application().enabled()).isFalse();
   }
 }

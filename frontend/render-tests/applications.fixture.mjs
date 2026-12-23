@@ -9,7 +9,7 @@ async function setup(page, mode = 'admin') {
   const administrator = ['admin', 'direct', 'rename'].includes(mode)
   if (administrator) grants.push('POST /api/systems', 'PATCH /api/systems/{id}', 'DELETE /api/systems/{id}')
   if (mode === 'create-only') grants.push('POST /api/systems')
-  if (mode === 'direct') grants.push('GET /api/systems/{id}/onboarding')
+  if (mode === 'direct') grants.push('GET /api/systems/{id}/configuration')
   if (mode === 'delete' || mode === 'rename') grants.push('DELETE /api/systems/{id}/registration')
   grants.push('POST /api/auth/login')
   const user = { id: 1, username: 'application-fixture', name: '测试管理员', departmentId: 1,

@@ -66,7 +66,7 @@ EmployeeImportUseCase
 DepartmentUseCase
 DepartmentRoleUseCase
 ResourceUseCase
-OnboardingUseCase
+ApplicationConfigurationUseCase
 RoleUseCase
 RoleHierarchyUseCase
 RoleConstraintUseCase
@@ -93,8 +93,8 @@ AuthorizationBootstrapUseCase
 | 部门管理（[R11–R12](requirements.md#r11-按管理范围和人员级别限制写入)） | 新增、改名、删除部门 | 服务取得目标和父节点，[OrganizationHierarchy](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OrganizationHierarchy.java) 校验允许的父子类型。写入前另查管理范围及名称冲突。 |
 | 新增员工（[R13](requirements.md#r13-新增员工)） | 单人录入、Excel 批量导入 | 单人和批量入口分别鉴权。[EmployeeImportDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/EmployeeImportDecision.java) 根据表格行和目录快照判断整批数据，确认时服务重新读取目录并执行整批写入。 |
 | 员工维护（[R14–R15](requirements.md#r14-编辑员工资料)） | 编辑资料、调动、停用 | [ProfileChanges](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ProfileChanges.java) 根据匹配账号判断手机号能否使用。服务重查原部门、目标部门和人员级别，拒绝越权调动或停用。 |
-| 应用管理（[R16](requirements.md#r16-管理应用登记)） | 登记、改名、配置地址、启停、删除 | [OnboardingDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OnboardingDecision.java) 提供初始登录资格并校验地址。服务默认启用新应用，删除前由 [DeletionDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DeletionDecision.java) 核对保护条件和引用。 |
-| 资源与应用配置（[R17–R19](requirements.md#r17-登记应用接口)） | 登记 API、维护权限树、预览和保存配置 | [OnboardingDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OnboardingDecision.java) 先比配置指纹，再校验映射并识别授权变更。服务核实应用，变更授权时另查选权权限。 |
+| 应用管理（[R16](requirements.md#r16-管理应用登记)） | 登记、改名、配置地址、启停、删除 | [ApplicationConfigurationDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationConfigurationDecision.java) 提供初始登录资格并校验地址。服务默认启用新应用，删除前由 [DeletionDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DeletionDecision.java) 核对保护条件和引用。 |
+| 资源与应用配置（[R17–R19](requirements.md#r17-登记应用接口)） | 登记 API、维护权限树、预览和保存配置 | [ApplicationConfigurationDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationConfigurationDecision.java) 先比配置指纹，再校验映射并识别授权变更。服务核实应用，变更授权时另查选权权限。 |
 | 应用隔离（[R20](requirements.md#r20-隔离不同应用的授权和浏览器来源)） | 校验令牌受众、访问来源和资源归属 | 服务校验令牌受众和浏览器来源，[ApplicationPermissions](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationPermissions.java) 只根据目标应用的有效映射计算权限。 |
 | 角色与部门可用范围（[R21](requirements.md#r21-维护角色及部门可用范围)） | 维护角色、设置部门可用角色、删除空角色 | `RoleAccess.departmentAvailable` 判断目标部门能否使用角色。设置可用关系不授角，删除角色前由 [DeletionDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DeletionDecision.java) 检查引用。 |
 | 角色选权（[R22–R23](requirements.md#r22-为角色分配应用权限)） | 替换角色权限、合并多角色授权 | [PermissionAssignments](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PermissionAssignments.java) 检查候选权限及可授子集。服务保存整组选择，读取时合并多条授权路径。 |
@@ -328,21 +328,21 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 [![角色权限整体替换顺序图](design/sequence-permissions.png)](design/sequence-permissions.svg)
 
-#### 9.3.4 应用接入配置
+#### 9.3.4 应用配置
 
-`POST /api/systems/{id}/onboarding/complete` · R19 · [FunctionalOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/functional/onboarding/FunctionalOnboardingService.java) · [主工程三种实现](../../docs/backend-design.md#934-应用接入配置)
+`POST /api/systems/{id}/configuration/save` · R19 · [FunctionalApplicationConfigurationService](../backend/src/main/java/com/municipal/rbaccore/service/functional/configuration/FunctionalApplicationConfigurationService.java) · [主工程三种实现](../../docs/backend-design.md#934-应用配置)
 
-`save` 通过 `load` 和 `project` 从同一批托管实体生成当前值。[OnboardingDecision.decide](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OnboardingDecision.java) 先比指纹，过期返回 `Stale`（409），再校验权限树、接口映射和角色，错误返回 `Invalid`（400）。即使过期草稿同时有错误，仍先报告过期。
+`save` 通过 `load` 和 `project` 从同一批托管实体生成当前值。[ApplicationConfigurationDecision.decide](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationConfigurationDecision.java) 先比指纹，过期返回 `Stale`（409），再校验权限树、接口映射和角色，错误返回 `Invalid`（400）。即使过期草稿同时有错误，仍先报告过期。
 
 `Changes` 包含本应用的接口、权限和实际变化的角色授权。只有授权发生变化时才检查选权写权限，缺权返回 403。省略的角色保持原样。`persist` 复用已读实体，保存定义、父边、映射与本应用角色授权，刷新后由 `current` 回读。应用状态、入口地址、固定登录资格和其他应用授权不变。
 
 ##### 类图
 
-[![应用接入配置类图](design/class-onboarding.png)](design/class-onboarding.svg)
+[![应用配置类图](design/class-configuration.png)](design/class-configuration.svg)
 
 ##### 顺序图
 
-[![应用接入配置顺序图](design/sequence-onboarding.png)](design/sequence-onboarding.svg)
+[![应用配置顺序图](design/sequence-configuration.png)](design/sequence-configuration.svg)
 
 #### 9.3.5 RBAC2 授权约束
 

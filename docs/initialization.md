@@ -1,5 +1,7 @@
 # 原始资料与首次初始化设计
 
+> 应用配置使用新版接口、权限码和错误码，前后端须配套发布。新环境按本文初始化后核验三项配置授权。仅替换镜像不会更新已有库中的权限目录、角色关联和初始化回执。保留旧库时应先备份并另行迁移、复核授权，不能直接重跑首次授权覆盖原数据。
+
 本文说明新项目数据如何建立与核对，Structured、DDD、FullPower 分别执行下述规则，使用同一来源、表结构和回执格式。本地命令见[后端说明](../backend/README.md#3-新项目本地初始化与运行)。初始化采用全新库首次SQL，原Excel保留原件；历史执行结果另记于验证记录。
 
 ## 1. 输入与来源
@@ -76,9 +78,9 @@ name用于人员理解，code保持稳定，不能按中文名称鉴权。各策
 | rbac.resources.menu | 资源与API |
 | rbac.logs.menu | 鉴权日志 |
 | rbac.departments.menu | 部门管理 |
-| rbac.systems.onboarding.read | 查看应用配置 |
-| rbac.systems.onboarding.import | 导入接入接口 |
-| rbac.systems.onboarding.complete | 保存应用配置 |
+| rbac.systems.configuration.read | 查看应用配置 |
+| rbac.systems.configuration.import | 预览应用接口 |
+| rbac.systems.configuration.save | 保存应用配置 |
 | rbac.systems.create | 新增受管应用 |
 | rbac.systems.page.read | 查询受管应用 |
 | rbac.systems.write | 编辑和启用应用 |

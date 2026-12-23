@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { openConfiguration } from './onboarding.fixture.mjs'
+import { openConfiguration } from './application-configuration.fixture.mjs'
 
 test('TC-R32-I 应用配置说明登录资格、角色编码与本地身份的区别', async ({ page }) => {
   const state = await openConfiguration(page)

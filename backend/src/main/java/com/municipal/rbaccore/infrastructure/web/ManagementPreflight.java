@@ -2,7 +2,7 @@ package com.municipal.rbaccore.infrastructure.web;
 
 import com.municipal.rbaccore.api.audit.AuditController;
 import com.municipal.rbaccore.api.department.DepartmentController;
-import com.municipal.rbaccore.api.onboarding.OnboardingController;
+import com.municipal.rbaccore.api.configuration.ApplicationConfigurationController;
 import com.municipal.rbaccore.api.resource.ApplicationController;
 import com.municipal.rbaccore.api.resource.ResourceController;
 import com.municipal.rbaccore.api.role.RoleConstraintController;
@@ -15,7 +15,7 @@ import com.municipal.rbaccore.service.port.audit.AuditWriter;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.department.DepartmentUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.onboarding.OnboardingUseCase;
+import com.municipal.rbaccore.service.port.configuration.ApplicationConfigurationUseCase;
 import com.municipal.rbaccore.service.port.resource.ResourceUseCase;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase;
 import com.municipal.rbaccore.service.port.role.RoleHierarchyUseCase;
@@ -49,7 +49,7 @@ public class ManagementPreflight implements HandlerInterceptor {
   private final AuthenticationUseCase authentication;
   private final ManagementAuthorization authorization;
   private final ManagementAccessUseCase access;
-  private final OnboardingUseCase onboarding;
+  private final ApplicationConfigurationUseCase configurations;
   private final ResourceUseCase resources;
   private final UserManagementUseCase users;
   private final DepartmentUseCase departments;
@@ -111,8 +111,8 @@ public class ManagementPreflight implements HandlerInterceptor {
     String header = request.getHeader("Authorization");
     Long id = targetId(request);
     boolean write = !request.getMethod().equals("GET");
-    if (OnboardingController.class.isAssignableFrom(controller)) {
-      onboarding.checkTarget(header, id);
+    if (ApplicationConfigurationController.class.isAssignableFrom(controller)) {
+      configurations.checkTarget(header, id);
     } else if (DepartmentController.class.isAssignableFrom(controller)) {
       departments.checkTarget(header, id, write);
     } else if (UserController.class.isAssignableFrom(controller)) {

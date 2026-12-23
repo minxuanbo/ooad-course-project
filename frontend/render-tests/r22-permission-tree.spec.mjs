@@ -1,6 +1,6 @@
 import { workbench } from './workbench.fixture.mjs'
 import { expect, test } from '@playwright/test'
-import { openConfiguration } from './onboarding.fixture.mjs'
+import { openConfiguration } from './application-configuration.fixture.mjs'
 
 /** 登录名称来自已登记的资格，展开、筛选与选择各自独立。 */
 test('TC-R22 角色授权先显示登录，搜索保留祖先且勾选父级不改变后代授权', async ({ page }) => {

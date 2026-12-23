@@ -200,19 +200,19 @@ async function permissionSelection(strategy) {
 }
 
 // 固定为有效配置，仅展示授权集合变化引出的二次鉴权。
-async function onboarding(strategy) {
+async function configuration(strategy) {
   const prefix = javaName(strategy), { full, domain } = features(strategy)
   const participants = domain
-    ? ['writes: ' + prefix + 'Write', 'current: ApplicationOnboarding',
-      ...(full ? ['check: BooleanSupplier'] : []), 'authorization: ManagementAuthorization', 'repository: OnboardingRepository']
+    ? ['writes: ' + prefix + 'Write', 'current: ApplicationConfiguration',
+      ...(full ? ['check: BooleanSupplier'] : []), 'authorization: ManagementAuthorization', 'repository: ApplicationConfigurationRepository']
     : ['systems: ApplicationSystemJpaRepository',
       'authorization: ManagementAuthorization', 'permissions: PermissionJpaRepository']
-  const { call, fragment, exception, draw } = sequence(prefix + 'OnboardingService',
+  const { call, fragment, exception, draw } = sequence(prefix + 'ApplicationConfigurationService',
     'save(header, id, plan)', participants)
   const notes = {
     Structured: '服务自己判断配置问题与授予变化，只有确实改变授权时才检查角色选权权限。persist 按应用写回配置。',
-    DDD: '应用服务比较旧配置与新请求。即使 configure 已生成新对象，未通过附加授权也不会保存。',
-    FullPower: '接入聚合发现授予变化才调用传入的授权函数。拒绝时尚未替换内部配置，写保护组件负责错误翻译。',
+    DDD: '配置对象比较本应用的角色授权。即使 configure 已生成新对象，未通过附加授权也不会保存。',
+    FullPower: '应用配置对象发现授予变化才调用传入的授权函数。拒绝时尚未替换内部配置，写保护组件负责错误翻译。',
   }
   function requireGrantAccess(auth) {
     fragment('opt', 'changed', 0, auth, () => {
@@ -220,8 +220,8 @@ async function onboarding(strategy) {
       fragment('opt', '!allowed', 0, 1, () => exception(1, 0, 'BusinessException (403)'))
     })
   }
-  await draw('sequence-onboarding-' + strategy.toLowerCase(),
-    '应用接入配置  /  选择指纹一致、配置有效的请求，聚焦角色授权变更。', notes[strategy], () => {
+  await draw('sequence-configuration-' + strategy.toLowerCase(),
+    '应用配置  /  选择指纹一致、配置有效的请求，聚焦角色授权变更。', notes[strategy], () => {
       if (domain) {
         call(1, 2, 'globalAsActor(header, change)', () => call(2, 1, 'apply(actor)', () => {
           call(1, 1, 'current = select(id)')
@@ -240,8 +240,9 @@ async function onboarding(strategy) {
             })
             call(1, 6, 'save(current)')
           } else {
-            call(1, 3, 'updated = configure(desired)', () => call(3, 3, 'errors = problems(desired)'))
-            call(1, 1, 'changed = grantsChanged(before, desired)')
+            call(1, 3, 'updated = configure(desired)', () =>
+              call(3, 3, 'requireValid(desired)', () => call(3, 3, 'errors = problems(desired)')))
+            call(1, 3, 'changed = changesGrants(desired)')
             requireGrantAccess(4)
             call(1, 5, 'save(updated)')
           }
@@ -321,6 +322,6 @@ async function constraints(strategy) {
 
 for (const strategy of strategies) {
   await permissionSelection(strategy)
-  await onboarding(strategy)
+  await configuration(strategy)
   await constraints(strategy)
 }
