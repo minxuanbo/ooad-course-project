@@ -71,7 +71,7 @@ A 负责构建，B、C、D、E 加入 Swarm。C 用 [stack.yml](stack.yml) 发�
 本机使用Python3.12；check-config另需PyYAML。服务器A的构建使用容器化Java21/Maven3.9.9/Node24，辅助命令不要求升级服务器系统Python。先在本机准备：
 
 ```powershell
-python scripts/prepare_course_source.py --source C:/Users/21051/Desktop/course-project-mgt --target .local/course-release-r34
+python scripts/prepare_course_source.py --source ../course-project-mgt --target .local/course-release
 Copy-Item deploy/swarm.env.example .local/swarm.env
 python deploy/create-secrets.py --directory .local/swarm-secrets-v1
 # 先按下文替换占位值，再运行检查
@@ -90,13 +90,13 @@ A先归档旧实验数据和压测结果，再清理已核对的旧镜像缓存�
 set -a
 . .local/swarm.env
 set +a
-export COURSE_SOURCE="$PWD/.local/course-release-r34"
+export COURSE_SOURCE="$PWD/.local/course-release"
 bash deploy/build-images.sh
 ```
 
 构建脚本串行生成两个Java、两个前端、一个接入服务镜像；不会推送或发布。镜像打包显式跳过测试，必须另有当前源码的完整回归。A可用deploy/test-backend.sh配合ooad-java-build:clonefactory-0.0.2设置 `RBAC_TEST_MYSQL_IMAGE` 与 `RBAC_TEST_MONGO_IMAGE` 后执行隔离 MySQL/MongoDB 测试，默认 DDD；该脚本执行test及JaCoCo报告。三套实现的覆盖率复现与六项门槛检查按[后端复现第 7 节](../backend/README.md#7-jacoco-跨策略复现)执行，各版本是否通过以[验收记录](../docs/backend-test-cases.md#验证记录)为准；不能将单策略报告或跳过测试的打包结果称为整个工程100%。不要同时构建和压测。
 
-登录有写权限的SWR后分别推送五个镜像，将生产env改成回读得到的RepoDigest；将deploy、integrations/course/operations.json和非秘密env传到C同一发布根。数据库/监控镜像也记录实际摘要。每次变更使用新RELEASE_ID，保留上一版配置及镜像摘要用于回滚。
+登录有写权限的SWR后分别推送五个镜像，将生产env改成回读得到的RepoDigest；将deploy 和非秘密 env传到C同一发布根。数据库/监控镜像也记录实际摘要。每次变更使用新RELEASE_ID，保留上一版配置及镜像摘要用于回滚。
 
 ## 5. 离线首次安装与身份绑定
 
@@ -165,8 +165,8 @@ ORDER BY s.code,p.code;
 ```
 
 - 两个应用的登录资格 `rbac.login` 和 `LOGIN` 与各自业务菜单同级，均启用，`parent_id` 为空且 `children=0`。
-- RBAC 的六个一级业务菜单均启用，系统管理员直接持有全部六项（`admin_grant=1`）。按 [RbacCatalog.menuRoutes](../backend/src/main/java/com/municipal/rbaccore/service/port/security/RbacCatalog.java) 核对十二条 GET 映射。人员管理 `rbac.workspace` 只含 `GET /api/users` 和 `GET /api/departments/tree`。新增员工、查看员工有效权限等仍须单独授权。
-- 不再创建 `rbac.overview.menu`。公司统计仍是独立接口。角色与权限、资源与 API、鉴权日志菜单分别核对 `GET /api/roles/{id}/permissions`、`GET /api/permissions/{id}/apis`、`GET /api/authorization-logs/{id}`。复用旧库时先审查各菜单已有持有人，补齐映射会使他们取得对应详情读取权。不得覆盖历史授权。
+- RBAC 的七个一级业务菜单均启用，系统管理员直接持有全部七项（`admin_grant=1`）。按 [RbacCatalog.menuRoutes](../backend/src/main/java/com/municipal/rbaccore/service/port/security/RbacCatalog.java) 核对十三条 GET 映射。人员管理 `rbac.workspace` 只含 `GET /api/users` 和 `GET /api/departments/tree`。新增员工、查看员工有效权限等仍须单独授权。
+- 核对授权约束菜单 `rbac.roles.constraints.menu` 映射 `GET /api/role-constraints`，新增、编辑和移除分别授权。角色与权限、资源与 API、鉴权日志菜单分别核对 `GET /api/roles/{id}/permissions`、`GET /api/permissions/{id}/apis`、`GET /api/authorization-logs/{id}`。复用旧库时先审查各菜单已有持有人，补齐映射会使他们取得对应详情读取权。不得覆盖历史授权。
 - 检查各外接应用登记的浏览器入口地址，不能用容器内网地址替代。首次开放后用仅有登录资格的员工核验首页，确认不会加载组织统计、人员及全局日志。为两个外部应用分别授权，检查搜索、翻页、普通跳转和撤权。未配置地址的应用不应出现可点击链接。
 - 课程的 `MCO`、`MTR`、`MTE`、`MLG` 分别有 11、8、9、1 个直接子项，`IDR`、`IDU` 为独立根节点。课程角色按[课程接入配置](../integrations/course/initialization.json)核对，不套用 RBAC 系统管理员的判据。
 
@@ -234,6 +234,16 @@ Stack为两个Java服务显式设置LOGGING_PATTERN_DATEFORMAT，时间格式包
 先备份数据库、原镜像摘要及运行配置。新库随首次授权登记编辑操作。已有回执的环境保留人员和授权，不重跑首次导入。核对 RBAC 下的 `PUT /api/users/{id}/profile` 和人员管理菜单 `rbac.workspace` 下的“编辑员工”按钮 `rbac.users.profile.write`。缺少时单独登记并关联两者，再通过角色授权为系统管理员追加该按钮，保留已有权限。由应用校验约束并维护关系签名，禁止手工覆盖角色权限表。
 
 先更新 RBAC 后端，健康检查通过后再更新前端。后端单副本重启会使原会话失效。重新登录，核对行内编辑按钮、无权访问的拒绝结果和原有人员角色关系。真实姓名、电话变更及冲突测试只在隔离库执行。覆盖率按[后端复现说明](../backend/README.md#7-jacoco-跨策略复现)单独生成。
+
+### 6.5 应用登记及授权检查
+
+在隔离环境登记一个没有地址和 API 的应用，确认它默认启用且不自动授予角色。仅为一个验证角色分配 `LOGIN`，核对获授权与未获授权员工的登录结果。登记业务接口时可以分步保存，未获授权前访问应被拒绝。课程网关继续核对 17 个短码和各自的必要路由。
+
+首次建库使用当前 SQL。已有环境先核对应用启停值、登录资格、授权关系、菜单映射和数据库结构，保留数据卷与原回执，不重跑首次初始化。前后端、网关及数据库结构需配套发布。已有库不会随镜像更新自动补齐权限。发布前在备份副本上核对以下项目。
+
+- 应用启停由 `enabled` 决定，逐项核对固定登录资格和角色授权。核对授权约束菜单的读取映射及其写操作，移除已下线的公司统计和接入诊断映射。
+- 对照 [RBAC 权限目录](../backend/src/main/java/com/municipal/rbaccore/service/port/security/RbacCatalog.java) 核对 47 个 API 和 52 项权限。批量导入员工绑定下载模板、预检、确认三个接口。删除应用和删除角色各绑定一个独立接口。逐项确认授权对象，保留原有授权关系和签名校验，不以停用权限代替删除权限。
+- 发布后重新登录，核对工作台入口、配置回读、授权约束列表和冲突提示。用隔离账号验证模板下拉范围、错误文件预检及无权删除时的拒绝结果。导入文件上限为 2 MiB，网关为包含表单字段的请求预留 3 MiB。
 
 ## 7. 备份与回滚
 

@@ -16,7 +16,6 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
 /** 将约束持久化行与关系事实还原为领域对象。 */
@@ -29,11 +28,14 @@ class FullPowerJpaConstraintRuleRepositoryAdapter implements ConstraintRuleRepos
 
   /** 分页顺序由稳定规则编号确定。 */
   @Override
-  public DomainPage<ConstraintRule> page(int page, int size) {
-    if ((long) page * size > Integer.MAX_VALUE) {
-      return new DomainPage<>(page, size, rules.count(), List.of());
+  public DomainPage<ConstraintRule> page(
+      int page, int size, String keyword, Relation relation, String type) {
+    boolean overflow = (long) page * size > Integer.MAX_VALUE;
+    Page<RoleConstraintEntity> result = rules.search(keyword, relation == null ? null : relation.name(),
+        type, overflow ? PageRequest.of(0, 1) : PageRequest.of(page, size));
+    if (overflow) {
+      return new DomainPage<>(page, size, result.getTotalElements(), List.of());
     }
-    Page<RoleConstraintEntity> result = rules.findAll(PageRequest.of(page, size, Sort.by("id")));
     return new DomainPage<>(page, size, result.getTotalElements(),
         result.getContent().stream().map(this::domain).toList());
   }

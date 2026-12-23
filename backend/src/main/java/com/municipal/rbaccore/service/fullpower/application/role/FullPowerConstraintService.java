@@ -8,9 +8,11 @@ import com.municipal.rbaccore.service.fullpower.domain.model.constraint.Constrai
 import com.municipal.rbaccore.service.fullpower.domain.repository.ConstraintRuleRepository;
 import com.municipal.rbaccore.service.fullpower.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.role.ConstraintMembershipGateway;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
 import com.municipal.rbaccore.service.port.security.ManagementAccessUseCase;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -22,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class FullPowerConstraintService implements RoleConstraintUseCase {
   private final ConstraintRuleRepository rules;
+  private final ConstraintMembershipGateway directory;
   private final UserRepository users;
   private final ManagementAccessUseCase access;
   private final FullPowerWrite writes;
@@ -36,18 +39,21 @@ class FullPowerConstraintService implements RoleConstraintUseCase {
   /** 仅有当前路由权限的可信根五级维护人员可读。 */
   @Override
   @Transactional(isolation = Isolation.REPEATABLE_READ)
-  public Page list(String header, int page, int size) {
+  public Page list(
+      String header, int page, int size, String keyword, Relation relation, String typeCode) {
     checkAccess(header);
-    DomainPage<ConstraintRule> result = rules.page(page, size);
-    return new Page(result.items().stream().map(this::view).toList(),
+    DomainPage<ConstraintRule> result = rules.page(page, size, keyword,
+        relation == null ? null : ConstraintRule.Relation.valueOf(relation.name()), typeCode);
+    List<Rule> items = result.items().stream().map(this::view).toList();
+    return new Page(items,
         validator.descriptions().stream().map(
             type -> new Type(type.code(), type.name(), type.bounds(), type.prerequisites())).toList(),
-        result.total());
+        result.total(), directory.names(items.stream().map(Rule::definition).toList()));
   }
 
   /** 在根锁内核对管理员、完整规则、成员归属，再保存整个聚合。 */
   @Override
-  public Rule save(String header, Long id, Definition definition) {
+  public Saved save(String header, Long id, Definition definition) {
     return writes.globalAsActor(header, actor -> {
       requireAdministrator(actor);
       if (id != null) {
@@ -61,7 +67,8 @@ class FullPowerConstraintService implements RoleConstraintUseCase {
       if (!rules.membersExist(rule)) {
         throw BusinessException.bad("INVALID_ARGUMENT", "约束成员不存在或关系类型不匹配");
       }
-      return view(rules.save(rule));
+      Rule saved = view(rules.save(rule));
+      return new Saved(saved, directory.names(List.of(saved.definition())));
     });
   }
 
@@ -91,8 +98,6 @@ class FullPowerConstraintService implements RoleConstraintUseCase {
 
   /** 转换领域方向及原配置供共享 HTTP 层输出。 */
   private Rule view(ConstraintRule rule) {
-    return new Rule(rule.id(), new Definition(
-        rule.name(), Relation.valueOf(rule.relation().name()), rule.type(),
-        rule.memberIds(), rule.requiredIds(), rule.minimum(), rule.maximum()));
+    return new Rule(rule.id(), validator.definition(rule));
   }
 }

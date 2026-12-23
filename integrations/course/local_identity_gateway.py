@@ -199,10 +199,7 @@ def local_binding_matches(options, account, subject):
 
 
 def course_authorities(path, status, result, identity, catalog):
-    """仅接受课程登记的全局权限，按完整路由复核，保留上游错误。
-
-    旧操作名只在通用 RBAC 端点可查，课程网关仅向客户端提供登记短码。
-    """
+    """只返回课程登记的全局权限，按完整路由复核并保留上游错误。"""
     if path.startswith('/auth/api-permissions/') and path.rsplit('/', 1)[1] not in catalog['authorities']:
         return 404, {'code': 'API_OPERATION_NOT_FOUND', 'message': '没有找到对应的 API 权限码'}
     if status != 200 or not path.startswith('/auth/api-permissions'):

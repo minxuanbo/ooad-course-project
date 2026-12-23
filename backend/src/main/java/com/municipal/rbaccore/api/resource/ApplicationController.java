@@ -18,6 +18,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 /** 应用管理HTTP入口，业务服务负责根范围、锁后重鉴权及维护者保护。 */
@@ -45,7 +46,7 @@ public class ApplicationController {
     return view;
   }
 
-  /** 创建待接入目录，稳定编码与名称由请求模型先行校验。 */
+  /** 登记并启用新应用，稳定编码与名称由请求模型先行校验。 */
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public SystemVO create(
@@ -59,7 +60,7 @@ public class ApplicationController {
         service.createSystem(header, CloneFactory.copy(new CreateSystemCommand(), dto)));
   }
 
-  /** 可编辑名称或接入状态，恢复应用不恢复曾被人工撤销的角色权限。 */
+  /** 可编辑名称、地址或启用状态，恢复应用不恢复曾被人工撤销的角色权限。 */
   @PatchMapping("/{id}")
   public SystemVO patch(
       @RequestHeader(value = "Authorization", required = false)
@@ -76,7 +77,7 @@ public class ApplicationController {
         service.patchSystem(header, id, CloneFactory.copy(new UpdateSystemCommand(), dto)));
   }
 
-  /** 移除采用停用接入，保留目录、角色映射及历史日志，下一请求即时拒绝。 */
+  /** 停用应用，保留目录、角色映射及历史日志，下一请求即时拒绝。 */
   @DeleteMapping("/{id}")
   public SystemVO remove(
       @RequestHeader(value = "Authorization", required = false)
@@ -86,5 +87,19 @@ public class ApplicationController {
       @Max(ApiLimits.MAX_ID)
       Long id) {
     return CloneFactory.copy(new SystemVO(), service.removeSystem(header, id));
+  }
+
+  /** 删除无业务配置和授权引用的应用登记，保留审计记录。 */
+  @DeleteMapping("/{id}/registration")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public ResponseEntity<Void> deleteRegistration(
+      @RequestHeader(value = "Authorization", required = false)
+      String header,
+      @PathVariable
+      @Positive
+      @Max(ApiLimits.MAX_ID)
+      Long id) {
+    service.deleteRegistration(header, id);
+    return ResponseEntity.noContent().build();
   }
 }

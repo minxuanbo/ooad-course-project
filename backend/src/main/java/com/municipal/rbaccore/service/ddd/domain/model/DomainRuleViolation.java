@@ -6,6 +6,10 @@ public final class DomainRuleViolation extends RuntimeException {
   public enum Rule {
     LOGIN_IDENTITY_CONFLICT,
     ROLE_NOT_ASSIGNABLE,
+    APPLICATION_PROTECTED,
+    APPLICATION_IN_USE,
+    ROLE_PROTECTED,
+    ROLE_IN_USE,
     ROLE_AVAILABILITY_IN_USE,
     DEPARTMENT_SCOPE_DENIED,
     INVALID_PERMISSION,

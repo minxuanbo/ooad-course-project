@@ -11,7 +11,6 @@ public record OnboardingPlanVO(
     String loginPermissionCode,
     List<ApiVO> apis,
     List<PermissionVO> permissions,
-    List<OperationVO> operations,
     List<GrantVO> roleGrants) {
   /** 已登记或待发布接口的展示值。 */
   @CopyFrom(OnboardingPlan.Api.class)
@@ -26,15 +25,6 @@ public record OnboardingPlanVO(
       String parentCode,
       Boolean enabled,
       List<String> apiKeys) {}
-
-  /** 不携带运行期权限快照的操作元数据。 */
-  @CopyFrom(OnboardingPlan.Operation.class)
-  public record OperationVO(
-      String operationId,
-      String method,
-      String path,
-      Boolean requiresPermission,
-      List<String> permissionRoles) {}
 
   /** 角色在当前应用下的权限子集。 */
   @CopyFrom(OnboardingPlan.Grant.class)

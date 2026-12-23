@@ -36,6 +36,7 @@ const rbacMenus = [
   { code: 'rbac.departments.menu', name: '部门管理菜单', reads: ['rbac.departments.read'] },
   { code: 'rbac.workspace', name: '人员管理菜单', reads: ['rbac.users.read', 'rbac.departments.tree.read'], entryRead: 'rbac.users.read' },
   { code: 'rbac.roles.menu', name: '角色与权限菜单', reads: ['rbac.roles.read', 'rbac.roles.permissions.read'] },
+  { code: 'rbac.roles.constraints.menu', name: '授权约束菜单', reads: ['rbac.roles.constraints.read'] },
   { code: 'rbac.resources.menu', name: '资源与API菜单', reads: ['rbac.resources.read', 'rbac.apis.read', 'rbac.resources.apis.read'] },
   { code: 'rbac.systems.menu', name: '应用管理菜单', reads: ['rbac.systems.read', 'rbac.systems.page.read'], entryRead: 'rbac.systems.page.read' },
   { code: 'rbac.logs.menu', name: '鉴权日志菜单', reads: ['rbac.logs.read', 'rbac.logs.detail.read'] },
@@ -62,6 +63,7 @@ export function isMenuPermission(node: PermissionLabel) {
 /** 旧平铺目录沿用 RbacCatalog 的业务分组。部门树供人员筛选，API 与权限同页。 */
 function legacyMenuCode(code: string) {
   if (code === 'rbac.departments.tree.read' || code.startsWith('rbac.users.')) return 'rbac.workspace'
+  if (code.startsWith('rbac.roles.constraints.')) return 'rbac.roles.constraints.menu'
   if (code.startsWith('rbac.apis.')) return 'rbac.resources.menu'
   const [system, area] = code.split('.')
   return system === 'rbac' ? `rbac.${area}.menu` : ''
@@ -115,9 +117,6 @@ export function menuReadParents(nodes: PermissionNode[], systemCode: string) {
   return result
 }
 
-/** 旧目录曾将打开流程时的辅助读请求保存为按钮。 */
-const rbacSupportRoutes = new Set(['rbac.users.roles.candidates.read', 'rbac.overview.read'])
-
 /** 登录、菜单、实际按钮和接口使用各自的展示名称。 */
 export function permissionKind(node: PermissionLabel) {
   if (isLoginPermission(node)) return '登录资格'
@@ -126,7 +125,7 @@ export function permissionKind(node: PermissionLabel) {
   if (node.systemCode === 'rbac') {
     if (node.includedInMenu) return '菜单查看项'
     if (node.code && rbacMenuForPermission(node.code)?.reads.includes(node.code)) return '独立查看项'
-    if (node.code && rbacSupportRoutes.has(node.code)) return '接口'
+    if (node.code === 'rbac.users.roles.candidates.read') return '接口'
   }
   return '按钮'
 }

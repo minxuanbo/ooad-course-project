@@ -149,7 +149,7 @@ async function comparison(strategy, topic) {
     place(name, x, y, '', methods, type, cls, field)
   }
   const method = '+' + operation + '()'
-  place(contract, 0, -1, '', method, port)
+  place(contract, 0, -1, '', method + (topic === 'constraints' ? '|+ list()' : ''), port)
   if (topic === 'permissions') {
     place(cls, 0, 0, '', method + '|- requireDefinition()|- role()')
     place('ReplaceRolePermissionsCommand', -1, -1, '- ids : List<Long>', '', '', cls)
@@ -166,7 +166,7 @@ async function comparison(strategy, topic) {
     else member('ManagedApplications', -1, 1, 'applications', '+ codes()')
   } else if (topic === 'onboarding') {
     const checks = full ? '' : '|- grantsChanged()'
-    place(cls, 0, 0, '', method + '|- publish()|- match()' + checks + (domain ? '' : '|- persist()') +
+    place(cls, 0, 0, '', method + '|- match()' + checks + (domain ? '' : '|- persist()') +
       (domain ? '' : '|- problems()'))
     place('OnboardingPlan', -1, -1, '- baseFingerprint : String|- entryUrl : String|- loginPermissionCode : String', '', '', cls)
     place('OnboardingSnapshot', 1, -1, '', '', '', cls)
@@ -174,7 +174,7 @@ async function comparison(strategy, topic) {
     if (domain) {
       member('OnboardingRepository', -1, 0, 'repository', '+ find()|+ save(ApplicationOnboarding)')
       member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
-      place('ApplicationOnboarding', 0, 1, '', '+ configure()|+ problems()' + (full ? '|- changesGrants()' : ''), root, cls)
+      place('ApplicationOnboarding', 0, 1, '', '+ configure()|+ problems()' + (full ? '|- requireValid()|- changesGrants()' : ''), root, cls)
       place(full ? 'BooleanSupplier' : 'ApplicationOnboarding.Configuration', 1, 1,
         full ? '' : '- entryUrl : String', full ? '+ getAsBoolean()' : '', full ? port : value,
         'ApplicationOnboarding', full ? undefined : 'configuration')
@@ -189,26 +189,34 @@ async function comparison(strategy, topic) {
     const guard = prefix + 'MaintenanceGuard'
     const rule = domain ? 'ConstraintRule' : 'RoleConstraintEntity'
     const repo = domain ? 'ConstraintRuleRepository' : 'RoleConstraintJpaRepository'
-    place(cls, 0, 0, '', method + '|- existing()')
-    place('RoleConstraintUseCase.Definition', -1, -1, '- name : String|- type : String|- minimum : Integer|- maximum : Integer', '', '', cls)
-    member(repo, 1, 0, 'rules', domain ? '+ membersExist()|+ save()|+ all()' : '+ save()|+ findAllByOrderByIdAsc()')
-    place(rule, 1, -1, '- name : String|- type : String', domain ? '+ rejects()' +
+    place(cls, 0, 0, '', method + '|+ list()|- existing()')
+    place('RoleConstraintUseCase.Definition', -1, -1,
+      '- name : String|- relation : Relation|- type : String|- memberIds : List<Long>|- requiredIds : List<Long>', '', '', cls)
+    member(repo, 1, 0, 'rules', domain ? '+ page()|+ membersExist()|+ save()|+ all()'
+      : '+ search()|+ save()|+ findAllByOrderByIdAsc()')
+    place(rule, 1, -1, '- name : String|- type : String|- minimum : Integer|- maximum : Integer', domain ? '+ rejects()' +
       (full ? '|+ requireSatisfiedBy()' : '') : '+ replace()', domain ? root : '', cls)
     member(validator, 0, 1, 'validator', '~ validateDefinition()|+ validateCurrent()', '')
-    place(guard, -1, 0, '', '+ retainOne()')
-    edges.push([guard, validator, 'open', 'constraints'], [validator, repo, 'open', 'rules'])
-    place(domain ? 'ConstraintMembershipGateway' : 'ConstraintRelationQueries', -1, 1, '',
-      '+ roleParents()|+ userRoles()|+ rolePermissions()', domain ? port : '', validator, 'queries')
+    const directory = 'ConstraintMembershipGateway'
+    member(directory, -1, 0, 'directory', '+ names()|+ conflictNames()|+ roleParents()|+ userRoles()|+ rolePermissions()')
+    edges.push([validator, repo, 'open', 'rules'])
     if (domain) {
-      place('ConstraintMemberships', 1, 1, '', '+ violation()', view, validator)
+      edges.push([validator, directory, 'open', 'queries'])
+      place('ConstraintMemberships', -1, 1, '', '+ violation()|+ contributions()', view, validator)
+      place(guard, 1, 1, '', '+ retainOne()')
+      edges.push([guard, validator, 'open', 'constraints'])
     } else {
+      place('ConstraintRelationQueries', -1, 1, '', '+ conflictNames()|+ roleParents()|+ userRoles()|+ rolePermissions()',
+        '', validator, 'queries')
+      edges.push(['ConstraintRelationQueries', directory, 'triangle'])
       place('StructuredConstraintType', 1, 1, '', '+ permits()', port, validator, 'types', '0..*')
     }
   }
   await diagram('class-' + key + '-' + topic, 1800, 1190, strategy + ' ' + title + '类图',
     cls + '.' + operation + '  /  ' + (topic === 'constraints'
-      ? '规则定义由服务校验。维护者保护组件在提交前再次调用校验器。'
-      : '实线标注持有的对象，虚线表示使用，空心三角指向用例接口。'), boxes, edges)
+      ? '分页时批量读取成员名称。提交前复核配置，发生冲突时补充角色来源与名称。'
+      : topic === 'onboarding' ? '应用入口和登录资格按已存配置校验。保存资源与授权时不改变应用资料或启停状态。'
+        : '实线标注持有的对象，虚线表示使用，空心三角指向用例接口。'), boxes, edges)
 }
 
 for (const strategy of strategies) {

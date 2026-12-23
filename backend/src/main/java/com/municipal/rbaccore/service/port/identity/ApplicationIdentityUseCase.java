@@ -31,6 +31,6 @@ public interface ApplicationIdentityUseCase {
   /** 按当前受众列出可使用的后端全局 API 短码。 */
   List<String> apiPermissions(String header);
 
-  /** 优先识别 API 权限码，其他标识按原应用操作目录判断。 */
+  /** 按当前应用登记的 API 权限短码检查授权，未知编码拒绝。 */
   boolean apiAllowed(String header, String operationId);
 }

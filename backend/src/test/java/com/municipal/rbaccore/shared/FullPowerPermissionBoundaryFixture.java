@@ -13,9 +13,7 @@ import java.util.Set;
 public abstract class FullPowerPermissionBoundaryFixture {
   protected static final String USERS = "/api/users";
   protected final ApplicationSystem rbac = new ApplicationSystem(1L, "rbac", "权限", true);
-  protected final ApplicationSystem disabled = rbac.revise(null, false, null);
-  protected final ApplicationSystem pending =
-      rbac.revise(null, null, ApplicationSystem.Connection.PENDING);
+  protected final ApplicationSystem disabled = rbac.revise(null, false);
   protected final ApplicationSystem external = new ApplicationSystem(2L, "course", "课程", true);
   protected final ApiResource read =
       new ApiResource(1L, rbac, new ApiResource.Route("GET", USERS), true);

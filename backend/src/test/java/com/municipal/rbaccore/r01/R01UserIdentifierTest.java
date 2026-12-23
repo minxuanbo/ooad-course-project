@@ -9,7 +9,7 @@ import java.util.Arrays;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** 验证 T03 单工号模型以及可选手机号的归一规则。 */
+/** 验证工号和可选手机号的规范化规则。 */
 class R01UserIdentifierTest {
 
   /** 用户名已是工号，不应再保存另一份 employeeNo。 */

@@ -4,11 +4,15 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
 import com.municipal.rbaccore.service.port.role.ConstraintMembershipGateway;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
+import com.municipal.rbaccore.service.port.security.RequestContext;
 import jakarta.persistence.EntityManager;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -19,6 +23,54 @@ import org.springframework.stereotype.Repository;
 public class ConstraintRelationQueries implements ConstraintMembershipGateway {
   private final EntityManager entityManager;
   private final PersonnelProtection protection;
+  private final Optional<RequestContext> requests;
+
+  /** 对当前页两类外键分别批量取名，不把同编号的角色和权限混用。 */
+  @Override
+  public Names names(List<Definition> rules) {
+    return names(rules, new LinkedHashSet<>(), null);
+  }
+
+  /** 只在被授权处理人员授予的请求中提示员工姓名，其他写操作不披露人员资料。 */
+  @Override
+  public Names conflictNames(Definition rule, Long subject, Set<Long> sources) {
+    Set<Long> roles = new LinkedHashSet<>(sources);
+    String employee = null;
+    if (rule.relation() == Relation.ROLE_PERMISSION) {
+      roles.add(subject);
+    } else {
+      RequestContext.Operation operation = requests.map(RequestContext::operation).orElse(null);
+      if (operation != null && ("/api/users/{id}/roles".equals(operation.template())
+          || "/api/users".equals(operation.template()))) {
+        employee = entityManager.find(UserEntity.class, subject).getName();
+      }
+    }
+    return names(List.of(rule), roles, employee);
+  }
+
+  /** 名称只服务于提示和表单回显，权限按应用名区分。 */
+  private Names names(List<Definition> rules, Set<Long> roles, String employee) {
+    Set<Long> permissions = new LinkedHashSet<>();
+    for (Definition rule : rules) {
+      Set<Long> members = rule.relation() == Relation.USER_ROLE ? roles : permissions;
+      members.addAll(rule.memberIds());
+      members.addAll(rule.requiredIds());
+    }
+    return new Names(
+        names("select r.id, r.name from RoleEntity r where r.id in :ids", roles),
+        names("select p.id, concat(p.system.name, ' · ', p.name) from PermissionEntity p"
+            + " where p.id in :ids", permissions),
+        employee);
+  }
+
+  /** 空集合无需访问数据库，查询语句始终由适配器定义。 */
+  private Map<Long, String> names(String query, Set<Long> ids) {
+    if (ids.isEmpty()) return Map.of();
+    Map<Long, String> result = new LinkedHashMap<>();
+    entityManager.createQuery(query, Object[].class).setParameter("ids", ids).getResultList()
+        .forEach(row -> result.put((Long) row[0], (String) row[1]));
+    return Map.copyOf(result);
+  }
 
   /** 所有直接授予，包含停用人员及角色的保留关系。 */
   @Override

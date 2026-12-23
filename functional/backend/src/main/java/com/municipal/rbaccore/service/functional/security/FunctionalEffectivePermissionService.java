@@ -13,8 +13,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepos
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionSource;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.resource.SystemResult;
 import com.municipal.rbaccore.service.port.role.RoleType;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
@@ -143,7 +142,7 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
 
   private final PermissionJpaRepository permissions;
   private final ManagedApplications applications;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
   private final RoleJpaRepository roles;
 
   /** 在外壳将托管权限转换成独立的授权事实。 */
@@ -167,7 +166,7 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
     return new ManagementAuthority.RouteCandidate(new RbacCatalog.Route(row.getRouteMethod(), row.getRoutePath()),
         row.getPermissionSystemId(), row.getRouteSystemId(), row.getSubjectEnabled(), true,
         row.getPermissionEnabled(), row.getRouteEnabled(),
-        row.getApplicationEnabled() && row.getApplicationStatus() == ConnectionStatus.CONNECTED);
+        row.getApplicationEnabled());
   }
 
   /** 管理端独立登录能力必须有效，业务菜单和角色名称不能代替。 */
@@ -208,7 +207,7 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
                                       String loginCode =
                                           loginCodes.computeIfAbsent(
                                               permission.getSystem().getCode(),
-                                              code -> operations.loginCodeFor(code).orElse(""));
+                                              code -> catalog.loginCodeFor(code).orElse(""));
                                       EffectivePermissionResult item =
                                           effective.computeIfAbsent(
                                               permission.getId(),
@@ -224,13 +223,12 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
         new ArrayList<>(systems.values()));
   }
 
-  /** 权限和应用必须同时启用，关联应用必须已接入。 */
+  /** 权限和应用必须同时启用。 */
   private boolean activeForOverview(PermissionEntity permission, Set<String> registered) {
     ApplicationSystemEntity system = permission.getSystem();
     return permission.isEnabled()
         && system.isEnabled()
-        && registered.contains(system.getCode())
-        && system.getConnectionStatus() == ConnectionStatus.CONNECTED;
+        && registered.contains(system.getCode());
   }
 
   /** 关系、状态与登录标记补充在生成映射之后。 */

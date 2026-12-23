@@ -7,6 +7,7 @@ import Home from './pages/Home.vue'
 import Users from './pages/Users.vue'
 import EffectivePermissions from './components/EffectivePermissions.vue'
 import Departments from './pages/Departments.vue'
+import RoleConstraints from './pages/RoleConstraints.vue'
 import Roles from './pages/Roles.vue'
 import Resources from './pages/Resources.vue'
 import AuditLogs from './pages/AuditLogs.vue'
@@ -21,6 +22,7 @@ const workspacePages = {
   '/users': Users,
   '/my-permissions': EffectivePermissions,
   '/roles': Roles,
+  '/role-constraints': RoleConstraints,
   '/resources': Resources,
   '/logs': AuditLogs,
 }

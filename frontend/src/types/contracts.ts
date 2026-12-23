@@ -45,7 +45,11 @@ type JsonContent<Value> = Value extends { content: { 'application/json': infer J
 type Data<Value> = JsonContent<Value> extends infer Envelope
   ? Envelope extends { data: infer Result } ? Result : never
   : never
+type Download<Value> =
+  Value extends { content: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': unknown } }
+    ? Blob : never
 type SuccessfulData<Responses> = Data<Responses[200 & keyof Responses]>
+  | Download<Responses[200 & keyof Responses]>
   | Data<Responses[201 & keyof Responses]>
   | (204 extends keyof Responses ? null : never)
 type OperationData<Endpoint> =
@@ -55,8 +59,10 @@ export type ApiData<Path extends RequestPath, Method extends HttpMethod> = Opera
 type QueryParameters<Endpoint> =
   Endpoint extends { parameters: { query?: infer Query } } ? NonNullable<Query> : never
 export type GetQuery<Path extends GetPath> = QueryParameters<Operation<Path, 'GET'>>
+type BodyContent<Body> =
+  Body extends { content: { 'multipart/form-data': unknown } } ? FormData : JsonContent<Body>
 type ApiBody<Path extends RequestPath, Method extends HttpMethod> =
-  Operation<Path, Method> extends { requestBody: infer Body } ? JsonContent<Body> : never
+  Operation<Path, Method> extends { requestBody: infer Body } ? BodyContent<Body> : never
 type BodyArguments<Path extends RequestPath, Method extends HttpMethod> =
   [ApiBody<Path, Method>] extends [never] ? [] : [body: ApiBody<Path, Method>]
 type BodyForOperation<Path extends RequestPath, Method extends HttpMethod> =

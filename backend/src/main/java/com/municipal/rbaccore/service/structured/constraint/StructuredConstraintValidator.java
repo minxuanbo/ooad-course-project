@@ -4,6 +4,7 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.RoleConstraintEn
 import com.municipal.rbaccore.infrastructure.persistence.repository.ConstraintRelationQueries;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleConstraintJpaRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.error.ConstraintConflict;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Type;
@@ -57,17 +58,26 @@ public class StructuredConstraintValidator {
     }
     Map<Long, Set<Long>> parents = queries.roleParents();
     Map<Long, Set<Long>> closures = new HashMap<>();
+    Map<Relation, Map<Long, Set<Long>>> direct = new HashMap<>();
     Map<Relation, Map<Long, Set<Long>>> memberships = new HashMap<>();
     for (RoleConstraintEntity row : current) {
       Definition rule = definition(row);
       StructuredConstraintType type = handler(rule.type());
+      Map<Long, Set<Long>> assigned = direct.computeIfAbsent(rule.relation(),
+          relation -> relation == Relation.USER_ROLE ? queries.userRoles() : queries.rolePermissions());
       Map<Long, Set<Long>> subjects = memberships.computeIfAbsent(
-          rule.relation(), relation -> readMemberships(relation, parents, closures));
+          rule.relation(), relation -> readMemberships(relation, parents, closures, assigned));
       for (Map.Entry<Long, Set<Long>> subject : subjects.entrySet()) {
         if (!type.permits(rule, subject.getValue())) {
-          String label = rule.relation() == Relation.USER_ROLE ? "员工" : "角色";
-          throw new BusinessException(409, "RBAC_CONSTRAINT_VIOLATION",
-              "约束「" + rule.name() + "」与" + label + " #" + subject.getKey() + " 的配置冲突");
+          Long id = subject.getKey();
+          Map<Long, Set<Long>> sources = new LinkedHashMap<>();
+          if (rule.relation() == Relation.USER_ROLE) {
+            assigned.get(id).forEach(role -> sources.put(role, closures.get(role)));
+          } else {
+            closures.get(id).forEach(role -> sources.put(role, assigned.getOrDefault(role, Set.of())));
+          }
+          throw new ConstraintConflict(rule, id, sources,
+              queries.conflictNames(rule, id, sources.keySet()));
         }
       }
     }
@@ -75,21 +85,21 @@ public class StructuredConstraintValidator {
 
   /** 权限闭包以每个配置角色为主体，用户闭包只使用其直接授予种子。 */
   private Map<Long, Set<Long>> readMemberships(
-      Relation relation, Map<Long, Set<Long>> parents, Map<Long, Set<Long>> closures) {
+      Relation relation, Map<Long, Set<Long>> parents, Map<Long, Set<Long>> closures,
+      Map<Long, Set<Long>> assigned) {
     Map<Long, Set<Long>> result = new LinkedHashMap<>();
     Function<Long, Set<Long>> sources = id -> closures.computeIfAbsent(id,
         key -> StructuredRoleGraph.configuredIds(Set.of(key), parents));
     if (relation == Relation.USER_ROLE) {
-      queries.userRoles().forEach((user, roles) -> {
+      assigned.forEach((user, roles) -> {
         Set<Long> inherited = new HashSet<>();
         roles.forEach(role -> inherited.addAll(sources.apply(role)));
         result.put(user, inherited);
       });
     } else {
-      Map<Long, Set<Long>> permissions = queries.rolePermissions();
-      for (Long role : permissions.keySet()) {
+      for (Long role : assigned.keySet()) {
         Set<Long> inherited = new HashSet<>();
-        sources.apply(role).forEach(source -> inherited.addAll(permissions.getOrDefault(source, Set.of())));
+        sources.apply(role).forEach(source -> inherited.addAll(assigned.getOrDefault(source, Set.of())));
         result.put(role, inherited);
       }
     }

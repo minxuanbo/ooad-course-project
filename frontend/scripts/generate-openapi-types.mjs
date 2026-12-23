@@ -8,7 +8,7 @@ const schemas = document.components.schemas
  * 生成器会把含同级 properties 的 anyOf 展开成宽松联合。
  * 生成前将共有字段和必填项下沉到每个分支，保留原始接口文件。
  */
-for (const name of ['RolePatchDTO', 'PermissionPatchDTO', 'OnboardingCompleteDTO', 'DepartmentRenameDTO']) {
+for (const name of ['RolePatchDTO', 'PermissionPatchDTO', 'DepartmentRenameDTO']) {
   const { type, properties, required = [], anyOf, oneOf, additionalProperties, ...metadata } = schemas[name]
   const branches = anyOf ?? oneOf
   schemas[name] = {

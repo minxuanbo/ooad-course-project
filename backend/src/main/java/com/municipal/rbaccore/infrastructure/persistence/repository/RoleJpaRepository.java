@@ -44,4 +44,25 @@ public interface RoleJpaRepository
 
   /** 使用和唯一索引相同的列比较语义，避免Java大小写规则与MySQL分歧。 */
   boolean existsByCode(String code);
+
+  /** 查询完整角色引用，不因人员、角色停用而忽略持有或继承。 */
+  @org.springframework.data.jpa.repository.Query(value = """
+      SELECT (SELECT COUNT(*) FROM user_roles WHERE role_id=:id) AS holderCount,
+             (SELECT COUNT(*) FROM role_inheritance
+              WHERE role_id=:id OR parent_role_id=:id) AS inheritanceCount,
+             (SELECT COUNT(*) FROM role_constraint_roles WHERE role_id=:id) AS ruleCount
+      """, nativeQuery = true)
+  References references(Long id);
+
+  /** 角色本身之外的关系事实。 */
+  interface References {
+    /** 直接持有员工数。 */
+    long getHolderCount();
+
+    /** 以该角色为任一端的父子关系数。 */
+    long getInheritanceCount();
+
+    /** 授权约束引用数。 */
+    long getRuleCount();
+  }
 }

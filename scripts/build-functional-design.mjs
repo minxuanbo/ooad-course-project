@@ -68,16 +68,16 @@ await classes('permissions', 'role', 'FunctionalRoleService', 'RoleUseCase',
 await classes('onboarding', 'onboarding', 'FunctionalOnboardingService', 'OnboardingUseCase',
   'save() : OnboardingSnapshot', [
     access, [1, 0, 'RoleJpaRepository', '+ findAll(sort)|+ save(role)', 'roles', 'interface'],
-    [1, -1, 'ApplicationSystemJpaRepository', '+ findById(id)|+ saveAndFlush(system)', 'systems', 'interface'],
+    [1, -1, 'ApplicationSystemJpaRepository', '+ findById(id)', 'systems', 'interface'],
     [-1, 1, 'ManagementAuthorization', '+ allows(userId, method, path)', 'authorization', 'interface'],
     [0, 1, 'OnboardingDecision', '*+ problems() : List<String>|*+ changesGrants(before, after) : boolean'],
-    [1, 1, 'OnboardingPlan', '+ roleGrants()'],
+    [1, 1, 'OnboardingPlan', '+ loginPermissionCode()|+ entryUrl()|+ roleGrants()'],
   ])
 await classes('constraints', 'constraint', 'FunctionalConstraintValidator', null, 'validateCurrent() : void', [
   [0, -1, 'RoleConstraintJpaRepository', '+ findAllByOrderByIdAsc()', 'rules', 'interface'],
   [-1, 0, 'FunctionalConstraintType', '+ decision() : BiPredicate', 'types', '', '0..*'],
-  [1, 0, 'ConstraintRelationQueries', '+ roleParents()|+ userRoles()|+ rolePermissions()', 'queries'],
-  [0, 1, 'ConstraintRules', '*+ firstViolation() : Optional<Violation>'],
+  [1, 0, 'ConstraintRelationQueries', '+ roleParents()|+ userRoles()|+ rolePermissions()|+ conflictNames()', 'queries'],
+  [0, 1, 'ConstraintRules', '*+ firstViolation() : Optional<Violation>|*- violation() : Violation'],
   [1, 1, 'RoleInheritance', '+ RoleInheritance(edges)|+ configured(roots) : Set<Long>'],
 ])
 
@@ -139,38 +139,43 @@ await classes('constraints', 'constraint', 'FunctionalConstraintValidator', null
 }
 {
   const { draw, call, fragment, exception } = sequence('FunctionalOnboardingService',
-    'save(header, id, plan, activate)', [': OnboardingDecision', 'authorization: ManagementAuthorization'])
-  await draw('sequence-onboarding', '发布路径节选 · 用锁内快照比对指纹，按草稿差异决定是否追加授权检查。',
+    'save(header, id, plan)', [': OnboardingDecision', 'authorization: ManagementAuthorization'])
+  await draw('sequence-onboarding', '保存配置节选 · 用锁内快照比对指纹，按草稿差异决定是否追加授权检查。',
     '同一组输入产生相同的问题列表。接入配置与角色授权分开判定，成功后在同一事务保存。', () => {
-      call(1, 1, 'publish(header, id, plan, activate, true)', () => {
-        call(1, 1, 'system = select(id)')
-        call(1, 1, 'before = current(system)')
-        call(1, 1, 'match(before.plan(), plan)')
-        call(1, 2, 'errors = problems(old, plan, roles, on)')
-        fragment('opt', '计划有误', 0, 1, () => exception(1, 0, 'BusinessException (400)'))
-        call(1, 2, 'changed = changesGrants(old, grants)')
-        fragment('opt', '角色授权有变化', 1, 3, () => call(1, 3, 'ok = allows(actorId, method, path)'))
-        fragment('opt', '变更授权且无选权写权限', 0, 1, () => exception(1, 0, 'BusinessException (403)'))
-        call(1, 1, 'persist(system, plan, activate)')
-        call(1, 1, 'result = current(system)')
+      call(1, 1, 'system = select(id)')
+      call(1, 1, 'before = current(system)')
+      call(1, 1, 'match(before.plan(), plan)')
+      call(1, 2, 'errors = problems(old, plan, roles)')
+      fragment('opt', '计划有误', 0, 1, () => exception(1, 0, 'BusinessException (400)'))
+      call(1, 2, 'changed = changesGrants(old, grants)')
+      fragment('opt', '角色授权有变化', 0, 3, () => {
+        call(1, 3, 'ok = allows(actorId, method, path)')
+        fragment('opt', '无选权写权限', 0, 1, () => exception(1, 0, 'BusinessException (403)'))
       })
+      call(1, 1, 'persist(system, plan)')
+      call(1, 1, 'result = current(system)')
     })
 }
 {
   const { draw, call, fragment, exception } = sequence('FunctionalConstraintValidator',
     'validateCurrent()', ['rules: RoleConstraintJpaRepository', 'type: FunctionalConstraintType',
-      'queries: ConstraintRelationQueries', ': ConstraintRules', 'graph: RoleInheritance', ': FunctionalConstraintValidator'])
+      'queries: ConstraintRelationQueries', ': ConstraintRules', 'graph: RoleInheritance'])
   await draw('sequence-constraints', '写后复核 · 只展开规则非空的分支。每条规则先绑定对应的判定函数。',
-    '先去重计算父链，再按规则和主体查找首个违规项。静态 reject 将冲突翻译为业务异常。', () => {
+    '纯函数按规则和主体查找首个冲突并保留来源。校验器仅在冲突时查名称，再抛出业务异常。', () => {
       call(1, 2, 'rows = findAllByOrderByIdAsc()')
       fragment('loop', '每条规则', 1, 3, () =>
         call(1, 1, 'bound = check(row)', () => call(1, 3, 'permits = decision()')))
       call(1, 4, 'edges = roleParents()')
       fragment('opt', '有用户角色规则', 1, 4, () => call(1, 4, 'users = userRoles()'))
       fragment('opt', '有角色权限规则', 1, 4, () => call(1, 4, 'grants = rolePermissions()'))
-      call(1, 5, 'hit = firstViolation(rules, g, u, p)', () =>
-        fragment('loop', '每个不同的角色编号', 5, 6, () => call(5, 6, 'closure = configured(roots)')))
-      fragment('opt', '存在冲突', 0, 7, () =>
-        call(1, 7, 'reject(violation)', () => exception(7, 0, 'BusinessException (409)')))
+      call(1, 5, 'hit = firstViolation(rules, g, u, p)', () => {
+        fragment('loop', '每个不同的角色编号', 5, 6, () => call(5, 6, 'closure = configured(roots)'))
+        fragment('opt', '首个违规主体', 5, 6, () => call(5, 5, 'hit = violation(rule, id, closure, u, p)'))
+      })
+      fragment('opt', '存在冲突', 0, 4, () =>
+        call(1, 1, 'reject(hit)', () => {
+          call(1, 4, 'names = conflictNames(rule, id, roles)')
+          exception(1, 0, 'ConstraintConflict (409)')
+        }))
     })
 }

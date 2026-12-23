@@ -1,8 +1,10 @@
 # 数据库概念与关系设计
 
-业务依据为[需求](requirements.md)和[领域模型](backend-design.md#92-领域模型)。核心ER表达六对象关系，首次建库结构包含角色级别、组织类型和删除墓碑，三套实现共用同一份业务表。
+业务依据为[需求](requirements.md)和[领域模型](backend-design.md#92-领域模型)。核心ER表达六对象关系，首次建库结构包含角色级别、组织类型和删除墓碑，主工程三套实现和独立函数式工程使用相同的业务表结构。
 
 ## 1. Chen ER概念模型
+
+在线批量导入复用现有员工表、资料加密和签名机制。工作簿、预检结果和初始明文密码均不入库。误建应用允许在同一事务内移除入口资料和独立登录资格后删除登记；角色删除须先确认没有授权、部门配置、继承或约束引用。两类删除均不新增状态列，员工保留原有停用机制。
 
 ![六实体核心Chen ER](database/chen-er-overview.png)
 
@@ -54,7 +56,7 @@ Structured、DDD、FullPower 共用同一逻辑表结构、首次初始化来源
 | `DepartmentJpaRepository.subtreeIds` | Structured 的管理范围、目录过滤和首次授权检查按 `parent_id` 遍历有效后代，只返回 ID。`uk_department_sibling_name(parent_id,active_name)` 的首列支持查找直属下级。组织写入维持无环，递归成员沿有效父子关系展开，墓碑及其分支退出遍历。Hibernate HQL 的递归 CTE 仍依赖数据库提供递归能力。 |
 | `UserJpaRepository.countBinaryLoginColumns` | 导入和首次授权读取当前库 `information_schema.columns`，核对 `users.username` 和 `users.phone_lookup` 的实际排序规则均为 `utf8mb4_0900_bin`。JPA `validate` 检查映射结构，字段排序规则需查询数据库元数据。两列的比较语义影响数据库唯一索引、工号和手机号查找及导入判重。 |
 
-两条部门递归查询各在一条 SQL 内读完路径，直接复用调用方事务的可见性。管理写入仍在共同根锁后重新判断有效授权及范围。部门范围和字段排序规则用例在真实隔离 MySQL 上运行。 [部门范围用例](../backend/src/test/java/com/municipal/rbaccore/r10/R10OrganizationDirectoryHttpTest.java) · [导入排序规则用例](../backend/src/test/java/com/municipal/rbaccore/r41/R41ImportJpaContractTest.java)
+两条部门递归查询各在一条 SQL 内读完路径，直接复用调用方事务的可见性。管理写入仍在共同根锁后重新判断有效授权及范围。部门范围和字段排序规则用例在真实隔离 MySQL 上运行。 [部门范围用例](../backend/src/test/java/com/municipal/rbaccore/r09/R09OrganizationDirectoryHttpTest.java) · [导入排序规则用例](../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportJpaContractTest.java)
 
 ## 5. 设计取舍与扩展限制
 
@@ -66,7 +68,7 @@ MENU/BUTTON树表达导航和显式选权，API类型权限表达通用API短码
 
 Permission.type采用MENU/BUTTON/API。API项用于必须映射真实接口的后端短码，缺少映射或任一映射失效即不导出；类型不改变六实体关系。两套首次SQL针对新库，不交付升级脚本。课程业务审计由独立接入服务写入course_audit，不混入authorization_logs。
 
-图中“权限层级”是Permission的自引用目录关系，落到permissions.parent_id：一个权限最多一个父节点，MENU可有多个子节点。它组织菜单、按钮和API权限的展示及选权，不表达角色上下级，也不产生授权继承。授予父菜单不自动获得子按钮；直接授予的子权限也不因父节点停用而自动失效。后端始终沿用户、适用角色、直接权限及同应用API映射检查有效链；导航补齐祖先只是展示，不把祖先写入授权集合。
+图中“权限层级”是Permission的自引用目录关系，落到permissions.parent_id：一个权限最多一个父节点，MENU可有多个子节点。它组织菜单、按钮和API权限的展示及选权，不表达角色上下级，也不产生授权继承。授予父菜单不自动获得子按钮；直接授予的子权限也不因父节点停用而自动失效。后端沿用户、适用角色及其有效父链、权限和同应用 API 映射检查授权；导航补齐祖先只是展示，不把祖先写入授权集合。
 
 RBAC 审计由 MongoDB 持久化，client_ip 可空。新建 MySQL 库不创建 RBAC 审计表，旧表和备份保留。
 
@@ -115,8 +117,7 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 | id | BIGINT | 否 | 新库内部标识，不是工号；数据库自增 |
 | code | VARCHAR(100) | 否 | 稳定业务编码 |
 | name | VARCHAR(191) | 否 | 显示名称 |
-| enabled | BIT | 否 | 是否启用，影响实际有效性 |
-| connection_status | VARCHAR(16) | 否 | PENDING/CONNECTED，外部应用新写入的启停状态与enabled同步；CHECK约束枚举 |
+| enabled | BIT | 否 | 应用唯一的启停标记。创建即启用，停用后拒绝登录和后续访问，保留权限和授权关系 |
 
 现有约束/索引：
 
@@ -174,7 +175,7 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 
 <a id="physical-model-6-api_resources：api资源"></a>
 
-[R43 存储与签名边界](backend-test-cases.md)说明 roles.permissions_signature、两类直接授权关系及受保护导入来源。
+[R37 存储与签名边界](backend-test-cases.md)说明 roles.permissions_signature、两类直接授权关系及受保护导入来源。
 
 ### 6. api_resources：API资源
 
@@ -288,7 +289,7 @@ MySQL8.4、InnoDB、utf8mb4/utf8mb4_0900_bin。实体BIGINT主键自增，对外
 
 `authorization_logs` 是 MongoDB 集合。序号集合 `audit_sequences` 的 `authorization_logs` 文档保存 BSON int64 的 `lastId`，同一事务增加序号并插入事件。该序号成为事件文档 `_id`。默认唯一索引支撑倒序分页与详情读取。常用筛选字段 `username`、`user_id`、`app_code`、`event_type`、`allowed`、`occurred_at` 各与 `_id` 组成复合索引，`request_id` 用独立索引追溯。
 
-事件保存 UTC 毫秒时间、工号及内部用户 ID（可空）、应用编码、判定、请求标识、原因、事件种类、HTTP 方法、路径、实际状态和可信来源 IP。协议保留可空 `permissionCode`，当前事件没有采集该字段。课程业务审计继续写独立的课程 MySQL 库。 [故障与留存](backend-design.md#53-rbac-审计存储与故障行为)
+事件保存 UTC 毫秒时间、工号及内部用户 ID（可空）、应用编码、判定、请求标识、原因、事件种类、HTTP 方法、路径、实际状态和可信来源 IP。协议保留可空 `permissionCode`，当前事件没有采集该字段。课程业务审计继续写独立的课程 MySQL 库。 [故障与留存](backend-design.md#74-审计日志)
 
 <a id="physical-model-13-bootstrap_receipts：首次授权回执"></a>
 
@@ -348,35 +349,21 @@ role_department_rules 使用联合主键 (role_id, department_id)，两列分别
 | `role_constraint_roles` | `constraint_id` 与 `role_id` 组成联合主键，分别引用规则与角色。`required_member` 标记共现依赖。 |
 | `role_constraint_permissions` | `constraint_id` 与 `permission_id` 组成联合主键，分别引用规则与权限。`required_member` 标记共现依赖。 |
 
-两张成员表在移除规则时级联清理。规则维护与人员角色、角色权限、父角色更新共用根锁。三套实现均用同一事务内的保存后关系计算并集，数据库负责外键和基本范围，规则类型拥有具体语义。首次建库创建空规则目录。
+两张成员表在移除规则时级联清理。规则维护与人员角色、角色权限、父角色更新共用根锁。主工程三套实现和独立函数式工程均用同一事务内的保存后关系计算并集，数据库负责外键和基本范围，规则类型拥有具体语义。首次建库创建空规则目录。
 
 ## 接入元数据支撑表
 
-以下两表使应用接入可在界面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。[核心 SQL](../deploy/rbac-core-schema.sql) 与[运行支撑 SQL](../deploy/rbac-core-runtime.sql) 共定义 19 张 MySQL 表，MongoDB 集合单独列出；核心图保留六实体，物理模型包含全部支撑关系。
+应用接入配置由应用管理页面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。[核心 SQL](../deploy/rbac-core-schema.sql) 与[运行支撑 SQL](../deploy/rbac-core-runtime.sql) 共定义 18 张 MySQL 表，MongoDB 集合单独列出；核心图保留六实体，物理模型包含全部支撑关系。
 
 ### application_profiles
 
 | 字段 | SQL类型 | 可空 | 作用 |
 | --- | --- | --- | --- |
-| system_id | BIGINT | 否 | 主键及外键systems.id，一应用一份接入说明 |
-| entry_url | VARCHAR(512) | 是 | 应用入口；精确Origin用于身份跨域，不由RBAC抓取 |
-| login_permission_code | VARCHAR(100) | 是 | 本应用独立登录项编码；无profile的旧应用沿原准入语义 |
+| system_id | BIGINT | 否 | 主键及外键 systems.id，每个外部应用最多一份接入说明 |
+| entry_url | VARCHAR(512) | 是 | 工作台入口。按协议、主机、端口匹配身份接口的浏览器来源，未配置时不提供跳转 |
+| login_permission_code | VARCHAR(100) | 是 | 同一应用内固定的登录资格编码，新登记外部应用使用 `LOGIN`，原有应用沿用已登记的编码 |
 
-外键fk_profile_system无级联删除。登录项属于动态业务关联，保存事务校验同应用且启用，不以同名跨系统权限放行。
-
-### api_operations
-
-| 字段 | SQL类型 | 可空 | 作用 |
-| --- | --- | --- | --- |
-| system_id | BIGINT | 否 | 联合主键及外键systems.id |
-| operation_id | VARCHAR(128) | 否 | 应用内唯一稳定操作标识；不同应用可同名 |
-| http_method | VARCHAR(16) | 否 | 映射到真实API的方法 |
-| path_template | VARCHAR(512) | 否 | 映射到真实API的路径模板 |
-| requires_permission | BIT(1) | 否 | 是否进入全局API权限门禁 |
-| permission_roles | LONGTEXT | 否 | JSON字符串数组；指定哪些配置角色适用全局门禁 |
-
-联合主键(system_id,operation_id)、fk_operation_system、ck_operation_method、ck_operation_roles_json。permission_roles不是给人员授角色，不能代替课程对象范围；多operationId允许指向同一路由。运行每次读库，移除操作即404，无文件回退。已有权限/API只停用，接入操作元数据允许明确差量移除。
-
+外键 `fk_profile_system` 无级联删除。新增应用、登录资格与应用配置在同一事务中写入。资格不可改名、停用、挂接业务 API 或设置上下级。授权按应用和编码共同识别，同名资格不跨应用生效。
 
 ### 授权缓存版本
 
@@ -385,4 +372,4 @@ role_department_rules 使用联合主键 (role_id, department_id)，两列分别
 | `authorization_cache_state` | `id` | `TINYINT` | 主键，固定为 1 |
 | `authorization_cache_state` | `version` | `CHAR(36)` | 非空。首次建库及授权表行变更时生成新的 UUID |
 
-人员、组织、应用、角色、权限、资源、授权关联、继承、RBAC2 约束、可信根导入来源和接入元数据的触发器在相同 MySQL 事务更新版本行。相关事务整体回滚时版本也回滚，授权日志不触发更新。读请求使用同一只读快照取版本及投影。该表及触发器随首次建库 SQL 创建。 [缓存策略](backend-design.md#54-缓存与授权版本)
+人员、组织、应用、角色、权限、资源、授权关联、继承、RBAC2 约束、可信根导入来源和接入元数据的触发器在相同 MySQL 事务更新版本行。相关事务整体回滚时版本也回滚，授权日志不触发更新。读请求使用同一只读快照取版本及投影。该表及触发器随首次建库 SQL 创建。 [缓存策略](backend-design.md#75-缓存与授权版本)

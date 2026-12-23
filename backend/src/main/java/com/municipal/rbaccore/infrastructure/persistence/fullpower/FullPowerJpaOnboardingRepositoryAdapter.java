@@ -1,12 +1,10 @@
 package com.municipal.rbaccore.infrastructure.persistence.fullpower;
 
-import com.municipal.rbaccore.infrastructure.onboarding.OperationMetadataJson;
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.fullpower.domain.model.*;
 import com.municipal.rbaccore.service.fullpower.domain.repository.OnboardingRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -24,8 +22,6 @@ public class FullPowerJpaOnboardingRepositoryAdapter implements OnboardingReposi
   private final ApiResourceJpaRepository apis;
   private final RoleJpaRepository roles;
   private final ApplicationProfileJpaRepository profiles;
-  private final ApiOperationJpaRepository operations;
-  private final OperationMetadataJson json;
 
   /** 提前检查和导入预览只读取应用自身。 */
   @Override
@@ -70,17 +66,6 @@ public class FullPowerJpaOnboardingRepositoryAdapter implements OnboardingReposi
                             .toList()))
             .sorted(Comparator.comparing(ApplicationOnboarding.Permission::code))
             .toList();
-    List<ApplicationOnboarding.Operation> operationValues =
-        operations.findBySystemIdOrderByIdOperationIdAsc(system.getId()).stream()
-            .map(
-                row ->
-                    new ApplicationOnboarding.Operation(
-                        row.getId().getOperationId(),
-                        row.getHttpMethod(),
-                        row.getPathTemplate(),
-                        row.isRequiresPermission(),
-                        json.read(row.getPermissionRoles()).stream().sorted().toList()))
-            .toList();
     List<ApplicationOnboarding.Grant> grants =
         roleRows.stream()
             .map(
@@ -100,15 +85,13 @@ public class FullPowerJpaOnboardingRepositoryAdapter implements OnboardingReposi
             system.getId(),
             system.getCode(),
             system.getName(),
-            system.isEnabled(),
-            ApplicationSystem.Connection.valueOf(system.getConnectionStatus().name()));
+            system.isEnabled());
     ApplicationOnboarding.Configuration configuration =
         new ApplicationOnboarding.Configuration(
             profile == null ? null : profile.getEntryUrl(),
             profile == null ? null : profile.getLoginPermissionCode(),
             apiValues,
             permissionValues,
-            operationValues,
             grants);
     return new ApplicationOnboarding(
         application,
@@ -197,34 +180,17 @@ public class FullPowerJpaOnboardingRepositoryAdapter implements OnboardingReposi
         if (!row.getPermissions().contains(permission)) row.grantPermission(permission);
       roles.save(row);
     }
-    Set<String> ids =
-        desired.operations().stream()
-            .map(ApplicationOnboarding.Operation::operationId)
-            .collect(java.util.stream.Collectors.toSet());
-    List<ApiOperationEntity> removed =
-        operations.findBySystemIdOrderByIdOperationIdAsc(system.getId()).stream()
-            .filter(row -> !ids.contains(row.getId().getOperationId()))
-            .toList();
-    operations.deleteAll(removed);
-    for (ApplicationOnboarding.Operation value : desired.operations())
-      operations.save(
-          new ApiOperationEntity(
-              system,
-              value.operationId(),
-              value.method(),
-              value.path(),
-              value.requiresPermission(),
-              json.write(value.permissionRoles())));
-    ApplicationProfileEntity profile =
-        profiles
-            .findById(system.getId())
-            .orElseGet(() -> new ApplicationProfileEntity(system, null, null));
-    profile.revise(
-        desired.entryUrl() == null || desired.entryUrl().isBlank() ? null : desired.entryUrl(),
-        desired.loginPermissionCode());
-    profiles.save(profile);
-    system.setEnabled(aggregate.application().enabled());
-    system.setConnectionStatus(ConnectionStatus.valueOf(aggregate.application().connectionStatus().name()));
-    systems.saveAndFlush(system);
+    if (!profiles.existsById(system.getId())) {
+      profiles.save(new ApplicationProfileEntity(system, desired.entryUrl(), desired.loginPermissionCode()));
+    }
+    permissions.flush();
+  }
+
+  /** 只写入口列，避免覆盖并发配置或重新分配角色。 */
+  @Override
+  public void changeEntry(ApplicationOnboarding.Key key, String entryUrl) {
+    ApplicationProfileEntity profile = profiles.findById(key.systemId()).orElseThrow(
+        () -> BusinessException.bad("ONBOARDING_INVALID", "应用缺少登录资格，无法设置入口。"));
+    profile.changeEntry(entryUrl);
   }
 }

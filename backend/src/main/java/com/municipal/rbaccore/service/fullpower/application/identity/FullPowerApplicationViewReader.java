@@ -8,7 +8,7 @@ import com.municipal.rbaccore.service.fullpower.domain.model.User;
 import com.municipal.rbaccore.service.fullpower.domain.repository.AuthorizationRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApplicationIdentityResult;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import java.util.List;
 import java.util.Map;
@@ -28,14 +28,14 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class FullPowerApplicationViewReader {
   private final AuthorizationRepository authorization;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
 
   /** 已校验的领域事实及有效权限，供当前读事务装配响应。 */
   public record Access(AuthorizationFacts facts, Set<Permission> direct) {}
 
   /** 逐请求核对当前应用准入，外部登录与查询使用同一规则。 */
   public Access requireAccess(Long id, String system) {
-    return check(facts(id), system, operations.loginPermission(system));
+    return check(facts(id), system, catalog.loginPermission(system));
   }
 
   /** 同步与响应式读取使用相同的当前应用登录资格和领域授权判断。 */
@@ -89,24 +89,12 @@ public class FullPowerApplicationViewReader {
                                 java.util.Comparator.comparing(RbacCatalog.Route::method)
                                     .thenComparing(RbacCatalog.Route::path))
                             .toList()));
-    // 条件 API 只采用当前应用的授权来源，不引入其他应用的父角色。
-    Set<String> operationRoles = new java.util.HashSet<>(roles);
-    roleSources.forEach(
-        (assigned, sources) ->
-            sources.stream()
-                .filter(
-                    source ->
-                        source.permissions().stream()
-                            .anyMatch(permission -> ids.contains(permission.id())))
-                .map(Role::code)
-                .forEach(operationRoles::add));
     return new ApplicationIdentityResult(
         id.toString(),
         roles,
         direct.stream().map(Permission::code).sorted().toList(),
         system,
-        apiFacts,
-        operationRoles);
+        apiFacts);
   }
 
   /** 领域事实始终来自当前账号，缓存只保存已经计算好的投影。 */

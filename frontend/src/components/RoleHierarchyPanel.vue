@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ActionError from './ActionError.vue'
+import { isConflict } from '../lib/http-error.ts'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, canRoute, notify, refreshSession, session } from '../api.ts'
 import { errorStatus } from '../lib/http-error.ts'
@@ -20,7 +22,7 @@ const selected = ref(new Map<number, Parent>())
 const savedIds = ref<number[]>([])
 const indirect = ref<Parent[]>([])
 const loadError = ref('')
-const saveError = ref('')
+const saveError = ref<unknown>('')
 const denied = ref(false)
 const confirmSave = ref(false)
 const rows = ref<Role[]>([])
@@ -87,6 +89,7 @@ async function search(next: number) {
 function choose(role: Parent, checked: boolean) {
   if (!writable.value || saving.value || role.id === props.role.id) return
   confirmSave.value = false
+  saveError.value = ''
   if (checked) selected.value.set(role.id, role)
   else selected.value.delete(role.id)
 }
@@ -106,7 +109,7 @@ async function save() {
     notify('角色继承已保存。')
     await refreshSession()
   } catch (error) {
-    saveError.value = errorText(error)
+    saveError.value = error
     denied.value = errorStatus(error) === 403
     confirmSave.value = false
   } finally {
@@ -123,6 +126,7 @@ onUnmounted(() => {
 
 <template>
   <Modal :title="`${role.name} · 角色继承`" :busy="saving" @close="emit('close')">
+    <ActionError :error="saveError" title="角色继承保存失败" />
     <p v-if="loading" role="status">正在读取角色继承…</p>
     <p v-else-if="loadError" class="error" role="alert">
       {{ loadError }}
@@ -134,7 +138,8 @@ onUnmounted(() => {
         <h3>直接父角色</h3>
         <p v-if="!selected.size" class="muted">无直接父角色。</p>
         <ul v-else class="hierarchy-roles">
-          <li v-for="parent in selected.values()" :key="parent.id">
+          <li v-for="parent in selected.values()" :key="parent.id"
+            :class="{ 'conflict-item': isConflict(saveError, 'USER_ROLE', parent.id) }">
             <span>{{ parent.name }} · {{ parent.code }}{{ parent.enabled ? '' : ' · 停用' }}</span>
             <button v-if="writable" class="text-button" :disabled="saving"
               :aria-label="`移除 ${parent.name}`" @click="choose(parent, false)">移除</button>
@@ -144,7 +149,8 @@ onUnmounted(() => {
       <section v-if="indirect.length" aria-label="已保存的上层来源">
         <h3>已保存的上层来源</h3>
         <ul class="hierarchy-roles">
-          <li v-for="parent in indirect" :key="parent.id">
+          <li v-for="parent in indirect" :key="parent.id"
+            :class="{ 'conflict-item': isConflict(saveError, 'USER_ROLE', parent.id) }">
             {{ parent.name }} · {{ parent.code }}{{ parent.enabled ? '' : ' · 停用' }}
           </li>
         </ul>
@@ -162,7 +168,8 @@ onUnmounted(() => {
           <button class="secondary" @click="search(page)">重试</button>
         </p>
         <ul v-else class="hierarchy-roles">
-          <li v-for="candidate in rows.filter(item => item.id !== role.id)" :key="candidate.id">
+          <li v-for="candidate in rows.filter(item => item.id !== role.id)" :key="candidate.id"
+            :class="{ 'conflict-item': isConflict(saveError, 'USER_ROLE', candidate.id) }">
             <label>
               <input type="checkbox" :checked="selected.has(candidate.id)" :disabled="saving"
                 @change="choose(candidate, ($event.target as HTMLInputElement).checked)" />
@@ -176,7 +183,6 @@ onUnmounted(() => {
 
     <template v-if="(loaded && writable) || saveError" #actions>
       <p v-if="confirmSave" role="status">保存会立即影响持有相关角色的员工。</p>
-      <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
       <footer class="dialog-actions">
         <button class="secondary" :disabled="saving" @click="emit('close')">取消</button>
         <button v-if="writable" class="primary" :disabled="!changed || saving" @click="save">

@@ -1,7 +1,6 @@
 package com.municipal.rbaccore.api.resource.vo;
 
 import cn.edu.xmu.clonefactory.CopyFrom;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.SystemResult;
 import lombok.Getter;
 import lombok.Setter;
@@ -15,5 +14,5 @@ public class SystemVO {
   private String code;
   private String name;
   private Boolean enabled;
-  private ConnectionStatus connectionStatus;
+  private String entryUrl;
 }

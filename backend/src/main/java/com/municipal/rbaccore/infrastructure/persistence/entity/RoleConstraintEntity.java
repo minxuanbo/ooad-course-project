@@ -38,6 +38,7 @@ public class RoleConstraintEntity {
   @Column(name = "upper_limit")
   private Integer maximum;
 
+  @org.hibernate.annotations.BatchSize(size = 100)
   @ElementCollection
   @CollectionTable(
       name = "role_constraint_roles",
@@ -47,6 +48,7 @@ public class RoleConstraintEntity {
   @Column(name = "required_member", nullable = false)
   private Map<Long, Boolean> roleMembers = new LinkedHashMap<>();
 
+  @org.hibernate.annotations.BatchSize(size = 100)
   @ElementCollection
   @CollectionTable(
       name = "role_constraint_permissions",

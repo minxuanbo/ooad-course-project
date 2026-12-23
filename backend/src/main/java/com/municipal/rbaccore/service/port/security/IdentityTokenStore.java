@@ -29,4 +29,7 @@ public interface IdentityTokenStore {
 
   /** 仅在当前改密事务成功提交后，撤销该用户在各受众下的已签发令牌。 */
   void revokeUserAfterCommit(Long userId);
+
+  /** 应用登记删除提交后撤销该受众全部会话，防止同码新应用接受旧会话。 */
+  void revokeApplicationAfterCommit(String system);
 }

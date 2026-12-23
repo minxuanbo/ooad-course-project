@@ -8,17 +8,17 @@ const require = createRequire(path.join(root, 'frontend/package.json'))
 const { chromium, expect } = require('@playwright/test')
 // 拒绝过期或拼错的选项，避免把仅登录检查扩大为完整联调。
 const options = process.argv.slice(2)
-if (options.some(option => option !== '--r36-only')) {
-  throw Error('仅检查课程登录请使用 --r36-only，完整联调无需参数')
+if (options.some(option => option !== '--r32-only')) {
+  throw Error('仅检查课程登录请使用 --r32-only，完整联调无需参数')
 }
-const r36Only = options.includes('--r36-only')
+const r32Only = options.includes('--r32-only')
 const rbacWeb = fixtureOrigin('RBAC_WEB_URL', 'http://127.0.0.1:5173')
 const rbacApi = fixtureOrigin('RBAC_API_URL', 'http://127.0.0.1:8081')
 const courseWeb = fixtureOrigin('COURSE_WEB_URL', 'http://127.0.0.1:5174')
 const courseApi = fixtureOrigin('COURSE_API_URL', 'http://127.0.0.1:8080', true)
 const courseIdentity = fixtureOrigin('COURSE_IDENTITY_URL', 'http://127.0.0.1:8085', true)
 const output = path.resolve(root, process.env.COURSE_BROWSER_OUTPUT ||
-  `.local/course-integration/${r36Only ? 'r36' : 'full'}/browser`)
+  `.local/course-integration/${r32Only ? 'r32' : 'full'}/browser`)
 const password = process.env.UI_FIXTURE_PASSWORD
 if (!password) throw Error('请通过环境提供虚构夹具口令')
 await fs.mkdir(output, { recursive: true })
@@ -88,7 +88,7 @@ async function verifyUnifiedLogin() {
     const page = await browser.newPage({ viewport })
     try {
       await loginCourse(page, 'ui-user-' + id, role, id === 33 ? 404 : 200)
-      evidence.push(`TC-R36-I ${id} ${role} ${id === 33 ? '无档案拒绝' : '进入对应工作台'}`)
+      evidence.push(`TC-R32-I ${id} ${role} ${id === 33 ? '无档案拒绝' : '进入对应工作台'}`)
     } finally {
       await page.close()
     }
@@ -232,7 +232,7 @@ async function verifyBaseline() {
 }
 
 try {
-  if (r36Only) await verifyUnifiedLogin()
+  if (r32Only) await verifyUnifiedLogin()
   else await verifyBaseline()
 } finally {
   try {

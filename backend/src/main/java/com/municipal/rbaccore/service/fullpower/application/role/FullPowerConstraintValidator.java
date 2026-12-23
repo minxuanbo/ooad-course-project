@@ -1,13 +1,15 @@
 package com.municipal.rbaccore.service.fullpower.application.role;
 
-import com.municipal.rbaccore.service.fullpower.domain.model.DomainRuleViolation;
 import com.municipal.rbaccore.service.fullpower.domain.model.constraint.ConstraintMemberships;
 import com.municipal.rbaccore.service.fullpower.domain.model.constraint.ConstraintRule;
 import com.municipal.rbaccore.service.fullpower.domain.model.constraint.ConstraintRuleType;
 import com.municipal.rbaccore.service.fullpower.domain.model.constraint.ConstraintRuleType.Description;
 import com.municipal.rbaccore.service.fullpower.domain.repository.ConstraintRuleRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.error.ConstraintConflict;
 import com.municipal.rbaccore.service.port.role.ConstraintMembershipGateway;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -59,13 +61,21 @@ public class FullPowerConstraintValidator {
         relations.contains(ConstraintRule.Relation.USER_ROLE) ? queries.userRoles() : Map.of(),
         relations.contains(ConstraintRule.Relation.ROLE_PERMISSION) ? queries.rolePermissions() : Map.of(),
         queries.roleParents());
-    try {
-      for (ConstraintRule rule : configured) {
+    for (ConstraintRule rule : configured) {
+      try {
         rule.requireSatisfiedBy(memberships, type(rule.type()));
+      } catch (ConstraintRule.Conflict conflict) {
+        Definition definition = definition(rule);
+        throw new ConstraintConflict(definition, conflict.subject(), conflict.sources(),
+            queries.conflictNames(definition, conflict.subject(), conflict.sources().keySet()));
       }
-    } catch (DomainRuleViolation conflict) {
-      throw new BusinessException(409, conflict.rule().name(), conflict.getMessage());
     }
+  }
+
+  /** 列表与冲突回显需要同一份已保存规则定义。 */
+  Definition definition(ConstraintRule rule) {
+    return new Definition(rule.name(), Relation.valueOf(rule.relation().name()), rule.type(),
+        rule.memberIds(), rule.requiredIds(), rule.minimum(), rule.maximum());
   }
 
   /** 已删除或未知的类型不能静默绕过规则。 */

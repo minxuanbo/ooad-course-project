@@ -22,10 +22,8 @@ CREATE TABLE IF NOT EXISTS systems (
   code VARCHAR(100) NOT NULL,
   name VARCHAR(191) NOT NULL,
   enabled BIT NOT NULL,
-  connection_status VARCHAR(16) NOT NULL DEFAULT 'CONNECTED',
   PRIMARY KEY (id),
-  CONSTRAINT uk_system_code UNIQUE (code),
-  CONSTRAINT ck_system_connection_status CHECK (connection_status IN ('PENDING','CONNECTED'))
+  CONSTRAINT uk_system_code UNIQUE (code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
 CREATE TABLE IF NOT EXISTS roles (

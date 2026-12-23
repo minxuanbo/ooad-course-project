@@ -26,7 +26,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/** T08已评审的五个角色接口，HTTP校验和DTO/VO映射留在API层。 */
+/** 角色定义、删除与选权入口，HTTP校验和DTO/VO映射留在API层。 */
 @RestController
 @RequestMapping("/api/roles")
 @Managed
@@ -120,5 +120,19 @@ public class RoleController {
             .map(item -> CloneFactory.copy((RolePermissionsVO.Item) null, item))
             .toList());
     return view;
+  }
+
+  /** 删除没有配置或引用的自定义角色。 */
+  @DeleteMapping("/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public ResponseEntity<Void> deleteRole(
+      @RequestHeader(value = "Authorization", required = false)
+      String header,
+      @PathVariable
+      @Positive
+      @Max(ApiLimits.MAX_ID)
+      Long id) {
+    service.deleteRole(header, id);
+    return ResponseEntity.noContent().build();
   }
 }

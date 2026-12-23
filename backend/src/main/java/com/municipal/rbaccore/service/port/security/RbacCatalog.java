@@ -24,7 +24,6 @@ public final class RbacCatalog {
           "rbac.users.roles.write",
           "rbac.users.disable",
           "rbac.users.department.write",
-          "rbac.overview.read",
           "rbac.departments.read",
           "rbac.departments.write",
           "rbac.departments.create",
@@ -32,14 +31,13 @@ public final class RbacCatalog {
 
   private static final Map<String, List<Route>> PERMISSION_ROUTES = definitions();
   private static final Set<String> GLOBAL_MENUS =
-      Set.of("rbac.systems.menu", "rbac.resources.menu", "rbac.logs.menu");
+      Set.of("rbac.systems.menu", "rbac.resources.menu", "rbac.logs.menu", "rbac.roles.constraints.menu");
 
   private RbacCatalog() {}
 
-  /** 每个操作独立映射一个真实API；同页按钮不隐式捆绑或互相继承。 */
+  /** 每个操作独立授权，批量导入的三个步骤共享同一个按钮。 */
   public static Map<String, List<Route>> definitions() {
     Map<String, List<Route>> definitions = new LinkedHashMap<>();
-    definitions.put("rbac.overview.read", List.of(route("GET", "/api/overview")));
     definitions.put("rbac.departments.read", List.of(route("GET", "/api/departments")));
     definitions.put("rbac.departments.create", List.of(route("POST", "/api/departments")));
     definitions.put("rbac.departments.write", List.of(route("PATCH", "/api/departments/{id}")));
@@ -87,9 +85,6 @@ public final class RbacCatalog {
         "rbac.systems.onboarding.import",
         List.of(route("POST", "/api/systems/{id}/onboarding/import")));
     definitions.put(
-        "rbac.systems.onboarding.check",
-        List.of(route("POST", "/api/systems/{id}/onboarding/check")));
-    definitions.put(
         "rbac.systems.onboarding.complete",
         List.of(route("POST", "/api/systems/{id}/onboarding/complete")));
     definitions.put("rbac.roles.hierarchy.read", List.of(route("GET", "/api/roles/{id}/parents")));
@@ -98,6 +93,15 @@ public final class RbacCatalog {
     definitions.put("rbac.roles.constraints.create", List.of(route("POST", "/api/role-constraints")));
     definitions.put("rbac.roles.constraints.write", List.of(route("PUT", "/api/role-constraints/{id}")));
     definitions.put("rbac.roles.constraints.remove", List.of(route("DELETE", "/api/role-constraints/{id}")));
+    definitions.put(
+        "rbac.users.import",
+        List.of(
+            route("GET", "/api/users/import/template"),
+            route("POST", "/api/users/import/preview"),
+            route("POST", "/api/users/import/confirm")));
+    definitions.put(
+        "rbac.systems.delete", List.of(route("DELETE", "/api/systems/{id}/registration")));
+    definitions.put("rbac.roles.delete", List.of(route("DELETE", "/api/roles/{id}")));
     return java.util.Collections.unmodifiableMap(definitions);
   }
 
@@ -105,15 +109,16 @@ public final class RbacCatalog {
   public static Map<String, String> displayNames() {
     return Map.ofEntries(
         Map.entry(LOGIN_CODE, "登录RBAC"),
+        Map.entry("rbac.users.import", "批量导入员工"),
+        Map.entry("rbac.systems.delete", "删除应用"),
+        Map.entry("rbac.roles.delete", "删除角色"),
         Map.entry("rbac.systems.onboarding.read", "查看应用配置"),
         Map.entry("rbac.systems.onboarding.import", "导入接入接口"),
-        Map.entry("rbac.systems.onboarding.check", "检查接入配置"),
-        Map.entry("rbac.systems.onboarding.complete", "保存应用配置及开放登录"),
+        Map.entry("rbac.systems.onboarding.complete", "保存应用配置"),
         Map.entry("rbac.systems.create", "新增受管应用"),
         Map.entry("rbac.systems.page.read", "查询受管应用"),
-        Map.entry("rbac.systems.write", "维护应用资料与接入"),
-        Map.entry("rbac.systems.remove", "移除受管应用"),
-        Map.entry("rbac.overview.read", "查询公司统计"),
+        Map.entry("rbac.systems.write", "编辑和启用应用"),
+        Map.entry("rbac.systems.remove", "停用应用"),
         Map.entry("rbac.departments.read", "查看部门目录"),
         Map.entry("rbac.departments.write", "修改部门名称"),
         Map.entry("rbac.departments.create", "新增下级部门"),
@@ -150,12 +155,13 @@ public final class RbacCatalog {
         Map.entry("rbac.logs.detail.read", "查看鉴权日志详情"));
   }
 
-  /** 六个页面菜单显式映射自己的读取API，不取得子按钮的写入能力。 */
+  /** 七个页面菜单显式映射自己的读取API，不取得子按钮的写入能力。 */
   public static Map<String, String> menus() {
     Map<String, String> menus = new LinkedHashMap<>();
     menus.put("rbac.systems.menu", "应用管理");
     menus.put("rbac.workspace", "人员管理");
     menus.put("rbac.roles.menu", "角色与权限");
+    menus.put("rbac.roles.constraints.menu", "授权约束");
     menus.put("rbac.resources.menu", "资源与API");
     menus.put("rbac.logs.menu", "鉴权日志");
     menus.put("rbac.departments.menu", "部门管理");
@@ -168,6 +174,7 @@ public final class RbacCatalog {
         "rbac.workspace",
             List.of(route("GET", "/api/users"), route("GET", "/api/departments/tree")),
         "rbac.departments.menu", List.of(route("GET", "/api/departments")),
+        "rbac.roles.constraints.menu", List.of(route("GET", "/api/role-constraints")),
         "rbac.roles.menu",
             List.of(route("GET", "/api/roles"), route("GET", "/api/roles/{id}/permissions")),
         "rbac.resources.menu",
@@ -182,10 +189,10 @@ public final class RbacCatalog {
   /** 原始角色回执只复算当时的目录摘要，不参与新库的菜单发布。 */
   public static Map<String, List<Route>> receiptMenuRoutes() {
     Map<String, List<Route>> routes = new LinkedHashMap<>();
-    routes.put("rbac.overview.menu", List.of(route("GET", "/api/overview")));
     routes.put("rbac.systems.menu", List.of(route("GET", "/api/systems"), route("GET", "/api/systems/page")));
     routes.put("rbac.workspace", List.of(route("GET", "/api/users")));
     routes.put("rbac.roles.menu", List.of(route("GET", "/api/roles")));
+    routes.put("rbac.roles.constraints.menu", List.of(route("GET", "/api/role-constraints")));
     routes.put("rbac.resources.menu", List.of(route("GET", "/api/permissions/tree"), route("GET", "/api/api-resources")));
     routes.put("rbac.logs.menu", List.of(route("GET", "/api/authorization-logs")));
     routes.put("rbac.departments.menu", List.of(route("GET", "/api/departments")));
@@ -195,7 +202,8 @@ public final class RbacCatalog {
   /** 标识首次目录中已有对应页面菜单的基础读取编码。 */
   public static boolean isMenuBaseRead(String code, String menuCode) {
     return switch (code) {
-      case "rbac.roles.permissions.read",
+      case "rbac.roles.constraints.read",
+          "rbac.roles.permissions.read",
           "rbac.resources.apis.read",
           "rbac.logs.detail.read",
           "rbac.users.read",
@@ -226,17 +234,17 @@ public final class RbacCatalog {
   /** 目录父级只组织展示，不参与权限继承或组织管理范围判定。 */
   public static String parentCode(String code) {
     if (LOGIN_CODE.equals(code)) return null;
-    if (code.equals("rbac.overview.read")) return "rbac.departments.menu";
     if (code.startsWith("rbac.systems.")) return "rbac.systems.menu";
     if (code.startsWith("rbac.users.") || code.equals("rbac.departments.tree.read"))
       return "rbac.workspace";
     if (code.startsWith("rbac.departments.")) return "rbac.departments.menu";
+    if (code.startsWith("rbac.roles.constraints.")) return "rbac.roles.constraints.menu";
     if (code.startsWith("rbac.roles.")) return "rbac.roles.menu";
     if (code.startsWith("rbac.logs.")) return "rbac.logs.menu";
     return "rbac.resources.menu";
   }
 
-  /** K保留原17项恢复维护模板，不包含日志、停用、调动及新增部门/总览操作。 */
+  /** K保留原17项恢复维护模板，不包含日志、停用、调动及新增部门操作。 */
   public static Set<Route> maintenanceRoutes() {
     return definitions().entrySet().stream()
         .filter(
@@ -245,7 +253,6 @@ public final class RbacCatalog {
                         LOGIN_CODE,
                         "rbac.systems.onboarding.read",
                         "rbac.systems.onboarding.import",
-                        "rbac.systems.onboarding.check",
                         "rbac.systems.onboarding.complete",
                         "rbac.systems.create",
                         "rbac.systems.page.read",
@@ -255,6 +262,9 @@ public final class RbacCatalog {
                         "rbac.logs.detail.read",
                         "rbac.users.profile.write",
                         "rbac.users.create",
+                        "rbac.users.import",
+                        "rbac.systems.delete",
+                        "rbac.roles.delete",
                         "rbac.users.permissions.read",
                         "rbac.roles.hierarchy.read",
                         "rbac.roles.hierarchy.write",
@@ -264,7 +274,6 @@ public final class RbacCatalog {
                         "rbac.roles.constraints.remove",
                         "rbac.users.disable",
                         "rbac.users.department.write",
-                        "rbac.overview.read",
                         "rbac.departments.read",
                         "rbac.departments.write",
                         "rbac.departments.create",

@@ -2,6 +2,7 @@ package com.municipal.rbaccore.service.fullpower.domain.model.constraint;
 
 import com.municipal.rbaccore.service.fullpower.domain.model.DomainRuleViolation;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** 授权规则聚合，判定针对一个主体去重后的配置集合。 */
@@ -40,10 +41,30 @@ public record ConstraintRule(
   /** 规则自身选择主体方向并产生稳定的首个领域冲突。 */
   public void requireSatisfiedBy(ConstraintMemberships configuration, ConstraintRuleType ruleType) {
     configuration.violation(this, ruleType).ifPresent(subject -> {
-      String label = relation == Relation.USER_ROLE ? "员工" : "角色";
-      throw new DomainRuleViolation(DomainRuleViolation.Rule.RBAC_CONSTRAINT_VIOLATION,
-          "约束「" + name + "」与" + label + " #" + subject + " 的配置冲突");
+      throw new Conflict(subject, configuration.contributions(this, subject));
     });
+  }
+
+  /** 在失败配置仍存在时固化主体与贡献来源，不让领域层接触 HTTP 或持久层名称。 */
+  public static final class Conflict extends DomainRuleViolation {
+    private final Long subject;
+    private final Map<Long, Set<Long>> sources;
+
+    private Conflict(Long subject, Map<Long, Set<Long>> sources) {
+      super(Rule.RBAC_CONSTRAINT_VIOLATION, "授权配置与规则冲突");
+      this.subject = subject;
+      this.sources = sources;
+    }
+
+    /** 首个不符合规则的授权主体。 */
+    public Long subject() {
+      return subject;
+    }
+
+    /** 当前规则判定使用的授予来源。 */
+    public Map<Long, Set<Long>> sources() {
+      return sources;
+    }
   }
 
   /** 未显式给出上下限时可按固定规则解释。 */

@@ -6,6 +6,14 @@ import java.util.*;
 /** 应用接入配置聚合，维护树、映射及角色子集的完整一致性。 */
 public record ApplicationOnboarding(
     ApplicationSystem application, Configuration configuration, List<RoleOption> roles) {
+  /** 登记时只创建固定的登录权限，不向任何已有角色分配它。 */
+  public static ApplicationOnboarding register(ApplicationSystem application, String entryUrl) {
+    Permission login = new Permission("LOGIN", "登录应用", Type.MENU, null, true, List.of());
+    Configuration initial = new Configuration(
+        entryUrl, login.code(), List.of(), List.of(login), List.of());
+    return new ApplicationOnboarding(application, initial, List.of());
+  }
+
   /** 仓储定位使用领域键，不把HTTP参数类型直接作为仓储契约。 */
   public record Key(Long systemId) {}
 
@@ -36,19 +44,6 @@ public record ApplicationOnboarding(
     }
   }
 
-  /** 复杂对象操作可通过显式元数据留给接入方判断。 */
-  public record Operation(
-      String operationId,
-      String method,
-      String path,
-      Boolean requiresPermission,
-      List<String> permissionRoles) {
-    /** 操作门禁快照不与外部列表共享。 */
-    public Operation {
-      permissionRoles = List.copyOf(permissionRoles);
-    }
-  }
-
   /** 仅替换当前应用子集，不调整人员角色。 */
   public record Grant(Long roleId, List<String> permissionCodes) {
     /** 已校验选权不可通过原始集合修改。 */
@@ -66,19 +61,17 @@ public record ApplicationOnboarding(
       String loginPermissionCode,
       List<Api> apis,
       List<Permission> permissions,
-      List<Operation> operations,
       List<Grant> roleGrants) {
     /** 子配置均为不可变值，聚合持有输入集合的独立快照。 */
     public Configuration {
       apis = List.copyOf(apis);
       permissions = List.copyOf(permissions);
-      operations = List.copyOf(operations);
       roleGrants = List.copyOf(roleGrants);
     }
   }
 
-  /** 检查配置完整性，启用应用另需满足运行准入条件。 */
-  public List<String> problems(Configuration desired, boolean activating) {
+  /** 校验权限树和已配置的映射，未关联权限的接口暂不授予访问。 */
+  public List<String> problems(Configuration desired) {
     Configuration current = configuration;
 
     List<String> errors = new ArrayList<>();
@@ -94,7 +87,6 @@ public record ApplicationOnboarding(
     for (Permission permission : current.permissions())
       if (!permissionIndex.containsKey(permission.code()))
         errors.add("已有权限须保留，可显式停用：" + permission.code());
-    Set<String> effectivelyMappedApis = new HashSet<>();
     for (Permission permission : desired.permissions()) {
       if (new HashSet<>(permission.apiKeys()).size() != permission.apiKeys().size())
         errors.add("API映射重复：" + permission.code());
@@ -105,9 +97,7 @@ public record ApplicationOnboarding(
             !permission.apiKeys().isEmpty()
                 && permission.apiKeys().stream()
                     .allMatch(key -> apiIndex.containsKey(key) && apiIndex.get(key).enabled());
-        if (fullyMapped) {
-          effectivelyMappedApis.addAll(permission.apiKeys());
-        } else if (permission.type() == Type.API) {
+        if (!fullyMapped && permission.type() == Type.API) {
           errors.add("启用API权限须完整映射启用接口：" + permission.code());
         }
       }
@@ -133,25 +123,17 @@ public record ApplicationOnboarding(
         }
       }
     }
-    Permission login = permissionIndex.get(desired.loginPermissionCode());
-    if (login == null || !login.enabled() || login.type() == Type.API || !login.apiKeys().isEmpty())
-      errors.add("请在「菜单与权限」中选择一个已启用、未绑定业务接口的菜单或按钮作为登录资格");
-    Set<String> operationIds = new HashSet<>();
-    Set<String> roleCodes =
-        roles.stream().map(RoleOption::code).collect(java.util.stream.Collectors.toSet());
-    for (Operation operation : desired.operations()) {
-      if (!operationIds.add(operation.operationId()))
-        errors.add("操作编码重复。请在「API 接口」中为每项操作填写不同编码。重复编码为 " + operation.operationId());
-      if (new HashSet<>(operation.permissionRoles()).size() != operation.permissionRoles().size()
-          || !roleCodes.containsAll(operation.permissionRoles()))
-        errors.add("操作条件角色不存在或重复：" + operation.operationId());
-      if (operation.requiresPermission()) {
-        String key = operation.method() + " " + operation.path();
-        if (!apiIndex.containsKey(key)) errors.add("请在「API 接口」中登记受控操作对应的接口。操作编码为 " + operation.operationId());
-        else if (activating && apiIndex.get(key).enabled() && !effectivelyMappedApis.contains(key))
-          errors.add("请在「菜单与权限」中为受控操作关联已启用的权限和接口。操作编码为 " + operation.operationId());
-      }
-    }
+    String code = current.loginPermissionCode();
+    Permission login = permissionIndex.get(code);
+    if (login == null || !login.enabled() || login.type() == Type.API
+        || !Objects.equals(code, desired.loginPermissionCode())
+        || login.parentCode() != null && !login.parentCode().isBlank()
+        || !login.apiKeys().isEmpty()
+        || !current.permissions().contains(login)
+        || desired.permissions().stream().anyMatch(item -> code.equals(item.parentCode())))
+      errors.add("登录资格已固定，不能修改、停用、绑定接口或设置上下级。");
+    if (!Objects.equals(current.entryUrl(), desired.entryUrl()))
+      errors.add("请在应用管理中修改应用地址。");
     Set<Long> roleIds =
         roles.stream().map(RoleOption::id).collect(java.util.stream.Collectors.toSet());
     Set<Long> selected = new HashSet<>();
@@ -165,17 +147,19 @@ public record ApplicationOnboarding(
     return errors.stream().distinct().toList();
   }
 
-  /** 保存配置，只有显式请求并且准入检查通过才启用应用。 */
-  public ApplicationOnboarding configure(Configuration desired, boolean activate) {
-    List<String> errors = problems(desired, activate);
+  /** 返回校验后的配置，应用状态与授权范围保持不变。 */
+  public ApplicationOnboarding configure(Configuration desired) {
+    List<String> errors = problems(desired);
     if (!errors.isEmpty()) {
       throw new DomainRuleViolation(
           DomainRuleViolation.Rule.ONBOARDING_INVALID, String.join("；", errors));
     }
-    ApplicationSystem updated =
-        activate
-            ? application.revise(null, true, ApplicationSystem.Connection.CONNECTED)
-            : application;
-    return new ApplicationOnboarding(updated, desired, roles);
+    return new ApplicationOnboarding(application, desired, roles);
+  }
+
+  /** 复核现有配置后启用，不重新创建权限或分配角色。 */
+  public ApplicationOnboarding activateSaved() {
+    configure(configuration);
+    return new ApplicationOnboarding(application.revise(null, true), configuration, roles);
   }
 }

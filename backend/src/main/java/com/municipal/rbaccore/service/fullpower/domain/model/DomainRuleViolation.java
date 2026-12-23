@@ -1,11 +1,15 @@
 package com.municipal.rbaccore.service.fullpower.domain.model;
 
 /** 领域规则失败不绑定HTTP状态或Spring异常。 */
-public final class DomainRuleViolation extends RuntimeException {
+public class DomainRuleViolation extends RuntimeException {
   /** 需要映射成既有接口错误语义的规则。 */
   public enum Rule {
     LOGIN_IDENTITY_CONFLICT,
     ROLE_NOT_ASSIGNABLE,
+    APPLICATION_PROTECTED,
+    APPLICATION_IN_USE,
+    ROLE_PROTECTED,
+    ROLE_IN_USE,
     ROLE_AVAILABILITY_IN_USE,
     DEPARTMENT_SCOPE_DENIED,
     INVALID_PERMISSION,

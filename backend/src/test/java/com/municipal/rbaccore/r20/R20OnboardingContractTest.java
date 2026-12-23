@@ -4,18 +4,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
+import com.municipal.rbaccore.shared.ManagementContractFixture;
 import com.municipal.rbaccore.shared.OnboardingContractFixture;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 
-/** 验证权限树、操作标识及映射的配置边界。 */
+/** 验证应用配置的授权隔离和精确前端来源。 */
 @SpringBootTest(
     classes = RuntimeConfiguration.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -26,116 +28,114 @@ import org.springframework.test.context.ActiveProfiles;
     })
 @ActiveProfiles("core-user-test")
 class R20OnboardingContractTest extends OnboardingContractFixture {
-  private static final String CONFIGURATION = WIZARD + "/complete";
+  private static final String DOCUMENT_API = "/auth/api-permissions/DOC_READ";
+  private static final String DOCUMENT_METHOD = "/auth/api-permissions/listDocuments";
+  private static final String ROLE_PERMISSIONS = "/api/roles/3/permissions";
 
-  /** 配置保存仍校验本系统映射，写入成功后保留权限主键。 */
+  private static final String APPLICATION_ME = "/auth/me";
+  private static final String APPLICATION = "/api/systems/2";
+
+  /** 保留授权和接口主键，动态修改无需重启且不会恢复人工撤权。 */
   @Test
-  @DisplayName("TC-R20 独立保存可更新本应用权限，非法父级或映射不留部分变更")
-  void R20_ConfigurationSaveRetainsPermissionIdentity() {
+  @DisplayName("TC-R20 元数据二次维护保留主键及其他应用关系，撤销独立LOGIN即时拒绝")
+  void R20_ReconfigureAndRevokeLogin() {
     String admin = token();
-    Map<String, Object> valid = mutable(plan(admin));
-    valid.put("roleGrants", List.of());
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", valid, "activate", false), 200);
-    long permissionId = jdbc.queryForObject(
-        "SELECT id FROM permissions WHERE system_id=2 AND code='DOC_READ'", Long.class);
-
-    Map<String, Object> desired = mutable(mapper.convertValue(
-        call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan"), Map.class));
-    Map<String, Object> permissions = rows(desired, "permissions").stream()
-        .filter(item -> item.get("code").equals("DOC_READ"))
+    assertEquals(1, jdbc.update(
+        "INSERT INTO role_permissions SELECT 3,id FROM permissions"
+            + " WHERE system_id=1 AND code='rbac.users.read'"));
+    fixtureData().rolePermissions(3);
+    Map<String, Object> desired = plan(admin);
+    call(
+        HttpMethod.POST,
+        WIZARD + "/complete",
+        admin,
+        Map.of("plan", desired),
+        200);
+    call(HttpMethod.PATCH, APPLICATION, admin, Map.of("enabled", true), 200);
+    long originalPermission =
+        jdbc.queryForObject(
+            "SELECT id FROM permissions WHERE system_id=2 AND code='DOC_READ'", Long.class);
+    JsonNode published = call(HttpMethod.GET, WIZARD, admin, null, 200).path("data").path("plan");
+    desired = mutable(mapper.convertValue(published, Map.class));
+    rows(desired, "permissions").get(0).put("parentCode", "");
+    rows(desired, "roleGrants").stream()
+        .filter(item -> ((Number) item.get("roleId")).intValue() == 3)
         .findFirst()
-        .orElseThrow();
-    permissions.put("name", "修改后文档读取");
-    permissions.put("apiKeys", List.of("GET /api/users"));
-    assertEquals("ONBOARDING_INVALID",
-        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 400)
-            .path("code").asText());
-    permissions.put("apiKeys", List.of("GET /documents"));
-    permissions.put("parentCode", "LOGIN");
-    assertEquals("ONBOARDING_INVALID",
-        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 400)
-            .path("code").asText());
-    assertEquals("读取文档",
-        jdbc.queryForObject("SELECT name FROM permissions WHERE id=?", String.class, permissionId));
-
-    permissions.put("parentCode", "DOC_MENU");
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired, "activate", false), 200);
-    assertEquals("修改后文档读取",
-        jdbc.queryForObject("SELECT name FROM permissions WHERE id=?", String.class, permissionId));
+        .orElseThrow()
+        .put("permissionCodes", List.of("sensitive", "LOGIN", "DOC_READ"));
+    List<Long> otherApplicationPermissions = jdbc.queryForList(
+        "SELECT rp.permission_id FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id"
+            + " WHERE rp.role_id=3 AND p.system_id=1 ORDER BY rp.permission_id", Long.class);
+    call(
+        HttpMethod.POST,
+        WIZARD + "/complete",
+        admin,
+        Map.of("plan", desired),
+        200);
+    assertEquals(otherApplicationPermissions, jdbc.queryForList(
+        "SELECT rp.permission_id FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id"
+            + " WHERE rp.role_id=3 AND p.system_id=1 ORDER BY rp.permission_id", Long.class));
+    assertEquals(
+        originalPermission,
+        jdbc.queryForObject(
+            "SELECT id FROM permissions WHERE system_id=2 AND code='DOC_READ'", Long.class));
+    String application =
+        call(
+                HttpMethod.POST,
+                EXTERNAL_LOGIN,
+                "",
+                Map.of(
+                    "username",
+                    "stage4-4",
+                    "password",
+                    ManagementContractFixture.PASSWORD,
+                    "systems",
+                    List.of("business")),
+                200)
+            .path("accessToken")
+            .asText();
+    assertTrue(
+        call(HttpMethod.GET, DOCUMENT_API, application, null, 200)
+            .path("allowed")
+            .asBoolean());
+    List<Long> ids =
+        jdbc.queryForList("SELECT permission_id FROM role_permissions WHERE role_id=3", Long.class);
+    List<Long> without =
+        jdbc.queryForList(
+            "SELECT rp.permission_id FROM role_permissions rp JOIN permissions p ON"
+                + " p.id=rp.permission_id WHERE rp.role_id=3 AND p.code<>'LOGIN'",
+            Long.class);
+    call(HttpMethod.PUT, ROLE_PERMISSIONS, admin, Map.of("ids", without), 200);
+    call(HttpMethod.GET, APPLICATION_ME, application, null, 403);
+    call(HttpMethod.PUT, ROLE_PERMISSIONS, admin, Map.of("ids", ids), 200);
+    call(HttpMethod.GET, APPLICATION_ME, application, null, 200);
+    call(HttpMethod.GET, DOCUMENT_METHOD, application, null, 404);
   }
 
-  /** 关联错误返回配置错误列表，完成时拒绝且不留下半成品。 */
+  /** 新前端来源随显式接入启用，不要求改环境变量或重启。 */
   @Test
-  @DisplayName("TC-R20 重复项、循环、跨草稿映射及缺登录资格均不能发布")
-  void R20_InvalidConfigurationReferences() {
+  @DisplayName("TC-R20 新应用前端Origin启用后动态放行，移除后立即拒绝")
+  void R20_DynamicIdentityOrigin() {
     String admin = token();
-    List<java.util.function.Consumer<Map<String, Object>>> cases = new ArrayList<>();
-    cases.add(
-        value -> rows(value, "apis").add(new LinkedHashMap<>(rows(value, "apis").getFirst())));
-    cases.add(
-        value ->
-            rows(value, "permissions")
-                .add(new LinkedHashMap<>(rows(value, "permissions").getFirst())));
-    cases.add(value -> rows(value, "permissions").removeFirst());
-    cases.add(value -> rows(value, "permissions").get(3).put("apiKeys", List.of("GET /missing")));
-    cases.add(
-        value ->
-            rows(value, "permissions")
-                .get(3)
-                .put("apiKeys", List.of("GET /documents", "GET /documents")));
-    cases.add(value -> rows(value, "permissions").get(3).put("apiKeys", List.of()));
-    cases.add(value -> rows(value, "apis").getFirst().put("enabled", false));
-    cases.add(value -> rows(value, "permissions").get(2).put("parentCode", "DOC_MENU"));
-    cases.add(value -> rows(value, "permissions").get(3).put("parentCode", "missing"));
-    cases.add(value -> rows(value, "permissions").get(3).put("parentCode", "LOGIN"));
-    cases.add(value -> value.put("loginPermissionCode", "missing"));
-    cases.add(value -> rows(value, "permissions").get(1).put("enabled", false));
-    cases.add(value -> rows(value, "permissions").get(1).put("type", "API"));
-    cases.add(value -> rows(value, "permissions").get(1).put("apiKeys", List.of("GET /documents")));
-    cases.add(
-        value ->
-            rows(value, "operations")
-                .add(new LinkedHashMap<>(rows(value, "operations").getFirst())));
-    cases.add(
-        value -> rows(value, "operations").getFirst().put("permissionRoles", List.of("missing")));
-    cases.add(
-        value ->
-            rows(value, "operations")
-                .getFirst()
-                .put("permissionRoles", List.of("employee", "employee")));
-    cases.add(value -> rows(value, "operations").getFirst().put("path", "/missing"));
-    cases.add(
-        value -> {
-          rows(value, "permissions").get(3).put("type", "BUTTON");
-          rows(value, "permissions").get(3).put("apiKeys", List.of());
-        });
-    cases.add(
-        value ->
-            rows(value, "roleGrants")
-                .add(new LinkedHashMap<>(rows(value, "roleGrants").getFirst())));
-    cases.add(value -> rows(value, "roleGrants").getFirst().put("roleId", 999999));
-    cases.add(
-        value -> rows(value, "roleGrants").getFirst().put("permissionCodes", List.of("missing")));
-    cases.add(
-        value ->
-            rows(value, "roleGrants").getFirst().put("permissionCodes", List.of("LOGIN", "LOGIN")));
-    for (java.util.function.Consumer<Map<String, Object>> mutation : cases) {
-      Map<String, Object> desired = mutable(plan(admin));
-      mutation.accept(desired);
-      JsonNode report =
-          call(HttpMethod.POST, WIZARD + "/check", admin, Map.of("plan", desired), 200)
-              .path("data");
-      assertFalse(report.path("configurationValid").asBoolean(), desired.toString());
-      assertFalse(report.path("errors").isEmpty());
-      call(
-          HttpMethod.POST,
-          WIZARD + "/complete",
-          admin,
-          Map.of("plan", desired, "businessConfirmed", true, "revocationConfirmed", true),
-          400);
-    }
+    HttpHeaders headers = new HttpHeaders();
+    headers.setOrigin("https://documents.example");
+    headers.set("Access-Control-Request-Method", "GET");
+    headers.set("Access-Control-Request-Headers", "Authorization");
     assertEquals(
-        0, jdbc.queryForObject("SELECT COUNT(*) FROM application_profiles", Integer.class));
-    assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM api_operations", Integer.class));
+        403,
+        http.exchange(APPLICATION_ME, HttpMethod.OPTIONS, new HttpEntity<>(headers), String.class)
+            .getStatusCode()
+            .value());
+    call(HttpMethod.PATCH, APPLICATION, admin, Map.of("enabled", true), 200);
+    ResponseEntity<String> allowed =
+        http.exchange(APPLICATION_ME, HttpMethod.OPTIONS, new HttpEntity<>(headers), String.class);
+    assertEquals(200, allowed.getStatusCode().value());
+    assertEquals("https://documents.example", allowed.getHeaders().getAccessControlAllowOrigin());
+    call(HttpMethod.PATCH, APPLICATION, admin, Map.of("enabled", false), 200);
+    assertEquals(
+        403,
+        http.exchange(APPLICATION_ME, HttpMethod.OPTIONS, new HttpEntity<>(headers), String.class)
+            .getStatusCode()
+            .value());
   }
 }

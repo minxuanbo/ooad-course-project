@@ -11,7 +11,7 @@ public record ApplicationAuthorities(Set<String> registered, List<String> grante
     granted = granted.stream().filter(registered::contains).distinct().sorted().toList();
   }
 
-  /** 登记过的短码即使停用也不回退到同名的旧操作。 */
+  /** 停用的短码仍属已登记项，查询时返回拒绝。 */
   public boolean recognizes(String code) {
     return registered.contains(code);
   }

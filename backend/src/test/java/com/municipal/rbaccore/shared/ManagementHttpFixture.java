@@ -51,7 +51,7 @@ public abstract class ManagementHttpFixture extends MongoAuditFixture {
   protected static final String PERMISSIONS = "/api/me/permissions";
   protected static final String PERMISSION_ITEM = "/api/permissions/";
   protected static final String UNREGISTERED = "/api/t05-unregistered";
-  protected static final String UNKNOWN_ENDPOINT = "/api/r18-unknown-endpoint";
+  protected static final String UNKNOWN_ENDPOINT = "/api/r16-unknown-endpoint";
   protected static final String ACTUATOR_HEALTH = "/actuator/health";
   protected static final String ACTUATOR_METRICS = "/actuator/prometheus";
   protected static final String PASSWORD = "t05-employee-password";
@@ -170,7 +170,6 @@ public abstract class ManagementHttpFixture extends MongoAuditFixture {
     auditCollection().deleteMany(com.mongodb.client.model.Filters.empty());
     for (String table :
         List.of(
-            "api_operations",
             "application_profiles",
             "bootstrap_receipts",
             "import_sources",
@@ -205,19 +204,19 @@ public abstract class ManagementHttpFixture extends MongoAuditFixture {
     assertEquals(10001, bootstrap.initialize(TestProjectPaths.sources()).createdAssignments());
     assertEquals(5, roles.count());
     assertEquals(10001, jdbc.queryForObject("SELECT count(*) FROM user_roles", Integer.class));
-    assertEquals(44, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
+    assertEquals(47, jdbc.queryForObject("SELECT count(*) FROM api_resources", Integer.class));
     assertEquals(
-        7,
+        8,
         jdbc.queryForObject("SELECT count(*) FROM permissions WHERE type='MENU'", Integer.class));
     assertEquals(
-        43,
+        44,
         jdbc.queryForObject("SELECT count(*) FROM permissions WHERE type='BUTTON'", Integer.class));
     assertEquals(
         0,
         jdbc.queryForObject(
             "SELECT count(*) FROM (SELECT p.id FROM permissions p LEFT JOIN permission_apis pa ON"
-                + " pa.permission_id=p.id WHERE p.type='BUTTON' GROUP BY p.id HAVING"
-                + " count(pa.api_id)<>1) grouped_permissions",
+                + " pa.permission_id=p.id WHERE p.type='BUTTON' GROUP BY p.id, p.code HAVING"
+                + " count(pa.api_id)<>IF(p.code='rbac.users.import',3,1)) grouped_permissions",
             Integer.class));
     assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM systems", Integer.class));
     assertEquals(
@@ -228,7 +227,7 @@ public abstract class ManagementHttpFixture extends MongoAuditFixture {
             Integer.class));
     assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM bootstrap_receipts", Integer.class));
     assertEquals(
-        19,
+        18,
         jdbc.queryForObject(
             "SELECT count(*) FROM information_schema.tables WHERE table_schema=DATABASE()",
             Integer.class));

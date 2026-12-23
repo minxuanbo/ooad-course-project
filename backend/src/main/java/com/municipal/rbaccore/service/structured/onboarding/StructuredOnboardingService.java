@@ -1,11 +1,9 @@
 package com.municipal.rbaccore.service.structured.onboarding;
 
-import com.municipal.rbaccore.infrastructure.onboarding.OperationMetadataJson;
 import com.municipal.rbaccore.infrastructure.persistence.entity.*;
 import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.onboarding.*;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.resource.SystemResult;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
@@ -31,15 +29,12 @@ public class StructuredOnboardingService implements OnboardingUseCase {
   private final ApiResourceJpaRepository apis;
   private final RoleJpaRepository roles;
   private final ApplicationProfileJpaRepository profiles;
-  private final ApiOperationJpaRepository operations;
-  private final OperationMetadataJson json;
 
   private final StructuredGlobalManagementAccess access;
   private final StructuredPersonnelAuthority authority;
   private final ManagementAuthorization authorization;
   private final OnboardingCodec codec;
   private final OpenApiReader reader;
-  private final IdentityProtocolProbe probe;
 
   /** 当前操作实际API、可信根与有效五级都必须成立。 */
   @Override
@@ -57,63 +52,15 @@ public class StructuredOnboardingService implements OnboardingUseCase {
 
   /** 规范解析为只读预览，不修改角色。 */
   @Override
-  public List<OnboardingPlan.Operation> preview(String header, Long id, String document) {
+  public List<OnboardingPlan.Api> preview(String header, Long id, String document) {
     checkTarget(header, id);
     return reader.read(document);
   }
 
-  /** 自动检查是当前配置的真实协议探测，未发布草稿不伪装成生效。 */
-  @Override
-  public OnboardingReport check(
-      String header, Long id, OnboardingPlan desired, String account, String password) {
-    requireAdministrator(access.require(header));
-    ApplicationSystemEntity system = select(id);
-    OnboardingSnapshot current = current(system);
-    match(current.plan(), desired);
-    List<String> errors = problems(current, desired, true);
-    List<OnboardingReport.Check> checks =
-        List.of(new OnboardingReport.Check("TEST_ACCOUNT", "PENDING", "未填写诊断账号，仅检查配置", null));
-    if (errors.isEmpty() && account != null && !account.isBlank()) {
-      checks = probe.run(system.getCode(), account, password);
-      if (!system.isEnabled() || system.getConnectionStatus() == ConnectionStatus.PENDING)
-        checks =
-            checks.stream()
-                .map(
-                    check ->
-                        check.httpStatus() != null && check.httpStatus() == 403
-                            ? new OnboardingReport.Check(
-                                check.code(),
-                                "PENDING",
-                                "当前应用未启用。启用后可重新诊断。",
-                                check.httpStatus())
-                            : check)
-                .toList();
-    }
-    return new OnboardingReport(errors.isEmpty(), errors, checks);
-  }
-
-  /** 明确选择保存配置或同时启用，两种写操作均在根锁后重鉴权。 */
+  /** 只保存配置，锁后复核应用、权限、指纹及角色授权变化。 */
   @Override
   @Transactional(isolation = Isolation.READ_COMMITTED)
-  public OnboardingSnapshot save(String header, Long id, OnboardingPlan desired, boolean activate) {
-    return publish(header, id, desired, activate, true);
-  }
-
-  /** 保留原发布请求的两项确认校验。 */
-  @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
-  public OnboardingSnapshot complete(
-      String header,
-      Long id,
-      OnboardingPlan desired,
-      boolean businessConfirmed,
-      boolean revocationConfirmed) {
-    return publish(header, id, desired, true, businessConfirmed && revocationConfirmed);
-  }
-
-  /** 根锁内重验身份、指纹和关联，角色实际增删另查角色选权权限。 */
-  private OnboardingSnapshot publish(
-      String header, Long id, OnboardingPlan desired, boolean activate, boolean confirmed) {
+  public OnboardingSnapshot save(String header, Long id, OnboardingPlan desired) {
     try {
       return access.writeAsActor(
           header,
@@ -122,16 +69,13 @@ public class StructuredOnboardingService implements OnboardingUseCase {
             ApplicationSystemEntity system = select(id);
             OnboardingSnapshot before = current(system);
             match(before.plan(), desired);
-            if (!confirmed) {
-              throw BusinessException.bad("ONBOARDING_CONFIRMATION_REQUIRED", "旧发布请求缺少确认");
-            }
-            List<String> errors = problems(before, desired, activate);
+            List<String> errors = problems(before, desired);
             if (!errors.isEmpty())
               throw BusinessException.bad("ONBOARDING_INVALID", String.join("；", errors));
             if (grantsChanged(before.plan(), desired)
                 && !authorization.allows(actor.id(), "PUT", "/api/roles/{id}/permissions"))
               throw BusinessException.forbidden();
-            persist(system, desired, activate);
+            persist(system, desired);
             return current(system);
           });
     } catch (DataAccessException | TransactionException exception) {
@@ -172,13 +116,13 @@ public class StructuredOnboardingService implements OnboardingUseCase {
   @Transactional(propagation = Propagation.MANDATORY)
   public void requireReady(ApplicationSystemEntity system) {
     OnboardingSnapshot saved = current(system);
-    List<String> errors = problems(saved, saved.plan(), true);
+    List<String> errors = problems(saved, saved.plan());
     if (!errors.isEmpty())
       throw BusinessException.bad("ONBOARDING_INVALID", String.join("；", errors));
   }
 
-  /** 检查配置完整性，启用应用另需满足运行准入条件。 */
-  private List<String> problems(OnboardingSnapshot current, OnboardingPlan desired, boolean activating) {
+  /** 校验权限树和已配置的映射，未关联权限的接口暂不授予访问。 */
+  private List<String> problems(OnboardingSnapshot current, OnboardingPlan desired) {
     List<OnboardingSnapshot.RoleOption> roles = current.roles();
     List<String> errors = new ArrayList<>();
     Map<String, OnboardingPlan.Api> apiIndex = new LinkedHashMap<>();
@@ -193,7 +137,6 @@ public class StructuredOnboardingService implements OnboardingUseCase {
     for (OnboardingPlan.Permission permission : current.plan().permissions())
       if (!permissionIndex.containsKey(permission.code()))
         errors.add("已有权限须保留，可显式停用：" + permission.code());
-    Set<String> effectivelyMappedApis = new HashSet<>();
     for (OnboardingPlan.Permission permission : desired.permissions()) {
       if (new HashSet<>(permission.apiKeys()).size() != permission.apiKeys().size())
         errors.add("API映射重复：" + permission.code());
@@ -203,9 +146,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
         boolean fullyMapped = !permission.apiKeys().isEmpty()
             && permission.apiKeys().stream()
                 .allMatch(key -> apiIndex.containsKey(key) && apiIndex.get(key).enabled());
-        if (fullyMapped) {
-          effectivelyMappedApis.addAll(permission.apiKeys());
-        } else if (permission.type().equals("API")) {
+        if (!fullyMapped && permission.type().equals("API")) {
           errors.add("启用API权限须完整映射启用接口：" + permission.code());
         }
       }
@@ -231,31 +172,17 @@ public class StructuredOnboardingService implements OnboardingUseCase {
         }
       }
     }
-    OnboardingPlan.Permission login = permissionIndex.get(desired.loginPermissionCode());
-    if (login == null
-        || !login.enabled()
-        || login.type().equals("API")
-        || !login.apiKeys().isEmpty()) errors.add("请在「菜单与权限」中选择一个已启用、未绑定业务接口的菜单或按钮作为登录资格");
-    Set<String> operationIds = new HashSet<>();
-    Set<String> roleCodes =
-        roles.stream()
-            .map(OnboardingSnapshot.RoleOption::code)
-            .collect(java.util.stream.Collectors.toSet());
-    for (OnboardingPlan.Operation operation : desired.operations()) {
-      if (!operationIds.add(operation.operationId()))
-        errors.add("操作编码重复。请在「API 接口」中为每项操作填写不同编码。重复编码为 " + operation.operationId());
-      if (new HashSet<>(operation.permissionRoles()).size() != operation.permissionRoles().size()
-          || !roleCodes.containsAll(operation.permissionRoles()))
-        errors.add("操作条件角色不存在或重复：" + operation.operationId());
-      if (operation.requiresPermission()) {
-        String key = operation.method() + " " + operation.path();
-        if (!apiIndex.containsKey(key)) errors.add("请在「API 接口」中登记受控操作对应的接口。操作编码为 " + operation.operationId());
-        else if (activating
-            && apiIndex.get(key).enabled()
-            && !effectivelyMappedApis.contains(key))
-          errors.add("请在「菜单与权限」中为受控操作关联已启用的权限和接口。操作编码为 " + operation.operationId());
-      }
-    }
+    String code = current.plan().loginPermissionCode();
+    OnboardingPlan.Permission login = permissionIndex.get(code);
+    if (login == null || !login.enabled() || "API".equals(login.type())
+        || !Objects.equals(code, desired.loginPermissionCode())
+        || login.parentCode() != null && !login.parentCode().isBlank()
+        || !login.apiKeys().isEmpty()
+        || !current.plan().permissions().contains(login)
+        || desired.permissions().stream().anyMatch(item -> code.equals(item.parentCode())))
+      errors.add("登录资格已固定，不能修改、停用、绑定接口或设置上下级。");
+    if (!Objects.equals(current.plan().entryUrl(), desired.entryUrl()))
+      errors.add("请在应用管理中修改应用地址。");
     Set<Long> roleIds =
         roles.stream()
             .map(OnboardingSnapshot.RoleOption::id)
@@ -302,17 +229,6 @@ public class StructuredOnboardingService implements OnboardingUseCase {
                             .toList()))
             .sorted(Comparator.comparing(OnboardingPlan.Permission::code))
             .toList();
-    List<OnboardingPlan.Operation> operationValues =
-        operations.findBySystemIdOrderByIdOperationIdAsc(system.getId()).stream()
-            .map(
-                row ->
-                    new OnboardingPlan.Operation(
-                        row.getId().getOperationId(),
-                        row.getHttpMethod(),
-                        row.getPathTemplate(),
-                        row.isRequiresPermission(),
-                        json.read(row.getPermissionRoles()).stream().sorted().toList()))
-            .toList();
     List<OnboardingPlan.Grant> grants =
         roleRows.stream()
             .map(
@@ -334,18 +250,17 @@ public class StructuredOnboardingService implements OnboardingUseCase {
             profile == null ? null : profile.getLoginPermissionCode(),
             apiValues,
             permissionValues,
-            operationValues,
             grants);
     SystemResult view = cn.edu.xmu.clonefactory.util.CloneFactory.copy(new SystemResult(), system);
     view.setEnabled(system.isEnabled());
+    view.setEntryUrl(profile == null ? null : profile.getEntryUrl());
     List<String> facts =
         new ArrayList<>(
             List.of(
                 system.getId().toString(),
                 system.getCode(),
                 system.getName(),
-                Boolean.toString(system.isEnabled()),
-                system.getConnectionStatus().name()));
+                Boolean.toString(system.isEnabled())));
     for (RoleEntity role : roleRows)
       facts.addAll(
           List.of(
@@ -370,7 +285,7 @@ public class StructuredOnboardingService implements OnboardingUseCase {
   }
 
   /** 写入只做差量，其他应用的权限和所有人员角色保持原样。 */
-  private void persist(ApplicationSystemEntity system, OnboardingPlan desired, boolean activate) {
+  private void persist(ApplicationSystemEntity system, OnboardingPlan desired) {
 
     Map<String, ApiResourceEntity> apiRows = new LinkedHashMap<>();
     for (ApiResourceEntity row : apis.findBySystemIdOrderByIdAsc(system.getId()))
@@ -429,36 +344,6 @@ public class StructuredOnboardingService implements OnboardingUseCase {
         if (!row.getPermissions().contains(permission)) row.grantPermission(permission);
       roles.save(row);
     }
-    Set<String> ids =
-        desired.operations().stream()
-            .map(OnboardingPlan.Operation::operationId)
-            .collect(java.util.stream.Collectors.toSet());
-    List<ApiOperationEntity> removed =
-        operations.findBySystemIdOrderByIdOperationIdAsc(system.getId()).stream()
-            .filter(row -> !ids.contains(row.getId().getOperationId()))
-            .toList();
-    operations.deleteAll(removed);
-    for (OnboardingPlan.Operation value : desired.operations())
-      operations.save(
-          new ApiOperationEntity(
-              system,
-              value.operationId(),
-              value.method(),
-              value.path(),
-              value.requiresPermission(),
-              json.write(value.permissionRoles())));
-    ApplicationProfileEntity profile =
-        profiles
-            .findById(system.getId())
-            .orElseGet(() -> new ApplicationProfileEntity(system, null, null));
-    profile.revise(
-        desired.entryUrl() == null || desired.entryUrl().isBlank() ? null : desired.entryUrl(),
-        desired.loginPermissionCode());
-    profiles.save(profile);
-    if (activate) {
-      system.setEnabled(true);
-      system.setConnectionStatus(ConnectionStatus.CONNECTED);
-    }
-    systems.saveAndFlush(system);
+    permissions.flush();
   }
 }

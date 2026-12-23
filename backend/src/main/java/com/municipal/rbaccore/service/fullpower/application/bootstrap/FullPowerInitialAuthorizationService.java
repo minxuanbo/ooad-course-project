@@ -43,7 +43,6 @@ public class FullPowerInitialAuthorizationService implements AuthorizationBootst
   private static List<BootstrapPlan.PermissionSeed> permissionSeeds(
       Map<String, List<RbacCatalog.Route>> menuRoutes) {
     Map<String, String> menus = new java.util.LinkedHashMap<>();
-    if (menuRoutes.containsKey("rbac.overview.menu")) menus.put("rbac.overview.menu", "总览");
     menus.putAll(RbacCatalog.menus());
     return java.util.stream.Stream.concat(
               menus.entrySet().stream()
@@ -58,8 +57,7 @@ public class FullPowerInitialAuthorizationService implements AuthorizationBootst
                               Set.of(
                                       "rbac.workspace",
                                       "rbac.departments.menu",
-                                      "rbac.roles.menu",
-                                      "rbac.overview.menu")
+                                      "rbac.roles.menu")
                                   .contains(entry.getKey()),
                               null,
                               true)),

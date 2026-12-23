@@ -21,7 +21,7 @@ import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelPro
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-/** 在隔离MySQL测试库准备应用待接入、计划构造与真实HTTP夹具。 */
+/** 在隔离MySQL测试库准备停用应用、计划构造与真实HTTP夹具。 */
 public abstract class OnboardingContractFixture {
   protected static final String LOGIN = "/api/auth/login";
   protected static final String WIZARD = "/api/systems/2/onboarding";
@@ -49,7 +49,11 @@ public abstract class OnboardingContractFixture {
   @BeforeEach
   protected void prepare() {
     ManagementContractFixture.prepare(jdbc, encoder, fixtureProtection);
-    jdbc.update("UPDATE systems SET enabled=0, connection_status='PENDING' WHERE id=2");
+    jdbc.update("UPDATE systems SET enabled=0 WHERE id=2");
+    jdbc.update("INSERT INTO permissions(system_id,code,name,type,enabled)"
+        + " VALUES(2,'LOGIN','登录应用','MENU',1)");
+    jdbc.update("INSERT INTO application_profiles(system_id,entry_url,login_permission_code)"
+        + " VALUES(2,'https://documents.example','LOGIN')");
   }
 
   /** 深复制让各项变更只影响本项草稿，不污染合法基线。 */
@@ -74,24 +78,10 @@ public abstract class OnboardingContractFixture {
     plan.put("apis", List.of(Map.of("method", "GET", "path", "/documents", "enabled", true)));
     List<Map<String, Object>> permissions = new ArrayList<>();
     permissions.add(permission("sensitive", "原业务操作", "BUTTON", null, List.of()));
-    permissions.add(permission("LOGIN", "登录应用", "BUTTON", null, List.of()));
+    permissions.add(permission("LOGIN", "登录应用", "MENU", null, List.of()));
     permissions.add(permission("DOC_MENU", "文档管理", "MENU", null, List.of()));
     permissions.add(permission("DOC_READ", "读取文档", "API", "DOC_MENU", List.of("GET /documents")));
     plan.put("permissions", permissions);
-    plan.put(
-        "operations",
-        List.of(
-            Map.of(
-                "operationId",
-                "listDocuments",
-                "method",
-                "GET",
-                "path",
-                "/documents",
-                "requiresPermission",
-                true,
-                "permissionRoles",
-                List.of())));
     plan.put(
         "roleGrants",
         List.of(

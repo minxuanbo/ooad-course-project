@@ -18,7 +18,7 @@ public final class ConstraintRules {
   public record Check(Definition definition, BiPredicate<Definition, Set<Long>> permits) {}
 
   /** 第一条不满足的规则和第一个受影响的主体。 */
-  public record Violation(Definition rule, Long subject) {}
+  public record Violation(Definition rule, Long subject, Map<Long, Set<Long>> sources) {}
 
   /** 未持有组内任何成员始终合法，其余主体须满足上下界。 */
   public static boolean permitsCardinality(Definition rule, Set<Long> members) {
@@ -57,8 +57,20 @@ public final class ConstraintRules {
     return rules.stream().flatMap(check -> memberships.get(check.definition().relation())
         .entrySet().stream().sorted(Map.Entry.comparingByKey())
         .filter(subject -> !check.permits().test(check.definition(), subject.getValue()))
-        .map(subject -> new Violation(check.definition(), subject.getKey())))
+        .map(subject -> violation(check.definition(), subject.getKey(), roleClosures,
+            userRoles, rolePermissions)))
         .findFirst();
+  }
+
+  /** 失败时只展开该主体的来源，保留同一成员经不同角色获得的完整解释。 */
+  private static Violation violation(
+      Definition rule, Long subject, Map<Long, Set<Long>> closure,
+      Map<Long, Set<Long>> users, Map<Long, Set<Long>> permissions) {
+    Map<Long, Set<Long>> sources = rule.relation() == Relation.USER_ROLE
+        ? users.get(subject).stream().collect(Collectors.toUnmodifiableMap(role -> role, closure::get))
+        : closure.get(subject).stream().collect(Collectors.toUnmodifiableMap(
+            role -> role, role -> permissions.getOrDefault(role, Set.of())));
+    return new Violation(rule, subject, sources);
   }
 
   /** 直接授予是种子，来源闭包合并后按编号去重。 */

@@ -19,7 +19,8 @@ async function preview(page, allowed = null, eventOverride = null) {
   const inverse = Object.fromEntries(Object.entries(types).map(([name, code]) => [code, name]))
   const role = (item) => ({ ...item, managementLevel: item.authorityLevel })
   const permissions = () => {
-    const nodes = model.resources({ systemId: 1 }).permissions
+    // 原型保留当时的总览页，仅向现行资源页提供仍在使用的权限。
+    const nodes = model.resources({ systemId: 1 }).permissions.filter(item => item.key !== 'overview')
     const append = (parentId) =>
       nodes
         .filter((node) => node.parentId === parentId)
@@ -47,7 +48,8 @@ async function preview(page, allowed = null, eventOverride = null) {
             managementLevel: 5,
             routes: model
               .apis({ size: 100 })
-              .items.concat({ method: 'GET', path: '/api/authorization-logs/{id}' })
+              .items.filter(item => item.key !== 'overview')
+              .concat({ method: 'GET', path: '/api/authorization-logs/{id}' })
               .filter((item) => !allowed || allowed.includes(item.method + ' ' + item.path))
               .map((item) => ({ method: item.method, path: item.path })),
           },

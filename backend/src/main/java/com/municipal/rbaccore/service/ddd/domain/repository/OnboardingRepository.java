@@ -9,9 +9,12 @@ public interface OnboardingRepository {
   /** 提前确认目标应用身份，无需加载完整配置。 */
   Optional<ApplicationSystem> findSystem(ApplicationOnboarding.Key key);
 
-  /** 从当前库装配应用目录、权限、操作元数据及本应用角色子集。 */
+  /** 从当前库装配应用目录、权限及本应用角色子集。 */
   Optional<ApplicationOnboarding> find(ApplicationOnboarding.Key key);
 
   /** 保存领域已验证的配置，保留其他应用的关联与所有人员角色。 */
   void save(ApplicationOnboarding value);
+
+  /** 只变更现有应用的入口，保持登录定义和授权不变。 */
+  void changeEntry(ApplicationOnboarding.Key key, String entryUrl);
 }

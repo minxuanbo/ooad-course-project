@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import EmployeeImport from '../components/EmployeeImport.vue'
+import ActionError from '../components/ActionError.vue'
 import { queryPath } from '../lib/http-query.ts'
 import type { Department, GetQuery, User } from '../types/contracts'
 import { errorStatus } from '../lib/http-error.ts'
@@ -23,7 +25,7 @@ const filters = ref<UserFilters>({ q: '', departmentId: '', enabled: '' }),
   moving = ref<User | null>(null),
   moveTo = ref(''),
   saving = ref(false),
-  actionError = ref('')
+  actionError = ref<unknown>('')
 const disabling = ref<User | null>(null)
 const actionDenied = ref(false)
 const assigningInitialRoles = ref(false)
@@ -49,7 +51,7 @@ const emptyCreateForm = (): CreateForm => ({
 const creating = ref(false),
   createForm = ref<CreateForm>(emptyCreateForm()),
   createSaving = ref(false),
-  createError = ref(''),
+  createError = ref<unknown>(''),
   createDenied = ref(false),
   permissionsUser = ref<User | null>(null)
 /** 组织筛选使用全量树，调动目标只列出当前管理子树。 */
@@ -65,6 +67,19 @@ const moveDepartments = computed(() => {
     return false
   })
 })
+
+const importing = ref(false)
+const mayImport = computed(() =>
+  canRoute('GET', '/users/import/template') &&
+  canRoute('POST', '/users/import/preview') &&
+  canRoute('POST', '/users/import/confirm'),
+)
+
+/** 批量导入成功后回到人员第一页，避免旧筛选掩盖新增员工。 */
+function imported() {
+  importing.value = false
+  resetFilters()
+}
 
 const mayCreate = computed(() =>
   canRoute('POST', '/users') && canRoute('GET', '/departments/tree'),
@@ -207,7 +222,7 @@ async function saveProfile() {
 
 /** 失权后阻止再次提交，按已应用的条件重读列表，保留未提交的搜索词。 */
 async function handleWriteFailure(e: unknown) {
-  actionError.value = errorText(e)
+  actionError.value = e
   if (errorStatus(e) === 403) {
     actionDenied.value = true
     await load(page.value, appliedFilters)
@@ -329,7 +344,7 @@ async function createEmployee(event: SubmitEvent) {
     notify('员工已新增。')
     await load(0)
   } catch (e) {
-    createError.value = errorText(e)
+    createError.value = e
     if (errorStatus(e) === 403) createDenied.value = true
   } finally {
     createSaving.value = false
@@ -339,7 +354,12 @@ onMounted(() => load())
 onUnmounted(() => generation.cancel())
 </script>
 <template>
-  <PageActions :busy="busy || saving" @refresh="refreshDepartments" />
+  <PageActions :busy="busy || saving" @refresh="refreshDepartments">
+    <button v-if="mayImport" class="primary" type="button" :disabled="busy || saving" @click="importing = true">
+      批量导入
+    </button>
+  </PageActions>
+  <EmployeeImport v-if="mayImport && importing" @close="importing = false" @imported="imported" />
   <section class="card">
     <form class="toolbar user-filters" @submit.prevent="load(0)">
       <label>
@@ -379,8 +399,8 @@ onUnmounted(() => generation.cancel())
       </button>
     </form>
   </section>
-  <p v-if="error || actionError" class="error card panel" role="alert">
-    {{ error || actionError }}
+  <p v-if="error" class="error card panel" role="alert">
+    {{ error }}
     <button class="secondary" :disabled="busy" @click="load(page)">重试</button>
   </p>
   <p class="muted">
@@ -518,7 +538,7 @@ onUnmounted(() => generation.cancel())
         岗位（可选）
         <input v-model="profile.position" maxlength="191" :disabled="saving" />
       </label>
-      <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+      <ActionError :error="actionError" title="员工资料未保存" />
       <footer class="dialog-actions">
         <button type="button" class="secondary" :disabled="saving" @click="profileTarget = null">
           取消
@@ -563,7 +583,7 @@ onUnmounted(() => generation.cancel())
       <p class="muted">初始口令由服务端哈希保存。课程档案独立维护。</p>
       <p v-if="mayAssignInitialRoles" class="muted">可直接新增空角色员工，或保存后继续分配初始角色。</p>
       <p v-if="!passwordLengthValid" class="error" role="alert">初始口令最多 72 个 UTF-8 字节。</p>
-      <p v-if="createError" class="error" role="alert">{{ createError }}</p>
+      <ActionError :error="createError" title="员工未创建" />
       <footer class="dialog-actions">
         <button type="button" class="secondary" :disabled="createSaving" @click="closeCreate">
           取消
@@ -592,7 +612,7 @@ onUnmounted(() => generation.cancel())
           </option>
         </select>
       </label>
-      <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+      <ActionError :error="actionError" title="部门归属未更改" />
       <p v-if="actionDenied" class="error">
         权限或范围已变化，本次操作已禁用；请关闭弹窗并刷新后重新进入。
       </p>
@@ -613,7 +633,7 @@ onUnmounted(() => generation.cancel())
         disabling.username
       }}）？现有管理会话随后失效，部门和角色关联保留。
     </p>
-    <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+    <ActionError :error="actionError" title="账号未停用" />
     <p v-if="actionDenied" class="error">
       权限或范围已变化，本次操作已禁用；请关闭弹窗并刷新后重新进入。
     </p>

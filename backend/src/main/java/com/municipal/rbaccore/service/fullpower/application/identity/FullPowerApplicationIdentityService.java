@@ -9,8 +9,6 @@ import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.*;
 import com.municipal.rbaccore.service.port.security.*;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -32,7 +30,7 @@ public class FullPowerApplicationIdentityService implements ApplicationIdentityU
   private final RequestContext requests;
   private final OrganizationRepository organizations;
   private final IdentityDirectoryGateway directory;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
 
   /** 外部应用的角色资格来自登记授权，与管理端准入分开。 */
   @Override
@@ -124,23 +122,7 @@ public class FullPowerApplicationIdentityService implements ApplicationIdentityU
   /** 目录与授权均限定在当前令牌的应用内。 */
   private ApplicationAuthorities authorities(ApplicationIdentityResult identity) {
     return new ApplicationAuthorities(
-        identity.system(), identity.permissions(), identity.operationRoleCodes(),
-        new ApplicationAuthorities.Directory() {
-          /** 读取当前受众的权限目录。 */
-          @Override
-          public Set<String> registered(String system) {
-            return operations.apiCodes(system);
-          }
-
-          /** 用本次投影补齐实际路由，是否适用角色条件由领域对象判断。 */
-          @Override
-          public Optional<ApplicationAuthorities.Operation> find(String system, String name) {
-            return operations.find(system, name).map(operation ->
-                new ApplicationAuthorities.Operation(
-                    operation.requiresPermission(), operation.permissionRoles(),
-                    identity.allowsRoute(operation.method(), operation.path())));
-          }
-        });
+        identity.system(), identity.permissions(), catalog::apiCodes);
   }
 
   /** 单项查询使用同一授权对象，未知操作翻译成稳定的 HTTP 业务错误。 */
@@ -173,7 +155,7 @@ public class FullPowerApplicationIdentityService implements ApplicationIdentityU
     if (RbacCatalog.SYSTEM_CODE.equals(code))
       throw BusinessException.bad("INVALID_ARGUMENT", "管理端请使用管理登录接口");
     if (systems.catalog().stream()
-        .noneMatch(system -> code.equals(system.code()) && system.enabled() && system.connected()))
+        .noneMatch(system -> code.equals(system.code()) && system.enabled()))
       throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "应用未登记或未启用");
   }
 }

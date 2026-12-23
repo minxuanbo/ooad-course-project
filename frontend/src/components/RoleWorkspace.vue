@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DeleteConfirmation from './DeleteConfirmation.vue'
+import ActionError from './ActionError.vue'
 import { queryPath } from '../lib/http-query.ts'
 import type { GetQuery, Department, HttpMethod, Role } from '../types/contracts'
 import { errorStatus } from '../lib/http-error.ts'
@@ -12,17 +14,14 @@ import MemberList from './MemberList.vue'
 import AppIcon from './AppIcon.vue'
 import PageActions from './PageActions.vue'
 import RoleHierarchyPanel from './RoleHierarchyPanel.vue'
-import RoleConstraintPanel from './RoleConstraintPanel.vue'
 
 const props = defineProps<{ department?: Department }>()
 defineEmits(['close'])
 
 const departmentRoleType = 'DEPARTMENT_CUSTOM'
 const members = ref<Role | null>(null)
-const policyAllowed = ref(true), policyError = ref('')
+const policyAllowed = ref(true), policyError = ref<unknown>('')
 const isAdministrator = () => session.me?.user.globalScope && session.me?.user.managementLevel === 5
-const constraintsOpen = ref(false)
-const canReadConstraints = () => !props.department && isAdministrator() && canRoute('GET', '/role-constraints', true)
 
 /** 共享角色定义的维护权限在两个入口相同。 */
 function canDefine(role: Role, method: HttpMethod, path: string) {
@@ -48,11 +47,32 @@ const rows = ref<Role[]>([]),
   hierarchy = ref<Role | null>(null),
   saving = ref(false)
 const form = ref({ code: '', name: '', enabled: true }),
-  actionError = ref('')
+  actionError = ref<unknown>('')
 const confirmChange = ref(false)
 const actionDenied = ref(false)
 const toggling = ref<Role | null>(null)
 const generation = new RequestGeneration()
+const removing = ref<Role | null>(null)
+
+/** 删除角色独立授权，受保护的定义不开放删除入口。 */
+function canDelete(role: Role) {
+  return !props.department && isAdministrator() &&
+    (role.type === 'GLOBAL_CUSTOM' || role.type === 'DEPARTMENT_CUSTOM') &&
+    canRoute('DELETE', '/roles/{id}', true)
+}
+
+async function remove() {
+  const target = removing.value
+  if (!target || !canDelete(target)) throw Error('当前账号没有删除该角色的权限。')
+  await api(`/roles/${target.id}`, 'DELETE')
+}
+
+/** 删除末页唯一记录时退回上一页，沿用当前筛选。 */
+function removed() {
+  removing.value = null
+  return load(rows.value.length === 1 ? Math.max(0, page.value - 1) : page.value)
+}
+
 /** 列表由数据库搜索、计数与分页，权限定义读取与候选独立。 */
 async function load(next = 0) {
   if (!canRoute('GET', '/roles')) return
@@ -120,7 +140,7 @@ async function configureDepartment(role: Role, allowed: boolean) {
     notify(allowed ? '已设为部门可用。' : '已移除可用关系。')
     await load(rows.value.length === 1 && page.value > 0 ? page.value - 1 : page.value)
   } catch (e) {
-    policyError.value = errorText(e)
+    policyError.value = e
   } finally {
     saving.value = false
   }
@@ -150,7 +170,7 @@ async function save() {
     await refreshSession()
     await load(page.value)
   } catch (e) {
-    actionError.value = errorText(e)
+    actionError.value = e
     if (errorStatus(e) === 403) {
       actionDenied.value = true
       await load(page.value)
@@ -183,7 +203,7 @@ async function toggleRole() {
     await refreshSession()
     await load(page.value)
   } catch (e) {
-    actionError.value = errorText(e)
+    actionError.value = e
     if (errorStatus(e) === 403) {
       actionDenied.value = true
       await load(page.value)
@@ -208,12 +228,6 @@ watch(
   [() => session.authorizationUnavailable, () => canRoute('GET', '/roles/{id}/parents')],
   ([suspended, readable]) => {
     if (!suspended && !readable) hierarchy.value = null
-  },
-)
-watch(
-  [() => session.authorizationUnavailable, canReadConstraints],
-  ([suspended, readable]) => {
-    if (!suspended && !readable) constraintsOpen.value = false
   },
 )
 onMounted(() => load())
@@ -248,22 +262,6 @@ onUnmounted(() => {
         </button>
       </PageActions>
     </div>
-    <section v-if="canReadConstraints()" class="constraint-entry" aria-label="授权规则">
-      <AppIcon name="shield" />
-      <div>
-        <h3>角色与权限分配规则</h3>
-        <p>通过互斥、共现和基数规则，限制员工可同时持有的角色和角色可同时拥有的权限。</p>
-      </div>
-      <button
-        type="button"
-        class="primary icon-label"
-        aria-haspopup="dialog"
-        :disabled="busy || saving"
-        @click="constraintsOpen = true"
-      >
-        授权约束<AppIcon name="chevron" />
-      </button>
-    </section>
     <section class="card panel" :class="{ 'department-role-catalog': department }">
       <h3 v-if="department">{{ policyAllowed ? '本部门已可用' : '待设为可用的角色' }}</h3>
       <form class="toolbar" @submit.prevent="load(0)">
@@ -288,7 +286,7 @@ onUnmounted(() => {
         {{ error }}
         <button class="secondary" @click="load(page)">重试</button>
       </p>
-      <p v-if="policyError" class="error card panel" role="alert">{{ policyError }}</p>
+      <ActionError :error="policyError" title="部门可用角色未更新" />
       <div class="table-scroll">
         <table>
           <thead>
@@ -361,6 +359,8 @@ onUnmounted(() => {
                 >
                   {{ role.enabled ? '停用' : '启用' }}
                 </button>
+                <button v-if="canDelete(role)" class="text-button danger"
+                  :disabled="busy || saving" @click="removing = role">删除</button>
               </td>
             </tr>
             <tr v-if="!rows.length">
@@ -405,7 +405,7 @@ onUnmounted(() => {
         启用角色
       </label>
       <p class="muted">停用角色保留人员关联，但不贡献有效权限，不改变账号自身启用状态。</p>
-      <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+      <ActionError :error="actionError" title="角色资料未保存" />
       <p v-if="actionDenied" class="error">
         权限或范围已变化，本次操作已禁用；请关闭弹窗并刷新后重新进入。
       </p>
@@ -427,7 +427,6 @@ onUnmounted(() => {
       </footer>
     </form>
   </Modal>
-  <RoleConstraintPanel v-if="constraintsOpen" @close="constraintsOpen = false" />
   <RoleHierarchyPanel
     v-if="hierarchy"
     :key="hierarchy.id"
@@ -452,7 +451,7 @@ onUnmounted(() => {
     @close="toggling = null"
     ><strong>{{ toggling.name }}</strong>
     <p>修改影响全部持有该角色的人员，已分配关系会保留。最后完整维护者受保护。</p>
-    <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+    <ActionError :error="actionError" title="角色状态未更新" />
     <p v-if="actionDenied" class="error">权限或范围已变化，请关闭后重新进入。</p>
     <footer class="dialog-actions">
       <button class="secondary" :disabled="saving" @click="toggling = null">取消</button
@@ -465,6 +464,8 @@ onUnmounted(() => {
       </button>
     </footer></Modal
   >
+  <DeleteConfirmation v-if="removing" kind="角色" :target="removing"
+    :allowed="!!canDelete(removing)" :remove="remove" @close="removing = null" @removed="removed" />
 </template>
 <style scoped>
 .panel {
@@ -553,48 +554,6 @@ td .text-button {
   width: 14px;
   height: 14px;
   margin-top: 2px;
-}
-.constraint-entry {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 16px;
-  padding: 16px 20px;
-  border: 1px solid #ccdcff;
-  border-radius: 10px;
-  background: #eff5ff;
-}
-.constraint-entry > .ui-icon {
-  width: 26px;
-  height: 26px;
-  color: #315dcc;
-}
-.constraint-entry h3 {
-  margin: 0;
-  font-size: 15px;
-  color: #223d79;
-}
-.constraint-entry p {
-  margin: 5px 0 0;
-  font-size: 13px;
-  line-height: 1.6;
-  color: #485f85;
-}
-.constraint-entry button {
-  font-size: 13px;
-  min-height: 38px;
-}
-@media (max-width: 640px) {
-  .constraint-entry {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: start;
-    padding: 14px;
-    gap: 10px;
-  }
-  .constraint-entry button {
-    grid-column: 1 / -1;
-  }
 }
 .department-role-actions {
   display: flex;

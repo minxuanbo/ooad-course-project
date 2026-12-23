@@ -2,6 +2,8 @@ package com.municipal.rbaccore.service.structured.resource;
 
 import cn.edu.xmu.clonefactory.util.CloneFactory;
 import com.municipal.rbaccore.infrastructure.persistence.ApplicationSystemSpecifications;
+import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationProfileEntity;
+import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationProfileJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApiResourceEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationSystemEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity;
@@ -9,11 +11,10 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJ
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.resource.ApiPageResult;
 import com.municipal.rbaccore.service.port.resource.ApiQuery;
 import com.municipal.rbaccore.service.port.resource.ApiResult;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.CreateSystemCommand;
 import com.municipal.rbaccore.service.port.resource.PermissionApisResult;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
@@ -27,7 +28,9 @@ import com.municipal.rbaccore.service.port.resource.UpdateApiCommand;
 import com.municipal.rbaccore.service.port.resource.UpdatePermissionCommand;
 import com.municipal.rbaccore.service.port.resource.UpdateSystemCommand;
 import com.municipal.rbaccore.service.port.security.CurrentIdentity;
+import com.municipal.rbaccore.service.port.security.IdentityTokenStore;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
+import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import com.municipal.rbaccore.service.structured.onboarding.StructuredOnboardingService;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
@@ -52,11 +55,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class StructuredResourceService implements ResourceUseCase {
+  private final IdentityTokenStore tokens;
   private final ManagedApplications applications;
+  private final ApplicationProfileJpaRepository profiles;
   private final ApplicationSystemJpaRepository systems;
   private final PermissionJpaRepository permissions;
   private final ApiResourceJpaRepository apis;
-  private final ApiOperationCatalog operations;
+  private final ManagementAuthorization authorization;
+  private final ApplicationPermissionCatalog catalog;
   private final StructuredGlobalManagementAccess access;
   private final StructuredPersonnelAuthority authority;
   private final StructuredOnboardingService onboarding;
@@ -78,63 +84,73 @@ public class StructuredResourceService implements ResourceUseCase {
                 .stream()
                 .map(this::systemResult)
                 .toList();
-    return new SystemPageResult(items, total, query.getPage(), query.getSize());
+    return new SystemPageResult(withEntries(items), total, query.getPage(), query.getSize());
   }
 
-  /** 新应用停用期间可以维护配置，登记不会授予已有角色。 */
+  /** 在根锁内一次写入应用、独立登录权限和入口，不赋予角色。 */
   @Override
   public SystemResult createSystem(String header, CreateSystemCommand command) {
-    return write(
+    return writeAsActor(
         header,
-        () -> {
+        actor -> {
+          if (authority.level(actor) != 5) throw BusinessException.scopeDenied();
+          if (!authorization.allows(actor.id(), "PATCH", "/api/systems/{id}"))
+            throw BusinessException.forbidden();
           ApplicationSystemEntity system =
               new ApplicationSystemEntity(command.getCode(), command.getName());
-          system.setEnabled(false);
-          system.setConnectionStatus(ConnectionStatus.PENDING);
           try {
-            return systemResult(systems.saveAndFlush(system));
+            systems.saveAndFlush(system);
           } catch (DataIntegrityViolationException exception) {
             throw new BusinessException(409, "APPLICATION_CODE_CONFLICT", "应用编码已经登记");
           }
+          permissions.save(new PermissionEntity(system, "LOGIN", "登录应用", PermissionType.MENU));
+          profiles.saveAndFlush(new ApplicationProfileEntity(system, address(command.getEntryUrl()), "LOGIN"));
+          return withEntries(List.of(systemResult(system))).getFirst();
         });
   }
 
-  /** 根锁内检查已保存配置，统一维护外部应用的启用状态。 */
+  /** 外部应用的地址同时决定允许调用身份接口的来源，沿用五级管理员保护。 */
   @Override
   public SystemResult patchSystem(String header, Long id, UpdateSystemCommand command) {
     return writeAsActor(
         header,
         actor -> {
           ApplicationSystemEntity system = selectSystem(id);
-          if (RbacCatalog.SYSTEM_CODE.equals(system.getCode())) {
-            CloneFactory.copyNotNull(system, command);
-            if (command.getEnabled() != null) system.setEnabled(command.getEnabled());
-          } else {
-            Boolean enabled = requestedAvailability(command);
-            if (Boolean.TRUE.equals(enabled)) {
-              if (authority.level(actor) != 5) throw BusinessException.scopeDenied();
-              onboarding.requireReady(system);
-            }
-            if (enabled != null) {
-              system.setEnabled(enabled);
-              system.setConnectionStatus(enabled ? ConnectionStatus.CONNECTED : ConnectionStatus.PENDING);
-            }
-            if (command.getName() != null) system.setName(command.getName());
+          boolean external = !RbacCatalog.SYSTEM_CODE.equals(system.getCode());
+          if (external && (Boolean.TRUE.equals(command.getEnabled()) || command.getEntryUrl() != null)
+              && authority.level(actor) != 5) throw BusinessException.scopeDenied();
+          if (external && Boolean.TRUE.equals(command.getEnabled())) onboarding.requireReady(system);
+          if (command.getEntryUrl() != null) {
+            if (!external) throw BusinessException.bad("INVALID_ARGUMENT", "本系统无需配置外部入口");
+            ApplicationProfileEntity profile = profiles.findById(id).orElseThrow(
+                () -> BusinessException.bad("ONBOARDING_INVALID", "应用缺少登录资格，无法设置入口。"));
+            profile.changeEntry(address(command.getEntryUrl()));
           }
+          CloneFactory.copyNotNull(system, command);
+          if (command.getEnabled() != null) system.setEnabled(command.getEnabled());
           system.setName(system.getName().trim());
-          return systemResult(systems.saveAndFlush(system));
+          return withEntries(List.of(systemResult(systems.saveAndFlush(system)))).getFirst();
         });
   }
 
-  /** 兼容旧接入状态字段，同时提供的两个字段必须表达一致的启停目标。 */
-  private static Boolean requestedAvailability(UpdateSystemCommand command) {
-    Boolean enabled = command.getEnabled();
-    ConnectionStatus status = command.getConnectionStatus();
-    if (status == null) return enabled;
-    boolean connected = status == ConnectionStatus.CONNECTED;
-    if (enabled != null && enabled != connected)
-      throw BusinessException.bad("INVALID_ARGUMENT", "应用启用状态与接入状态冲突");
-    return connected;
+  /** 空字符串显式清除地址。 */
+  private String address(String value) {
+    return value == null || value.isBlank() ? null : value.trim();
+  }
+
+  /** 资源维护入口同样不能把外部登录资格改为普通菜单或业务权限。 */
+  private void requireEditable(PermissionEntity permission) {
+    String system = permission.getSystem().getCode();
+    if (!RbacCatalog.SYSTEM_CODE.equals(system)
+        && catalog.loginPermission(system).filter(permission.getCode()::equals).isPresent())
+      throw BusinessException.bad("INVALID_ARGUMENT", "登录资格已固定，不能修改或设置上下级。");
+  }
+
+  /** 一次查询本页入口，保持目录顺序。 */
+  private List<SystemResult> withEntries(List<SystemResult> rows) {
+    Map<Long, String> entries = catalog.entryUrls(rows.stream().map(SystemResult::getId).toList());
+    rows.forEach(row -> row.setEntryUrl(entries.get(row.getId())));
+    return rows;
   }
 
   /** 停用保留配置、授权及历史数据，启用前重新检查保存的配置。 */
@@ -156,9 +172,9 @@ public class StructuredResourceService implements ResourceUseCase {
   public List<SystemResult> systems(String header) {
     access.require(header);
     currentSystem();
-    return systems.findByCodeInOrderByIdAsc(applications.codes()).stream()
+    return withEntries(systems.findByCodeInOrderByIdAsc(applications.codes()).stream()
         .map(this::systemResult)
-        .toList();
+        .toList());
   }
 
   /** 同一事务快照读取树及登录配置，按稳定ID组装并保留停用节点。 */
@@ -167,7 +183,7 @@ public class StructuredResourceService implements ResourceUseCase {
   public List<ResourcePermissionResult> tree(String header, Long systemId) {
     access.require(header);
     ApplicationSystemEntity system = selectSystem(systemId);
-    String loginCode = operations.loginCodeFor(system.getCode()).orElse(null);
+    String loginCode = catalog.loginCodeFor(system.getCode()).orElse(null);
     Map<Long, ResourcePermissionResult> indexed = new LinkedHashMap<>();
     for (PermissionEntity permission : permissions.findBySystemIdOrderByIdAsc(system.getId())) {
       ResourcePermissionResult result = permissionResult(permission);
@@ -264,6 +280,7 @@ public class StructuredResourceService implements ResourceUseCase {
         header,
         () -> {
           PermissionEntity permission = permission(permissionId);
+          requireEditable(permission);
           List<ApiResourceEntity> selected = apis.findAllById(command.getIds());
           if (selected.size() != command.getIds().size()
               || selected.stream()
@@ -288,12 +305,14 @@ public class StructuredResourceService implements ResourceUseCase {
         header,
         () -> {
           PermissionEntity permission = permission(id);
+          requireEditable(permission);
           PermissionEntity parent = null;
           if (Boolean.TRUE.equals(command.getParentIdPresent()) && command.getParentId() != null) {
             parent =
                 permissions
                     .findById(command.getParentId())
                     .orElseThrow(() -> BusinessException.bad("INVALID_ARGUMENT", "父权限不存在"));
+            requireEditable(parent);
             if (!parent.getSystem().getId().equals(permission.getSystem().getId())) {
               throw BusinessException.bad("INVALID_ARGUMENT", "父子权限必须属于同一系统");
             }
@@ -400,5 +419,28 @@ public class StructuredResourceService implements ResourceUseCase {
   /** 未知目标不泄漏表名或内部异常。 */
   private static BusinessException notFound() {
     return new BusinessException(404, "RESOURCE_NOT_FOUND", "资源不存在");
+  }
+
+  /** 仅清理无业务配置和授权引用的误建应用，提交后撤销全部旧会话。 */
+  @Override
+  public void deleteRegistration(String header, Long id) {
+    writeAsActor(header, actor -> {
+      if (authority.level(actor) != 5) throw BusinessException.scopeDenied();
+      ApplicationSystemEntity target = selectSystem(id);
+      ApplicationSystemJpaRepository.Registration current = systems.registration(id);
+      if (RbacCatalog.SYSTEM_CODE.equals(target.getCode()) || current.getPresetCount() > 0)
+        throw new BusinessException(409, "APPLICATION_PROTECTED", "系统内置或含预置角色的应用不能删除。");
+      if (current.getGrantCount() > 0)
+        throw new BusinessException(409, "APPLICATION_IN_USE", "角色仍持有该应用的权限，请先撤回授权。");
+      if (current.getRuleCount() > 0)
+        throw new BusinessException(409, "APPLICATION_IN_USE", "授权约束仍引用该应用的权限，请先调整约束。");
+      if (current.getApiCount() > 0 || current.getPermissionCount() != current.getLoginCount()
+          || current.getMappingCount() > 0)
+        throw new BusinessException(409, "APPLICATION_IN_USE",
+            "应用已有接口、业务权限或映射，不能删除。如需停止访问，请停用应用。");
+      systems.deleteRegistration(id);
+      tokens.revokeApplicationAfterCommit(target.getCode());
+      return null;
+    });
   }
 }

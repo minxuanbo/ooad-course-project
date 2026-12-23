@@ -1,4 +1,7 @@
 spring:
+  servlet.multipart.max-file-size: 2MB
+  servlet.multipart.max-request-size: 3MB
+  servlet.multipart.resolve-lazily: true
   data.mongodb:
     uri: ${RBAC_AUDIT_TEST_MONGO_URI:mongodb://127.0.0.1:27017/?replicaSet=rbac-audit&directConnection=true&serverSelectionTimeoutMS=1000&connectTimeoutMS=1000&timeoutMS=2500&readConcernLevel=majority}
     database: rbac_audit_t11_test

@@ -20,7 +20,7 @@ public interface PermissionJpaRepository extends JpaRepository<PermissionEntity,
       "select distinct p from PermissionEntity p where exists (select u.id from"
           + " UserEntity u where u.id=:userId and u.enabled=true) and p.id in :permissionIds and"
           + " p.enabled=true and p.system.enabled=true and"
-          + " p.system.connectionStatus=ConnectionStatus.CONNECTED and p.system.code='rbac' order"
+          + " p.system.code='rbac' order"
           + " by p.id")
   List<PermissionEntity> effectiveRbacPermissions(Long userId, java.util.Set<Long> permissionIds);
 
@@ -51,7 +51,7 @@ public interface PermissionJpaRepository extends JpaRepository<PermissionEntity,
       "select distinct p from PermissionEntity p join p.apis a where exists (select"
           + " u.id from UserEntity u where u.id=:userId and u.enabled=true) and p.id in :permissionIds"
           + " and p.enabled=true and a.enabled=true and p.system.id=a.system.id"
-          + " and p.system.enabled=true and p.system.connectionStatus=ConnectionStatus.CONNECTED"
+          + " and p.system.enabled=true"
           + " and p.system.code=:system order by p.id")
   List<PermissionEntity> effectivePermissions(
       Long userId, java.util.Set<Long> permissionIds, String system);

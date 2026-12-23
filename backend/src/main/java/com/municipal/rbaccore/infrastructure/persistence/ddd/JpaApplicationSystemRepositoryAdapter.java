@@ -9,7 +9,6 @@ import com.municipal.rbaccore.service.ddd.domain.model.DomainPage;
 import com.municipal.rbaccore.service.ddd.domain.model.SearchCriteria;
 import com.municipal.rbaccore.service.ddd.domain.repository.ApplicationSystemRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -51,7 +50,7 @@ public class JpaApplicationSystemRepositoryAdapter implements ApplicationSystemR
             : rows.findById(system.id()).orElseThrow(BusinessException::scopeDenied);
     row.setName(system.name());
     row.setEnabled(system.enabled());
-    row.setConnectionStatus(ConnectionStatus.valueOf(system.connectionStatus().name()));
+
     return JpaDomainMapper.system(JpaWriteErrors.persist("应用", true, () -> saveRow(row)));
   }
 
@@ -74,5 +73,23 @@ public class JpaApplicationSystemRepositoryAdapter implements ApplicationSystemR
   @Override
   public Optional<ApplicationSystem> findRbac() {
     return rows.findByCode(ApplicationSystem.CODE_RBAC).map(JpaDomainMapper::system);
+  }
+
+  /** 把同一查询的引用事实转换为领域值。 */
+  @Override
+  public ApplicationSystem.Registration registration(ApplicationSystem system) {
+    ApplicationSystemJpaRepository.Registration row = rows.registration(system.id());
+    return new ApplicationSystem.Registration(
+        row.getPresetCount(), row.getApiCount(), row.getPermissionCount(),
+        row.getLoginCount(), row.getGrantCount(), row.getRuleCount(), row.getMappingCount());
+  }
+
+  /** 先删除附属记录，再删除应用。外键冲突导致整批回滚。 */
+  @Override
+  public void delete(ApplicationSystem system) {
+    JpaWriteErrors.persist("应用登记", true, () -> {
+      rows.deleteRegistration(system.id());
+      return null;
+    });
   }
 }

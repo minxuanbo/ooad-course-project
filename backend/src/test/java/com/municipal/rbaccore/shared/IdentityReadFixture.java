@@ -73,18 +73,18 @@ public abstract class IdentityReadFixture {
       entityUser.assignRole(entityRole);
       when(effective.activeRoleSources(entityUser))
           .thenReturn(Map.of(entityRole, Set.of(entityRole)));
-      ApiOperationCatalog operations = mock(ApiOperationCatalog.class);
+      ApplicationPermissionCatalog catalog = mock(ApplicationPermissionCatalog.class);
       structured =
           new StructuredApplicationIdentityService(
               auth,
               tokens,
               () -> null,
-              new StructuredApplicationViewReader(userRows, permissionRows, effective, operations),
+              new StructuredApplicationViewReader(userRows, permissionRows, effective, catalog),
               systemRows,
               userRows,
               requests,
               directory,
-              operations,
+              catalog,
               scope);
 
       ApplicationSystem system = new ApplicationSystem(1L, SYSTEM, "外部应用", true);
@@ -111,19 +111,19 @@ public abstract class IdentityReadFixture {
       OrganizationRepository organizations = mock(OrganizationRepository.class);
       ApplicationSystemRepository systems = mock(ApplicationSystemRepository.class);
       when(systems.catalog()).thenReturn(List.of(system));
-      ApiOperationCatalog dddOperations = mock(ApiOperationCatalog.class);
+      ApplicationPermissionCatalog dddCatalog = mock(ApplicationPermissionCatalog.class);
       ddd =
           new DddApplicationIdentityService(
               auth,
               tokens,
               () -> null,
-              new DddApplicationViewReader(authorization, dddOperations),
+              new DddApplicationViewReader(authorization, dddCatalog),
               mock(UserRepository.class),
               systems,
               requests,
               organizations,
               directory,
-              dddOperations);
+              dddCatalog);
     }
   }
 }

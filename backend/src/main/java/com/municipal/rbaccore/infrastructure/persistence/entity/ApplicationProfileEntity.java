@@ -24,13 +24,12 @@ public class ApplicationProfileEntity {
   @Column(name = "login_permission_code", length = 100)
   private String loginPermissionCode;
 
-  /** 更新同一支撑记录，不用带既有主键的新对象触发错误merge。 */
-  public void revise(String entryUrl, String loginPermissionCode) {
+  /** 修改工作台入口，保留原有的登录定义。 */
+  public void changeEntry(String entryUrl) {
     this.entryUrl = entryUrl;
-    this.loginPermissionCode = loginPermissionCode;
   }
 
-  /** 只有明确发布接入配置时创建或更新，默认启动不会产生记录。 */
+  /** 登记外部应用时创建，默认启动不会产生记录。 */
   public ApplicationProfileEntity(
       ApplicationSystemEntity system, String entryUrl, String loginPermissionCode) {
     this.system = system;

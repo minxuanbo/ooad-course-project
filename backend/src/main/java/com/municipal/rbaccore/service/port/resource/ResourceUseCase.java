@@ -5,10 +5,10 @@ public interface ResourceUseCase {
   /** 应用管理列表使用同筛选分页，与下拉目录分别授权。 */
   SystemPageResult searchSystems(String header, SystemQuery query);
 
-  /** 登记待接入应用，不自动创建业务权限或授予角色。 */
+  /** 登记并启用应用，设置登录资格，不授予任何角色。 */
   SystemResult createSystem(String header, CreateSystemCommand command);
 
-  /** 修改应用名称、启停和接入状态，保留稳定编码及关系。 */
+  /** 修改应用名称、地址或启用状态，保留稳定编码及关系。 */
   SystemResult patchSystem(String header, Long id, UpdateSystemCommand command);
 
   /** 逻辑移除受管应用，保留历史与配置供审核或恢复。 */
@@ -43,4 +43,7 @@ public interface ResourceUseCase {
 
   /** 更新API启用状态。 */
   ApiResult patchApi(String header, Long id, UpdateApiCommand command);
+
+  /** 删除无业务配置和授权引用的应用登记，保留审计记录。 */
+  void deleteRegistration(String header, Long id);
 }

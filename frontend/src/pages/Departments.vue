@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionError from '../components/ActionError.vue'
 import type { Department } from '../types/contracts'
 import { errorStatus } from '../lib/http-error.ts'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
@@ -20,7 +21,7 @@ const nodes = ref<Department[]>([]),
   parentId = ref(''),
   type = ref<Department['type'] | ''>(''),
   saving = ref(false),
-  actionError = ref('')
+  actionError = ref<unknown>('')
 const deleting = ref<Department | null>(null)
 const actionDenied = ref(false)
 const generation = new RequestGeneration()
@@ -173,7 +174,7 @@ async function save() {
     notify('部门已保存。')
     await load()
   } catch (e) {
-    actionError.value = errorText(e)
+    actionError.value = e
     if (errorStatus(e) === 403) {
       actionDenied.value = true
       await load()
@@ -193,7 +194,7 @@ async function remove(node: Department) {
     if (selectedId.value === node.id) selectedId.value = node.parentId
     await load()
   } catch (e) {
-    actionError.value = errorText(e)
+    actionError.value = e
     if (errorStatus(e) === 403) {
       actionDenied.value = true
       await load()
@@ -503,7 +504,7 @@ onUnmounted(() => generation.cancel())
           placeholder="1至100字符，同一上级下不可重名"
         />
       </label>
-      <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+      <ActionError :error="actionError" title="部门资料未保存" />
       <p v-if="actionDenied" class="error">
         权限或范围已变化，本次操作已禁用；请关闭弹窗并刷新后重新进入。
       </p>
@@ -522,7 +523,7 @@ onUnmounted(() => generation.cancel())
   </Modal>
   <Modal v-if="deleting" title="确认删除空部门" :busy="saving" @close="deleting = null">
     <p>确定删除“{{ deleting.name }}”？此操作不能恢复，不会删除人员或其他部门。</p>
-    <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+    <ActionError :error="actionError" title="部门未删除" />
     <p v-if="actionDenied" class="error">
       权限或范围已变化，本次操作已禁用；请关闭弹窗并刷新后重新进入。
     </p>

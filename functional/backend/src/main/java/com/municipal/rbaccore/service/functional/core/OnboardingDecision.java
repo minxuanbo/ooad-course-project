@@ -3,7 +3,6 @@ package com.municipal.rbaccore.service.functional.core;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Api;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Grant;
-import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Operation;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Permission;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingSnapshot.RoleOption;
 import java.util.HashSet;
@@ -30,13 +29,9 @@ public final class OnboardingDecision {
 
   /** 根据校验阶段返回去重且有稳定顺序的中文错误。 */
   public static List<String> problems(
-      OnboardingPlan current, OnboardingPlan desired, List<RoleOption> roles, boolean activating) {
+      OnboardingPlan current, OnboardingPlan desired, List<RoleOption> roles) {
     Map<String, Api> apis = index(desired.apis(), Api::key);
     Map<String, Permission> permissions = index(desired.permissions(), Permission::code);
-    Set<String> mapped = desired.permissions().stream().filter(Permission::enabled)
-        .filter(permission -> fullyMapped(permission, apis))
-        .flatMap(permission -> permission.apiKeys().stream()).collect(Collectors.toUnmodifiableSet());
-    Set<String> roleCodes = roles.stream().map(RoleOption::code).collect(Collectors.toUnmodifiableSet());
     Set<Long> roleIds = roles.stream().map(RoleOption::id).collect(Collectors.toUnmodifiableSet());
 
     return Stream.of(
@@ -48,10 +43,8 @@ public final class OnboardingDecision {
             .map(permission -> "已有权限须保留，可显式停用：" + permission.code()),
         desired.permissions().stream()
             .flatMap(permission -> permissionProblems(permission, apis, permissions)),
-        message(!validLogin(desired.loginPermissionCode(), permissions),
-            "请在「菜单与权限」中选择一个已启用、未绑定业务接口的菜单或按钮作为登录资格"),
-        withDuplicates(desired.operations(), Operation::operationId, (operation, duplicate) ->
-            operationProblems(operation, duplicate, roleCodes, apis, mapped, activating)),
+        message(!validLogin(current, desired, permissions), "登录资格已固定，不能修改、停用、绑定接口或设置上下级。"),
+        message(!java.util.Objects.equals(current.entryUrl(), desired.entryUrl()), "请在应用管理中修改应用地址。"),
         withDuplicates(desired.roleGrants(), Grant::roleId, (grant, duplicate) -> Stream.concat(
             message(duplicate || !roleIds.contains(grant.roleId()),
                 "角色不存在或重复：" + grant.roleId()),
@@ -118,28 +111,16 @@ public final class OnboardingDecision {
     return null;
   }
 
-  /** 登录资格是启用的前端权限且不能绑定业务 API。 */
-  private static boolean validLogin(String code, Map<String, Permission> permissions) {
+  /** 对照本次保存前的登录定义，禁止改码、挂接父子节点或关联接口。 */
+  private static boolean validLogin(
+      OnboardingPlan current, OnboardingPlan desired, Map<String, Permission> permissions) {
+    String code = current.loginPermissionCode();
     Permission login = code == null ? null : permissions.get(code);
-    return login != null && login.enabled() && !"API".equals(login.type()) && login.apiKeys().isEmpty();
-  }
-
-  /** 只有启用阶段才强制所有受控启用接口能从一个有效权限通行。 */
-  private static Stream<String> operationProblems(
-      Operation operation, boolean duplicate, Set<String> roleCodes,
-      Map<String, Api> apis, Set<String> mapped, boolean activating) {
-    String key = operation.method() + " " + operation.path();
-    Api api = apis.get(key);
-    return Stream.of(
-        message(duplicate,
-            "操作编码重复。请在「API 接口」中为每项操作填写不同编码。重复编码为 " + operation.operationId()),
-        message(repeated(operation.permissionRoles()) || !roleCodes.containsAll(operation.permissionRoles()),
-            "操作条件角色不存在或重复：" + operation.operationId()),
-        message(operation.requiresPermission() && api == null,
-            "请在「API 接口」中登记受控操作对应的接口。操作编码为 " + operation.operationId()),
-        message(operation.requiresPermission() && activating && api != null && api.enabled() && !mapped.contains(key),
-            "请在「菜单与权限」中为受控操作关联已启用的权限和接口。操作编码为 " + operation.operationId()))
-        .flatMap(Function.identity());
+    return login != null && code.equals(desired.loginPermissionCode())
+        && current.permissions().contains(login) && login.enabled()
+        && !"API".equals(login.type()) && login.apiKeys().isEmpty()
+        && (login.parentCode() == null || login.parentCode().isBlank())
+        && desired.permissions().stream().noneMatch(item -> code.equals(item.parentCode()));
   }
 
   /** 统一比较保持原始长度的关系和唯一编号的个数。 */
@@ -150,5 +131,15 @@ public final class OnboardingDecision {
   /** 仅失败条件产生一条校验消息。 */
   private static Stream<String> message(boolean invalid, String text) {
     return invalid ? Stream.of(text) : Stream.empty();
+  }
+
+  /** 新应用只获得一个独立的登录定义，权限分配由管理员显式完成。 */
+  public static Permission initialLogin() {
+    return new Permission("LOGIN", "登录应用", "MENU", null, true, List.of());
+  }
+
+  /** 对可选入口执行确定性的空值归一。 */
+  public static String address(String value) {
+    return value == null || value.isBlank() ? null : value.trim();
   }
 }

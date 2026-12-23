@@ -9,12 +9,11 @@ public record OnboardingPlan(
     String loginPermissionCode,
     List<Api> apis,
     List<Permission> permissions,
-    List<Operation> operations,
     List<Grant> roleGrants) {
   /** 仅替换并发比较标记，内容不变。 */
   public OnboardingPlan withFingerprint(String fingerprint) {
     return new OnboardingPlan(
-        fingerprint, entryUrl, loginPermissionCode, apis, permissions, operations, roleGrants);
+        fingerprint, entryUrl, loginPermissionCode, apis, permissions, roleGrants);
   }
 
   /** 一个稳定方法和路径标识的接口事实。 */
@@ -33,14 +32,6 @@ public record OnboardingPlan(
       String parentCode,
       Boolean enabled,
       List<String> apiKeys) {}
-
-  /** 操作元数据支持同应用内多个操作对应同一路由。 */
-  public record Operation(
-      String operationId,
-      String method,
-      String path,
-      Boolean requiresPermission,
-      List<String> permissionRoles) {}
 
   /** 本应用权限子集变更，不能借此改变人员角色或其他应用的权限。 */
   public record Grant(Long roleId, List<String> permissionCodes) {}

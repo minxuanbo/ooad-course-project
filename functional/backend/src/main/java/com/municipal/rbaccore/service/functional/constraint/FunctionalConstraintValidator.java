@@ -4,6 +4,7 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.RoleConstraintEn
 import com.municipal.rbaccore.infrastructure.persistence.repository.ConstraintRelationQueries;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleConstraintJpaRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.error.ConstraintConflict;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Type;
@@ -62,7 +63,7 @@ public class FunctionalConstraintValidator {
     Map<Long, Set<Long>> userRoles = checkUsers ? queries.userRoles() : Map.of();
     Map<Long, Set<Long>> rolePermissions = checkPermissions ? queries.rolePermissions() : Map.of();
     ConstraintRules.firstViolation(checks, graph, userRoles, rolePermissions)
-        .ifPresent(FunctionalConstraintValidator::reject);
+        .ifPresent(this::reject);
   }
 
   /** 在读取边界绑定规则声明和当前注册的纯判定函数。 */
@@ -72,11 +73,9 @@ public class FunctionalConstraintValidator {
   }
 
   /** 业务拒绝在事务中翻译为原有 HTTP 冲突。 */
-  private static void reject(ConstraintRules.Violation violation) {
-    Definition rule = violation.rule();
-    String subject = rule.relation() == Relation.USER_ROLE ? "员工" : "角色";
-    throw new BusinessException(409, "RBAC_CONSTRAINT_VIOLATION",
-        "约束「" + rule.name() + "」与" + subject + " #" + violation.subject() + " 的配置冲突");
+  private void reject(ConstraintRules.Violation violation) {
+    throw new ConstraintConflict(violation.rule(), violation.subject(), violation.sources(),
+        queries.conflictNames(violation.rule(), violation.subject(), violation.sources().keySet()));
   }
 
   /** 未注册的类型不能被配置或跳过。 */

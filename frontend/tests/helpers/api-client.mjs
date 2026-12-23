@@ -9,7 +9,7 @@ export function createApiClient(fetch, token = 'current') {
     reactive: (value) => value,
     sessionStorage: { getItem: () => token, setItem() {}, removeItem() {} },
     fetch,
-    AbortSignal,
+    AbortSignal, FormData,
     setTimeout,
     clearTimeout,
   })

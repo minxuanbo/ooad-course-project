@@ -8,8 +8,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJp
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApplicationIdentityResult;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
@@ -32,7 +31,7 @@ public class StructuredApplicationViewReader {
   private final UserJpaRepository users;
   private final PermissionJpaRepository permissions;
   private final StructuredEffectivePermissionService effective;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
 
   /** 已校验的角色来源及有效权限，供当前读事务装配响应。 */
   record Access(
@@ -59,7 +58,7 @@ public class StructuredApplicationViewReader {
             .sorted()
             .toList();
     if (codes.isEmpty()
-        || operations.loginPermission(system).filter(code -> !codes.contains(code)).isPresent())
+        || catalog.loginPermission(system).filter(code -> !codes.contains(code)).isPresent())
       throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "该账号没有此应用的有效授权");
     return new Access(roleSources, direct, codes);
   }
@@ -102,25 +101,13 @@ public class StructuredApplicationViewReader {
                                 java.util.Comparator.comparing(RbacCatalog.Route::method)
                                     .thenComparing(RbacCatalog.Route::path))
                             .toList()));
-    // 条件 API 只采用当前应用的授权来源，不引入其他应用的父角色。
-    Set<String> operationRoles = new java.util.HashSet<>(roles);
-    roleSources.forEach(
-        (assigned, sources) ->
-            sources.stream()
-                .filter(
-                    source ->
-                        source.getPermissions().stream()
-                            .anyMatch(permission -> ids.contains(permission.getId())))
-                .map(RoleEntity::getCode)
-                .forEach(operationRoles::add));
     return new ApplicationIdentityResult(
-        id.toString(), roles, access.codes(), system, apiFacts, operationRoles);
+        id.toString(), roles, access.codes(), system, apiFacts);
   }
 
   /** 无API的菜单与资格权限直接生效；有映射的短码要求全部映射同系统且启用。 */
   private boolean exportable(PermissionEntity permission) {
     return permission.getSystem().isEnabled()
-        && permission.getSystem().getConnectionStatus() == ConnectionStatus.CONNECTED
         && (permission.getType() != PermissionType.API || !permission.getApis().isEmpty())
         && permission.getApis().stream()
             .allMatch(

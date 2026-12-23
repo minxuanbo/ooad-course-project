@@ -6,6 +6,7 @@ import com.municipal.rbaccore.service.fullpower.domain.model.SearchCriteria;
 import com.municipal.rbaccore.service.fullpower.domain.model.User;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /** 人员聚合仓储，登录匹配保留候选而非返回已经判断的身份。 */
 public interface UserRepository {
@@ -14,6 +15,12 @@ public interface UserRepository {
 
   /** 同时按工号和手机号返回实际命中的账号。 */
   List<User> match(User.LoginIdentity identity);
+
+  /** 批量返回已被现有账号占用的工号或手机号，不向领域暴露其他账号资料。 */
+  Set<User.LoginIdentity> occupied(Set<User.LoginIdentity> identifiers);
+
+  /** 写入一组已核对的新员工，所有实体使用与单建相同的持久化保护。 */
+  void createAll(List<User> employees);
 
   /** 保存变更后的人员状态和直接角色集合。 */
   User save(User user);

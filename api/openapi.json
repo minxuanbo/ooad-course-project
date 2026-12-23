@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "市政公司统一权限管理系统 API",
-    "version": "1.20.0",
-    "description": "三策略共用49项RBAC管理操作及9项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部9项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的总览、人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。"
+    "version": "1.21.0",
+    "description": "三策略共用52项RBAC管理操作及9项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部9项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。"
   },
   "servers": [
     {
@@ -51,7 +51,7 @@
           "认证与本人"
         ],
         "summary": "工号或手机号登录",
-        "description": "工号或手机号定位同一启用账号，验证口令后必须拥有本RBAC登录API的当前有效映射；无登录资格403 MANAGEMENT_ACCESS_DENIED。仅登录资格可以进入空工作台，不取得总览、菜单或写入能力；每项业务仍独立授权。HS256身份JWT通过Bearer携带，无角色权限快照。",
+        "description": "工号或手机号定位同一启用账号，验证口令后必须拥有本RBAC登录API的当前有效映射；无登录资格403 MANAGEMENT_ACCESS_DENIED。仅有登录资格时可进入个人工作台和我的权限，业务菜单及写操作需另行授权；每项业务仍独立授权。HS256身份JWT通过Bearer携带，无角色权限快照。",
         "responses": {
           "200": {
             "description": "成功",
@@ -221,7 +221,7 @@
           "认证与本人"
         ],
         "summary": "本人工作台",
-        "description": "只要求有效 RBAC 登录。按本人有效角色及继承所得的登录资格筛选已启用且已接入的应用，含 RBAC 自身。最近五个不同应用按本人成功登录倒序，仍受当前授权限制，独立于搜索和分页。上次管理登录仅返回时间和掩码 IP。审计不可用仍返回应用页。",
+        "description": "只要求有效 RBAC 登录。按本人有效角色及继承所得的登录资格筛选已启用的应用，含 RBAC 自身。最近五个不同应用按本人成功登录倒序，仍受当前授权限制，独立于搜索和分页。上次管理登录仅返回时间和掩码 IP。审计不可用仍返回应用页。",
         "parameters": [
           {
             "in": "query",
@@ -490,6 +490,262 @@
         "x-management-scope": "organization-read",
         "x-initial-permission-code": "rbac.departments.tree.read",
         "x-maintenance-member": true
+      }
+    },
+    "/api/users/import/template": {
+      "get": {
+        "operationId": "employeeImportTemplate",
+        "tags": [
+          "部门与人员"
+        ],
+        "summary": "下载员工导入模板",
+        "description": "按当前管理范围生成 Excel 部门下拉框。部门路径带编号，同名部门可区分。",
+        "responses": {
+          "200": {
+            "description": "Excel 模板",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入格式/字段长度或标识约束错误；无部分写入",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "账号/口令或可信身份失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "实际API权限/部门范围/管理准入拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "安全内部错误，requestId可追踪",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-management-scope": "subtree",
+        "x-initial-permission-code": "rbac.users.import",
+        "x-maintenance-member": false
+      }
+    },
+    "/api/users/import/preview": {
+      "post": {
+        "operationId": "employeeImportPreview",
+        "tags": [
+          "部门与人员"
+        ],
+        "summary": "预检员工导入表",
+        "description": "校验 1 至 500 名员工、可管理部门及登录标识，按表格行号返回错误，不写入员工。",
+        "responses": {
+          "200": {
+            "description": "预检结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeImportPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入格式/字段长度或标识约束错误；无部分写入",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "账号/口令或可信身份失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "实际API权限/部门范围/管理准入拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "安全内部错误，requestId可追踪",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "已填写的 .xlsx 工作簿，最多 2 MiB"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "x-management-scope": "subtree",
+        "x-initial-permission-code": "rbac.users.import",
+        "x-maintenance-member": false
+      }
+    },
+    "/api/users/import/confirm": {
+      "post": {
+        "operationId": "employeeImportConfirm",
+        "tags": [
+          "部门与人员"
+        ],
+        "summary": "确认导入员工",
+        "description": "使用管理员指定的初始密码。锁后重新鉴权并检查整批；任何一行失败则全部回滚。新员工无角色，不创建课程档案。",
+        "responses": {
+          "201": {
+            "description": "整批创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeImportResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入格式/字段长度或标识约束错误；无部分写入",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "账号/口令或可信身份失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "实际API权限/部门范围/管理准入拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "工号或手机号冲突；全回滚",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "安全内部错误，requestId可追踪",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "已填写的 .xlsx 工作簿，最多 2 MiB"
+                  },
+                  "initialPassword": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 1,
+                    "description": "不允许空白，最多 72 个 UTF-8 字节"
+                  }
+                },
+                "required": [
+                  "file",
+                  "initialPassword"
+                ]
+              }
+            }
+          }
+        },
+        "x-management-scope": "subtree",
+        "x-initial-permission-code": "rbac.users.import",
+        "x-maintenance-member": false
       }
     },
     "/api/users": {
@@ -1533,6 +1789,87 @@
       }
     },
     "/api/roles/{id}": {
+      "delete": {
+        "operationId": "deleteRole",
+        "tags": [
+          "角色与权限"
+        ],
+        "summary": "删除角色",
+        "description": "可信根有效五级管理员可删除误建且未被引用的角色。系统内置和应用预置角色受保护。有关联人员、权限、部门、继承或约束时拒绝。",
+        "responses": {
+          "204": {
+            "description": "已移除"
+          },
+          "400": {
+            "description": "标识超出允许范围",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "可信身份无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "实际接口权限不足或不具备可信根有效五级",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "角色不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ROLE_PROTECTED 或 ROLE_IN_USE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "安全内部错误，可按 requestId 追踪",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-management-scope": "trusted-root-level-5",
+        "x-initial-permission-code": "rbac.roles.delete",
+        "x-maintenance-member": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ]
+      },
       "patch": {
         "operationId": "patchRole",
         "tags": [
@@ -1717,7 +2054,7 @@
           "角色与权限"
         ],
         "summary": "整体替换角色权限",
-        "description": "仅已登记系统的启用权限（包含PENDING规划权限），[]清空；整组校验，不静默保留/去重；修改后完整K至少保留一人。",
+        "description": "仅已登记系统的启用权限（包括停用应用的规划权限），[]清空；整组校验，不静默保留/去重；修改后完整K至少保留一人。",
         "responses": {
           "200": {
             "description": "成功",
@@ -2070,6 +2407,33 @@
               "maximum": 100,
               "default": 20
             }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "relation",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "USER_ROLE",
+                "ROLE_PERMISSION"
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "pattern": "^[A-Z][A-Z0-9_]{0,39}$"
           }
         ]
       },
@@ -2398,7 +2762,7 @@
           "应用管理"
         ],
         "summary": "新增受管应用",
-        "description": "逐请求读取当前有效授权。维护须可信根及对应实际API，写入先锁共同根再重新鉴权。新应用默认enabled=false、PENDING，停用期间可配置API和角色权限。应用编号与编码稳定，已有角色授权保持原值。code唯一，重复登记409 APPLICATION_CODE_CONFLICT。",
+        "description": "可信根直属的有效五级管理员须同时具有新增和修改应用权限。新应用默认启用，自动创建独立 LOGIN 权限，不向任何角色授予权限。可选填应用地址。编码重复返回 409 APPLICATION_CODE_CONFLICT。",
         "x-management-scope": "root",
         "x-initial-permission-code": "rbac.systems.create",
         "x-maintenance-member": false,
@@ -3573,91 +3937,6 @@
         ]
       }
     },
-    "/api/overview": {
-      "get": {
-        "operationId": "getOverview",
-        "tags": [
-          "部门与人员"
-        ],
-        "summary": "公司总览",
-        "description": "有总览读取权即可从可信公司根统计全组织的人员启停、有效组织节点及各直接分支。最近活动仍由具日志接口及共同根资格的用户另行查询。",
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OverviewVOResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "输入格式/关联/树或日志游标错误；无部分写入",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "账号/口令或可信身份失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "实际API权限/部门范围/管理准入拒绝",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "已获可见范围内目标不存在",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "安全内部错误，requestId可追踪",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "数据冲突或写后失去最后完整维护者；全回滚",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "x-management-scope": "subtree",
-        "x-initial-permission-code": "rbac.overview.read",
-        "x-maintenance-member": false
-      }
-    },
     "/auth/login": {
       "post": {
         "operationId": "applicationIdentityLogin",
@@ -3665,7 +3944,7 @@
           "统一身份鉴权"
         ],
         "summary": "外部应用身份登录",
-        "description": "外部登录须满足应用已登记、启用且处于CONNECTED，当前账号还须拥有有效登录资格。PENDING可保存目录并规划授权，外部登录及运行期短码和API通行拒绝。JWT不含角色权限快照。管理端使用/api/auth/login。",
+        "description": "外部登录要求应用和账号启用，且账号具有该应用的有效登录资格。停用应用拒绝登录及后续访问。JWT 不含角色权限快照。",
         "x-maintenance-member": false,
         "x-management-scope": "application-identity",
         "responses": {
@@ -4257,7 +4536,7 @@
         ],
         "operationId": "listApiAuthorities",
         "summary": "查询当前应用全部有效的全局 API 权限码",
-        "description": "按 Bearer 令牌受众和当前授权返回去重升序短码。排除登录资格、菜单、按钮和旧操作名。仅有登录资格时返回空数组。业务对象另行鉴权。",
+        "description": "按 Bearer 令牌受众和当前授权返回去重升序短码。排除登录资格、菜单和按钮。仅有登录资格时返回空数组。业务对象另行鉴权。",
         "responses": {
           "200": {
             "description": "当前应用的后端权限码",
@@ -4314,7 +4593,7 @@
         ],
         "operationId": "checkApplicationApiAuthority",
         "summary": "查询当前用户的全局API门禁",
-        "description": "operationId 优先匹配当前应用 API 权限码，按授权集合判断并回显原码。已登记但停用的码返回 false。其他标识按当前应用的显式接入元数据定位；有全局权限要求时核当前有效API映射。显式声明仅对象授权的操作返回全局门禁允许，业务系统仍需校验课程、班级、小组或本人关系。未知操作404 API_OPERATION_NOT_FOUND；allowed=false仍返回200，不代表执行过业务API。",
+        "description": "operationId 为当前应用 API 权限短码。按当前实际授权返回 allowed 并回显短码。已登记但停用或未获授权返回 200 和 false，未知短码返回 404 API_OPERATION_NOT_FOUND。接入系统负责业务对象鉴权。",
         "parameters": [
           {
             "name": "operationId",
@@ -4382,6 +4661,79 @@
         }
       }
     },
+    "/api/systems/{id}/registration": {
+      "delete": {
+        "operationId": "deleteApplicationRegistration",
+        "tags": [
+          "应用管理"
+        ],
+        "summary": "删除应用",
+        "description": "可信根有效五级管理员可删除误建且未被引用的应用。自动生成的 LOGIN 和入口资料一并删除。已有接口、其他权限、角色或授权引用时拒绝。",
+        "responses": {
+          "204": {
+            "description": "已移除"
+          },
+          "400": {
+            "description": "标识超出允许范围",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "可信身份无效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "实际接口权限不足或不具备可信根有效五级",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "APPLICATION_PROTECTED 或 APPLICATION_IN_USE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "安全内部错误，可按 requestId 追踪",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-management-scope": "trusted-root-level-5",
+        "x-initial-permission-code": "rbac.systems.delete",
+        "x-maintenance-member": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ]
+      }
+    },
     "/api/systems/{id}": {
       "patch": {
         "operationId": "updateApplication",
@@ -4389,7 +4741,7 @@
           "应用管理"
         ],
         "summary": "改名或启停应用",
-        "description": "可信根和实际操作API决定权限，写入先锁共同根再重新鉴权。仅支持name、enabled和connectionStatus，至少一项。外部应用设置enabled=true或兼容字段CONNECTED时，由有效五级管理员校验当前已保存配置，满足启用条件后原子写入enabled=true、CONNECTED。enabled=false或兼容字段PENDING停用应用，原子写入enabled=false、PENDING并保留配置及授权。两字段同时提供时须表达同一状态。RBAC自身仍受完整维护者保护。应用ID和编码稳定。",
+        "description": "可信根与实际操作权限决定范围，锁后重新鉴权。支持 name、entryUrl 和 enabled，至少提供一项。启用外部应用或修改地址须为有效五级。无需业务接口或预先授予角色。停用后保留配置与授权。RBAC 自身仍受最后维护者保护。",
         "x-management-scope": "root",
         "x-initial-permission-code": "rbac.systems.write",
         "x-maintenance-member": false,
@@ -4484,7 +4836,7 @@
           "应用管理"
         ],
         "summary": "停用应用",
-        "description": "逐请求读取当前有效授权。维护须可信根及对应实际API，写入先锁共同根再重新鉴权。停用外部应用写入enabled=false、PENDING，保留编号、目录、权限映射、角色授权和历史日志。提交后新登录与原令牌的下一次受控请求均拒绝，后续可经PATCH enabled=true重新校验并启用。未知目录返回403，停用RBAC导致无完整维护者则返回409 LAST_ADMIN_REQUIRED并回滚。",
+        "description": "逐请求读取当前有效授权。维护须可信根及对应实际API，写入先锁共同根再重新鉴权。停用外部应用写入enabled=false，保留编号、目录、权限映射、角色授权和历史日志。提交后新登录与原令牌的下一次受控请求均拒绝，后续可经PATCH enabled=true重新校验并启用。未知目录返回403，停用RBAC导致无完整维护者则返回409 LAST_ADMIN_REQUIRED并回滚。",
         "x-management-scope": "root",
         "x-initial-permission-code": "rbac.systems.remove",
         "x-maintenance-member": false,
@@ -4571,7 +4923,7 @@
           "应用管理"
         ],
         "summary": "分页查询受管应用",
-        "description": "逐请求读取当前有效授权。q按名称或编码包含匹配，百分号和下划线为普通文本。enabled省略为全部。外部应用以enabled=true且CONNECTED筛为已启用，旧记录的混合状态归入已停用。RBAC自身按enabled筛选。数据库同谓词计数分页，越末页items为空但total保留。",
+        "description": "按名称或编码包含匹配，百分号和下划线按字面处理。enabled 省略时查询全部。越末页 items 为空，total 仍返回匹配总数。",
         "x-management-scope": "root",
         "x-initial-permission-code": "rbac.systems.page.read",
         "x-maintenance-member": false,
@@ -4747,7 +5099,7 @@
           "应用管理"
         ],
         "summary": "预览导入OpenAPI",
-        "description": "仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。只读解析，不访问远端URL或写库。所有导入操作默认requiresPermission=true，既有条件覆盖须前端显式选择。",
+        "description": "仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。只读解析，不访问远端URL或写库。只提取 HTTP 方法与路径，按路由去重预览，不改变已登记接口状态。",
         "x-management-scope": "trusted-root-level-5",
         "x-initial-permission-code": "rbac.systems.onboarding.import",
         "x-maintenance-member": false,
@@ -4837,111 +5189,14 @@
         ]
       }
     },
-    "/api/systems/{id}/onboarding/check": {
-      "post": {
-        "operationId": "checkOnboarding",
-        "tags": [
-          "应用管理"
-        ],
-        "summary": "诊断应用开放条件和身份协议",
-        "description": "仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。只读比对指纹并校验草稿的启用条件，停用期间也可执行。具备条件时可用成对专用凭据探测当前已保存配置，停用应用的真实403报告待启用。诊断独立于保存配置和应用启停。业务对象权限由接入应用验证。",
-        "x-management-scope": "trusted-root-level-5",
-        "x-initial-permission-code": "rbac.systems.onboarding.check",
-        "x-maintenance-member": false,
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OnboardingReportVOResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "请求字段、枚举、分页或ID越界",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "缺少或失效身份",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "缺少实际操作权限、登录资格或可信根范围",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "编码冲突或最后维护者保护，整次事务回滚",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "安全内部错误，保留requestId",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OnboardingCheckDTO"
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 9007199254740991
-            }
-          }
-        ]
-      }
-    },
     "/api/systems/{id}/onboarding/complete": {
       "post": {
         "operationId": "completeOnboarding",
         "tags": [
           "应用管理"
         ],
-        "summary": "保存应用配置并兼容一次提交启用",
-        "description": "仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。共同根锁后重验权限、完整指纹和配置，原子保存差量。activate=false保持应用当前状态。兼容activate=true或旧双确认请求，按提交后的配置校验启用条件，通过后保存配置并原子写入enabled=true、CONNECTED。启用要求独立登录项有效，且每个启用的受控操作都有合法有效权限映射。可以在启用后授予角色，实际登录仍检查员工当前的有效登录资格。权限的全部映射须指向启用的同应用API。实际修改本应用角色子集另需对应选权API。已有API和权限ID及其他应用授权和人员角色关联保持原值。诊断独立执行。",
+        "summary": "保存应用配置",
+        "description": "仅可信根直属的有效五级管理员持对应权限可操作。校验指纹后原子保存，不改变应用启停状态。可先登记接口再关联权限，未映射的接口不授予访问。登录资格和入口地址按原值回传，不可在此变更。角色授权有变化时另需选权权限。",
         "x-management-scope": "trusted-root-level-5",
         "x-initial-permission-code": "rbac.systems.onboarding.complete",
         "x-maintenance-member": false,
@@ -5136,7 +5391,7 @@
       "SystemId": {
         "name": "systemId",
         "in": "query",
-        "description": "省略为真实rbac系统ID；可选择任意已登记系统（含PENDING待接入目录），未登记系统403；运行时业务准入另查CONNECTED",
+        "description": "省略时使用 RBAC 应用编号。允许维护已登记的停用应用，运行时仍检查启用状态及授权。",
         "schema": {
           "type": "integer",
           "minimum": 1,
@@ -5234,6 +5489,108 @@
       }
     },
     "schemas": {
+      "EmployeeImportPreviewResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "OK"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "valid": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "row": {
+                      "type": "integer",
+                      "minimum": 2
+                    },
+                    "username": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "row",
+                    "username",
+                    "message"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "total",
+              "valid",
+              "errors"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "requestId"
+        ]
+      },
+      "EmployeeImportResultResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "OK"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "created": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "created"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data",
+          "requestId"
+        ]
+      },
       "SystemCreateDTO": {
         "type": "object",
         "additionalProperties": false,
@@ -5253,6 +5610,11 @@
             "minLength": 1,
             "maxLength": 191,
             "pattern": "\\S"
+          },
+          "entryUrl": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "可选的 HTTP(S) 地址，不允许凭据或片段。修改时省略表示保留，空字符串表示清除。"
           }
         }
       },
@@ -5270,8 +5632,10 @@
           "enabled": {
             "type": "boolean"
           },
-          "connectionStatus": {
-            "$ref": "#/components/schemas/ConnectionStatus"
+          "entryUrl": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "可选的 HTTP(S) 地址，不允许凭据或片段。修改时省略表示保留，空字符串表示清除。"
           }
         }
       },
@@ -5820,16 +6184,19 @@
           "enabled": {
             "type": "boolean"
           },
-          "connectionStatus": {
-            "$ref": "#/components/schemas/ConnectionStatus"
+          "entryUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512
           }
         },
         "required": [
           "id",
           "code",
           "name",
-          "enabled",
-          "connectionStatus"
+          "enabled"
         ]
       },
       "ApiVO": {
@@ -6885,11 +7252,24 @@
           },
           "definition": {
             "$ref": "#/components/schemas/RoleConstraintDTO"
+          },
+          "description": {
+            "type": "string",
+            "description": "以实际成员名称说明约束条件。"
+          },
+          "memberLabels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "从规则成员编号到名称的映射，包含共现所需成员。"
           }
         },
         "required": [
           "id",
-          "definition"
+          "definition",
+          "description",
+          "memberLabels"
         ]
       },
       "RoleConstraintTypeVO": {
@@ -7023,6 +7403,10 @@
               "USER_ROLES_CHANGED",
               "DEPARTMENT_NAME_CONFLICT",
               "APPLICATION_CODE_CONFLICT",
+              "APPLICATION_PROTECTED",
+              "APPLICATION_IN_USE",
+              "ROLE_PROTECTED",
+              "ROLE_IN_USE",
               "DATA_CONFLICT",
               "LAST_ADMIN_REQUIRED",
               "INTERNAL_ERROR",
@@ -7036,7 +7420,6 @@
               "OPENAPI_INVALID",
               "ONBOARDING_RBAC_RESERVED",
               "ONBOARDING_STALE",
-              "ONBOARDING_CONFIRMATION_REQUIRED",
               "ONBOARDING_INVALID"
             ]
           },
@@ -7045,7 +7428,32 @@
             "description": "安全的中文业务提示，不回显内部异常或秘密"
           },
           "data": {
-            "type": "null"
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "授权约束冲突时返回冲突关系和相关成员编号，其他错误为 null。",
+            "additionalProperties": false,
+            "properties": {
+              "relation": {
+                "type": "string",
+                "enum": [
+                  "USER_ROLE",
+                  "ROLE_PERMISSION"
+                ]
+              },
+              "conflictIds": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            },
+            "required": [
+              "relation",
+              "conflictIds"
+            ]
           },
           "requestId": {
             "type": "string",
@@ -8026,78 +8434,6 @@
           }
         ]
       },
-      "OverviewVO": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "departmentId": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991
-          },
-          "departmentName": {
-            "type": "string"
-          },
-          "totalUsers": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "enabledUsers": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "disabledUsers": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "totalDepartments": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "distribution": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DepartmentVO"
-            },
-            "description": "公司根的直接子节点，每项总人数已含其子树；不重复列出孙节点参与加总"
-          }
-        },
-        "required": [
-          "departmentId",
-          "departmentName",
-          "totalUsers",
-          "enabledUsers",
-          "disabledUsers",
-          "totalDepartments",
-          "distribution"
-        ]
-      },
-      "OverviewVOResponse": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string",
-            "const": "OK"
-          },
-          "message": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/OverviewVO"
-          },
-          "requestId": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "data",
-          "requestId"
-        ]
-      },
       "ApplicationLoginDTO": {
         "type": "object",
         "additionalProperties": false,
@@ -8419,14 +8755,6 @@
         ],
         "description": "技术来源元数据。仅五个系统内置角色有固定级别，其他角色统一按自定义角色授权"
       },
-      "ConnectionStatus": {
-        "type": "string",
-        "enum": [
-          "PENDING",
-          "CONNECTED"
-        ],
-        "description": "外部应用停用时写入PENDING，启用时经校验写入CONNECTED。运行期同时核对enabled与CONNECTED，历史混合状态拒绝通行。"
-      },
       "OnboardingApi": {
         "type": "object",
         "additionalProperties": false,
@@ -8509,53 +8837,6 @@
           "apiKeys"
         ]
       },
-      "OnboardingOperation": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "operationId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_.-]{1,128}$"
-          },
-          "method": {
-            "type": "string",
-            "enum": [
-              "GET",
-              "POST",
-              "PUT",
-              "PATCH",
-              "DELETE",
-              "HEAD",
-              "OPTIONS"
-            ]
-          },
-          "path": {
-            "type": "string",
-            "maxLength": 512,
-            "pattern": "^/[^\\s?#]*$"
-          },
-          "requiresPermission": {
-            "type": "boolean"
-          },
-          "permissionRoles": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 100,
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
-            },
-            "minItems": 0,
-            "maxItems": 2000
-          }
-        },
-        "required": [
-          "operationId",
-          "method",
-          "path",
-          "requiresPermission",
-          "permissionRoles"
-        ]
-      },
       "OnboardingGrant": {
         "type": "object",
         "additionalProperties": false,
@@ -8618,14 +8899,6 @@
             "minItems": 1,
             "maxItems": 2000
           },
-          "operations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/OnboardingOperation"
-            },
-            "minItems": 0,
-            "maxItems": 2000
-          },
           "roleGrants": {
             "type": "array",
             "items": {
@@ -8640,10 +8913,9 @@
           "loginPermissionCode",
           "apis",
           "permissions",
-          "operations",
           "roleGrants"
         ],
-        "description": "入口为空或合法HTTP(S)且无userinfo/fragment，用于展示及动态身份Origin。保存须包含有效独立登录项及最新指纹。已有API方法和路径、权限编码和ID为稳定引用。更换路由时添加新记录，明确调整映射和操作元数据，再停用旧记录。角色只更新明确提交的本应用权限子集，其他应用和人员角色关联保持原值。"
+        "description": "入口为空或合法HTTP(S)且无userinfo/fragment，用于展示及动态身份Origin。保存须包含有效独立登录项及最新指纹。已有API方法和路径、权限编码和ID为稳定引用。更换路由时添加新记录，明确调整权限映射，再停用旧记录。角色只更新明确提交的本应用权限子集，其他应用和人员角色关联保持原值。"
       },
       "OnboardingPlanVO": {
         "type": "object",
@@ -8683,14 +8955,6 @@
             "minItems": 0,
             "maxItems": 2000
           },
-          "operations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/OnboardingOperation"
-            },
-            "minItems": 0,
-            "maxItems": 2000
-          },
           "roleGrants": {
             "type": "array",
             "items": {
@@ -8706,7 +8970,6 @@
           "loginPermissionCode",
           "apis",
           "permissions",
-          "operations",
           "roleGrants"
         ]
       },
@@ -8778,7 +9041,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1048576,
-            "description": "内联OpenAPI3 JSON或YAML文本。拒绝重复键、集合别名、深度超限、路径外部引用、重复operationId，最多1000项。"
+            "description": "内联OpenAPI3 JSON或YAML文本。拒绝重复键、集合别名、深度超限、路径外部引用、重复路由，最多1000项。"
           }
         },
         "required": [
@@ -8789,107 +9052,17 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "operations": {
+          "apis": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/OnboardingOperation"
+              "$ref": "#/components/schemas/OnboardingApi"
             },
             "minItems": 0,
             "maxItems": 1000
           }
         },
         "required": [
-          "operations"
-        ]
-      },
-      "OnboardingCheckDTO": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "plan": {
-            "$ref": "#/components/schemas/OnboardingPlanDTO"
-          },
-          "testAccount": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 100
-          },
-          "testPassword": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 100,
-            "writeOnly": true
-          }
-        },
-        "required": [
-          "plan"
-        ],
-        "description": "测试账号和密码须同时为空或同时非空；只用于本次RBAC本机真实HTTP探测，不持久化、不入日志。检查当前已发布配置，不把草稿当作已生效。"
-      },
-      "OnboardingCheckVO": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "PASS",
-              "FAIL",
-              "PENDING"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "httpStatus": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "code",
-          "status",
-          "message",
-          "httpStatus"
-        ]
-      },
-      "OnboardingReportVO": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "configurationValid": {
-            "type": "boolean"
-          },
-          "errors": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "minItems": 0,
-            "maxItems": 2147483647
-          },
-          "protocolChecks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/OnboardingCheckVO"
-            },
-            "minItems": 0,
-            "maxItems": 2147483647
-          }
-        },
-        "required": [
-          "configurationValid",
-          "errors",
-          "protocolChecks"
+          "apis"
         ]
       },
       "OnboardingCompleteDTO": {
@@ -8898,57 +9071,10 @@
         "properties": {
           "plan": {
             "$ref": "#/components/schemas/OnboardingPlanDTO"
-          },
-          "activate": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "false保存配置并保持应用状态，true保存配置并校验启用。布尔值优先于旧确认字段，缺省或null时按旧确认字段处理。"
-          },
-          "businessConfirmed": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "deprecated": true
-          },
-          "revocationConfirmed": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "deprecated": true
           }
         },
         "required": [
           "plan"
-        ],
-        "anyOf": [
-          {
-            "required": [
-              "activate"
-            ],
-            "properties": {
-              "activate": {
-                "type": "boolean"
-              }
-            }
-          },
-          {
-            "required": [
-              "businessConfirmed",
-              "revocationConfirmed"
-            ],
-            "properties": {
-              "businessConfirmed": {
-                "const": true
-              },
-              "revocationConfirmed": {
-                "const": true
-              }
-            }
-          }
         ]
       },
       "OnboardingSnapshotVOResponse": {
@@ -8989,31 +9115,6 @@
           },
           "data": {
             "$ref": "#/components/schemas/OnboardingImportVO"
-          },
-          "requestId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "data",
-          "requestId"
-        ]
-      },
-      "OnboardingReportVOResponse": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string",
-            "const": "OK"
-          },
-          "message": {
-            "type": "string"
-          },
-          "data": {
-            "$ref": "#/components/schemas/OnboardingReportVO"
           },
           "requestId": {
             "type": "string"

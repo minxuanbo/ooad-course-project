@@ -5,16 +5,21 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.ExternalIdentityContractFixture;
+import jakarta.persistence.EntityManagerFactory;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
-/** 验证向外部应用授予角色仍须满足完整权限子集。 */
+/** 验证外部操作按当前应用的实际方法、路径与授权门禁判定。 */
 @SpringBootTest(
     classes = RuntimeConfiguration.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -26,52 +31,172 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-resource-test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R29ExternalIdentityContractTest extends ExternalIdentityContractFixture {
-  /** 候选查询和保存同时比较课程权限，未知系统即使停用也不能被过滤为空角色。 */
+  private static final String LEGACY_METHOD = "/auth/api-permissions/objectOperation";
+  private static final String UNREGISTERED_CODE = "/auth/api-permissions/missingOperation";
+  private static final String OTHER_APPLICATION_CODE = "/auth/api-permissions/otherApplicationOnly";
+  private static final String INVALID_OPERATION_AUTHORITY = "/auth/api-permissions/invalid operation";
+
+  @Autowired
+  private EntityManagerFactory entityManagerFactory;
+
+  private static final String AUTHORITIES = "/auth/api-permissions";
+
+  /** 只返回后端短码，排除菜单、角色、登录资格和旧操作名。 */
   @Test
-  @DisplayName("TC-R29 人员授予完整子集包含课程权限，未知系统污染仍整组拒绝")
-  void R29_AssignmentSubsetIncludesCourseAndRejectsUnknownSystem() {
-    fixtureData().role(4L, "r29-course-project", "课程操作项目经理", "SYSTEM_BUILTIN", 2, null, null);
-    fixtureData().role(5L, "r29-poison", "污染角色", "SYSTEM_BUILTIN", 2, null, null);
-    fixtureData().role(6L, "r29-manager", "部门经理", "SYSTEM_BUILTIN", 3, null, null);
-    jdbc.update(
-        "INSERT INTO permissions(id,system_id,code,name,type,enabled)"
-            + " VALUES(200,3,'foreign','未知系统权限','BUTTON',0)");
-    jdbc.update("INSERT INTO role_permissions VALUES(4,103),(5,200)");
-    jdbc.update("INSERT INTO role_permissions SELECT 6,id FROM permissions WHERE system_id=1");
-    fixtureData().user(4L, "r29-manager", passwords.encode(PASSWORD), "虚构部门经理", null, null, 1, true);
-    jdbc.update("INSERT INTO user_roles VALUES(4,6)");
-    fixtureData().userRoles(4);
-    fixtureData().rolePermissions(4, 5, 6);
-    String manager =
-        request(
-                RBAC_LOGIN,
-                HttpMethod.POST,
-                null,
-                Map.of("account", "r29-manager", "password", PASSWORD),
-                200)
-            .path("data")
-            .path("token")
-            .asText();
-    JsonNode before =
-        request(TARGET_CANDIDATES, HttpMethod.GET, manager, null, 200).path("data").path("items");
-    assertFalse(containsRole(before, 4));
-    assertTrue(containsRole(before, 5));
-    request(TARGET_ROLES, HttpMethod.PUT, manager, Map.of("ids", List.of(4)), 403);
-    jdbc.update("INSERT INTO role_permissions VALUES(6,103)");
-    fixtureData().rolePermissions(6);
-    JsonNode after =
-        request(TARGET_CANDIDATES, HttpMethod.GET, manager, null, 200).path("data").path("items");
-    assertTrue(containsRole(after, 4));
-    assertTrue(containsRole(after, 5));
-    request(TARGET_ROLES, HttpMethod.PUT, manager, Map.of("ids", List.of(4)), 200);
-    request(TARGET_ROLES, HttpMethod.PUT, adminLogin(), Map.of("ids", List.of(5)), 200);
+  @DisplayName("TC-R29 全局 API 短码按受众和当前授权返回，支持空集合与原令牌撤权")
+  void R29_AuthoritiesFollowCurrentGrants() {
+    request(AUTHORITIES, HttpMethod.GET, null, null, 401);
+    String admin = adminLogin();
+    request(AUTHORITIES, HttpMethod.GET, admin, null, 401);
+    String token = courseLogin();
+    assertAuthorities(token, List.of("TC", "TCM", "TD", "TE"));
+    jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=104");
+    assertAuthorities(token, List.of("TC", "TD", "TE"));
+    jdbc.update("UPDATE permissions SET enabled=0 WHERE id=104");
+    assertAuthorities(token, List.of("TC", "TD"));
+    request(ROLE_PERMISSIONS, HttpMethod.PUT, admin, Map.of("ids", List.of(100L)), 200);
+    assertAuthorities(token, List.of());
+    request(ROLE_PERMISSIONS, HttpMethod.PUT, admin, Map.of("ids", List.of(100L, 103L)), 200);
+    assertAuthorities(token, List.of("TC"));
+    jdbc.update("UPDATE systems SET enabled=0 WHERE id=2");
+    request(AUTHORITIES, HttpMethod.GET, token, null, 403);
   }
 
-  /** 检查真实分页候选，不能把显示名称或字符串包含当作角色身份。 */
-  private boolean containsRole(JsonNode items, long id) {
-    for (JsonNode item : items) {
-      if (item.path("id").asLong() == id) return true;
+  /** 单项查询对已登记但当前无授权的短码返回否，并保留课程客户端要求的回显。 */
+  private void assertAuthorities(String token, List<String> expected) {
+    JsonNode result = request(AUTHORITIES, HttpMethod.GET, token, null, 200);
+    assertEquals(1, result.size());
+    assertTrue(result.path("operationIds").isArray());
+    assertEquals(expected, result.path("operationIds").valueStream().map(JsonNode::asText).toList());
+    for (String code : List.of("TC", "TCM", "TD", "TE")) {
+      JsonNode check = request(AUTHORITIES + "/" + code, HttpMethod.GET, token, null, 200);
+      assertEquals(code, check.path("operationId").asText());
+      assertTrue(check.path("allowed").isBoolean());
+      assertEquals(expected.contains(code), check.path("allowed").asBoolean());
     }
-    return false;
+  }
+
+  /** 同一个操作判定应复用本次取得的组织授权事实。 */
+  @Test
+  @DisplayName("TC-R29 外部操作每次请求只查询一次人员所属组织祖先")
+  void R29_OperationReadsAuthorizationFactsOnce() {
+    String token = courseLogin();
+    Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    boolean previouslyEnabled = statistics.isStatisticsEnabled();
+    statistics.setStatisticsEnabled(true);
+    statistics.clear();
+    try {
+      assertTrue(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+      long ancestorQueries =
+          Arrays.stream(statistics.getQueries())
+              .filter(query -> query.startsWith("with recursive ancestors"))
+              .mapToLong(query -> statistics.getQueryStatistics(query).getExecutionCount())
+              .sum();
+      assertEquals(1L, ancestorQueries);
+    } finally {
+      statistics.setStatisticsEnabled(previouslyEnabled);
+    }
+  }
+
+  /** 不能用同一短码把已停用的一条路由重新放行；菜单检查也必须读取当前值。 */
+  @Test
+  @DisplayName("TC-R29 多路由短码要求全部映射有效，菜单撤回即时生效")
+  void R29_CoarseAuthorityFailsClosed() {
+    String course = courseLogin();
+    assertEquals(
+        2,
+        request(ME, HttpMethod.GET, course, null, 200).path("permissionApis").path("TCM").size());
+    jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=104");
+    assertFalse(
+        request(ME, HttpMethod.GET, course, null, 200)
+            .path("permissions")
+            .toString()
+            .contains("\"TCM\""));
+    jdbc.update("DELETE FROM permission_apis WHERE permission_id=103");
+    assertFalse(
+        request(ME, HttpMethod.GET, course, null, 200)
+            .path("permissions")
+            .toString()
+            .contains("\"TC\""));
+    assertTrue(request(CHECK, HttpMethod.GET, course, null, 200).path("allowed").asBoolean());
+    request(PERMISSION_STATE, HttpMethod.PATCH, adminLogin(), Map.of("enabled", false), 200);
+    assertFalse(request(CHECK, HttpMethod.GET, course, null, 200).path("allowed").asBoolean());
+  }
+
+  /** 老师新增教师能力也保护身份查询，任一路由停用不能继续导出同一粗粒度短码。 */
+  @Test
+  @DisplayName("TC-R29 TEC必须同时映射新增教师和老师真实身份查询路由")
+  void R29_TeacherCreateCoversItsLookupPrerequisite() {
+    String token = courseLogin();
+    assertTrue(
+        request(ME, HttpMethod.GET, token, null, 200)
+            .path("permissions")
+            .toString()
+            .contains("\"TEC\""));
+    request(IDENTITY_API_STATE, HttpMethod.PATCH, adminLogin(), Map.of("enabled", false), 200);
+    assertFalse(
+        request(ME, HttpMethod.GET, token, null, 200)
+            .path("permissions")
+            .toString()
+            .contains("\"TEC\""));
+  }
+
+  /** 没有登记为 API 权限的旧操作名不得绕过授权。 */
+  @Test
+  @DisplayName("TC-R29 旧操作名不能替代当前应用的权限短码")
+  void R29_rejectLegacyOperation() {
+    assertEquals(
+        "API_OPERATION_NOT_FOUND",
+        request(LEGACY_METHOD, HttpMethod.GET, courseLogin(), null, 404)
+            .path("code")
+            .asText());
+  }
+
+  /** 全局API判定按配置路由读取当前映射，不把对象权限合并进统一身份。 */
+  @Test
+  @DisplayName("TC-R29 短码按应用解析，API停用与映射撤回立即影响allowed")
+  void R29_ApiAuthorityUsesCurrentMapping() {
+    String token = courseLogin();
+    JsonNode result = request(API_AUTHORITY, HttpMethod.GET, token, null, 200);
+    assertEquals("TC", result.path("operationId").asText());
+    assertTrue(result.path("allowed").asBoolean());
+    assertEquals(2, result.size());
+    jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=100");
+    assertFalse(
+        request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+    jdbc.update("UPDATE api_resources SET enabled=1 WHERE id=100");
+    jdbc.update("DELETE FROM permission_apis WHERE api_id=100");
+    assertFalse(
+        request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+    assertEquals(
+        "API_OPERATION_NOT_FOUND",
+        request(UNREGISTERED_CODE, HttpMethod.GET, token, null, 404)
+            .path("code")
+            .asText());
+    assertEquals(
+        "INVALID_ARGUMENT",
+        request(INVALID_OPERATION_AUTHORITY, HttpMethod.GET, token, null, 400).path("code").asText());
+  }
+
+  /** 同名短码不得跨应用补齐已经失去的授权。 */
+  @Test
+  @DisplayName("TC-R29 另一应用的同名短码不能代替本应用授权")
+  void R29_OnlyMatchesCurrentApplication() {
+    String token = courseLogin();
+    assertTrue(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+    jdbc.update("UPDATE api_resources SET enabled=0 WHERE id=100");
+    assertFalse(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+
+    jdbc.update("INSERT INTO api_resources(id,system_id,http_method,path_template,enabled)"
+        + " VALUES(109,3,'POST','/terms',1)");
+    jdbc.update("INSERT INTO permissions(id,system_id,code,name,type,enabled)"
+        + " VALUES(109,3,'TC','另一应用的新增学期','API',1),"
+        + "(110,3,'otherApplicationOnly','另一应用的独有权限','API',1)");
+    jdbc.update("INSERT INTO permission_apis(permission_id,api_id) VALUES(109,109),(110,109)");
+    jdbc.update("INSERT INTO role_permissions(role_id,permission_id) VALUES(2,109),(2,110)");
+    fixtureData().rolePermissions(2);
+    assertFalse(request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
+    assertEquals("API_OPERATION_NOT_FOUND", request(OTHER_APPLICATION_CODE,
+        HttpMethod.GET, token, null, 404).path("code").asText());
   }
 }

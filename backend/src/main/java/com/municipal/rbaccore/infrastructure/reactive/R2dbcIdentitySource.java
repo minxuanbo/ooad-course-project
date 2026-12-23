@@ -31,7 +31,7 @@ public final class R2dbcIdentitySource implements ReactiveIdentitySource {
       """;
   private static final String APPLICATIONS = """
       FROM systems s LEFT JOIN application_profiles p ON p.system_id=s.id
-      WHERE s.enabled=1 AND s.connection_status='CONNECTED'
+      WHERE s.enabled=1
       """;
 
   private final DatabaseClient database;
@@ -139,7 +139,7 @@ public final class R2dbcIdentitySource implements ReactiveIdentitySource {
                d.id AS owner_id,d.code AS owner_code,d.name AS owner_name,d.type AS owner_type,
                d.parent_id AS owner_parent,d.deleted AS owner_deleted, cfg.allowed,
                edge.parent_role_id, s.id AS app_id,s.code AS app_code,s.name AS app_name,
-               s.enabled AS app_enabled,s.connection_status AS app_status
+               s.enabled AS app_enabled
         FROM reachable rr JOIN roles r ON r.id=rr.role_id
         LEFT JOIN role_inheritance edge ON edge.role_id=r.id
         LEFT JOIN departments d ON d.id=r.owner_department_id
@@ -164,10 +164,10 @@ public final class R2dbcIdentitySource implements ReactiveIdentitySource {
     return database.sql(REACHABLE_ROLES + """
         SELECT /*+ SET_VAR(cte_max_recursion_depth=4294967295) */ rp.role_id,p.id,p.code,p.name,p.parent_id,p.type,p.enabled,
                ps.id AS perm_id,ps.code AS perm_code,ps.name AS perm_name,
-               ps.enabled AS perm_enabled,ps.connection_status AS perm_status,
+               ps.enabled AS perm_enabled,
                api.id AS resource_id,api.http_method,api.path_template,api.enabled AS resource_enabled,
                ars.id AS api_id,ars.code AS api_code,ars.name AS api_name,
-               ars.enabled AS api_enabled,ars.connection_status AS api_status
+               ars.enabled AS api_enabled
         FROM reachable rr JOIN role_permissions rp ON rp.role_id=rr.role_id
         JOIN permissions p ON p.id=rp.permission_id JOIN systems ps ON ps.id=p.system_id
         LEFT JOIN permission_apis pa ON pa.permission_id=p.id
@@ -241,8 +241,7 @@ public final class R2dbcIdentitySource implements ReactiveIdentitySource {
   private ApplicationSystem system(Row row, String prefix) {
     Long id = row.get(prefix + "_id", Long.class);
     return id == null ? null : new ApplicationSystem(id, row.get(prefix + "_code", String.class),
-        row.get(prefix + "_name", String.class), enabled(row, prefix + "_enabled"),
-        ApplicationSystem.Connection.valueOf(row.get(prefix + "_status", String.class)));
+        row.get(prefix + "_name", String.class), enabled(row, prefix + "_enabled"));
   }
 
   /** MySQL BIT 列通过驱动的布尔映射读取。 */

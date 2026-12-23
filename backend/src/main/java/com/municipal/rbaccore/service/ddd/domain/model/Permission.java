@@ -92,7 +92,7 @@ public record Permission(
   public boolean exportable() {
     return enabled
         && system.enabled()
-        && system.connected()
+
         && legacyForeignApis.isEmpty()
         && (type != Type.API || !apis.isEmpty())
         && apis.stream().allMatch(api -> api.enabled() && api.system().enabled());

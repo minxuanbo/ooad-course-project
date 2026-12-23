@@ -17,18 +17,6 @@ CREATE TABLE IF NOT EXISTS application_profiles (
  PRIMARY KEY(system_id),
  CONSTRAINT fk_profile_system FOREIGN KEY(system_id) REFERENCES systems(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
-CREATE TABLE IF NOT EXISTS api_operations (
- system_id BIGINT NOT NULL,
- operation_id VARCHAR(128) NOT NULL,
- http_method VARCHAR(16) NOT NULL,
- path_template VARCHAR(512) NOT NULL,
- requires_permission BIT NOT NULL,
- permission_roles LONGTEXT NOT NULL,
- PRIMARY KEY(system_id,operation_id),
- CONSTRAINT fk_operation_system FOREIGN KEY(system_id) REFERENCES systems(id),
- CONSTRAINT ck_operation_method CHECK(http_method IN ('GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS')),
- CONSTRAINT ck_operation_roles_json CHECK(JSON_VALID(permission_roles))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
 -- 接入配置元数据与核心授权共用数据库版本。
 CREATE TRIGGER IF NOT EXISTS cache_application_profiles_insert
@@ -41,16 +29,4 @@ CREATE TRIGGER IF NOT EXISTS cache_application_profiles_update
 
 CREATE TRIGGER IF NOT EXISTS cache_application_profiles_delete
  AFTER DELETE ON application_profiles FOR EACH ROW
- UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
-
-CREATE TRIGGER IF NOT EXISTS cache_api_operations_insert
- AFTER INSERT ON api_operations FOR EACH ROW
- UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
-
-CREATE TRIGGER IF NOT EXISTS cache_api_operations_update
- AFTER UPDATE ON api_operations FOR EACH ROW
- UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
-
-CREATE TRIGGER IF NOT EXISTS cache_api_operations_delete
- AFTER DELETE ON api_operations FOR EACH ROW
  UPDATE authorization_cache_state SET version=UUID() WHERE id=1;

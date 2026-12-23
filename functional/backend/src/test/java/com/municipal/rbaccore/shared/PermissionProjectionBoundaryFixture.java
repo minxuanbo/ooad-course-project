@@ -15,7 +15,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJp
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.functional.security.FunctionalEffectivePermissionService;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import java.util.Optional;
@@ -32,10 +32,10 @@ public abstract class PermissionProjectionBoundaryFixture {
   protected final DepartmentJpaRepository departments = mock(DepartmentJpaRepository.class);
   protected final PermissionJpaRepository permissions = mock(PermissionJpaRepository.class);
   protected final ManagedApplications registered = () -> Set.of("rbac");
-  protected final ApiOperationCatalog operations = (system, operation) -> Optional.empty();
+  protected final ApplicationPermissionCatalog catalog = org.mockito.Mockito.mock(ApplicationPermissionCatalog.class);
   protected final FunctionalEffectivePermissionService functional =
       new FunctionalEffectivePermissionService(
-          apis, users, departments, permissions, registered, operations, roles);
+          apis, users, departments, permissions, registered, catalog, roles);
   protected final ApplicationSystemEntity rbac = new ApplicationSystemEntity("rbac", "权限");
   protected final ApplicationSystemEntity other = new ApplicationSystemEntity("other", "外部");
   protected final DepartmentEntity department = new DepartmentEntity("HQ", "总部");

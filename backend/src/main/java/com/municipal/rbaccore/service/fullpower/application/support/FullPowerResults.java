@@ -8,8 +8,7 @@ import com.municipal.rbaccore.service.fullpower.domain.model.User;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionSource;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.resource.SystemResult;
 import com.municipal.rbaccore.service.port.role.RoleResult;
@@ -84,7 +83,7 @@ public final class FullPowerResults {
 
   /** 映射领域产生的有效权限，并独立展示已授角色与关联应用。 */
   public static EffectivePermissionsResult permissionOverview(
-      AuthorizationFacts facts, Set<String> registered, ApiOperationCatalog operations, boolean global) {
+      AuthorizationFacts facts, Set<String> registered, ApplicationPermissionCatalog catalog, boolean global) {
     Map<String, String> loginCodes = new HashMap<>();
     List<EffectivePermissionResult> permissions =
         facts.permissionsWithSources(registered).entrySet().stream()
@@ -94,7 +93,7 @@ public final class FullPowerResults {
                   String loginCode =
                       loginCodes.computeIfAbsent(
                           permission.system().code(),
-                          code -> operations.loginCodeFor(code).orElse(""));
+                          code -> catalog.loginCodeFor(code).orElse(""));
                   return effectivePermission(permission, entry.getValue(), loginCode, global);
                 })
             .toList();
@@ -154,7 +153,6 @@ public final class FullPowerResults {
     result.setCode(system.code());
     result.setName(system.name());
     result.setEnabled(system.enabled());
-    result.setConnectionStatus(ConnectionStatus.valueOf(system.connectionStatus().name()));
     return result;
   }
 

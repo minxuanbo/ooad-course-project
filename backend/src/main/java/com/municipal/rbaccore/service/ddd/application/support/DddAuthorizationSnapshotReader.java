@@ -9,7 +9,7 @@ import com.municipal.rbaccore.service.ddd.domain.repository.UserRepository;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
 import com.municipal.rbaccore.service.port.auth.IdentityResult;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.identity.ApiOperationCatalog;
+import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
@@ -32,7 +32,7 @@ public class DddAuthorizationSnapshotReader {
   private final ManagementAuthorization authorization;
   private final DddScope scope;
   private final ManagedApplications applications;
-  private final ApiOperationCatalog operations;
+  private final ApplicationPermissionCatalog catalog;
 
   /** 本人身份和动态路由按人员编号缓存，准入仍由认证应用服务逐请求执行。 */
   @Cacheable(
@@ -72,6 +72,6 @@ public class DddAuthorizationSnapshotReader {
     boolean global =
         OrganizationPolicy.global(scope.facts(), factsForUser.user().department().id());
     return DddResults.permissionOverview(
-        factsForUser, applications.codes(), operations, global);
+        factsForUser, applications.codes(), catalog, global);
   }
 }

@@ -1,7 +1,7 @@
 import { workbench } from './workbench.fixture.mjs'
 import { expect } from '@playwright/test'
 
-/** 通过真实 Vue 操作本地 HTTP 夹具，记录角色建立、目录保存与可选诊断。 */
+/** 真实界面操作隔离 HTTP 夹具，记录角色建立与配置保存。 */
 async function setup(page, mode = 'admin') {
   const grants = [
     ['GET', '/api/systems/page'],
@@ -9,41 +9,40 @@ async function setup(page, mode = 'admin') {
   ]
   if (mode !== 'reader') {
     grants.push(
-      ['PATCH', '/api/systems/{id}'],
-      ['DELETE', '/api/systems/{id}'],
       ['PUT', '/api/roles/{id}/permissions'],
       ['POST', '/api/systems/{id}/onboarding/import'],
       ['POST', '/api/systems/{id}/onboarding/complete'],
     )
-    if (mode !== 'new') grants.push(['POST', '/api/systems/{id}/onboarding/check'])
     if (mode !== 'no-role-create') grants.push(['POST', '/api/roles'])
   }
   const user = {
     id: 1, username: 'fixture', name: '示例管理员', managementLevel: 5, globalScope: true,
     routes: grants.map(([method, path]) => ({ method, path })),
   }
-  const enabled = mode === 'enabled' || mode === 'disable-stale'
   const system = {
     id: 2, code: 'documents', name: '文档系统',
-    enabled, connectionStatus: enabled ? 'CONNECTED' : 'PENDING',
+    enabled: true,
   }
   const plan = {
     baseFingerprint: 'a'.repeat(64),
     entryUrl: null,
-    loginPermissionCode: mode === 'new' ? null : mode === 'tree' ? 'ENTER_DOC' : 'LOGIN',
+    loginPermissionCode: mode === 'tree' ? 'ENTER_DOC' : 'LOGIN',
     apis: mode === 'new' ? [] : [{ method: 'GET', path: '/documents', enabled: true }],
-    permissions: mode === 'new' ? [] : [
+    permissions: [
       { code: 'LOGIN', name: '登录应用', type: 'BUTTON', parentCode: null, enabled: true, apiKeys: [] },
       { code: 'DOC_MENU', name: '文档管理', type: 'MENU', parentCode: null, enabled: true, apiKeys: ['GET /documents'] },
       { code: 'DOC_READ', name: '查询文档', type: 'BUTTON', parentCode: 'DOC_MENU', enabled: true, apiKeys: ['GET /documents'] },
     ],
-    operations: [],
     roleGrants: [{ roleId: 3, permissionCodes: mode === 'new' ? [] : ['LOGIN', 'DOC_MENU', 'DOC_READ'] }],
   }
+  if (mode === 'new') {
+    plan.permissions.splice(1)
+    plan.permissions[0].type = 'MENU'
+  }
+  if (mode === 'unregistered') plan.loginPermissionCode = null
   if (mode === 'legacy-login') {
     plan.permissions[0].type = 'MENU'
     plan.permissions[1].parentCode = 'LOGIN'
-    plan.permissions.push({ code: 'OTHER', name: '备用入口', type: 'BUTTON', parentCode: null, enabled: true, apiKeys: [] })
   }
   if (mode === 'tree') {
     plan.permissions.push({
@@ -55,7 +54,7 @@ async function setup(page, mode = 'admin') {
   }
   const roles = [{ id: 3, code: 'employee', name: '员工', type: 'SYSTEM_BUILTIN', enabled: true }]
   const state = {
-    writes: [], roleCreates: [], roleReadFailures: 0, checks: [], previews: [], statuses: [],
+    writes: [], roleCreates: [], roleReadFailures: 0, previews: [],
     errors: [], unexpected: [], system, plan,
   }
   page.on('pageerror', (error) => state.errors.push(error.message))
@@ -99,40 +98,13 @@ async function setup(page, mode = 'admin') {
     } else if (path === '/api/systems/3/onboarding' && method === 'GET') {
       const otherSystem = { ...state.system, id: 3, code: 'reports', name: '报表系统' }
       data = { system: otherSystem, plan: state.plan, roles }
-    } else if (path === '/api/systems/2' && ['PATCH', 'DELETE'].includes(method)) {
-      const body = method === 'PATCH' ? request.postDataJSON() : null
-      state.statuses.push({ method, body })
-      if (method === 'PATCH' && mode === 'invalid-enable') {
-        await route.fulfill({
-          status: 400,
-          json: { code: 'ONBOARDING_INVALID', requestId: 'fixture-config-request',
-            message: '请在「菜单与权限」中选择登录资格；请为受控操作关联已启用的权限和接口' },
-        })
-        return
-      }
-      state.system.enabled = method === 'PATCH'
-      state.system.connectionStatus = state.system.enabled ? 'CONNECTED' : 'PENDING'
-      state.plan.baseFingerprint = String(state.statuses.length).repeat(64)
-      data = { ...state.system }
-      if (mode === 'disable-stale') state.system.name = '远端更名'
     } else if (path.endsWith('/onboarding/import') && method === 'POST') {
       state.previews.push(request.postDataJSON())
       data = {
-        operations: [
-          { operationId: 'listDocuments', method: 'GET', path: '/documents', requiresPermission: true, permissionRoles: [] },
-          { operationId: 'readDocument', method: 'GET', path: '/documents/{id}', requiresPermission: true, permissionRoles: [] },
+        apis: [
+          { method: 'GET', path: '/documents', enabled: true },
+          { method: 'GET', path: '/documents/{id}', enabled: true },
         ],
-      }
-    } else if (path.endsWith('/onboarding/check') && method === 'POST') {
-      state.checks.push(request.postDataJSON())
-      const active = state.system.enabled && state.system.connectionStatus === 'CONNECTED'
-      data = {
-        configurationValid: true, errors: [],
-        protocolChecks: [{
-          code: 'LOGIN', status: active ? 'PASS' : 'PENDING',
-          message: active ? '应用登录成功' : '当前应用未启用。启用后可重新诊断。',
-          httpStatus: active ? 200 : 403,
-        }],
       }
     } else if (path.endsWith('/onboarding/complete') && method === 'POST') {
       const body = request.postDataJSON()

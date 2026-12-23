@@ -29,7 +29,6 @@ public class DddOnboardingService implements OnboardingUseCase {
   private final DddWrite writes;
   private final OnboardingCodec codec;
   private final OpenApiReader reader;
-  private final IdentityProtocolProbe probe;
 
   /** 当前API、可信根和有效五级资格分别检查，不接受页面传来的管理员标记。 */
   @Override
@@ -51,62 +50,15 @@ public class DddOnboardingService implements OnboardingUseCase {
 
   /** 技术端口只解析文档，范围和资格由当前策略负责。 */
   @Override
-  public List<OnboardingPlan.Operation> preview(String header, Long id, String document) {
+  public List<OnboardingPlan.Api> preview(String header, Long id, String document) {
     checkTarget(header, id);
     return reader.read(document);
   }
 
-  /** 聚合校验与当前真实协议探测分开，草稿不被假定为已生效。 */
-  @Override
-  public OnboardingReport check(
-      String header, Long id, OnboardingPlan plan, String account, String password) {
-    requireAdministrator(access.require(header));
-    ApplicationOnboarding current = select(id);
-    match(current, plan);
-    List<String> errors = current.problems(configuration(plan), true);
-    List<OnboardingReport.Check> checks =
-        List.of(new OnboardingReport.Check("TEST_ACCOUNT", "PENDING", "未填写诊断账号，仅检查配置", null));
-    if (errors.isEmpty() && account != null && !account.isBlank()) {
-      checks = probe.run(current.application().code(), account, password);
-      if (!current.application().enabled() || !current.application().connected())
-        checks =
-            checks.stream()
-                .map(
-                    check ->
-                        check.httpStatus() != null && check.httpStatus() == 403
-                            ? new OnboardingReport.Check(
-                                check.code(),
-                                "PENDING",
-                                "当前应用未启用。启用后可重新诊断。",
-                                check.httpStatus())
-                            : check)
-                .toList();
-    }
-    return new OnboardingReport(errors.isEmpty(), errors, checks);
-  }
-
-  /** 明确选择保存配置或同时启用，两种写操作均在根锁后重鉴权。 */
+  /** 只保存配置，锁后复核应用、权限、指纹及角色授权变化。 */
   @Override
   @Transactional(isolation = Isolation.READ_COMMITTED)
-  public OnboardingSnapshot save(String header, Long id, OnboardingPlan plan, boolean activate) {
-    return publish(header, id, plan, activate, true);
-  }
-
-  /** 保留原发布请求的两项确认校验。 */
-  @Override
-  @Transactional(isolation = Isolation.READ_COMMITTED)
-  public OnboardingSnapshot complete(
-      String header,
-      Long id,
-      OnboardingPlan plan,
-      boolean businessConfirmed,
-      boolean revocationConfirmed) {
-    return publish(header, id, plan, true, businessConfirmed && revocationConfirmed);
-  }
-
-  /** 锁后用同一配置真值比较指纹和角色差集，领域聚合通过后保存差量。 */
-  private OnboardingSnapshot publish(
-      String header, Long id, OnboardingPlan plan, boolean activate, boolean confirmed) {
+  public OnboardingSnapshot save(String header, Long id, OnboardingPlan plan) {
     return writes.globalAsActor(
         header,
         actor -> {
@@ -114,10 +66,7 @@ public class DddOnboardingService implements OnboardingUseCase {
           ApplicationOnboarding current = select(id);
           match(current, plan);
           ApplicationOnboarding.Configuration desired = configuration(plan);
-          if (!confirmed) {
-            throw BusinessException.bad("ONBOARDING_CONFIRMATION_REQUIRED", "旧发布请求缺少确认");
-          }
-          ApplicationOnboarding updated = current.configure(desired, activate);
+          ApplicationOnboarding updated = current.configure(desired);
           if (grantsChanged(current.configuration(), desired)
               && !authorization.allows(actor.id(), "PUT", "/api/roles/{id}/permissions"))
             throw BusinessException.forbidden();
@@ -187,16 +136,6 @@ public class DddOnboardingService implements OnboardingUseCase {
                         value.enabled(),
                         value.apiKeys()))
             .toList(),
-        plan.operations().stream()
-            .map(
-                value ->
-                    new ApplicationOnboarding.Operation(
-                        value.operationId(),
-                        value.method(),
-                        value.path(),
-                        value.requiresPermission(),
-                        value.permissionRoles()))
-            .toList(),
         plan.roleGrants().stream()
             .map(value -> new ApplicationOnboarding.Grant(value.roleId(), value.permissionCodes()))
             .toList());
@@ -224,16 +163,6 @@ public class DddOnboardingService implements OnboardingUseCase {
                             value.enabled(),
                             value.apiKeys()))
                 .toList(),
-            source.operations().stream()
-                .map(
-                    value ->
-                        new OnboardingPlan.Operation(
-                            value.operationId(),
-                            value.method(),
-                            value.path(),
-                            value.requiresPermission(),
-                            value.permissionRoles()))
-                .toList(),
             source.roleGrants().stream()
                 .map(value -> new OnboardingPlan.Grant(value.roleId(), value.permissionCodes()))
                 .toList());
@@ -242,16 +171,14 @@ public class DddOnboardingService implements OnboardingUseCase {
     system.setCode(state.application().code());
     system.setName(state.application().name());
     system.setEnabled(state.application().enabled());
-    system.setConnectionStatus(
-        ConnectionStatus.valueOf(state.application().connectionStatus().name()));
+    system.setEntryUrl(source.entryUrl());
     List<String> facts =
         new ArrayList<>(
             List.of(
                 state.application().id().toString(),
                 state.application().code(),
                 state.application().name(),
-                Boolean.toString(state.application().enabled()),
-                state.application().connectionStatus().name()));
+                Boolean.toString(state.application().enabled())));
     for (ApplicationOnboarding.RoleOption role : state.roles())
       facts.addAll(
           List.of(

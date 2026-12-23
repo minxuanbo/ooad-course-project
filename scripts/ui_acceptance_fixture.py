@@ -110,16 +110,16 @@ def fixture_menu_catalog(source):
     routes = {}
     for code, body in re.findall(r'"(rbac[^"]+)",\s*List\.of\((.*?)\)\)', mapping, re.S):
         routes[code] = re.findall(r'route\("GET", "([^"]+)"', body)
-    if (len(menu_ids) != 6 or routes.keys() != menu_ids.keys() or not all(routes.values())
-            or sum(map(len, routes.values())) != 12):
+    if (len(menu_ids) != 7 or routes.keys() != menu_ids.keys() or not all(routes.values())
+            or sum(map(len, routes.values())) != 13):
         raise ValueError('RBAC 演示菜单与正式目录不匹配')
     return dict(menus), menu_ids, routes
 
 
 def fixture_parent(code):
     """沿用 RbacCatalog.parentCode 的业务分组，部门树用于人员筛选。"""
-    if code == 'rbac.overview.read':
-        return 'rbac.departments.menu'
+    if code.startswith('rbac.roles.constraints.'):
+        return 'rbac.roles.constraints.menu'
     if code == 'rbac.departments.tree.read' or code.startswith('rbac.users.'):
         return 'rbac.workspace'
     if code.startswith(('rbac.apis.', 'rbac.resources.')):
@@ -162,12 +162,12 @@ def fixture_sql(seed=None):
         kind = 'MENU' if code == login_code else 'BUTTON'
         statements.append(f"INSERT INTO permissions VALUES({permission_id},1,{parent},'{code}','{names[code]}','{kind}',1);")
         statements.append(seed.link_permissions((1, permission_id)))
-        personnel_code = code.startswith(('rbac.users.', 'rbac.departments.', 'rbac.overview.'))
+        personnel_code = code.startswith(('rbac.users.', 'rbac.departments.'))
         personnel_read = code in {'rbac.login', 'rbac.roles.read', 'rbac.roles.permissions.read'}
         if code == 'rbac.users.permissions.read':
             # 两个有人员菜单的局部角色分别验证详情授权与缺授权。
             statements.append(seed.link_permissions((2, permission_id)))
-        elif (personnel_code or personnel_read) and code not in {'rbac.users.create', 'rbac.users.profile.write'}:
+        elif (personnel_code or personnel_read) and code not in {'rbac.users.create', 'rbac.users.profile.write', 'rbac.users.import'}:
             statements.append(seed.link_permissions((2, permission_id), (3, permission_id)))
         definition = definition.replace('LOGIN_ROUTE', 'route("POST", "/api/auth/login")')
         for method,path in re.findall(r'route\("([^"]+)", "([^"]+)"\)',definition):
@@ -175,7 +175,7 @@ def fixture_sql(seed=None):
             if method == 'GET':
                 reads[path] = api_id
             statements += [f"INSERT INTO api_resources VALUES({api_id},1,'{method}','{path}',1);",f"INSERT INTO permission_apis VALUES({permission_id},{api_id});"]
-    assert len(entries) == 44 and api_id == 44
+    assert len(entries) == 45 and api_id == 47
     for code, paths in menu_routes.items():
         for path in paths:
             statements.append(f"INSERT INTO permission_apis VALUES({menu_ids[code]},{reads[path]});")

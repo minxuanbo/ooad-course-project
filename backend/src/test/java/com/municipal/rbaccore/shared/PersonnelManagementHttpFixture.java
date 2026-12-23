@@ -138,10 +138,11 @@ public abstract class PersonnelManagementHttpFixture extends MongoAuditFixture {
     auditCollection().deleteMany(com.mongodb.client.model.Filters.empty());
     for (String table :
         List.of(
-            "api_operations",
             "application_profiles",
             "bootstrap_receipts",
             "import_sources",
+            // 先清理上一个用例的授权约束，解除约束成员对角色和权限的外键引用。
+            "role_constraints",
             "role_inheritance",
             "user_roles",
             "role_permissions",
@@ -421,7 +422,12 @@ public abstract class PersonnelManagementHttpFixture extends MongoAuditFixture {
     assertEquals(status, response.getStatusCode().value(), response::getBody);
     JsonNode body = json.readTree(response.getBody());
     assertEquals(code, body.get("code").asText());
-    assertTrue(body.get("data").isNull());
+    if ("RBAC_CONSTRAINT_VIOLATION".equals(code)) {
+      assertTrue(body.at("/data/conflictIds").isArray());
+      assertTrue(body.at("/data/relation").isTextual());
+    } else {
+      assertTrue(body.get("data").isNull());
+    }
     assertFalse(response.getBody().contains(PASSWORD));
     assertFalse(response.getBody().contains("SQL"));
   }

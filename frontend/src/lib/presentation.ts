@@ -1,19 +1,6 @@
-/** 将服务错误连同请求号展示，便于从鉴权日志定位。 */
+/** 默认只显示可操作的中文原因，技术信息由错误详情按需呈现。 */
 export function errorText(error: unknown) {
-  const code = errorField(error, 'code')
-  const requestId = errorField(error, 'requestId')
-  return (
-    errorMessage(error) +
-    (code ? `（${code}）` : '') +
-    (requestId ? ` · 请求号 ${requestId}` : '')
-  )
-}
-
-/** 启用反馈保留具体配置原因和请求号，界面无需解读内部错误码。 */
-export function applicationActivationError(error: unknown) {
-  const message = errorMessage(error).split('；').join('\n')
-  const requestId = errorField(error, 'requestId')
-  return '应用未启用。\n' + message + (requestId ? '\n请求号 ' + requestId : '')
+  return errorMessage(error)
 }
 
 /** 权限查询的否定结果不是请求拒绝，认证结果也须与业务鉴权区分展示。 */
@@ -39,11 +26,6 @@ export function canEditUserRoles(user: Pick<User, 'writable'>, canRoute: CanRout
 /** 资源页可由任一目录读取能力进入，系统列表是独立的系统切换能力。 */
 export function resourcePageAvailable(canRoute: CanRoute) {
   return canRoute('GET', '/permissions/tree', true) || canRoute('GET', '/api-resources', true)
-}
-
-/** 旧数据可能仍含独立的接入状态。外部应用以实际可用性显示启停。 */
-export function applicationEnabled(system?: Partial<Pick<System, 'enabled' | 'code' | 'connectionStatus'>> | null) {
-  return system?.enabled === true && (system.code === 'rbac' || system.connectionStatus === 'CONNECTED')
 }
 
 const beijingFormatter = new Intl.DateTimeFormat('zh-CN', {
@@ -120,5 +102,5 @@ export class RequestGeneration {
     ++this.value
   }
 }
-import type { CanRoute, Department, Schema, System, User } from '../types/contracts'
-import { errorField, errorMessage } from './http-error.ts'
+import type { CanRoute, Department, Schema, User } from '../types/contracts'
+import { errorMessage } from './http-error.ts'

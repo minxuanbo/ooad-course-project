@@ -36,4 +36,10 @@ public interface RoleRepository {
 
   /** 保存角色的全部允许字段及直接权限。 */
   Role save(Role role);
+
+  /** 包含持有人员、双向继承和约束的引用事实。 */
+  Role.References references(Role role);
+
+  /** 删除已核准且无引用的角色。 */
+  void delete(Role role);
 }

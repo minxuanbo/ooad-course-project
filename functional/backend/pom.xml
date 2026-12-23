@@ -19,6 +19,11 @@
   </properties>
   <dependencies>
     <dependency>
+      <groupId>org.apache.poi</groupId>
+      <artifactId>poi-ooxml</artifactId>
+      <version>5.4.0</version>
+    </dependency>
+    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
@@ -146,83 +151,82 @@
                     <include>**/*ContractTest.java</include>
                     <include>**/shared/*ContractFixture.java</include>
                     <include>**/shared/*HttpFixture.java</include>
-                    <include>**/r02/LoginRejectionFixture.java</include>
+                    <include>**/r01/LoginRejectionFixture.java</include>
                     <include>**/shared/ModelDatabaseFixture.java</include>
                     <include>**/shared/MongoAuditFixture.java</include>
                     <include>**/shared/ProtectedFixtureData.java</include>
                     <include>**/shared/TestProjectPaths.java</include>
                     <include>**/shared/RedisCache*.java</include>
-                    <include>**/api/role/dto/R23RoleInputTest.java</include>
-                    <include>**/api/shared/error/R45ErrorFallbackTest.java</include>
-                    <include>**/config/R41ImportPasswordConfigurationTest.java</include>
-                    <include>**/config/R40*Test.java</include>
-                    <include>**/infrastructure/excel/R41WorkbookFileBoundaryTest.java</include>
-                    <include>**/infrastructure/logging/R07WorkbenchFallbackTest.java</include>
-                    <include>**/infrastructure/logging/R37AuditTransactionTest.java</include>
-                    <include>**/infrastructure/logging/R39LogTimeTest.java</include>
-                    <include>**/infrastructure/logging/R47LayerLoggingTest.java</include>
-                    <include>**/infrastructure/persistence/ddd/R45WriteErrorTranslationTest.java</include>
-                    <include>**/infrastructure/persistence/entity/R22ApplicationIdentityBoundaryTest.java</include>
-                    <include>**/infrastructure/web/R06PreflightTemplateTest.java</include>
-                    <include>**/infrastructure/web/R37RequestAuditBoundaryTest.java</include>
-                    <include>**/infrastructure/web/R38ClientIpTest.java</include>
+                    <include>**/api/role/dto/R21RoleInputTest.java</include>
+                    <include>**/api/shared/error/R39ErrorFallbackTest.java</include>
+                    <include>**/config/R35ImportPasswordConfigurationTest.java</include>
+                    <include>**/config/R35*Test.java</include>
+                    <include>**/infrastructure/excel/R35WorkbookFileBoundaryTest.java</include>
+                    <include>**/infrastructure/excel/R13EmployeeWorkbookTest.java</include>
+                    <include>**/infrastructure/logging/R06WorkbenchFallbackTest.java</include>
+                    <include>**/infrastructure/logging/R33AuditTransactionTest.java</include>
+                    <include>**/infrastructure/logging/R34LogTimeTest.java</include>
+                    <include>**/infrastructure/logging/R41LayerLoggingTest.java</include>
+                    <include>**/infrastructure/persistence/ddd/R39WriteErrorTranslationTest.java</include>
+                    <include>**/infrastructure/persistence/entity/R20ApplicationIdentityBoundaryTest.java</include>
+                    <include>**/infrastructure/web/R05PreflightTemplateTest.java</include>
+                    <include>**/infrastructure/web/R33RequestAuditBoundaryTest.java</include>
+                    <include>**/infrastructure/web/R33ClientIpTest.java</include>
                     <include>**/r01/R01UserIdentifierTest.java</include>
-                    <include>**/r02/R02PasswordHashingBoundaryTest.java</include>
-                    <include>**/r04/R04JwtCodecTest.java</include>
-                    <include>**/r04/R04JwtIdentityStoreTest.java</include>
-                    <include>**/r06/R06ManagementPreflightTest.java</include>
-                    <include>**/r10/R10PersonnelQueryValidationTest.java</include>
-                    <include>**/r14/R14DepartmentTreeEntityTest.java</include>
-                    <include>**/r11/R11ApplicationQueryBoundaryTest.java</include>
-                    <include>**/r26/R26JpaRoleRelationshipTest.java</include>
-                    <include>**/r26/R26RoleAssociationEntityTest.java</include>
-                    <include>**/r31/R31HttpMaintenanceProtectionTest.java</include>
-                    <include>**/r31/R31PersonnelMaintenanceProtectionTest.java</include>
-                    <include>**/r31/R31RoleMaintenanceProtectionTest.java</include>
-                    <include>**/r19/R19OpenApiImportBoundaryTest.java</include>
-                    <include>**/r20/R20PermissionTreeEntityTest.java</include>
-                    <include>**/r21/R21IdentityProtocolProbeBoundaryTest.java</include>
-                    <include>**/r22/R22IdentityOriginBoundaryTest.java</include>
-                    <include>**/r22/R22JpaApplicationIsolationTest.java</include>
-                    <include>**/r33/R33OperationCatalogBoundaryTest.java</include>
-                    <include>**/r37/R37ManagedAuditTest.java</include>
-                    <include>**/r38/R38AuditWriterBoundaryTest.java</include>
-                    <include>**/r38/R38RequestAuditPrivacyTest.java</include>
-                    <include>**/r39/R39AuditCursorBoundaryTest.java</include>
-                    <include>**/r39/R39AuditStoreRecoveryTest.java</include>
-                    <include>**/r41/R41BootstrapCredentialsBoundaryTest.java</include>
-                    <include>**/r41/R41ExcelImportTest.java</include>
-                    <include>**/r41/R41ExcelReaderBoundaryTest.java</include>
-                    <include>**/r41/R41ExcelSourceTest.java</include>
-                    <include>**/r41/R41ImportInputBoundaryTest.java</include>
-                    <include>**/r41/R41SourceCellsJsonTest.java</include>
-                    <include>**/r41/R41WorkbookImportPlannerTest.java</include>
-                    <include>**/r42/R42BootstrapCommandTest.java</include>
-                    <include>**/r42/R42CatalogGranularityTest.java</include>
-                    <include>**/r42/R42InitializationReadBoundaryTest.java</include>
-                    <include>**/r44/R44HttpRouteErrorTest.java</include>
-                    <include>**/r44/R44ManagementErrorSchemaTest.java</include>
-                    <include>**/r44/R44OptionalInputBoundaryTest.java</include>
-                    <include>**/r45/R45CloneFactoryMappingTest.java</include>
-                    <include>**/r45/R45EntityMutationBoundaryTest.java</include>
-                    <include>**/r45/R45GeneratedPatchMappingTest.java</include>
-                    <include>**/r45/R45JpaTransactionBoundaryTest.java</include>
-                    <include>**/r45/R45RequiredEntityFieldsTest.java</include>
-                    <include>**/r40/R40ImportConfigurationTest.java</include>
-                    <include>**/r40/R40ImportDatabaseBoundaryTest.java</include>
-                    <include>**/r40/R40ModelDatabaseGuardTest.java</include>
-                    <include>**/r40/R40RuntimeDatabaseBoundaryTest.java</include>
-                    <include>**/r43/R43FactIntegrityTest.java</include>
-                    <include>**/r43/R43IntegrityErrorTest.java</include>
-                    <include>**/r43/R43PersonnelProtectionTest.java</include>
-                    <include>**/r43/R43ProtectedCacheTest.java</include>
-                    <include>**/r43/R43ProtectionConfigurationTest.java</include>
-                    <include>**/r43/R43SourceProtectionTest.java</include>
-                    <include>**/r16/R16PersonnelProfileBoundaryTest.java</include>
+                    <include>**/r01/R01PasswordHashingBoundaryTest.java</include>
+                    <include>**/r03/R03JwtCodecTest.java</include>
+                    <include>**/r03/R03JwtIdentityStoreTest.java</include>
+                    <include>**/r05/R05ManagementPreflightTest.java</include>
+                    <include>**/r09/R09PersonnelQueryValidationTest.java</include>
+                    <include>**/r12/R12DepartmentTreeEntityTest.java</include>
+                    <include>**/r10/R10ApplicationQueryBoundaryTest.java</include>
+                    <include>**/r23/R23JpaRoleRelationshipTest.java</include>
+                    <include>**/r23/R23RoleAssociationEntityTest.java</include>
+                    <include>**/r27/R27HttpMaintenanceProtectionTest.java</include>
+                    <include>**/r27/R27PersonnelMaintenanceProtectionTest.java</include>
+                    <include>**/r27/R27RoleMaintenanceProtectionTest.java</include>
+                    <include>**/r17/R17OpenApiImportBoundaryTest.java</include>
+                    <include>**/r18/R18PermissionTreeEntityTest.java</include>
+                    <include>**/r20/R20IdentityOriginBoundaryTest.java</include>
+                    <include>**/r20/R20JpaApplicationIsolationTest.java</include>
+                    <include>**/r33/R33ManagedAuditTest.java</include>
+                    <include>**/r33/R33AuditWriterBoundaryTest.java</include>
+                    <include>**/r33/R33RequestAuditPrivacyTest.java</include>
+                    <include>**/r34/R34AuditCursorBoundaryTest.java</include>
+                    <include>**/r34/R34AuditStoreRecoveryTest.java</include>
+                    <include>**/r35/R35BootstrapCredentialsBoundaryTest.java</include>
+                    <include>**/r35/R35ExcelImportTest.java</include>
+                    <include>**/r35/R35ExcelReaderBoundaryTest.java</include>
+                    <include>**/r35/R35ExcelSourceTest.java</include>
+                    <include>**/r35/R35ImportInputBoundaryTest.java</include>
+                    <include>**/r35/R35SourceCellsJsonTest.java</include>
+                    <include>**/r35/R35WorkbookImportPlannerTest.java</include>
+                    <include>**/r36/R36BootstrapCommandTest.java</include>
+                    <include>**/r36/R36CatalogGranularityTest.java</include>
+                    <include>**/r36/R36InitializationReadBoundaryTest.java</include>
+                    <include>**/r38/R38HttpRouteErrorTest.java</include>
+                    <include>**/r38/R38ManagementErrorSchemaTest.java</include>
+                    <include>**/r38/R38OptionalInputBoundaryTest.java</include>
+                    <include>**/r39/R39CloneFactoryMappingTest.java</include>
+                    <include>**/r39/R39EntityMutationBoundaryTest.java</include>
+                    <include>**/r39/R39GeneratedPatchMappingTest.java</include>
+                    <include>**/r39/R39JpaTransactionBoundaryTest.java</include>
+                    <include>**/r39/R39RequiredEntityFieldsTest.java</include>
+                    <include>**/r35/R35ImportConfigurationTest.java</include>
+                    <include>**/r35/R35ImportDatabaseBoundaryTest.java</include>
+                    <include>**/r35/R35ModelDatabaseGuardTest.java</include>
+                    <include>**/r35/R35RuntimeDatabaseBoundaryTest.java</include>
+                    <include>**/r37/R37FactIntegrityTest.java</include>
+                    <include>**/r37/R37IntegrityErrorTest.java</include>
+                    <include>**/r37/R37PersonnelProtectionTest.java</include>
+                    <include>**/r37/R37ProtectedCacheTest.java</include>
+                    <include>**/r37/R37ProtectionConfigurationTest.java</include>
+                    <include>**/r37/R37SourceProtectionTest.java</include>
+                    <include>**/r14/R14PersonnelProfileBoundaryTest.java</include>
                     <include>**/shared/BootstrapLauncherFixture.java</include>
                   </includes>
                   <excludes>
-                    <exclude>**/r47/**</exclude>
+                    <exclude>**/r41/**</exclude>
                   </excludes>
                 </resource>
               </resources>
