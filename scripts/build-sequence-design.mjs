@@ -148,11 +148,6 @@ async function inheritance(strategy) {
     })
 }
 
-for (const strategy of strategies) {
-  await personnel(strategy)
-  await inheritance(strategy)
-}
-
 // 选权只展开候选合法性、对象身份与保存。共同写保护见第 7 章。
 async function permissionSelection(strategy) {
   const prefix = javaName(strategy), { full, domain } = features(strategy)
@@ -199,129 +194,8 @@ async function permissionSelection(strategy) {
     })
 }
 
-// 固定为有效配置，仅展示授权集合变化引出的二次鉴权。
-async function configuration(strategy) {
-  const prefix = javaName(strategy), { full, domain } = features(strategy)
-  const participants = domain
-    ? ['writes: ' + prefix + 'Write', 'current: ApplicationConfiguration',
-      ...(full ? ['check: BooleanSupplier'] : []), 'authorization: ManagementAuthorization', 'repository: ApplicationConfigurationRepository']
-    : ['systems: ApplicationSystemJpaRepository',
-      'authorization: ManagementAuthorization', 'permissions: PermissionJpaRepository']
-  const { call, fragment, exception, draw } = sequence(prefix + 'ApplicationConfigurationService',
-    'save(header, id, plan)', participants)
-  const notes = {
-    Structured: '服务自己判断配置问题与授予变化，只有确实改变授权时才检查角色选权权限。persist 按应用写回配置。',
-    DDD: '配置对象比较本应用的角色授权。即使 configure 已生成新对象，未通过附加授权也不会保存。',
-    FullPower: '应用配置对象发现授予变化才调用传入的授权函数。拒绝时尚未替换内部配置，写保护组件负责错误翻译。',
-  }
-  function requireGrantAccess(auth) {
-    fragment('opt', 'changed', 0, auth, () => {
-      call(1, auth, 'allowed = allows(actorId, method, route)')
-      fragment('opt', '!allowed', 0, 1, () => exception(1, 0, 'BusinessException (403)'))
-    })
-  }
-  await draw('sequence-configuration-' + strategy.toLowerCase(),
-    '应用配置  /  选择指纹一致、配置有效的请求，聚焦角色授权变更。', notes[strategy], () => {
-      if (domain) {
-        call(1, 2, 'globalAsActor(header, change)', () => call(2, 1, 'apply(actor)', () => {
-          call(1, 1, 'current = select(id)')
-          call(1, 1, 'match(current, plan)')
-          if (full) {
-            call(1, 3, 'updated = configure(desired, check)', () => {
-              call(3, 3, 'requireValid(desired)', () => call(3, 3, 'errors = problems(desired)'))
-              call(3, 3, 'changed = changesGrants(desired)')
-              fragment('opt', 'changed', 0, 5, () => {
-                call(3, 4, 'allowed = getAsBoolean()', () => call(4, 5, 'allows(actorId, method, route)'))
-                fragment('opt', '!allowed', 0, 3, () => {
-                  exception(3, 2, 'DomainRuleViolation')
-                  exception(2, 0, 'BusinessException (403)')
-                })
-              })
-            })
-            call(1, 6, 'save(updated)')
-          } else {
-            call(1, 3, 'updated = configure(desired)', () =>
-              call(3, 3, 'requireValid(desired)', () => call(3, 3, 'errors = problems(desired)')))
-            call(1, 3, 'changed = changesGrants(desired)')
-            requireGrantAccess(4)
-            call(1, 5, 'save(updated)')
-          }
-        }))
-      } else {
-        const auth = 3
-        call(1, 1, 'system = select(id)', () => call(1, 2, 'row = findById(id)'))
-        call(1, 1, 'before = current(system)')
-        call(1, 1, 'match(before.plan(), desired)')
-        call(1, 1, 'errors = problems(before, desired)')
-        call(1, 1, 'changed = grantsChanged(plan, desired)')
-        requireGrantAccess(auth)
-        call(1, 1, 'persist(system, desired)', () => {
-          fragment('loop', '待保存权限节点，节选', 1, auth + 1, () => call(1, auth + 1, 'save(row)'))
-          call(1, auth + 1, 'flush()')
-        })
-      }
-    })
-}
-
-// 初次写入与替换共用 retainOne 内的校验片段。此处调用者是同策略的维护保护组件。
-async function constraints(strategy) {
-  const prefix = javaName(strategy), { full, domain } = features(strategy)
-  const validator = prefix + 'ConstraintValidator'
-  const participants = domain
-    ? ['rules: ConstraintRuleRepository', 'queries: ConstraintMembershipGateway', 'rule: ConstraintRule',
-      'facts: ConstraintMemberships']
-    : ['rules: RoleConstraintJpaRepository', 'queries: ConstraintRelationQueries',
-      'type: StructuredConstraintType']
-  const { call, fragment, exception, draw } = sequence(validator, 'validateCurrent()', participants)
-  const notes = {
-    Structured: '校验器按关系读取配置，再逐个检查主体。遇到首个冲突时收集角色来源，补齐名称后抛出业务异常。',
-    DDD: '成员快照定位违规主体并提供其角色来源。校验器补齐名称，抛出携带冲突详情的业务异常。',
-    FullPower: '规则从快照取得主体与来源，抛出领域异常。校验器在同一事务内补齐名称，再抛出业务异常。',
-  }
-  function explain() {
-    if (domain) call(1, 1, 'definition = definition(rule)')
-    call(1, 3, 'names = conflictNames(rule, id, roles)')
-    exception(1, 0, 'ConstraintConflict (409)')
-  }
-  await draw('sequence-constraints-' + strategy.toLowerCase(),
-    '授权约束  /  ' + prefix + 'MaintenanceGuard.retainOne 调用下列片段。以已有员工与角色约束为例。', notes[strategy], () => {
-      call(1, 2, domain ? 'configured = all()' : 'rows = findAllByOrderByIdAsc()')
-      if (!domain) call(1, 3, 'parents = roleParents()')
-      if (domain) {
-        call(1, 3, 'members = userRoles()')
-        call(1, 3, 'parents = roleParents()')
-      }
-      fragment('loop', '逐条规则，首个冲突终止', 0, domain ? 5 : 4, () => {
-        if (full) {
-          call(1, 4, 'requireSatisfiedBy(facts, type)', () => {
-            call(4, 5, 'id = violation(this, type)')
-            fragment('opt', '存在违规主体', 0, 5, () => {
-              call(4, 5, 'sources = contributions(this, id)')
-              exception(4, 1, 'ConstraintRule.Conflict')
-              explain()
-            })
-          })
-        } else if (domain) {
-          call(1, 5, 'id = violation(rule, type)', () => {
-            fragment('loop', '逐个主体，首个违规即停止', 4, 5, () => call(5, 4, 'rejects(type, members)'))
-          })
-          fragment('opt', '存在违规主体', 0, 5, () => {
-            call(1, 5, 'sources = contributions(rule, id)')
-            explain()
-          })
-        } else {
-          fragment('opt', '首次遇到该关系', 1, 3, () => call(1, 3, 'members = userRoles()'))
-          fragment('loop', '逐个主体', 0, 4, () => {
-            call(1, 4, 'ok = permits(rule, members)')
-            fragment('opt', '!ok', 0, 3, explain)
-          })
-        }
-      })
-    })
-}
-
 for (const strategy of strategies) {
+  await personnel(strategy)
+  await inheritance(strategy)
   await permissionSelection(strategy)
-  await configuration(strategy)
-  await constraints(strategy)
 }

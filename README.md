@@ -38,7 +38,7 @@
 | 满血模型 FullPower | 主工程 `fullpower` | 人员对象向角色目录查询，校验后修改自身。两条本人查询另走 WebFlux 和 R2DBC。 |
 | [函数式 Functional](functional/docs/backend-design.md) | 独立 Maven 工程、JAR、镜像和 Stack | 服务把数据整理成不可变输入，纯函数返回增授与撤回计划，事务服务执行计划。 |
 
-[![主工程总体结构，点击查看三套实现的五组 API 设计](docs/design/overall-architecture.png)](docs/backend-design.md#93-三种模型差异最大的-api-设计)
+[![主工程总体结构，点击查看三套实现的三组 API 设计](docs/design/overall-architecture.png)](docs/backend-design.md#93-三种模型差异最大的-api-设计)
 
 ## 本地运行
 

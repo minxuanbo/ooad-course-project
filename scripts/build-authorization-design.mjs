@@ -121,22 +121,14 @@ async function classes(strategy, personnel) {
     center + '.' + method + '  /  实线标出持有的对象，虚线表示使用，空心三角指向实现的接口。', boxes, edges)
 }
 
-for (const strategy of strategies) {
-  await classes(strategy, true)
-  await classes(strategy, false)
-}
-
 // 每个服务显示一层直接依赖。底部展开负责决策的对象，右侧展开持久化或权限端口。
-async function comparison(strategy, topic) {
+async function permissionSelection(strategy) {
   const prefix = javaName(strategy), key = strategy.toLowerCase()
-  const { domain, full } = features(strategy)
-  const [title, folder, subject, contract, operation] = {
-    permissions: ['角色选权', 'role', 'Role', 'RoleUseCase', 'replacePermissions'],
-    configuration: ['应用配置', 'configuration', 'ApplicationConfiguration', 'ApplicationConfigurationUseCase', 'save'],
-    constraints: ['授权约束', domain ? 'role' : 'constraint', 'Constraint', 'RoleConstraintUseCase', 'save'],
-  }[topic]
-  const cls = prefix + subject + 'Service'
-  const pkg = 'service.' + key + (domain ? '.application.' : '.') + folder + '.'
+  const { domain } = features(strategy)
+  const cls = prefix + 'RoleService'
+  const contract = 'RoleUseCase'
+  const operation = 'replacePermissions'
+  const pkg = 'service.' + key + (domain ? '.application.role.' : '.role.')
   const java = source(pkg + cls)
   if (!java.includes('implements ' + contract) || !java.includes(' ' + operation + '(')) throw Error(cls)
   const boxes = [], edges = [[cls, contract, 'triangle']]
@@ -149,76 +141,26 @@ async function comparison(strategy, topic) {
     place(name, x, y, '', methods, type, cls, field)
   }
   const method = '+' + operation + '()'
-  place(contract, 0, -1, '', method + (topic === 'constraints' ? '|+ list()' : ''), port)
-  if (topic === 'permissions') {
-    place(cls, 0, 0, '', method + '|- requireDefinition()|- role()')
-    place('ReplaceRolePermissionsCommand', -1, -1, '- ids : List<Long>', '', '', cls)
-    place('RolePermissionsResult', 1, -1, '- roleId : Long', '', '', cls)
-    member(domain ? 'RoleRepository' : 'RoleJpaRepository', 1, 0, 'roles',
-      domain ? '+ save(Role) : Role' : '+ saveAndFlush(RoleEntity)')
-    member(domain ? 'PermissionRepository' : 'PermissionJpaRepository', -1, 0, 'permissions',
-      domain ? '+ select() : Set<Permission>' : '+ findAllById()')
-    const role = domain ? 'Role' : 'RoleEntity'
-    place(role, 0, 1, roleFields, method + (domain ? ' : Role' : ''), domain ? root : '', cls)
-    place(domain ? 'Permission' : 'PermissionEntity', 1, 1, '- enabled : boolean',
-      domain ? '+ selectableIn()' : '+ isEnabled()', domain ? root : '', role, 'permissions', '0..*')
-    if (domain) member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
-    else member('ManagedApplications', -1, 1, 'applications', '+ codes()')
-  } else if (topic === 'configuration') {
-    const checks = domain ? '' : '|- grantsChanged()'
-    place(cls, 0, 0, '', method + '|- match()' + checks + (domain ? '' : '|- persist()') +
-      (domain ? '' : '|- problems()'))
-    place('ApplicationConfigurationPlan', -1, -1, '- baseFingerprint : String|- entryUrl : String|- loginPermissionCode : String', '', '', cls)
-    place('ApplicationConfigurationSnapshot', 1, -1, '', '', '', cls)
-    member('ManagementAuthorization', 1, 0, 'authorization', '+ allows() : boolean')
-    if (domain) {
-      member('ApplicationConfigurationRepository', -1, 0, 'repository', '+ find()|+ save(ApplicationConfiguration)')
-      member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
-      place('ApplicationConfiguration', 0, 1, '', '+ configure()|+ problems()' + (full ? '|- requireValid()|- changesGrants()' : '|- requireValid()|+ changesGrants()'), value, cls)
-      place(full ? 'BooleanSupplier' : 'ApplicationConfiguration.Configuration', 1, 1,
-        full ? '' : '- entryUrl : String', full ? '+ getAsBoolean()' : '', full ? port : value,
-        'ApplicationConfiguration', full ? undefined : 'configuration')
-    } else {
-      member('ApplicationSystemJpaRepository', -1, 0, 'systems', '+ findById()')
-      member('ApiResourceJpaRepository', -1, 1, 'apis', '+ findBySystemIdOrderByIdAsc()')
-      member('PermissionJpaRepository', 0, 1, 'permissions', '+ save()')
-      member('RoleJpaRepository', 1, 1, 'roles', '+ findById()')
-    }
-  } else {
-    const validator = prefix + 'ConstraintValidator'
-    const guard = prefix + 'MaintenanceGuard'
-    const rule = domain ? 'ConstraintRule' : 'RoleConstraintEntity'
-    const repo = domain ? 'ConstraintRuleRepository' : 'RoleConstraintJpaRepository'
-    place(cls, 0, 0, '', method + '|+ list()|- existing()')
-    place('RoleConstraintUseCase.Definition', -1, -1,
-      '- name : String|- relation : Relation|- type : String|- memberIds : List<Long>|- requiredIds : List<Long>', '', '', cls)
-    member(repo, 1, 0, 'rules', domain ? '+ page()|+ membersExist()|+ save()|+ all()'
-      : '+ search()|+ save()|+ findAllByOrderByIdAsc()')
-    place(rule, 1, -1, '- name : String|- type : String|- minimum : Integer|- maximum : Integer', domain ? '+ rejects()' +
-      (full ? '|+ requireSatisfiedBy()' : '') : '+ replace()', domain ? root : '', cls)
-    member(validator, 0, 1, 'validator', '~ validateDefinition()|+ validateCurrent()', '')
-    const directory = 'ConstraintMembershipGateway'
-    member(directory, -1, 0, 'directory', '+ names()|+ conflictNames()|+ roleParents()|+ userRoles()|+ rolePermissions()')
-    edges.push([validator, repo, 'open', 'rules'])
-    if (domain) {
-      edges.push([validator, directory, 'open', 'queries'])
-      place('ConstraintMemberships', -1, 1, '', '+ violation()|+ contributions()', view, validator)
-      place(guard, 1, 1, '', '+ retainOne()')
-      edges.push([guard, validator, 'open', 'constraints'])
-    } else {
-      place('ConstraintRelationQueries', -1, 1, '', '+ conflictNames()|+ roleParents()|+ userRoles()|+ rolePermissions()',
-        '', validator, 'queries')
-      edges.push(['ConstraintRelationQueries', directory, 'triangle'])
-      place('StructuredConstraintType', 1, 1, '', '+ permits()', port, validator, 'types', '0..*')
-    }
-  }
-  await diagram('class-' + key + '-' + topic, 1800, 1190, strategy + ' ' + title + '类图',
-    cls + '.' + operation + '  /  ' + (topic === 'constraints'
-      ? '分页时批量读取成员名称。提交前复核配置，发生冲突时补充角色来源与名称。'
-      : topic === 'configuration' ? '应用入口和登录资格按已存配置校验。保存资源与授权时不改变应用资料或启停状态。'
-        : '实线标注持有的对象，虚线表示使用，空心三角指向用例接口。'), boxes, edges)
+  place(contract, 0, -1, '', method, port)
+  place(cls, 0, 0, '', method + '|- requireDefinition()|- role()')
+  place('ReplaceRolePermissionsCommand', -1, -1, '- ids : List<Long>', '', '', cls)
+  place('RolePermissionsResult', 1, -1, '- roleId : Long', '', '', cls)
+  member(domain ? 'RoleRepository' : 'RoleJpaRepository', 1, 0, 'roles',
+    domain ? '+ save(Role) : Role' : '+ saveAndFlush(RoleEntity)')
+  member(domain ? 'PermissionRepository' : 'PermissionJpaRepository', -1, 0, 'permissions',
+    domain ? '+ select() : Set<Permission>' : '+ findAllById()')
+  const role = domain ? 'Role' : 'RoleEntity'
+  place(role, 0, 1, roleFields, method + (domain ? ' : Role' : ''), domain ? root : '', cls)
+  place(domain ? 'Permission' : 'PermissionEntity', 1, 1, '- enabled : boolean',
+    domain ? '+ selectableIn()' : '+ isEnabled()', domain ? root : '', role, 'permissions', '0..*')
+  if (domain) member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
+  else member('ManagedApplications', -1, 1, 'applications', '+ codes()')
+  await diagram('class-' + key + '-permissions', 1800, 1190, strategy + ' 角色选权类图',
+    cls + '.' + operation + '  /  实线标注持有的对象，虚线表示使用，空心三角指向用例接口。', boxes, edges)
 }
 
 for (const strategy of strategies) {
-  for (const topic of ['permissions', 'configuration', 'constraints']) await comparison(strategy, topic)
+  await classes(strategy, true)
+  await classes(strategy, false)
+  await permissionSelection(strategy)
 }

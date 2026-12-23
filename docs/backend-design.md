@@ -2,7 +2,7 @@
 
 业务依据为[需求说明](requirements.md)，领域语义见[领域模型](#92-领域模型)，存储见[数据库设计](database-design.md)，HTTP契约见[OpenAPI](../api/openapi.yaml)。本文按模块职责、依赖方向、业务不变量和交互差异说明现行后端设计。
 
-主工程提供 Structured、DDD 和 FullPower 三套实现，共用 HTTP 契约、Vue 和 MySQL。[函数式工程](../functional/docs/backend-design.md)独立构建和启动，使用相同的五个业务场景说明设计差异。实际验证范围见[测试与验收](backend-test-cases.md#验证记录)。
+主工程提供 Structured、DDD 和 FullPower 三套实现，共用 HTTP 契约、Vue 和 MySQL。[函数式工程](../functional/docs/backend-design.md)独立构建和启动，对照相同的三个授权场景说明设计差异。实际验证范围见[测试与验收](backend-test-cases.md#验证记录)。
 
 [实现选择](#3-三种实现选择方式) · [共享用例契约](#4-共享用例契约) · [关键模块与用例](#5-关键模块与用例) · [三套包图](#91-包图) · [全局概念模型](#9221-全局概念模型) · [满血模型七个聚合与应用配置](#9233-聚合根领域类图) · [同一接口对照](#93-三种模型差异最大的-api-设计) · [七项设计原则](#94-七项设计原则) · [接口索引](#95-接口索引)
 
@@ -399,7 +399,7 @@ DDD 的 `DomainViolation` 只包含领域原因和可公开提示。`DddFailureT
 
 ### 9.1 包图
 
-每张图按列划分代码层，按行选择应用配置、角色选权和人员授角的代表类型。开放箭头表示直接依赖，空心三角表示代表类实现接口。DDD 与 FullPower 的持久化适配器指向各自的领域仓储接口。运行时的调用次序见[五组 API 设计](#93-三种模型差异最大的-api-设计)。
+每张图按列划分代码层，按行选择应用配置、角色选权和人员授角的代表类型。开放箭头表示直接依赖，空心三角表示代表类实现接口。DDD 与 FullPower 的持久化适配器指向各自的领域仓储接口。运行时的调用次序见[三组 API 设计](#93-三种模型差异最大的-api-设计)。
 
 #### Structured 包依赖
 
@@ -469,7 +469,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 ##### 9.2.2.6 命令、并发与状态
 
-命令描述本次请求，值对象描述参与判断的事实或变更结果。例如 `ReplaceUserRolesCommand` 携带预期和目标集合，`RoleHierarchy.ParentChange` 只携带子角色及新的直接父编号。应用服务装配快照，领域对象作出决定，领域仓储写回。共同根锁、锁后复核和事务回滚见[第 7 章](#7-事务与一致性)。这五组写入同步完成判定，未通过领域事件异步授予权限。
+命令描述本次请求，值对象描述参与判断的事实或变更结果。例如 `ReplaceUserRolesCommand` 携带预期和目标集合，`RoleHierarchy.ParentChange` 只携带子角色及新的直接父编号。应用服务装配快照，领域对象作出决定，领域仓储写回。共同根锁、锁后复核和事务回滚见[第 7 章](#7-事务与一致性)。人员授角、角色继承和角色选权都在事务内同步完成判定。
 
 ##### 应用启停与配置边界
 
@@ -551,15 +551,13 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 ### 9.3 三种模型差异最大的 API 设计
 
-五组接口各自回答一个问题。人员授权关注谁能授撤，继承关注谁检查成环，角色选权关注修改哪个对象，应用配置关注何时追加鉴权，授权约束关注谁发现配置冲突。
+本节选取三个授权场景，比较各套实现如何判断员工角色能否授撤、如何防止角色继承成环，以及如何校验并替换角色权限。
 
 | 接口 | Structured | DDD | FullPower |
 | --- | --- | --- | --- |
 | [替换人员角色](#931-人员角色整体替换) | 服务逐项授撤 | 委派对象判定，人员产生新实例 | 人员查目录后改变自身 |
 | [替换父角色](#932-整体替换父角色并防环) | 逐个遍历父实体 | 图快照返回父边变更值 | 子角色查询全图并更新父编号 |
 | [角色选权](#933-角色权限整体替换) | 直接检查实体 | 新角色保留原身份 | 原角色替换权限集合 |
-| [应用配置](#934-应用配置) | 服务判断授权变化 | 新配置通过附加鉴权后保存 | 配置对象按需调用鉴权函数 |
-| [授权约束](#935-rbac2-授权约束) | 双层循环逐项检查 | 成员快照返回违规编号 | 规则主动拒绝违规配置 |
 
 类图以服务为中心，摘录相关成员。顺序图聚焦决策和写回，省略共同的 HTTP 绑定、根锁与锁后鉴权、结果转换和提交。`apply(actor)` 表示执行服务传入的回调。类图的实线空心三角表示接口继承，虚线空心三角表示类实现接口。红色异常路径终止本次操作，后续消息只属于成功路径。点击图片可打开矢量图。
 
@@ -711,100 +709,6 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 [![FullPower 角色权限整体替换顺序图](design/sequence-permissions-fullpower.png)](design/sequence-permissions-fullpower.svg)
 
-#### 9.3.4 应用配置
-
-`POST /api/systems/{id}/configuration/save` 只接收 `{plan}`，调用 `ApplicationConfigurationUseCase.save` 保存配置。更新资源、权限树时只需配置写权限。实际改变角色授权时另需角色选权权限，缺少时返回 403，整次保存回滚。三套实现的差异在于谁判断角色授权发生变化、何时追加鉴权。保存不改变应用启停。
-
-##### 9.3.4.1 Structured
-
-###### 9.3.4.1.1 类图
-
-[StructuredApplicationConfigurationService](../backend/src/main/java/com/municipal/rbaccore/service/structured/configuration/StructuredApplicationConfigurationService.java) · 服务引用应用、资源、权限和角色仓储，并依赖管理鉴权接口。
-
-[![Structured 应用配置类图](design/class-structured-configuration.png)](design/class-structured-configuration.svg)
-
-###### 9.3.4.1.2 顺序图
-
-服务比较当前配置和请求，授权有变化时检查角色选权权限，再由 `persist` 写回。接口、权限和角色关联在同一事务中提交。
-
-[![Structured 应用配置顺序图](design/sequence-configuration-structured.png)](design/sequence-configuration-structured.svg)
-
-##### 9.3.4.2 DDD
-
-###### 9.3.4.2.1 类图
-
-[DddApplicationConfigurationService](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/configuration/DddApplicationConfigurationService.java) · 仓储装配当前应用配置对象，服务将请求转换为配置值。
-
-[![DDD 应用配置类图](design/class-ddd-configuration.png)](design/class-ddd-configuration.svg)
-
-###### 9.3.4.2.2 顺序图
-
-`configure` 产生校验后的新配置。原配置通过 `changesGrants` 比较角色授权，服务按需追加鉴权，通过后才保存新对象。
-
-[![DDD 应用配置顺序图](design/sequence-configuration-ddd.png)](design/sequence-configuration-ddd.svg)
-
-##### 9.3.4.3 FullPower
-
-###### 9.3.4.3.1 类图
-
-[FullPowerApplicationConfigurationService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/configuration/FullPowerApplicationConfigurationService.java) · 服务将附加鉴权封装成 `BooleanSupplier` 传入应用配置对象。
-
-[![FullPower 应用配置类图](design/class-fullpower-configuration.png)](design/class-fullpower-configuration.svg)
-
-###### 9.3.4.3.2 顺序图
-
-配置值对象先校验请求，发现角色授权变化才调用传入的鉴权函数。通过后返回新的配置值，由应用服务保存，原快照不变。
-
-[![FullPower 应用配置顺序图](design/sequence-configuration-fullpower.png)](design/sequence-configuration-fullpower.svg)
-
-#### 9.3.5 RBAC2 授权约束
-
-`POST /api/role-constraints` 与 `PUT /api/role-constraints/{id}` 均进入 `RoleConstraintUseCase.save`。服务校验定义与成员后先写入规则。以下顺序图从 `retainOne` 调用 `validateCurrent` 开始，展示提交前的实际差异。若某员工经继承同时持有两个互斥角色，返回 `409 RBAC_CONSTRAINT_VIOLATION`，本次写入回滚。
-
-发现冲突后，校验器在写事务中取得冲突成员、直接授予角色和继承来源。异常 [ConstraintConflict](../backend/src/main/java/com/municipal/rbaccore/service/port/error/ConstraintConflict.java) 保留这些事实，避免回滚后再查得到不同的结果。共享接口层的 [ConstraintText](../backend/src/main/java/com/municipal/rbaccore/api/role/ConstraintText.java) 负责生成中文说明和高亮编号。列表也通过该类展示规则条件及成员名称。授权判定保留在各自的业务实现中。
-
-##### 9.3.5.1 Structured
-
-###### 9.3.5.1.1 类图
-
-[StructuredConstraintService](../backend/src/main/java/com/municipal/rbaccore/service/structured/constraint/StructuredConstraintService.java) · 校验器使用规则实体、关系查询和按类型注册的处理器。
-
-[![Structured RBAC2 授权约束类图](design/class-structured-constraints.png)](design/class-structured-constraints.svg)
-
-###### 9.3.5.1.2 顺序图
-
-首次遇到一种关系时装配成员集合。外层遍历规则，内层逐主体调用 `permits`，首个冲突终止检查。
-
-[![Structured RBAC2 授权约束顺序图](design/sequence-constraints-structured.png)](design/sequence-constraints-structured.svg)
-
-##### 9.3.5.2 DDD
-
-###### 9.3.5.2.1 类图
-
-[DddConstraintService](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/role/DddConstraintService.java) · 领域仓储提供规则，查询网关提供关系，成员快照负责求出违规主体。
-
-[![DDD RBAC2 授权约束类图](design/class-ddd-constraints.png)](design/class-ddd-constraints.svg)
-
-###### 9.3.5.2.2 顺序图
-
-`violation` 遍历主体，逐个调用规则的 `rejects`。校验器用返回的编号构造业务异常。
-
-[![DDD RBAC2 授权约束顺序图](design/sequence-constraints-ddd.png)](design/sequence-constraints-ddd.svg)
-
-##### 9.3.5.3 FullPower
-
-###### 9.3.5.3.1 类图
-
-[FullPowerConstraintService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/role/FullPowerConstraintService.java) · 规则、成员快照和类型策略共同决定已有配置是否合法。
-
-[![FullPower RBAC2 授权约束类图](design/class-fullpower-constraints.png)](design/class-fullpower-constraints.svg)
-
-###### 9.3.5.3.2 顺序图
-
-校验器逐条调用 `requireSatisfiedBy`。规则向成员快照查询冲突并抛出领域异常，校验器负责翻译。
-
-[![FullPower RBAC2 授权约束顺序图](design/sequence-constraints-fullpower.png)](design/sequence-constraints-fullpower.svg)
-
 ### 9.4 七项设计原则
 
 | 原则 | 可检查的决定 | 收益与局限 |
@@ -880,10 +784,10 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | `GET /api/systems/page` | `ResourceUseCase.searchSystems` | 分页读仅查询边界不同 |
 | `GET /api/systems/{id}/configuration` | `ApplicationConfigurationUseCase.snapshot` | 共用指纹算法，仅装载方式不同 |
 | `POST /api/systems/{id}/configuration/import` | `ApplicationConfigurationUseCase.preview` | 共用 OpenAPI 解析器 |
-| `POST /api/systems/{id}/configuration/save` | `ApplicationConfigurationUseCase.save` | [应用配置](#934-应用配置) |
+| `POST /api/systems/{id}/configuration/save` | `ApplicationConfigurationUseCase.save` | 先核对配置指纹和草稿，只有角色授权发生变化时才追加鉴权，见[应用启停与配置边界](#应用启停与配置边界) |
 | `GET /api/role-constraints` | `RoleConstraintUseCase.list` | 按名称、关系与类型筛选，返回分页结果、类型目录与规则说明 |
-| `POST /api/role-constraints` | `RoleConstraintUseCase.save` | [RBAC2 授权约束](#935-rbac2-授权约束) |
-| `PUT /api/role-constraints/{id}` | `RoleConstraintUseCase.save` | [RBAC2 授权约束](#935-rbac2-授权约束) |
+| `POST /api/role-constraints` | `RoleConstraintUseCase.save` | 新增规则后按当前授权关系复核，见[组织维护与静态约束](#9225-组织维护与静态约束) |
+| `PUT /api/role-constraints/{id}` | `RoleConstraintUseCase.save` | 修改规则后重新检查受影响的授权，冲突时[回滚](#73-数据库错误与回滚) |
 | `DELETE /api/role-constraints/{id}` | `RoleConstraintUseCase.remove` | 删除规则不执行新增或替换时的约束重验 |
 
 </details>

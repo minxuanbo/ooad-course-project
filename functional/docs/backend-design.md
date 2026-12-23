@@ -1,6 +1,6 @@
 # 独立函数式后端 · 设计方案
 
-[需求与验收](requirements.md) · [构建与运行](../README.md) · [总体结构](#2-总体结构) · [共享用例契约](#4-共享用例契约) · [关键模块与用例](#5-关键模块与用例) · [人员授角模型](#92-决策模型) · [五组 API](#93-五组-api-设计) · [主工程对照](../../docs/backend-design.md#93-三种模型差异最大的-api-设计)
+[需求与验收](requirements.md) · [构建与运行](../README.md) · [总体结构](#2-总体结构) · [共享用例契约](#4-共享用例契约) · [关键模块与用例](#5-关键模块与用例) · [人员授角模型](#92-决策模型) · [三组 API](#93-三组-api-设计) · [主工程对照](../../docs/backend-design.md#93-三种模型差异最大的-api-设计)
 
 ## 1. 设计目标
 
@@ -26,7 +26,7 @@
 
 静态方法本身不能保证计算可重复。`FunctionalRoleGraph.configured` 会查仓储，属于读取数据的步骤。它构造的 `RoleInheritance` 只持有父边快照，对同一组输入反复调用 `wouldCycle` 无需连接数据库。
 
-### 2.2 五组写操作的职责变化
+### 2.2 写操作的职责划分
 
 | 需求 | 原先在哪里作判断 | 现在由核心决定 | 事务服务保留的工作 |
 | --- | --- | --- | --- |
@@ -287,9 +287,9 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 | 停用 | 通过操作权限与维护者保护检查 | 拒绝新登录和下一次访问，已有配置与授权保留 |
 | 校验失败 | 如越权、指纹过期、违反约束或失去最后一名维护者 | 事务回滚，原状态和配置保留 |
 
-### 9.3 五组 API 设计
+### 9.3 三组 API 设计
 
-下列顺序图从用例入口或提交前复核开始，省略第 7 节共用的事务步骤。红色异常路径终止本次调用，后面的写入只在成功路径发生。相同的登录、分页和基础读写流程不再重复绘图。
+本节与[主工程](../../docs/backend-design.md#93-三种模型差异最大的-api-设计)选取相同的三个场景，比较人员授角、角色继承和角色选权的决策与写回过程。顺序图从用例入口开始，省略第 7 节共用的事务步骤。红色异常路径终止本次调用，后面的写入只在成功路径发生。相同的登录、分页和基础读写流程不再重复绘图。
 
 #### 9.3.1 人员角色整体替换
 
@@ -335,38 +335,6 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 [![角色权限整体替换顺序图](design/sequence-permissions.png)](design/sequence-permissions.svg)
 
-#### 9.3.4 应用配置
-
-`POST /api/systems/{id}/configuration/save` · R19 · [FunctionalApplicationConfigurationService](../backend/src/main/java/com/municipal/rbaccore/service/functional/configuration/FunctionalApplicationConfigurationService.java) · [主工程三种实现](../../docs/backend-design.md#934-应用配置)
-
-`save` 通过 `load` 和 `project` 从同一批托管实体生成当前值。[配置草稿](../../backend/src/main/java/com/municipal/rbaccore/service/port/configuration/ApplicationConfigurationPlan.java)在构造时复制接口、权限和授权集合，也复制每项的映射键与权限码。调用方随后清空原列表，不会改变校验输入或重算结果。[ApplicationConfigurationDecision.decide](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationConfigurationDecision.java) 先比指纹，过期返回 `Stale`（409），再校验权限树、接口映射和角色，错误返回 `Invalid`（400）。即使过期草稿同时有错误，仍先报告过期。
-
-`Changes` 包含本应用的接口、权限和实际变化的角色授权。只有授权发生变化时才检查选权写权限，缺权返回 403。省略的角色保持原样。`persist` 复用已读实体，保存定义、父边、映射与本应用角色授权，刷新后由 `current` 回读。应用状态、入口地址、固定登录资格和其他应用授权不变。
-
-##### 类图
-
-[![应用配置类图](design/class-configuration.png)](design/class-configuration.svg)
-
-##### 顺序图
-
-[![应用配置顺序图](design/sequence-configuration.png)](design/sequence-configuration.svg)
-
-#### 9.3.5 RBAC2 授权约束
-
-`POST /api/role-constraints` · R25 · [FunctionalConstraintValidator](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintValidator.java) · [主工程三种实现](../../docs/backend-design.md#935-rbac2-授权约束)
-
-[FunctionalConstraintService.save](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintService.java) 先校验规则定义，再按 [ConstraintRules.members](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ConstraintRules.java) 的成员表核对对应目录。确认成员存在才执行 `row.replace` 和 `rules.save`。修改走 `PUT /api/role-constraints/{id}`。图中从维护者保护调用 `validateCurrent` 开始。每条规则绑定自己的判定函数，只有涉及的关系才会被查询。对去重父链中的配置检查基数、互斥和共现。若约定 A 要求 B，只持有 A 时冲突，只持有 B 时合法。首个违规主体触发 409，本次写入整体回滚。
-
-`firstViolation` 按规则顺序和主体编号返回第一个冲突，冻结违规主体和每组直接、继承来源。事务服务补齐成员名称并抛出 `ConstraintConflict`。共享接口层从失败时的事实生成中文原因、调整建议和应高亮的编号，详见[授权约束的响应](../../docs/api-contract.md#rbac2-授权约束)。
-
-##### 类图
-
-[![RBAC2 授权约束类图](design/class-constraints.png)](design/class-constraints.svg)
-
-##### 顺序图
-
-[![RBAC2 授权约束顺序图](design/sequence-constraints.png)](design/sequence-constraints.svg)
-
 ### 9.4 七项设计原则
 
 | 原则 | 在本工程中的体现与限制 |
@@ -392,4 +360,4 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 [R38 依赖边界](../backend/src/test/java/com/municipal/rbaccore/r38/R38FunctionalBoundaryTest.java)检查核心依赖，[路由测试](../backend/src/test/java/com/municipal/rbaccore/r38/R38FunctionalRoutesTest.java)核对共享契约。[独立套件](../README.md#独立验证)另行运行和统计覆盖率。
 
-在仓库根目录准备 Node.js 和 `sharp`，执行 `node scripts/build-functional-design.mjs`。可用 `UML_SHARP_MODULE` 指定本地依赖位置，用 `UML_OUTPUT_DIR` 指定临时输出目录。默认生成 13 组 SVG 和 PNG。修改决策时先核对 Java 字段、调用点与异常抛出位置，再检查类图连线和顺序图执行条。
+在仓库根目录准备 Node.js 和 `sharp`，执行 `node scripts/build-functional-design.mjs`。可用 `UML_SHARP_MODULE` 指定本地依赖位置，用 `UML_OUTPUT_DIR` 指定临时输出目录。默认生成 9 组 SVG 和 PNG。修改决策时先核对 Java 字段、调用点与异常抛出位置，再检查类图连线和顺序图执行条。
