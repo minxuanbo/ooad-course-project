@@ -131,7 +131,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 | 场景 | 公共测试与页面验证 | 独立函数式测试 |
 | --- | --- | --- |
-| 部门目录与人员筛选 | [人员目录和组合筛选 HTTP](../backend/src/test/java/com/municipal/rbaccore/r09/R09PersonnelDirectoryHttpTest.java) · [部门目录 HTTP](../backend/src/test/java/com/municipal/rbaccore/r09/R09OrganizationDirectoryHttpTest.java) · [人员列表](../frontend/tests/r09-member-list.test.mjs) | [全公司目录](../functional/backend/src/test/java/com/municipal/rbaccore/r09/R09FunctionalCompanyDirectoryTest.java) |
+| 部门目录与人员筛选 | [人员目录和组合筛选 HTTP](../backend/src/test/java/com/municipal/rbaccore/r09/R09PersonnelDirectoryHttpTest.java) · [部门目录 HTTP](../backend/src/test/java/com/municipal/rbaccore/r09/R09OrganizationDirectoryHttpTest.java) · [人员列表](../frontend/tests/r09-member-list.test.mjs) | [全公司目录](../functional/backend/src/test/java/com/municipal/rbaccore/r09/R09FunctionalCompanyDirectoryTest.java) · [组织树与人数](../functional/backend/src/test/java/com/municipal/rbaccore/r09/R09FunctionalDepartmentTreeTest.java) |
 | 管理员排序与分页 | [管理员排序 HTTP](../backend/src/test/java/com/municipal/rbaccore/r09/R09InitialAdministratorOrderingHttpTest.java) | [分页排序](../functional/backend/src/test/java/com/municipal/rbaccore/r09/R09FunctionalPersonnelCountOrderTest.java) |
 
 ### R10 筛选管理列表并分页查看
@@ -162,7 +162,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 **边界**　名称为空或过长、同级重名、层级类型不合法或部门非空时，操作失败，原树不变。部门管理者不能改名或删除自己的任职部门。
 
-[测试用例](backend-test-cases.md) · [部门维护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r12/R12DepartmentMaintenanceHttpTest.java) · [部门领域规则](../backend/src/test/java/com/municipal/rbaccore/r12/R12DepartmentDomainPolicyTest.java) · [前端单元](../frontend/tests/r12-department-workspace.test.mjs) · [真实浏览器](../frontend/e2e/r12-department-maintenance.spec.mjs) · **函数式验证**　[部门校验](../functional/backend/src/test/java/com/municipal/rbaccore/r12/R12FunctionalDepartmentPreflightTest.java) · [节点改名](../functional/backend/src/test/java/com/municipal/rbaccore/r12/R12FunctionalRenameTest.java) · [组织根节点](../functional/backend/src/test/java/com/municipal/rbaccore/r12/R12FunctionalTrustedRootTest.java)
+[测试用例](backend-test-cases.md) · [部门维护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r12/R12DepartmentMaintenanceHttpTest.java) · [部门领域规则](../backend/src/test/java/com/municipal/rbaccore/r12/R12DepartmentDomainPolicyTest.java) · [前端单元](../frontend/tests/r12-department-workspace.test.mjs) · [真实浏览器](../frontend/e2e/r12-department-maintenance.spec.mjs) · **函数式验证**　[部门校验](../functional/backend/src/test/java/com/municipal/rbaccore/r12/R12FunctionalDepartmentPreflightTest.java) · [节点改名](../functional/backend/src/test/java/com/municipal/rbaccore/r12/R12FunctionalRenameTest.java) · [组织根节点](../functional/backend/src/test/java/com/municipal/rbaccore/r12/R12FunctionalTrustedRootTest.java) · [节点操作资格](../functional/backend/src/test/java/com/municipal/rbaccore/r12/R12FunctionalNodeActionsTest.java)
 
 ### R13 新增员工
 
@@ -183,7 +183,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 | 场景 | 公共测试与页面验证 | 独立函数式测试 |
 | --- | --- | --- |
-| 单人新增 | [新增员工 HTTP](../backend/src/test/java/com/municipal/rbaccore/r13/R13PersonnelCreateHttpTest.java) · [新增员工渲染](../frontend/render-tests/r13-create-user.spec.mjs) · [真实浏览器](../frontend/e2e/r13-create-user.spec.mjs) | [新增校验](../functional/backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalCreateIdentifiersTest.java) |
+| 单人新增 | [新增员工 HTTP](../backend/src/test/java/com/municipal/rbaccore/r13/R13PersonnelCreateHttpTest.java) · [新增员工渲染](../frontend/render-tests/r13-create-user.spec.mjs) · [真实浏览器](../frontend/e2e/r13-create-user.spec.mjs) | [新增校验](../functional/backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalCreateIdentifiersTest.java) · [登录标识核验顺序](../functional/backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalIdentifiersTest.java) |
 | Excel 批量新增 | [表格边界](../backend/src/test/java/com/municipal/rbaccore/infrastructure/excel/R13EmployeeWorkbookTest.java) · [上传校验](../backend/src/test/java/com/municipal/rbaccore/api/user/R13EmployeeUploadContractTest.java) · [DDD 批次校验](../backend/src/test/java/com/municipal/rbaccore/r13/R13DddEmployeeBatchTest.java) · [FullPower 批次登记](../backend/src/test/java/com/municipal/rbaccore/r13/R13FullPowerEmployeeBatchTest.java) · [HTTP 契约](../backend/src/test/java/com/municipal/rbaccore/r13/R13EmployeeImportHttpTest.java) · [真实浏览器](../frontend/e2e/r13-user-import.spec.mjs) · [页面交互](../frontend/render-tests/r13-user-import.spec.mjs) | [表格预检快照](../functional/backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalEmployeeImportDecisionTest.java) |
 
 ### R14 编辑员工资料
@@ -204,7 +204,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 **边界**　原部门或目标部门超出管理范围时，调动失败，任职部门和已授角色不变。人员管理只提供停用操作，不删除员工。
 
-[测试用例](backend-test-cases.md) · [停用与调动 HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelStatusAndTransferHttpTest.java) · [部门角色归属 HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15RoleTransferCleanupHttpTest.java) · [调动聚合](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelTransferAggregateTest.java) · [调动目标选项](../frontend/render-tests/r15-permission-actions.spec.mjs) · [真实浏览器](../frontend/e2e/r15-employee-transfer-and-disable.spec.mjs) · **函数式验证**　[调动预检](../functional/backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalTransferGateTest.java)
+[测试用例](backend-test-cases.md) · [停用与调动 HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelStatusAndTransferHttpTest.java) · [部门角色归属 HTTP](../backend/src/test/java/com/municipal/rbaccore/r15/R15RoleTransferCleanupHttpTest.java) · [调动聚合](../backend/src/test/java/com/municipal/rbaccore/r15/R15PersonnelTransferAggregateTest.java) · [调动目标选项](../frontend/render-tests/r15-permission-actions.spec.mjs) · [真实浏览器](../frontend/e2e/r15-employee-transfer-and-disable.spec.mjs) · **函数式验证**　[调动预检](../functional/backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalTransferGateTest.java) · [跨部门撤回计划](../functional/backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalTransferTest.java)
 
 ## 4. 应用、接口与权限目录
 
@@ -222,7 +222,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 | 场景 | 公共测试与页面验证 | 独立函数式测试 |
 | --- | --- | --- |
-| 登记、编辑与启停 | [应用登记与启停 HTTP](../backend/src/test/java/com/municipal/rbaccore/r16/R16ApplicationManagementContractTest.java) · [应用登记页面](../frontend/render-tests/r16-applications.spec.mjs) | [登录定义与入口地址](../functional/backend/src/test/java/com/municipal/rbaccore/r16/R16FunctionalApplicationRegistrationTest.java) |
+| 登记、编辑与启停 | [应用登记与启停 HTTP](../backend/src/test/java/com/municipal/rbaccore/r16/R16ApplicationManagementContractTest.java) · [应用登记页面](../frontend/render-tests/r16-applications.spec.mjs) | [登录定义与入口地址](../functional/backend/src/test/java/com/municipal/rbaccore/r16/R16FunctionalApplicationRegistrationTest.java) · [启停与入口条件](../functional/backend/src/test/java/com/municipal/rbaccore/r16/R16FunctionalApplicationUpdateTest.java) |
 | 删除未使用的应用 | [HTTP 契约](../backend/src/test/java/com/municipal/rbaccore/r16/R16ApplicationDeletionContractTest.java) · [真实浏览器](../frontend/e2e/r16-application-delete.spec.mjs) · [页面交互](../frontend/render-tests/r16-application-delete.spec.mjs) | [函数式决策](../functional/backend/src/test/java/com/municipal/rbaccore/r16/R16FunctionalRegistrationDeletionTest.java) |
 
 ### R17 登记应用接口
@@ -243,7 +243,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 **边界**　不能停用固定登录资格或在其下挂载权限。按钮下挂子节点、形成环、跨应用映射或启用接口型权限时缺少有效映射，均拒绝保存，原有层级和映射保持不变。
 
-[测试用例](backend-test-cases.md) · [应用权限保存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r18/R18ApplicationConfigurationContractTest.java) · [权限树与映射 HTTP](../backend/src/test/java/com/municipal/rbaccore/r18/R18ResourceContractTest.java) · [权限模型约束](../backend/src/test/java/com/municipal/rbaccore/r18/R18PermissionTreeEntityTest.java) · [DDD 权限树](../backend/src/test/java/com/municipal/rbaccore/r18/R18PermissionTreeAggregateTest.java) · [DDD 映射不变量](../backend/src/test/java/com/municipal/rbaccore/r18/R18PermissionMappingAggregateTest.java) · [满血映射不变量](../backend/src/test/java/com/municipal/rbaccore/r18/R18FullPowerPermissionAggregateTest.java) · [前端单元](../frontend/tests/r18-mapping-candidates.test.mjs) · [真实浏览器](../frontend/e2e/r18-permission-mapping.spec.mjs) · **函数式验证**　[接口归属与映射](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalApiOwnershipTest.java)
+[测试用例](backend-test-cases.md) · [应用权限保存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r18/R18ApplicationConfigurationContractTest.java) · [权限树与映射 HTTP](../backend/src/test/java/com/municipal/rbaccore/r18/R18ResourceContractTest.java) · [权限模型约束](../backend/src/test/java/com/municipal/rbaccore/r18/R18PermissionTreeEntityTest.java) · [DDD 权限树](../backend/src/test/java/com/municipal/rbaccore/r18/R18PermissionTreeAggregateTest.java) · [DDD 映射不变量](../backend/src/test/java/com/municipal/rbaccore/r18/R18PermissionMappingAggregateTest.java) · [满血映射不变量](../backend/src/test/java/com/municipal/rbaccore/r18/R18FullPowerPermissionAggregateTest.java) · [前端单元](../frontend/tests/r18-mapping-candidates.test.mjs) · [真实浏览器](../frontend/e2e/r18-permission-mapping.spec.mjs) · **函数式验证**　[接口归属与映射](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalApiOwnershipTest.java) · [菜单基础读取](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalMenuMappingTest.java) · [父级和类型约束](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalPermissionTreeTest.java)
 
 ### R19 保存应用配置
 
@@ -281,7 +281,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 | 场景 | 公共测试与页面验证 | 独立函数式测试 |
 | --- | --- | --- |
-| 角色定义与部门可用范围 | [角色读取与维护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r21/R21RoleMaintenanceHttpTest.java) · [角色查询边界](../backend/src/test/java/com/municipal/rbaccore/r21/R21RoleMaintenanceBoundaryTest.java) · [部门角色界面](../frontend/render-tests/r21-department-roles.spec.mjs) · [真实浏览器部门角色配置](../frontend/e2e/r21-role-maintenance.spec.mjs) · [前端单元](../frontend/tests/r21-role-workspace.test.mjs) | [自定义角色](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalCustomRoleTest.java) · [角色目录](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalRoleCatalogTest.java) · [部门可用配置](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalDepartmentAvailabilityTest.java) |
+| 角色定义与部门可用范围 | [角色读取与维护 HTTP](../backend/src/test/java/com/municipal/rbaccore/r21/R21RoleMaintenanceHttpTest.java) · [角色查询边界](../backend/src/test/java/com/municipal/rbaccore/r21/R21RoleMaintenanceBoundaryTest.java) · [部门角色界面](../frontend/render-tests/r21-department-roles.spec.mjs) · [真实浏览器部门角色配置](../frontend/e2e/r21-role-maintenance.spec.mjs) · [前端单元](../frontend/tests/r21-role-workspace.test.mjs) | [自定义角色](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalCustomRoleTest.java) · [角色目录](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalRoleCatalogTest.java) · [部门可用配置](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalDepartmentAvailabilityTest.java) · [挂载变更与占用](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalAvailabilityTest.java) |
 | 删除未使用的自定义角色 | [HTTP 契约](../backend/src/test/java/com/municipal/rbaccore/r21/R21RoleDeletionContractTest.java) · [真实浏览器](../frontend/e2e/r21-role-delete.spec.mjs) · [页面交互](../frontend/render-tests/r21-role-delete.spec.mjs) | [函数式决策](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalRoleDeletionTest.java) |
 
 ### R22 为角色分配应用权限
@@ -388,7 +388,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 **边界**　未知短码和未登记为 API 权限的操作名返回 404，格式非法返回 400。其他应用的同名短码不能替代本应用的授权。课程对象权限仍由课程系统检查。
 
-[测试用例](backend-test-cases.md) · [权限短码鉴权 HTTP](../backend/src/test/java/com/municipal/rbaccore/r29/R29ExternalIdentityContractTest.java) · **函数式验证**　[应用鉴权](../functional/backend/src/test/java/com/municipal/rbaccore/r29/R29FunctionalApplicationPermissionTest.java) · [权限映射](../functional/backend/src/test/java/com/municipal/rbaccore/r29/R29FunctionalApplicationViewTest.java)
+[测试用例](backend-test-cases.md) · [权限短码鉴权 HTTP](../backend/src/test/java/com/municipal/rbaccore/r29/R29ExternalIdentityContractTest.java) · **函数式验证**　[应用鉴权](../functional/backend/src/test/java/com/municipal/rbaccore/r29/R29FunctionalApplicationPermissionTest.java) · [权限映射](../functional/backend/src/test/java/com/municipal/rbaccore/r29/R29FunctionalApplicationViewTest.java) · [操作授权三种结果](../functional/backend/src/test/java/com/municipal/rbaccore/r29/R29FunctionalOperationTest.java)
 
 ### R30 在外部应用查询组织和员工目录
 
@@ -462,7 +462,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 | 场景 | 公共测试与页面验证 | 独立函数式测试 |
 | --- | --- | --- |
 | 启动检查与原件保护 | [运行配置与专库守卫](../backend/src/test/java/com/municipal/rbaccore/r35/R35RuntimeDatabaseBoundaryTest.java) · [导入库守卫](../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportDatabaseBoundaryTest.java) · [验收环境](../backend/scripts/tests/test_r35_accept_runtime.py) · [前端单元](../frontend/tests/r35-prototype.test.mjs) | [初始化命令](../functional/backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalRuntimeCommandBoundaryTest.java) |
-| 首次导入组织和员工 | [真实 MySQL 导入](../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportJpaContractTest.java) · [来源数据规划](../backend/src/test/java/com/municipal/rbaccore/r35/R35WorkbookImportPlannerTest.java) | [导入前检查](../functional/backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalImportReadBoundaryTest.java) |
+| 首次导入组织和员工 | [真实 MySQL 导入](../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportJpaContractTest.java) · [来源数据规划](../backend/src/test/java/com/municipal/rbaccore/r35/R35WorkbookImportPlannerTest.java) | [导入前检查](../functional/backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalImportReadBoundaryTest.java) · [组织依赖与合并](../functional/backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalDirectoryPlanTest.java) |
 
 ### R36 执行首次授权并保留后续变更
 
@@ -472,7 +472,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 **边界**　任一写入失败时整批授权回滚，原有账号仍保留，不产生成功回执。
 
-[测试用例](backend-test-cases.md) · [首次初始化与重跑 HTTP](../backend/src/test/java/com/municipal/rbaccore/r36/R36BootstrapAuthorizationHttpTest.java) · [首次授权边界](../backend/src/test/java/com/municipal/rbaccore/r36/R36InitializationPolicyBoundaryTest.java) · [离线入口](../backend/src/test/java/com/municipal/rbaccore/r36/R36BootstrapCommandTest.java) · **函数式验证**　[初始角色](../functional/backend/src/test/java/com/municipal/rbaccore/r36/R36FunctionalInitialRoleRulesTest.java) · [来源摘要](../functional/backend/src/test/java/com/municipal/rbaccore/r36/R36FunctionalPlannerProviderFailureTest.java)
+[测试用例](backend-test-cases.md) · [首次初始化与重跑 HTTP](../backend/src/test/java/com/municipal/rbaccore/r36/R36BootstrapAuthorizationHttpTest.java) · [首次授权边界](../backend/src/test/java/com/municipal/rbaccore/r36/R36InitializationPolicyBoundaryTest.java) · [离线入口](../backend/src/test/java/com/municipal/rbaccore/r36/R36BootstrapCommandTest.java) · **函数式验证**　[初始角色](../functional/backend/src/test/java/com/municipal/rbaccore/r36/R36FunctionalInitialRoleRulesTest.java) · [来源摘要](../functional/backend/src/test/java/com/municipal/rbaccore/r36/R36FunctionalPlannerProviderFailureTest.java) · [首次授权模板](../functional/backend/src/test/java/com/municipal/rbaccore/r36/R36FunctionalInitialGrantsTest.java)
 
 ### R37 保护员工资料和授权关系
 

@@ -87,25 +87,32 @@ AuthorizationBootstrapUseCase
 
 | 模块 | 主要用例 | 规则重点 |
 | --- | --- | --- |
-| 登录与会话（[R01–R05](requirements.md#r01-使用工号或手机号登录)） | 登录、退出、改密、撤权后访问 | 服务校验凭据和会话。[PasswordChange](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PasswordChange.java) 根据旧密码是否匹配、新旧密码是否相同决定能否修改，服务在提交后撤销本人会话。 |
-| 工作台与有效权限（[R06–R08](requirements.md#r06-查看个人工作台并进入应用)） | 查看可进入的应用、菜单和权限来源 | [RoleAccess](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleAccess.java) 按直接角色列出贡献权限的父角色。服务合并重复权限并保留来源，查看他人权限另行鉴权。 |
-| 组织查询（[R09–R10](requirements.md#r09-查询部门和员工)） | 查询部门树、筛选员工、分页查看 | 查询服务按读取权限确定可见目录，使用相同条件查询总数和当前页。可授角色另按目标部门筛选。 |
-| 部门管理（[R11–R12](requirements.md#r11-按管理范围和人员级别限制写入)） | 新增、改名、删除部门 | 服务取得目标和父节点，[OrganizationHierarchy](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OrganizationHierarchy.java) 校验允许的父子类型。写入前另查管理范围及名称冲突。 |
-| 新增员工（[R13](requirements.md#r13-新增员工)） | 单人录入、Excel 批量导入 | 单人和批量入口分别鉴权。[EmployeeImportDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/EmployeeImportDecision.java) 根据表格行和目录快照判断整批数据，确认时服务重新读取目录并执行整批写入。 |
-| 员工维护（[R14–R15](requirements.md#r14-编辑员工资料)） | 编辑资料、调动、停用 | [ProfileChanges](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ProfileChanges.java) 根据匹配账号判断手机号能否使用。服务重查原部门、目标部门和人员级别，拒绝越权调动或停用。 |
-| 应用管理（[R16](requirements.md#r16-管理应用登记)） | 登记、改名、配置地址、启停、删除 | [ApplicationConfigurationDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationConfigurationDecision.java) 提供初始登录资格并校验地址。服务默认启用新应用，删除前由 [DeletionDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DeletionDecision.java) 核对保护条件和引用。 |
-| 资源与应用配置（[R17–R19](requirements.md#r17-登记应用接口)） | 登记 API、维护权限树、预览和保存配置 | [ApplicationConfigurationDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationConfigurationDecision.java) 先比配置指纹，再校验映射并识别授权变更。服务核实应用，变更授权时另查选权权限。 |
+| 登录与会话（[R01–R05](requirements.md#r01-使用工号或手机号登录)） | 登录、退出、改密、撤权后访问 | 服务只对唯一且启用的账号核验口令，再按当前授权检查入口。签发会话沿用已核验的身份。[PasswordChange](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PasswordChange.java) 根据旧密码是否匹配、新旧密码是否相同决定能否修改，服务在提交后撤销本人会话。 |
+| 工作台与有效权限（[R06–R08](requirements.md#r06-查看个人工作台并进入应用)） | 查看可进入的应用、菜单和权限来源 | [RoleAccess](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleAccess.java) 按直接角色列出贡献权限的父角色。[MenuMapping](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/MenuMapping.java) 只折叠启用菜单已完整覆盖的基础 GET 读取。服务合并重复权限并保留来源，查看他人权限另行鉴权。 |
+| 组织查询（[R09–R10](requirements.md#r09-查询部门和员工)） | 查询部门树、筛选员工、分页查看 | 服务按读取权限查询目录和各部门直属人数。[DepartmentTree](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DepartmentTree.java) 按父节点建索引，按编号依次展开子树，累计人数并标出空叶子。分页总数和内容共用筛选条件。可授角色另按目标部门筛选。 |
+| 部门管理（[R11–R12](requirements.md#r11-按管理范围和人员级别限制写入)） | 新增、改名、删除部门 | 服务取得目标和父节点，[OrganizationHierarchy](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OrganizationHierarchy.java) 校验父子类型，按任职节点、范围、路由、角色归属和空节点标记计算可用操作。写入时复用任职节点保护规则，并重查占用和重名。 |
+| 新增员工（[R13](requirements.md#r13-新增员工)） | 单人录入、Excel 批量导入 | 单人录入先由 `ProfileChanges.identifiers` 给出不重复的登录标识，按工号、手机号依次查重。[EmployeeImportDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/EmployeeImportDecision.java) 根据表格行和目录快照判断整批数据，确认时服务重新读取目录并执行整批写入。 |
+| 员工维护（[R14–R15](requirements.md#r14-编辑员工资料)） | 编辑资料、调动、停用 | [ProfileChanges](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ProfileChanges.java) 根据匹配账号判断手机号能否使用。服务在锁内核实管理资格。`RoleAccess.withdrawals` 只撤销在原部门或目标部门不适用的直接角色，角色停用本身不会撤销分配。 |
+| 应用管理（[R16](requirements.md#r16-管理应用登记)） | 登记、改名、配置地址、启停、删除 | [ApplicationConfigurationDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationConfigurationDecision.java) 提供初始登录资格并校验地址。新应用默认启用。[ApplicationUpdate](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationUpdate.java) 区分地址省略与清空，并决定何时复核级别与存量配置。删除前由 [DeletionDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DeletionDecision.java) 核对保护条件和引用。 |
+| 资源与应用配置（[R17–R19](requirements.md#r17-登记应用接口)） | 登记 API、维护权限树、预览和保存配置 | [ApplicationConfigurationDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationConfigurationDecision.java) 先比配置指纹，再校验映射并识别授权变更。单独调整权限树时，[PermissionTree](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PermissionTree.java) 按应用、类型和父链逐项校验，拒绝后不修改节点。服务核实应用，变更授权时另查选权权限。 |
 | 应用隔离（[R20](requirements.md#r20-隔离不同应用的授权和浏览器来源)） | 校验令牌受众、访问来源和资源归属 | 服务校验令牌受众和浏览器来源，[ApplicationPermissions](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationPermissions.java) 只根据目标应用的有效映射计算权限。 |
-| 角色与部门可用范围（[R21](requirements.md#r21-维护角色及部门可用范围)） | 维护角色、设置部门可用角色、删除空角色 | `RoleAccess.departmentAvailable` 判断目标部门能否使用角色。设置可用关系不授角，删除角色前由 [DeletionDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DeletionDecision.java) 检查引用。 |
+| 角色与部门可用范围（[R21](requirements.md#r21-维护角色及部门可用范围)） | 维护角色、设置部门可用角色、删除空角色 | `RoleAccess.availability` 决定是否核对员工占用，以及写入允许、显式排除或移除挂载。设置可用关系不授角，删除角色前由 [DeletionDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DeletionDecision.java) 检查引用。 |
 | 角色选权（[R22–R23](requirements.md#r22-为角色分配应用权限)） | 替换角色权限、合并多角色授权 | [PermissionAssignments](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PermissionAssignments.java) 检查候选权限及可授子集。服务保存整组选择，读取时合并多条授权路径。 |
 | 角色继承（[R24](requirements.md#r24-通过父角色继承权限)） | 替换父角色、计算继承权限 | [RoleInheritance](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleInheritance.java) 对父边快照去重遍历并检查环。配置关系保留停用角色，计算有效权限时在不适用的节点停止。 |
 | 授权约束（[R25](requirements.md#r25-设置角色和权限的组合约束)） | 查询、新建、修改和删除约束 | 服务[注册规则](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintTypes.java)并按规则涉及的关系读取配置。[ConstraintRules](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ConstraintRules.java) 检查基数、互斥和共现，返回首个冲突，服务将其转为 409。 |
 | 员工授权与维护者保护（[R26–R27](requirements.md#r26-为员工分配或撤销角色)） | 分配、撤销角色，复核维护资格 | [RoleAssignments](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleAssignments.java) 计算实际增删，任一项无权操作就拒绝整组变更。服务再核实至少一名根直属员工仍具备完整维护资格。 |
-| 外部身份与目录（[R28–R30](requirements.md#r28-查询当前应用中的本人身份)） | 查询本人、核验操作权限、查询员工与部门 | [ApplicationPermissions](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationPermissions.java) 生成本人身份和有效短码。服务验证当前应用及目录路由，缓存失效时从同一数据库快照读取。 |
+| 外部身份与目录（[R28–R30](requirements.md#r28-查询当前应用中的本人身份)） | 查询本人、核验操作权限、查询员工与部门 | [ApplicationPermissions](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationPermissions.java) 生成本人身份和有效短码，区分操作未登记、已登记未获授和已获授。服务验证当前应用及目录路由，缓存失效时从同一数据库快照读取。 |
 | 课程接入（[R31–R32](requirements.md#r31-首次建立课程身份)） | 首次建立档案、进入教师端或学生端 | 独立工程只提供统一身份协议。首次接入脚本建立档案，课程端自行检查教师或学生身份及业务对象权限。 |
 | 鉴权日志（[R33–R34](requirements.md#r33-记录并保护鉴权日志)） | 记录判定、筛选日志、翻页、查看详情 | 过滤器和切面记录最终判定。日志菜单包含详情，服务逐次复核访问资格，MongoDB 按首次查询的快照上界翻页。 |
-| 离线初始化（[R35–R36](requirements.md#r35-安全初始化组织和员工)） | 导入组织和账号、首次授权、核对回执 | 命令读取来源和回执，服务在事务中执行导入或首次授权。已有成功回执时保留后续修改。 |
+| 离线初始化（[R35–R36](requirements.md#r35-安全初始化组织和员工)） | 导入组织和账号、首次授权、核对回执 | [DirectoryImport](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DirectoryImport.java) 先排好父子顺序，父级缺失或出现环就拒绝整批。[InitialGrants](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/InitialGrants.java) 对首次授权补齐菜单并去重。服务读取回执，在事务中执行计划。已有成功回执时保留后续修改。 |
 | 资料与关系保护（[R37](requirements.md#r37-保护员工资料和授权关系)） | 保存和校验账号资料、员工角色及角色权限 | 技术适配器负责 BCrypt、AES 和 HMAC。服务使用通过完整性校验的数据，资料、授权关系及其签名在同一事务中更新。 |
+
+### 5.1 工程与运行边界
+
+- **R38 独立构建。** 函数式工程共用 HTTP 契约和持久化适配器，独立编译、测试和打包。核心只能依赖允许的 Java 值类型、协议和核心内部类型。
+- **R39 写入一致性。** 事务服务先取共同根锁，再重新鉴权，按需加载本次事实。核心不持有仓储或事务。写入后仍须从事务内读取最新关系，核对授权约束和最后一名维护者。
+- **R40 本人查询。** 先验证本次请求的会话、应用和准入，再按授权版本读取缓存。缓存未命中或 Redis 不可用时回到同一数据库快照，不能用缓存代替入口校验。
+- **R41 响应式查询。** 仅主工程 FullPower 提供 WebFlux 和 R2DBC 路径。独立工程走 MVC，只检验共享日志切面不会提前订阅。
 
 ## 6. MySQL 物理设计约定
 

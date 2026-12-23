@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.service.functional.department;
 
+import com.municipal.rbaccore.service.functional.core.DepartmentTree;
 import cn.edu.xmu.clonefactory.util.CloneFactory;
 import com.municipal.rbaccore.infrastructure.persistence.entity.DepartmentEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJpaRepository;
@@ -69,21 +70,23 @@ public class FunctionalDepartmentService implements DepartmentUseCase {
     for (Object[] row : users.departmentCounts(ids)) {
       counts.put((Long) row[0], (Long) row[1]);
     }
-    NodeCapabilities capabilities = capabilities(actor, managedIds);
-    Map<Long, DepartmentResult> indexed = new LinkedHashMap<>();
+    OrganizationHierarchy.Access access = capabilities(actor, managedIds);
+    Map<Long, DepartmentEntity> indexed = new HashMap<>();
+    List<DepartmentTree.Node> nodes = new ArrayList<>();
     for (DepartmentEntity department : departments.findAllById(ids)) {
-      DepartmentResult result = result(actor, department, capabilities);
-      if (rootId.equals(department.getId())) result.setParentId(null);
-      result.setDirectUsers(counts.getOrDefault(department.getId(), 0L));
-      indexed.put(result.getId(), result);
+      Long id = department.getId();
+      indexed.put(id, department);
+      nodes.add(new DepartmentTree.Node(id,
+          department.getParent() == null ? null : department.getParent().getId(),
+          counts.getOrDefault(id, 0L)));
     }
     List<DepartmentResult> ordered = new ArrayList<>();
-    for (DepartmentResult root :
-        indexed.values().stream()
-            .filter(item -> item.getParentId() == null)
-            .sorted(Comparator.comparing(DepartmentResult::getId))
-            .toList()) {
-      append(root, indexed, ordered);
+    for (DepartmentTree.Row row : DepartmentTree.project(rootId, nodes)) {
+      DepartmentResult result = result(indexed.get(row.id()), access, row.empty());
+      result.setParentId(row.parent());
+      result.setDirectUsers(counts.getOrDefault(row.id(), 0L));
+      result.setTotalUsers(row.total());
+      ordered.add(result);
     }
     return ordered;
   }
@@ -160,9 +163,9 @@ public class FunctionalDepartmentService implements DepartmentUseCase {
 
   /** 严格后代规则与管理员元数据均不能仅靠前端按钮判断。 */
   private void requireEdit(CurrentIdentity actor, DepartmentEntity department) {
-    requireManager(actor);
-    if (department.getId().equals(actor.departmentId())
-        && !(authority.level(actor) == 5 && scope.isGlobal(actor))) {
+    int level = authority.level(actor);
+    boolean global = level == 5 && department.getId().equals(actor.departmentId()) && scope.isGlobal(actor);
+    if (!OrganizationHierarchy.editable(department.getId(), actor.departmentId(), level, global)) {
       throw BusinessException.scopeDenied();
     }
   }
@@ -206,16 +209,17 @@ public class FunctionalDepartmentService implements DepartmentUseCase {
 
   /** 返回节点只读属性及当前操作能力，API授权仍在每次写时检查。 */
   private DepartmentResult result(CurrentIdentity actor, DepartmentEntity department) {
-    return result(actor, department, capabilities(actor, scope.allowedIds(actor)));
+    return result(department, capabilities(actor, scope.allowedIds(actor)), true);
   }
 
   /** 目录查询只计算一次范围和实际路由，避免每个部门重复读取权限链。 */
-  private NodeCapabilities capabilities(CurrentIdentity actor, List<Long> managedIds) {
+  private OrganizationHierarchy.Access capabilities(CurrentIdentity actor, List<Long> managedIds) {
     int level = authority.level(actor);
     Set<RbacCatalog.Route> routes = permissions.routes(actor.id());
-    return new NodeCapabilities(
-        level >= 2,
+    return new OrganizationHierarchy.Access(
+        level,
         level == 5 && scope.isGlobal(actor),
+        actor.departmentId(),
         routes.contains(new RbacCatalog.Route("POST", "/api/departments")),
         routes.contains(new RbacCatalog.Route("PATCH", "/api/departments/{id}")),
         routes.contains(new RbacCatalog.Route("DELETE", "/api/departments/{id}")),
@@ -224,60 +228,15 @@ public class FunctionalDepartmentService implements DepartmentUseCase {
         Set.copyOf(managedIds));
   }
 
-  /** 共同字段用CloneFactory，关系及权限派生属性显式补充。 */
+  /** 共同字段用 CloneFactory，关系及派生操作显式补充。 */
   private DepartmentResult result(
-      CurrentIdentity actor, DepartmentEntity department, NodeCapabilities capabilities) {
+      DepartmentEntity department, OrganizationHierarchy.Access access, boolean empty) {
     DepartmentResult result = CloneFactory.copy(new DepartmentResult(), department);
-    result.setParentId(
-        department.getParent() == null ? null : department.getParent().getId());
-    boolean manageable = capabilities.manager()
-        && capabilities.writableDepartments().contains(department.getId());
-    boolean edit =
-        manageable
-            && (!department.getId().equals(actor.departmentId()) || capabilities.administrator());
-    result.setCanCreate(
-        manageable
-            && department.getType() != DepartmentType.PROJECT
-            && (department.getType() != DepartmentType.HEADQUARTERS
-                || department.getId().equals(capabilities.rootId()))
-            && capabilities.create());
-    result.setCanEdit(edit && capabilities.edit());
-    result.setCanDelete(
-        edit
-            && !department.getId().equals(capabilities.rootId())
-            && capabilities.delete()
-            && !capabilities.roleOwners().contains(department.getId()));
+    result.setParentId(department.getParent() == null ? null : department.getParent().getId());
+    OrganizationHierarchy.Actions actions = access.actions(department.getId(), department.getType(), empty);
+    result.setCanCreate(actions.create());
+    result.setCanEdit(actions.edit());
+    result.setCanDelete(actions.delete());
     return result;
-  }
-
-  /** 仅当前请求内复用，不能作为下一请求的授权依据。 */
-  private record NodeCapabilities(
-      boolean manager,
-      boolean administrator,
-      boolean create,
-      boolean edit,
-      boolean delete,
-      Long rootId,
-      Set<Long> roleOwners,
-      Set<Long> writableDepartments) {}
-
-  /** 深度优先输出连续子树，总人数只加直属人数和直接子节点总数。 */
-  private long append(
-      DepartmentResult node, Map<Long, DepartmentResult> indexed, List<DepartmentResult> ordered) {
-    ordered.add(node);
-    long total = node.getDirectUsers();
-    for (DepartmentResult child :
-        indexed.values().stream()
-            .filter(item -> node.getId().equals(item.getParentId()))
-            .sorted(Comparator.comparing(DepartmentResult::getId))
-            .toList()) {
-      total += append(child, indexed, ordered);
-    }
-    node.setTotalUsers(total);
-    if (total > 0
-        || indexed.values().stream().anyMatch(item -> node.getId().equals(item.getParentId()))) {
-      node.setCanDelete(false);
-    }
-    return total;
   }
 }

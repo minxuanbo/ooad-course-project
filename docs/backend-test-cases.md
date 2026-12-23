@@ -277,6 +277,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
+- [组织树与人数](../functional/backend/src/test/java/com/municipal/rbaccore/r09/R09FunctionalDepartmentTreeTest.java)　从指定根按编号先序展示并汇总人数，空的非叶节点仍不可删除。
 - [全公司目录](../functional/backend/src/test/java/com/municipal/rbaccore/r09/R09FunctionalCompanyDirectoryTest.java)　人员目录按全公司分页且指定不存在的部门不返回全量。
 - 补充验证　[DDD 空范围及筛选](../backend/src/test/java/com/municipal/rbaccore/r09/R09DddDirectoryJpaTest.java)
 
@@ -373,6 +374,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
+- [节点操作资格](../functional/backend/src/test/java/com/municipal/rbaccore/r12/R12FunctionalNodeActionsTest.java)　节点可写范围、本人任职节点、项目叶子和角色归属共同限制操作。
 - [部门校验](../functional/backend/src/test/java/com/municipal/rbaccore/r12/R12FunctionalDepartmentPreflightTest.java)　函数式预检拒绝已删除部门，新增子节点不能借用总公司类型。
 - [节点改名](../functional/backend/src/test/java/com/municipal/rbaccore/r12/R12FunctionalRenameTest.java)　部门改名不能混入角色授权或只有半条关系。
 - [组织根节点](../functional/backend/src/test/java/com/municipal/rbaccore/r12/R12FunctionalTrustedRootTest.java)　只有可信总部能新增分公司。
@@ -406,6 +408,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
+- [登录标识核验顺序](../functional/backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalIdentifiersTest.java)　工号优先核验，空白和重复手机号不产生额外查询。
 - [新增校验](../functional/backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalCreateIdentifiersTest.java)　空手机号与同人同号只查一次且拒绝已删除部门。
 
 </details>
@@ -461,6 +464,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
+- [跨部门撤回计划](../functional/backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalTransferTest.java)　调动仅保留在原部门和目标部门均适用的角色，不按启停状态撤销。
 - [调动预检](../functional/backend/src/test/java/com/municipal/rbaccore/r15/R15FunctionalTransferGateTest.java)　缺少请求路由时拒绝人员调动预检。
 
 </details>
@@ -489,6 +493,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 - **TC-R16 登记授权**。使用直属根部门且有新增权限的账号，级别不足时返回 403 `MANAGEMENT_SCOPE_DENIED`。升至五级但缺修改权限时返回 403 `PERMISSION_DENIED`，补齐授权后登记成功。
 - **TC-R16 地址**。端口为 1、65535 的地址可保存，清空后回读 `entryUrl` 为空。端口为 0、65536，地址含账号密码、片段或协议不受支持时拒绝登记。给 RBAC 自身或缺少登录资料的外部应用设置地址时返回 400，同次提交的名称不变。 [R16_applicationEntry](../backend/src/test/java/com/municipal/rbaccore/r16/R16ApplicationManagementContractTest.java)
 - **TC-R16 函数式**。[登录定义与入口地址](../functional/backend/src/test/java/com/municipal/rbaccore/r16/R16FunctionalApplicationRegistrationTest.java)验证固定登录资格置顶且无接口映射，空白地址不产生链接，保留有效地址的端口和查询参数。
+- [启停与入口条件](../functional/backend/src/test/java/com/municipal/rbaccore/r16/R16FunctionalApplicationUpdateTest.java)　启用才复核配置，外部地址清空与省略含义不同，内置应用拒绝地址。
 
 </details>
 
@@ -553,6 +558,8 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
+- [父级和类型约束](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalPermissionTreeTest.java)　父级必须同应用且为菜单，不能让有子项的权限变成按钮或形成环。
+- [菜单基础读取](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalMenuMappingTest.java)　仅折叠父菜单已完整包含的基础读取，保留独立写入和额外接口。
 - [接口归属与映射](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalApiOwnershipTest.java)　同路径的其他应用接口不能替代本应用映射。映射须核对每个编号及所属应用，空集可清空。
 
 </details>
@@ -643,6 +650,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
+- [挂载变更与占用](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalAvailabilityTest.java)　挂载变更仅在影响任职资格时核对占用，撤销时区分覆盖与移除。
 - [自定义角色](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalCustomRoleTest.java)　取消固定级别后角色可自定义且更名保留编码。
 - [角色目录](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalRoleCatalogTest.java)　函数式读取要求实际路由，应用目录缺项时禁止覆盖原授权。
 - [部门可用配置](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalDepartmentAvailabilityTest.java)　缺少管理员资格或部门已删除时，不能把角色设为该部门可用。
@@ -940,8 +948,9 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
+- [操作授权三种结果](../functional/backend/src/test/java/com/municipal/rbaccore/r29/R29FunctionalOperationTest.java)　区分未知操作、已登记未获授和已获授，忽略目录外授权。
 - [应用鉴权](../functional/backend/src/test/java/com/municipal/rbaccore/r29/R29FunctionalApplicationPermissionTest.java)　函数式外部门禁只使用可见权限与本应用贡献者。
-- [权限映射](../functional/backend/src/test/java/com/municipal/rbaccore/r29/R29FunctionalApplicationViewTest.java)　外部投影排除异应用与停用映射，未完成接入时拒绝业务授权。
+- [权限映射](../functional/backend/src/test/java/com/municipal/rbaccore/r29/R29FunctionalApplicationViewTest.java)　外部投影排除异应用与停用映射，应用停用时拒绝业务授权。
 
 </details>
 
@@ -1143,6 +1152,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
+- [组织依赖与合并](../functional/backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalDirectoryPlanTest.java)　按父级依赖排列组织，跳过合并行，缺失父级或成环时不生成部分计划。
 - [初始化命令](../functional/backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalRuntimeCommandBoundaryTest.java)　离线导入口令和目录正确传入，输出不泄露口令。
 
 </details>
@@ -1195,6 +1205,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
+- [首次授权模板](../functional/backend/src/test/java/com/municipal/rbaccore/r36/R36FunctionalInitialGrantsTest.java)　首次授权按角色选择权限并去重补齐所属菜单，普通员工不获管理权。
 - [初始角色](../functional/backend/src/test/java/com/municipal/rbaccore/r36/R36FunctionalInitialRoleRulesTest.java)　五角色清单覆盖10000员工，公司领导64、部门经理106、项目经理72、普通9758。
 - [来源摘要](../functional/backend/src/test/java/com/municipal/rbaccore/r36/R36FunctionalPlannerProviderFailureTest.java)　首次授权预检无法计算来源摘要时停止生成计划。
 

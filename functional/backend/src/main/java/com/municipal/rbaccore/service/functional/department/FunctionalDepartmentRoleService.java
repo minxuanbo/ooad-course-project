@@ -6,7 +6,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepos
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
 import com.municipal.rbaccore.service.port.department.DepartmentRoleUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.role.RoleType;
+import com.municipal.rbaccore.service.functional.core.RoleAccess;
 import com.municipal.rbaccore.service.functional.role.FunctionalRoleGraph;
 import com.municipal.rbaccore.service.functional.security.FunctionalEffectivePermissionService;
 import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
@@ -46,20 +46,16 @@ public class FunctionalDepartmentRoleService implements DepartmentRoleUseCase {
             throw BusinessException.bad("INVALID_ARGUMENT", "系统内置角色不能设为部门可用");
           }
           Set<Long> ancestors = departments.ancestorIds(departmentId);
-          boolean current =
-              FunctionalEffectivePermissionService.departmentAvailable(role, departmentId, ancestors);
-          if (current != allowed
-              && (!allowed || role.getType() == RoleType.DEPARTMENT_CUSTOM)
+          RoleAccess.Availability change = RoleAccess.availability(
+              FunctionalEffectivePermissionService.roleScope(role, departmentId),
+              departmentId, ancestors, allowed);
+          if (change.checkAssignments()
               && users.hasVerifiedDepartmentRoleAssignment(
                   departmentId, FunctionalRoleGraph.dependantIds(roles, roleId))) {
             throw new BusinessException(
                 409, "ROLE_AVAILABILITY_IN_USE", "请先撤回该部门员工依赖该角色的直接分配或继承关系");
           }
-          Boolean explicit =
-              allowed || FunctionalEffectivePermissionService.legacyApplies(role, ancestors)
-                  ? allowed
-                  : null;
-          role.setDepartmentRule(departmentId, explicit);
+          role.setDepartmentRule(departmentId, change.explicit());
           roles.save(role);
           return null;
         });

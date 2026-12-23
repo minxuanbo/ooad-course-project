@@ -51,12 +51,13 @@ public class FunctionalAuthenticationService implements AuthenticationUseCase {
   public LoginResult login(LoginCommand command) {
     IdentityTokenStore.LoginAttempt login = identities.beginLogin();
     CurrentIdentity actor = verify(command);
-    UserEntity user = users.findById(actor.id()).orElseThrow(BusinessException::unauthorized);
-    if (!permissions.canEnter(user.getId())) {
+    if (!permissions.canEnter(actor.id())) {
       throw new BusinessException(403, "MANAGEMENT_ACCESS_DENIED", "该账号没有本权限系统的有效管理权限");
     }
     return new LoginResult(
-        login.issue(user.getId(), RbacCatalog.SYSTEM_CODE), snapshots.identity(user.getId(), null), identities.expiresIn());
+        login.issue(actor.id(), RbacCatalog.SYSTEM_CODE),
+        snapshots.identity(actor.id(), null),
+        identities.expiresIn());
   }
 
   /** 账号凭据验证复用于外部应用入口，但不在这里授予任何应用准入。 */

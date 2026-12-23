@@ -19,4 +19,31 @@ public final class OrganizationHierarchy {
     return (parent != DepartmentType.HEADQUARTERS || trustedRoot)
         && CHILD_TYPES.getOrDefault(parent, Set.of()).contains(child);
   }
+
+  /** 写入和页面共用本部门保护。范围与实际接口授权需要另外核实。 */
+  public static boolean editable(Long target, Long own, int level, boolean global) {
+    return level >= 2 && (!target.equals(own) || (level == 5 && global));
+  }
+
+  /** 当前节点可供选择的操作。 */
+  public record Actions(boolean create, boolean edit, boolean delete) {}
+
+  /** 同一次读取中的任职范围、路由授权和角色归属。 */
+  public record Access(int level, boolean global, Long own, boolean create, boolean edit,
+                       boolean delete, Long root, Set<Long> owners, Set<Long> writable) {
+    public Access {
+      owners = Set.copyOf(owners);
+      writable = Set.copyOf(writable);
+    }
+
+    /** 只有受管的空叶子节点可以删除，且不能是根或历史角色的归属节点。 */
+    public Actions actions(Long id, DepartmentType type, boolean empty) {
+      boolean managed = level >= 2 && writable.contains(id);
+      boolean mutable = managed && editable(id, own, level, global);
+      boolean child = managed && type != DepartmentType.PROJECT
+          && (type != DepartmentType.HEADQUARTERS || id.equals(root)) && create;
+      boolean removable = mutable && !id.equals(root) && delete && !owners.contains(id) && empty;
+      return new Actions(child, mutable && edit, removable);
+    }
+  }
 }

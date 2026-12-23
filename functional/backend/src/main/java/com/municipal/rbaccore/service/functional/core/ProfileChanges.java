@@ -10,4 +10,16 @@ public final class ProfileChanges {
   public static boolean phoneAvailable(Long targetId, List<Long> matchingAccounts) {
     return matchingAccounts.stream().allMatch(targetId::equals);
   }
+
+  /** 新员工的登录标识及发生冲突时应提示的字段。 */
+  public record Identifier(String value, String field) {}
+
+  /** 先查工号，再查不同的非空手机号，两个字段共用唯一性空间。 */
+  public static List<Identifier> identifiers(String username, String phone) {
+    Identifier account = new Identifier(username.trim(), "工号");
+    String mobile = phone == null ? "" : phone.trim();
+    return mobile.isBlank() || mobile.equals(account.value())
+        ? List.of(account)
+        : List.of(account, new Identifier(mobile, "手机号"));
+  }
 }

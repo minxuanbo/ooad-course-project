@@ -107,16 +107,10 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
 
   /** 工号与手机号跨用户不碰撞，任一字段被占用即拒绝，不能取第一条或部分写入。 */
   private void checkUnique(CreateUserCommand command) {
-    String username = command.getUsername().trim();
-    if (!users.findByUsernameOrPhone(username, username).isEmpty()) {
-      throw new BusinessException(409, "DATA_CONFLICT", "工号已被占用");
-    }
-    String phone = command.getPhone();
-    if (phone != null && !phone.isBlank()) {
-      String normalized = phone.trim();
-      if (!normalized.equals(username)
-          && !users.findByUsernameOrPhone(normalized, normalized).isEmpty()) {
-        throw new BusinessException(409, "DATA_CONFLICT", "手机号已被占用");
+    for (ProfileChanges.Identifier identifier :
+        ProfileChanges.identifiers(command.getUsername(), command.getPhone())) {
+      if (!users.findByUsernameOrPhone(identifier.value(), identifier.value()).isEmpty()) {
+        throw new BusinessException(409, "DATA_CONFLICT", identifier.field() + "已被占用");
       }
     }
   }
@@ -264,12 +258,12 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
           Long sourceId = target.getDepartment().getId();
           Set<Long> sourceAncestors = departments.ancestorIds(sourceId);
           Set<Long> ancestors = departments.ancestorIds(departmentId);
-          for (RoleEntity role : List.copyOf(target.getRoles())) {
-            if (!FunctionalEffectivePermissionService.applicable(role, sourceId, sourceAncestors)
-                || !FunctionalEffectivePermissionService.applicable(role, departmentId, ancestors)) {
-              target.removeRole(role);
-            }
-          }
+          List<RoleEntity> assigned = List.copyOf(target.getRoles());
+          Map<Long, RoleAccess.Scope> scopes = assigned.stream()
+              .collect(Collectors.toUnmodifiableMap(RoleEntity::getId,
+                  role -> FunctionalEffectivePermissionService.assignmentScope(role, sourceId, departmentId)));
+          Set<Long> withdrawn = RoleAccess.withdrawals(scopes, sourceId, sourceAncestors, departmentId, ancestors);
+          assigned.stream().filter(role -> withdrawn.contains(role.getId())).forEach(target::removeRole);
           target.moveTo(department);
           users.save(target);
           return withRoles(target);

@@ -54,7 +54,7 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
               Long departmentId = user.getDepartment().getId();
               Set<Long> ancestors = departments.ancestorIds(departmentId);
               return user.getRoles().stream()
-                  .filter(role -> applicable(role, departmentId, ancestors))
+                  .filter(role -> RoleAccess.applicable(assignmentScope(role, departmentId), departmentId, ancestors))
                   .map(RoleEntity::getId)
                   .collect(Collectors.toUnmodifiableSet());
             })
@@ -101,15 +101,11 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
         .orElse(Set.of());
   }
 
-  /** 当前任职节点的规则覆盖旧归属，空配置不会开放新角色。 */
-  public static boolean applicable(RoleEntity role, Long departmentId, Set<Long> ancestors) {
-    return role.getType() != RoleType.DEPARTMENT_CUSTOM
-        || RoleAccess.applicable(roleScope(role, departmentId), departmentId, ancestors);
-  }
-
-  /** 部门挂载用于委派。历史部门角色也用同一规则核对原适用范围。 */
-  public static boolean departmentAvailable(RoleEntity role, Long departmentId, Set<Long> ancestors) {
-    return RoleAccess.departmentAvailable(roleScope(role, departmentId), departmentId, ancestors);
+  /** 分配本身与停用状态无关。只有旧部门角色需要装载任职节点规则。 */
+  public static RoleAccess.Scope assignmentScope(RoleEntity role, Long... nodes) {
+    return role.getType() == RoleType.DEPARTMENT_CUSTOM
+        ? roleScope(role, nodes)
+        : new RoleAccess.Scope(role.isEnabled(), false, null, Map.of());
   }
 
   /** 只有历史部门角色的实际生效判断需要读取部门挂载。 */
@@ -120,18 +116,15 @@ public class FunctionalEffectivePermissionService implements ManagementAuthoriza
     return new RoleAccess.Scope(role.isEnabled(), role.getType() == RoleType.DEPARTMENT_CUSTOM, null, Map.of());
   }
 
-  /** 只向核心传递当前目标节点的一项显式配置和既有归属。 */
-  public static RoleAccess.Scope roleScope(RoleEntity role, Long department) {
-    Boolean explicitlyAvailable = role.getDepartmentRules().get(department);
-    Map<Long, Boolean> explicit = explicitlyAvailable == null ? Map.of() : Map.of(department, explicitlyAvailable);
+  /** 只摘取所需节点的显式挂载。调动时原节点和目标节点可以相同。 */
+  public static RoleAccess.Scope roleScope(RoleEntity role, Long... nodes) {
+    Map<Long, Boolean> explicit = new HashMap<>();
+    for (Long node : nodes) {
+      Boolean present = role.getDepartmentRules().get(node);
+      if (present != null) explicit.put(node, present);
+    }
     return new RoleAccess.Scope(role.isEnabled(), role.getType() == RoleType.DEPARTMENT_CUSTOM,
         activeLegacyOwner(role), explicit);
-  }
-
-  /** 回收显式配置时，单独判断旧归属，不读取或误用当前目标的配置。 */
-  public static boolean legacyApplies(RoleEntity role, Set<Long> ancestors) {
-    return RoleAccess.legacyApplies(
-        new RoleAccess.Scope(role.isEnabled(), true, activeLegacyOwner(role), Map.of()), ancestors);
   }
 
   /** 已删除的历史部门不能作为资格来源。 */
