@@ -1302,7 +1302,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### R40 · 缓存本人信息并及时执行撤权
 
-同一份虚构数据分别在关闭缓存、冷缓存和预热后执行。检查 HTTP 结果和命中计数，执行步骤见[缓存策略](backend-design.md#54-缓存与授权版本)。
+同一份虚构数据分别在关闭缓存、冷缓存和预热后执行。检查 HTTP 结果和命中计数，执行步骤见[缓存策略](backend-design.md#75-缓存与授权版本)。
 
 | 用例 | 前置与动作 | 可核对结果 |
 | --- | --- | --- |
@@ -1317,7 +1317,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 - **TC-R40-A，命中、隔离和 TTL。** 同一版本的重复请求检查 Redis 命中，TTL 到期检查未命中。分别覆盖多个账号、同一账号的两个应用、同版本并行读取和角色继承写入后重算。 [有效权限缓存](../backend/src/test/java/com/municipal/rbaccore/r40/R40EffectivePermissionCacheHttpTest.java) · [应用身份缓存](../backend/src/test/java/com/municipal/rbaccore/r40/R40ApplicationIdentityCacheHttpTest.java)
 - **TC-R40-B，回滚、并发和故障。** MySQL 同事务的版本读取覆盖并发撤权前后的读快照。暂停 Redis 连接并提交撤权，恢复原 Redis 后立即读到新权限。两个应用实例共享缓存与数据库，写入另一个实例后回读。暖缓存下的 RBAC2 违规写回滚并保留原版本及授权，解除规则后合法提交即时生效。 [有效权限缓存](../backend/src/test/java/com/municipal/rbaccore/r40/R40EffectivePermissionCacheHttpTest.java) · [Redis 不可用](../backend/src/test/java/com/municipal/rbaccore/r40/R40CacheRedisUnavailableHttpTest.java)
-- **TC-R40-C，外部准入及冷暖基线。** 业务权限撤回、登录资格撤回及应用停用均使用真实管理写入口；覆盖旧令牌和新签发。测量两条管理和三条外部读路径的等量冷暖 HTTP、命中、延迟及 ORM 查询。 [管理读基线](../backend/src/test/java/com/municipal/rbaccore/r40/R40CacheBaselineHttpTest.java) · [外部应用测试](../backend/src/test/java/com/municipal/rbaccore/r40/R40ApplicationIdentityCacheHttpTest.java) · [缓存策略](backend-design.md#54-缓存与授权版本)
+- **TC-R40-C，外部准入及冷暖基线。** 业务权限撤回、登录资格撤回及应用停用均使用真实管理写入口；覆盖旧令牌和新签发。测量两条管理和三条外部读路径的等量冷暖 HTTP、命中、延迟及 ORM 查询。 [管理读基线](../backend/src/test/java/com/municipal/rbaccore/r40/R40CacheBaselineHttpTest.java) · [外部应用测试](../backend/src/test/java/com/municipal/rbaccore/r40/R40ApplicationIdentityCacheHttpTest.java) · [缓存策略](backend-design.md#75-缓存与授权版本)
 - **TC-R40-D，业务调用量与选路。** 在独立验收环境设置 `UI_ACCEPTANCE=1`、`UI_BASE_URL` 和 `R40_COURSE_BASE_URL`，用实际管理端和课程端完成五类角色工作流。从 RBAC 后端的成功读请求计数识别反复调用的路径，并核对课程网关转发与直接门禁的区别。结合独立冷暖基线选择投影。 [业务工作流](../frontend/e2e/r40-cache-workload.spec.mjs)
 - **TC-R40-E，缓存服务部署。** [Swarm 渲染及错误配置](../backend/scripts/tests/test_r40_swarm_cache.py)验证两个缓存服务与各自后端的绑定，运行状态按[部署检查](../deploy/README.md#6-老师验收与日志)另行核实。
 
@@ -1432,7 +1432,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | Spring Security Crypto、OAuth2 JOSE | 使用 BCryptPasswordEncoder 校验密码，[JwtIdentityCodec](../backend/src/main/java/com/municipal/rbaccore/infrastructure/security/JwtIdentityCodec.java) 编解码并验证 JWT。逐请求授权由应用门禁执行 | R01 和 R28 验证登录与跨受众拒绝。R37 另核对 JCA 的 AES-GCM 姓名、手机号密文与 HMAC-SHA256 的资料、人员角色集合及角色权限集合签名 |
 | starter-data-jpa、Spring 事务 | 管理写使用 Service 事务、READ_COMMITTED 和可信根锁。锁后重读当前操作者。DDD 和满血通过仓储适配器写回，保留 K17 和约束后才提交 | 查看 [R27 的并发及回滚断言](../backend/src/test/java/com/municipal/rbaccore/r27/R27PersonnelMaintenanceProtectionTest.java)、[等待根锁后重新鉴权](../backend/src/test/java/com/municipal/rbaccore/r27/R27ResourceContractTest.java)和 [R25 约束 HTTP](../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java)。列表快照与写锁的隔离选择见[事务设计](backend-design.md#7-事务与一致性) |
 | spring-webflux、spring-data-r2dbc、r2dbc-pool、r2dbc-mysql | [FullPowerReactiveConfiguration](../backend/src/main/java/com/municipal/rbaccore/config/FullPowerReactiveConfiguration.java) 默认在满血产品路径启用，外部端点另需身份开关。ReactiveIdentityRouting 只分流两个身份 GET，R2dbcIdentitySource.snapshot 用 TransactionalOperator 在 REPEATABLE_READ 快照读取 | 查 ReactiveIdentityHttp、R2dbcIdentitySource.snapshot 日志，按 path 对比 rbac.fullpower.reactive.requests 的变化并核对 rbac.fullpower.reactive.connections。R41 还对比处理前后 Hibernate 预编译语句计数，要求没有新增 JDBC 查询。结合 [R41](../backend/src/test/java/com/municipal/rbaccore/r41/R41ReactiveIdentityHttpTest.java) 的路由、MVC 目录、超时、取消与归还连接断言。不能由线程名推断整套后端响应式 |
-| starter-cache、starter-data-redis | APP_CACHE_ENABLED=true 时 [CacheConfiguration](../backend/src/main/java/com/municipal/rbaccore/infrastructure/cache/CacheConfiguration.java) 装配同步 CacheManager。满血的响应式身份读使用 ReactiveRedisIdentityCache | 观察带 protected 段的键、TTL 和 rbac.cache.requests 标签，按[缓存验证](backend-design.md#54-缓存与授权版本)比较冷暖读和故障回退。缓存关闭或错误回源不能记作命中 |
+| starter-cache、starter-data-redis | APP_CACHE_ENABLED=true 时 [CacheConfiguration](../backend/src/main/java/com/municipal/rbaccore/infrastructure/cache/CacheConfiguration.java) 装配同步 CacheManager。满血的响应式身份读使用 ReactiveRedisIdentityCache | 观察带 protected 段的键、TTL 和 rbac.cache.requests 标签，按[缓存验证](backend-design.md#75-缓存与授权版本)比较冷暖读和故障回退。缓存关闭或错误回源不能记作命中 |
 | starter-data-mongodb | [MongoAuditStore.append](../backend/src/main/java/com/municipal/rbaccore/infrastructure/logging/MongoAuditStore.java) 使用副本集事务与多数派写。请求过滤器和响应式拒绝路径把事件交给审计适配器 | 以请求编号核对 authorization_logs。对照 [R33](../backend/src/test/java/com/municipal/rbaccore/r33/R33AuditRecordingHttpTest.java) 和 [R34](../backend/src/test/java/com/municipal/rbaccore/r34/R34AuditStoreRecoveryTest.java)。写入故障需追查 AuditWriteFailure，健康页不能证明已落库 |
 
 ### 现场问答

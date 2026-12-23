@@ -60,7 +60,7 @@ Windows可使用[scripts/test-backend.ps1](scripts/test-backend.ps1)，其只检
 
 ## 3. 新项目本地初始化与运行
 
-RBAC 产品审计独立用 MongoDB 副本集。为实际 JAR 设置 `RBAC_AUDIT_MONGO_URI`，其数据库路径为本次新建的 `rbac_audit`，URI 带 `replicaSet`、多数派读及有限超时。服务在首个审计读写时建立索引和序号。MongoDB 离线时已获授权的审计查询返回 `503 AUDIT_STORAGE_UNAVAILABLE`，RBAC 的 MySQL 业务仍运行；详情、存储与留存见[后端设计](../docs/backend-design.md#53-rbac-审计存储与故障行为)。
+RBAC 产品审计独立用 MongoDB 副本集。为实际 JAR 设置 `RBAC_AUDIT_MONGO_URI`，其数据库路径为本次新建的 `rbac_audit`，URI 带 `replicaSet`、多数派读及有限超时。服务在首个审计读写时建立索引和序号。MongoDB 离线时已获授权的审计查询返回 `503 AUDIT_STORAGE_UNAVAILABLE`，RBAC 的 MySQL 业务仍运行；详情、存储与留存见[后端设计](../docs/backend-design.md#74-审计日志)。
 
 先显式准备独立rbac_core及专用账号，依次执行deploy/rbac-core-schema.sql、deploy/rbac-core-runtime.sql；应用启动只validate，不建表。完整来源/五角色/幂等规则见[初始化设计](../docs/initialization.md)。通过秘密环境配置提供RBAC_CORE_DB_URL/USER/PASSWORD、RBAC_CORE_SOURCE_DIR（含三份原Excel的仓库根）、RBAC_CORE_EMPLOYEE_PASSWORD和RBAC_CORE_ADMIN_PASSWORD；可选RBAC_CORE_ADMIN_USERNAME默认admin。不在命令参数、Git或报告填写秘密。
 

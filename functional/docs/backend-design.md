@@ -1,6 +1,6 @@
 # 独立函数式后端 · 设计方案
 
-[需求与验收](requirements.md) · [构建与运行](../README.md) · [总体结构](#2-总体结构) · [人员授角模型](#92-决策模型) · [五组 API](#93-五组-api-设计) · [主工程对照](../../docs/backend-design.md#93-三种模型差异最大的-api-设计)
+[需求与验收](requirements.md) · [构建与运行](../README.md) · [总体结构](#2-总体结构) · [共享用例契约](#4-共享用例契约) · [关键模块与用例](#5-关键模块与用例) · [人员授角模型](#92-决策模型) · [五组 API](#93-五组-api-设计) · [主工程对照](../../docs/backend-design.md#93-三种模型差异最大的-api-设计)
 
 ## 1. 设计目标
 
@@ -43,25 +43,57 @@
 
 ## 4. 共享用例契约
 
-客户端使用[同一份 OpenAPI](../../api/openapi.yaml)。52 项管理操作和 9 项可选外部身份操作均由共享 Controller 调用端口。两个离线入口也沿用相同输入和回执。完整清单见[接口索引](../../docs/backend-design.md#95-接口索引)。
+独立工程从[共享源码](../../backend/src/main/java/com/municipal/rbaccore/service/port)编译以下 16 个接口，分别由 [service.functional](../backend/src/main/java/com/municipal/rbaccore/service/functional) 中的服务实现。HTTP 和离线入口可以沿用同一套输入和结果定义。
 
-| 端口 | 输入与输出 | 函数式实现的检查重点 |
-| --- | --- | --- |
-| `AuthenticationUseCase` | 登录凭据或令牌 → 身份、个人工作台、有效权限 | 账号唯一、登录资格、角色来源、授权版本 |
-| `UserManagementUseCase` | 人员 ID、原角色和目标角色 → 保存后的人员及角色 | 锁后核对原集合，只判断实际增删 |
-| `RoleHierarchyUseCase`、`RoleUseCase` | 角色 ID、父角色或权限集合 → 最新配置 | 防环、应用归属、整组合法性 |
-| `OnboardingUseCase` | 配置草稿 → 保存后的快照 | 指纹、接口映射及授权变化 |
-| `RoleConstraintUseCase` | 关系类型、成员与规则参数 → 已保存规则 | 参数合法，配置闭包内没有违规主体 |
+```text
+AuthenticationUseCase
+ManagementAccessUseCase
+UserQueryUseCase
+UserManagementUseCase
+EmployeeImportUseCase
+DepartmentUseCase
+DepartmentRoleUseCase
+ResourceUseCase
+OnboardingUseCase
+RoleUseCase
+RoleHierarchyUseCase
+RoleConstraintUseCase
+ApplicationIdentityUseCase
+AuditLogUseCase
+ImportUseCase
+AuthorizationBootstrapUseCase
+```
+
+- **请求与响应**。MVC 控制器校验 DTO，将输入交给用例，再把结果转成 VO。52 项管理操作和 9 项可选外部操作遵循[同一份 OpenAPI](../../api/openapi.yaml)，具体方法见[接口索引](../../docs/backend-design.md#95-接口索引)。
+- **决策输入**。事务服务读取当前账号、部门、角色和授权关系，只把本次判断所需的值交给业务函数。函数不接收 HTTP 请求、JPA 仓储或数据库连接。
+- **决策结果**。业务函数返回判定、冲突原因或变更计划。事务服务负责执行计划、转换错误和回滚。例如人员授角失败时，`RoleAssignments.decide` 返回空的新增、撤回集合，服务不会部分写入。
+- **授权与写入**。`ManagementAccessUseCase` 负责入口预检。写入时服务在根锁内重新取数，按最新事实执行判断。端口的输入不能替代当前授权。
+- **导入与初始化**。`EmployeeImportUseCase` 处理在线批量新增员工。`ImportUseCase` 和 `AuthorizationBootstrapUseCase` 仅用于离线初始化，沿用主工程的输入与回执。
+- **本人查询**。`GET /api/me` 和 `GET /auth/me` 分别使用认证和外部身份用例，由 MVC 与 JPA 处理。独立包不装配 FullPower 专用的响应式接口。
 
 ## 5. 关键模块与用例
 
-| 场景 | 纯计算 | 事务服务负责 |
+| 模块 | 主要用例 | 规则重点 |
 | --- | --- | --- |
-| 角色继承 | [RoleInheritance](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleInheritance.java)对父边快照做去重遍历。配置闭包保留停用关系，生效闭包在不适用节点截断 | 锁后取边、拒绝环、写回父关系 |
-| 授权约束 | [ConstraintRules](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ConstraintRules.java)接收规则判定函数，按规则和主体顺序返回首个冲突。共现 A → B 允许只有 B | [注册规则](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintTypes.java)，加载用户角色和角色权限关系，翻译为 409 |
-| 应用配置 | [OnboardingDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OnboardingDecision.java)按草稿标识索引并校验映射和授权。 | 服务从已登记应用读取事实，在事务内保存配置，启停仅通过应用管理修改 |
-| 身份与权限 | [RoleAccess](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleAccess.java)按直接角色分别计算可贡献的父链，权限取并集且保留来源 | 校验 JWT、账号和应用准入，按授权版本读取同快照投影，缓存不可用回退 MySQL |
-| 修改密码 | [PasswordChange](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PasswordChange.java)只消费旧密码匹配及新旧相同两个布尔值 | BCrypt 校验与编码、保存和提交后撤销本进程会话 |
+| 登录与会话（[R01–R05](requirements.md#r01-使用工号或手机号登录)） | 登录、退出、改密、撤权后访问 | 服务校验凭据和会话。[PasswordChange](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PasswordChange.java) 根据旧密码是否匹配、新旧密码是否相同决定能否修改，服务在提交后撤销本人会话。 |
+| 工作台与有效权限（[R06–R08](requirements.md#r06-查看个人工作台并进入应用)） | 查看可进入的应用、菜单和权限来源 | [RoleAccess](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleAccess.java) 按直接角色列出贡献权限的父角色。服务合并重复权限并保留来源，查看他人权限另行鉴权。 |
+| 组织查询（[R09–R10](requirements.md#r09-查询部门和员工)） | 查询部门树、筛选员工、分页查看 | 查询服务按读取权限确定可见目录，使用相同条件查询总数和当前页。可授角色另按目标部门筛选。 |
+| 部门管理（[R11–R12](requirements.md#r11-按管理范围和人员级别限制写入)） | 新增、改名、删除部门 | 服务取得目标和父节点，[OrganizationHierarchy](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OrganizationHierarchy.java) 校验允许的父子类型。写入前另查管理范围及名称冲突。 |
+| 新增员工（[R13](requirements.md#r13-新增员工)） | 单人录入、Excel 批量导入 | 单人和批量入口分别鉴权。[EmployeeImportDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/EmployeeImportDecision.java) 根据表格行和目录快照判断整批数据，确认时服务重新读取目录并执行整批写入。 |
+| 员工维护（[R14–R15](requirements.md#r14-编辑员工资料)） | 编辑资料、调动、停用 | [ProfileChanges](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ProfileChanges.java) 根据匹配账号判断手机号能否使用。服务重查原部门、目标部门和人员级别，拒绝越权调动或停用。 |
+| 应用管理（[R16](requirements.md#r16-管理应用登记)） | 登记、改名、配置地址、启停、删除 | [OnboardingDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OnboardingDecision.java) 提供初始登录资格并校验地址。服务默认启用新应用，删除前由 [DeletionDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DeletionDecision.java) 核对保护条件和引用。 |
+| 资源与应用配置（[R17–R19](requirements.md#r17-登记应用接口)） | 登记 API、维护权限树、预览和保存配置 | [OnboardingDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OnboardingDecision.java) 按草稿标识校验映射并识别授权变更。服务核实应用和配置指纹，变更授权时另查选权权限。 |
+| 应用隔离（[R20](requirements.md#r20-隔离不同应用的授权和浏览器来源)） | 校验令牌受众、访问来源和资源归属 | 服务校验令牌受众和浏览器来源，[ApplicationPermissions](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationPermissions.java) 只根据目标应用的有效映射计算权限。 |
+| 角色与部门可用范围（[R21](requirements.md#r21-维护角色及部门可用范围)） | 维护角色、设置部门可用角色、删除空角色 | `RoleAccess.departmentAvailable` 判断目标部门能否使用角色。设置可用关系不授角，删除角色前由 [DeletionDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DeletionDecision.java) 检查引用。 |
+| 角色选权（[R22–R23](requirements.md#r22-为角色分配应用权限)） | 替换角色权限、合并多角色授权 | [PermissionAssignments](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PermissionAssignments.java) 检查候选权限及可授子集。服务保存整组选择，读取时合并多条授权路径。 |
+| 角色继承（[R24](requirements.md#r24-通过父角色继承权限)） | 替换父角色、计算继承权限 | [RoleInheritance](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleInheritance.java) 对父边快照去重遍历并检查环。配置关系保留停用角色，计算有效权限时在不适用的节点停止。 |
+| 授权约束（[R25](requirements.md#r25-设置角色和权限的组合约束)） | 查询、新建、修改和删除约束 | 服务[注册规则](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintTypes.java)并读取两类授权关系。[ConstraintRules](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ConstraintRules.java) 检查基数、互斥和共现，返回首个冲突，服务将其转为 409。 |
+| 员工授权与维护者保护（[R26–R27](requirements.md#r26-为员工分配或撤销角色)） | 分配、撤销角色，复核维护资格 | [RoleAssignments](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleAssignments.java) 计算实际增删，任一项无权操作就拒绝整组变更。服务再核实至少一名根直属员工仍具备完整维护资格。 |
+| 外部身份与目录（[R28–R30](requirements.md#r28-查询当前应用中的本人身份)） | 查询本人、核验操作权限、查询员工与部门 | [ApplicationPermissions](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationPermissions.java) 生成本人身份和有效短码。服务验证当前应用及目录路由，缓存失效时从同一数据库快照读取。 |
+| 课程接入（[R31–R32](requirements.md#r31-首次建立课程身份)） | 首次建立档案、进入教师端或学生端 | 独立工程只提供统一身份协议。首次接入脚本建立档案，课程端自行检查教师或学生身份及业务对象权限。 |
+| 鉴权日志（[R33–R34](requirements.md#r33-记录并保护鉴权日志)） | 记录判定、筛选日志、翻页、查看详情 | 过滤器和切面记录最终判定。日志菜单包含详情，服务逐次复核访问资格，MongoDB 按首次查询的快照上界翻页。 |
+| 离线初始化（[R35–R36](requirements.md#r35-安全初始化组织和员工)） | 导入组织和账号、首次授权、核对回执 | 命令读取来源和回执，服务在事务中执行导入或首次授权。已有成功回执时保留后续修改。 |
+| 资料与关系保护（[R37](requirements.md#r37-保护员工资料和授权关系)） | 保存和校验账号资料、员工角色及角色权限 | 技术适配器负责 BCrypt、AES 和 HMAC。服务使用通过完整性校验的数据，资料、授权关系及其签名在同一事务中更新。 |
 
 ## 6. MySQL 物理设计约定
 
@@ -157,8 +189,6 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 ## 7. 事务与一致性
 
-`FunctionalEmployeeImportService` 读取部门范围和现有登录标识，`EmployeeImportDecision` 根据表格行与占用集合计算预检结果。确认时重新获取事实，全部通过后才逐人生成口令哈希并写入同一事务。应用和角色删除按当前引用事实判断，拒绝受保护或仍被使用的对象。删除应用与默认登录资格、入口资料同事务提交，随后撤销对应受众的会话。
-
 ### 7.1 普通写操作
 
 [写入服务](../backend/src/main/java/com/municipal/rbaccore/service/functional/security/FunctionalWriteService.java)以 `MANDATORY` 加入外层写事务。它接收延迟鉴权的 `Supplier` 和执行变更的 `Function`。调用顺序如下。
@@ -167,6 +197,8 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 2. 锁后调用鉴权函数。变更函数使用刚核实的身份，检查目标、装配输入并写回通过的结果。
 3. 复核仍有同一名启用的根直属员工同时具备有效五级、RBAC 登录资格和完整的 17 项维护能力。随后校验授权约束。任一检查失败即回滚。
 4. 业务写入与授权版本同时提交。本人信息等读取使用 `REPEATABLE_READ`，基于同一快照查版本和权限。Redis 失联时改读数据库。
+
+`FunctionalEmployeeImportService` 读取部门范围和现有登录标识，`EmployeeImportDecision` 根据表格行与占用集合计算预检结果。确认时重新获取事实，全部通过后才逐人生成口令哈希并写入同一事务。应用和角色删除按当前引用事实判断，拒绝受保护或仍被使用的对象。删除应用与默认登录资格、入口资料同事务提交，随后撤销对应受众的会话。
 
 ### 7.2 数据库错误
 
@@ -178,14 +210,25 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 ## 8. API、安全与错误
 
-| 检查点 | 处理方式 |
-| --- | --- |
-| 登录与认证 | 使用 BCrypt 校验口令。Bearer JWT 标识账号与目标应用，每次请求核验会话、账号、应用和登录资格。 |
-| 全局 API | 根据 HTTP 方法和路由模板核对当前授权。菜单提供相应查看能力，写操作单独鉴权。 |
-| 对象权限 | 获权可读全公司目录。写入检查部门、级别、人员保护和委派范围。课程对象权限由课程系统决定。 |
-| 资料保护 | 姓名和手机号用 AES 保护。用户资料、用户角色及角色权限关系用 HMAC 校验。 |
-| [运行配置](../backend/src/main/resources/application-core-runtime.yml) | `APP_IDENTITY_ENABLED` 和 `APP_CACHE_ENABLED` 默认关闭。明确设置 `APP_BACKEND_STRATEGY` 时只接受 `functional`。签名、加密和数据库密钥由运行环境提供。 |
-| [错误映射](../../docs/api-contract.md) | 输入非法 400，凭据或会话无效 401，权限不足 403，资源不存在 404，状态冲突 409。未知故障隐藏内部细节，保留请求标识。 |
+### 8.1 登录与认证
+
+服务用 BCrypt 核对密码。Bearer JWT 标识账号与目标应用，每次请求均核验会话、账号、应用和登录资格。姓名和手机号使用 AES 加密，员工资料和两类授权关系使用 HMAC 校验。
+
+### 8.2 全局 API 权限
+
+管理端根据 HTTP 方法和路由模板核对当前授权。菜单包含对应的查看能力，写操作单独鉴权。例如鉴权日志菜单包含列表和详情，实际请求仍要核对各自的 API 映射。
+
+### 8.3 对象级权限
+
+取得目录读取权限后可查询全公司。写入服务在锁内读取部门、人员级别和委派范围，将这些值传给业务函数。课程端自行校验档案和课程对象权限。
+
+### 8.4 配置项
+
+[运行配置](../backend/src/main/resources/application-core-runtime.yml)默认关闭外部身份协议和缓存，分别由 `APP_IDENTITY_ENABLED` 和 `APP_CACHE_ENABLED` 控制。显式设置 `APP_BACKEND_STRATEGY` 时只接受 `functional`。签名、加密和数据库密钥由运行环境提供。
+
+### 8.5 错误映射
+
+[共享契约](../../docs/api-contract.md)将输入非法、凭据失效、权限不足、资源不存在和状态冲突分别映射为 400、401、403、404 和 409。未知故障返回 500，隐藏内部细节并保留请求标识。获权后审计存储暂时不可读时返回 503。
 
 ## 9. 函数式模型与设计差异
 
