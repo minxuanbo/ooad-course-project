@@ -4,12 +4,19 @@ export class HttpError extends Error {
   code: string
   requestId: string
 
-  constructor(message: string, status: number, code: string, requestId: string) {
+  conflict?: { relation: 'USER_ROLE' | 'ROLE_PERMISSION'; ids: number[] }
+
+  constructor(message: string, status: number, code: string, requestId: string, data?: unknown) {
     super(message)
     this.name = 'HttpError'
     this.status = status
     this.code = code
     this.requestId = requestId
+    if (code === 'RBAC_CONSTRAINT_VIOLATION' && isRecord(data) &&
+        (data.relation === 'USER_ROLE' || data.relation === 'ROLE_PERMISSION') &&
+        Array.isArray(data.conflictIds)) {
+      this.conflict = { relation: data.relation, ids: data.conflictIds.filter(Number.isSafeInteger) }
+    }
   }
 }
 
@@ -31,4 +38,9 @@ export function errorField(error: unknown, key: 'message' | 'code' | 'requestId'
 /** 生成可向用户展示的错误消息。 */
 export function errorMessage(error: unknown) {
   return errorField(error, 'message') || '操作失败，请重试。'
+}
+
+/** 角色编号与权限编号可以相同，高亮时只匹配冲突所属关系。 */
+export function isConflict(error: unknown, relation: 'USER_ROLE' | 'ROLE_PERMISSION', id: number) {
+  return error instanceof HttpError && error.conflict?.relation === relation && error.conflict.ids.includes(id)
 }

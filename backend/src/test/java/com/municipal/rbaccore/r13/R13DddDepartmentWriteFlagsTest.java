@@ -31,7 +31,7 @@ class R13DddDepartmentWriteFlagsTest extends DepartmentProjectionFixture {
     }
   }
 
-  /** 目录显示可读的外部节点，局部总览只投影本部门及其下级。 */
+  /** 目录保留全组织的父子关系，写入能力受管理范围限制。 */
   @Test
   @DisplayName("TC-R13 DDD 全组织目录保留父链并禁用范围外写入")
   void R13_directoryKeepsParentAndReadOnlyNodes() {

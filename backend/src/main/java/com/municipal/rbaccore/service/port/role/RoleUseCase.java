@@ -21,4 +21,7 @@ public interface RoleUseCase {
   /** 整体替换直接权限且保护完整维护者。 */
   RolePermissionsResult replacePermissions(
       String header, Long id, ReplaceRolePermissionsCommand command);
+
+  /** 删除没有配置或引用的自定义角色。 */
+  void deleteRole(String header, Long id);
 }

@@ -50,29 +50,7 @@ public class OnboardingController {
             .toList());
   }
 
-  /** 自动协议测试使用真实端点，待接入时明确返回待启用。 */
-  @PostMapping("/check")
-  public OnboardingReportVO check(
-      @RequestHeader(value = "Authorization", required = false)
-      String header,
-      @PathVariable
-      @Positive
-      @Max(ApiLimits.MAX_ID)
-      Long id,
-      @RequestBody
-      @Valid
-      OnboardingCheckDTO dto) {
-    OnboardingReport report =
-        service.check(header, id, command(dto.plan()), dto.testAccount(), dto.testPassword());
-    return new OnboardingReportVO(
-        report.configurationValid(),
-        report.errors(),
-        report.protocolChecks().stream()
-            .map(value -> CloneFactory.copy((OnboardingReportVO.CheckVO) null, value))
-            .toList());
-  }
-
-  /** 完成会重新检查实际权限、目录及指纹，不信任客户端检查结论。 */
+  /** 保存当前应用配置，启停在应用管理中单独维护。 */
   @PostMapping("/complete")
   public OnboardingSnapshotVO complete(
       @RequestHeader(value = "Authorization", required = false)
@@ -84,14 +62,7 @@ public class OnboardingController {
       @RequestBody
       @Valid
       OnboardingCompleteDTO dto) {
-    OnboardingPlan plan = command(dto.plan());
-    if (dto.activate() != null) {
-      return view(service.save(header, id, plan, dto.activate()));
-    }
-    return view(
-        service.complete(
-            header, id, plan, Boolean.TRUE.equals(dto.businessConfirmed()),
-            Boolean.TRUE.equals(dto.revocationConfirmed())));
+    return view(service.save(header, id, command(dto.plan())));
   }
 
   /** 嵌套集合元素类型不同，明确转换后组成共享命令。 */

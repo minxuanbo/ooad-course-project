@@ -53,8 +53,9 @@ const descriptions: Record<string, string> = {
   '/departments': '新增下级、修改名称、删除空部门，按组织范围维护。',
   '/users': '查看人员职位与已授角色，按组织范围调整授权。',
   '/my-permissions': '查看各应用的有效权限及来源。',
-  '/applications': '登记应用，配置完成后启用。',
+  '/applications': '维护应用地址、启停状态与登录授权。',
   '/roles': '维护共享角色，明确每一项可执行能力。',
+  '/role-constraints': '管理员工的角色组合和角色的权限组合。规则同时检查直接授权和继承关系。',
   '/resources': '连接菜单、按钮与实际受控接口。',
   '/logs': '检索登录与鉴权事件，追踪每一次访问判断。',
 }

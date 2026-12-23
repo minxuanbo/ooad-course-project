@@ -27,6 +27,8 @@ public class JwtIdentityStore implements IdentityTokenStore {
   private final Map<String, Entry> identities = new ConcurrentHashMap<>();
   // 每个改过密码的账号只保留最后一次版本。进程重启时与令牌索引一起清空。
   private final Map<Long, Long> passwordVersions = new HashMap<>();
+  // 同码重新登记后，删除前已开始的登录也不能再签发有效令牌。
+  private final Map<String, Long> applicationVersions = new HashMap<>();
   private volatile long version;
 
   /** 身份有效期沿原12小时约定。 */
@@ -56,7 +58,8 @@ public class JwtIdentityStore implements IdentityTokenStore {
             expiresAt,
             Base64.getUrlEncoder().withoutPadding().encodeToString(bytes));
     synchronized (passwordVersions) {
-      if (passwordVersions.getOrDefault(userId, 0L) > started) {
+      if (passwordVersions.getOrDefault(userId, 0L) > started
+          || applicationVersions.getOrDefault(system, 0L) > started) {
         throw BusinessException.unauthorized();
       }
       identities.put(token, new Entry(userId, expiresAt, system));
@@ -119,6 +122,22 @@ public class JwtIdentityStore implements IdentityTokenStore {
             synchronized (passwordVersions) {
               passwordVersions.put(userId, ++version);
               identities.values().removeIf(entry -> entry.userId().equals(userId));
+            }
+          }
+        });
+  }
+
+  /** 提交后再清除该应用的令牌，并与正在完成的签发串行，回滚不影响已有会话。 */
+  @Override
+  public void revokeApplicationAfterCommit(String system) {
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          /** 只影响被删除的受众，保留同一用户在其他应用的登录。 */
+          @Override
+          public void afterCommit() {
+            synchronized (passwordVersions) {
+              applicationVersions.put(system, ++version);
+              identities.values().removeIf(entry -> entry.system().equals(system));
             }
           }
         });

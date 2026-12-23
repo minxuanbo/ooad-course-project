@@ -21,26 +21,25 @@ import org.junit.jupiter.api.Test;
 
 /** 核对有效授权链及当前账号状态对受控操作的影响。 */
 class R06RoleAuthorizationBoundaryTest extends RoleBoundaryFixture {
-  /** 损坏组织环在祖先读取时终止，待接入两端都不能贡献实际路由。 */
+  /** 损坏组织环在祖先读取时终止，任一端应用停用时都不能贡献实际路由。 */
   @Test
-  @DisplayName("TC-R06 损坏祖先链和PENDING应用均失败关闭")
-  void R06_cyclesAndPendingApisCannotCreateAuthority() {
+  @DisplayName("TC-R06 损坏祖先链和停用的应用均失败关闭")
+  void R06_cyclesAndDisabledApisCannotCreateAuthority() {
     OrganizationFacts cycle = new OrganizationFacts(1L, List.of(department(1L, 2L, false), child));
     assertEquals(Set.of(1L, 2L), OrganizationPolicy.ancestors(cycle, 2L));
-    ApplicationSystem connected = new ApplicationSystem(1L, "rbac", "权限", true);
-    ApplicationSystem pending =
-        new ApplicationSystem(1L, "rbac", "权限", true, ApplicationSystem.Connection.PENDING);
-    for (boolean pendingPermission : List.of(true, false)) {
+    ApplicationSystem enabled = new ApplicationSystem(1L, "rbac", "权限", true);
+    ApplicationSystem disabled = new ApplicationSystem(1L, "rbac", "权限", false);
+    for (boolean disabledPermission : List.of(true, false)) {
       ApiResource api =
           new ApiResource(
               1L,
-              pendingPermission ? connected : pending,
+              disabledPermission ? enabled : disabled,
               new ApiResource.Route("GET", "/items"),
               true);
       Permission permission =
           new Permission(
               1L,
-              pendingPermission ? pending : connected,
+              disabledPermission ? disabled : enabled,
               null,
               "read",
               "读取",

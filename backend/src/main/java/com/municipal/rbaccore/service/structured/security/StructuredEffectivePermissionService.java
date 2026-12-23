@@ -14,7 +14,6 @@ import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionSource;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
 import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.SystemResult;
 import com.municipal.rbaccore.service.port.role.RoleType;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
@@ -195,13 +194,12 @@ public class StructuredEffectivePermissionService implements ManagementAuthoriza
         new ArrayList<>(systems.values()));
   }
 
-  /** 权限和应用必须同时启用，关联应用必须已接入。 */
+  /** 权限和应用必须同时启用。 */
   private boolean activeForOverview(PermissionEntity permission, Set<String> registered) {
     ApplicationSystemEntity system = permission.getSystem();
     return permission.isEnabled()
         && system.isEnabled()
-        && registered.contains(system.getCode())
-        && system.getConnectionStatus() == ConnectionStatus.CONNECTED;
+        && registered.contains(system.getCode());
   }
 
   /** 关系、状态与登录标记补充在生成映射之后。 */

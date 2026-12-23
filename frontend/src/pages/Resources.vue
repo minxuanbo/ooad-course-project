@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import ActionError from '../components/ActionError.vue'
 import { queryPath } from '../lib/http-query.ts'
 import type { ApiResource, PermissionNode, System } from '../types/contracts'
 import { errorStatus } from '../lib/http-error.ts'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { api, canRoute, notify, refreshSession, session } from '../api.ts'
-import { applicationEnabled, errorText, RequestGeneration } from '../lib/presentation.ts'
+import { errorText, RequestGeneration } from '../lib/presentation.ts'
 import type { DirectoryNode } from '../lib/permission-tree.ts'
 import { directorySystemCode, isLoginPermission, isMenuPermission, menuReadParents, permissionDirectory, permissionKind, permissionRows } from '../lib/permission-tree.ts'
 import Modal from '../components/Modal.vue'
@@ -26,7 +27,7 @@ const systems = ref<System[]>([]),
   editing = ref<(ApiResource & { api: true }) | (PermissionNode & { api: false }) | null>(null),
   mapping = ref<PermissionNode | null>(null),
   saving = ref(false),
-  actionError = ref('')
+  actionError = ref<unknown>('')
 const form = ref({ parentId: '', type: 'BUTTON' as PermissionNode['type'], enabled: true })
 const confirmChange = ref(false)
 const actionDenied = ref(false)
@@ -82,7 +83,7 @@ function clearMapping() {
 async function loadPermissionApis() {
   clearMapping()
   const node = selected.value
-  if (!node || !canRoute('GET', '/permissions/{id}/apis', true)) return
+  if (!node || isLoginPermission(node) || !canRoute('GET', '/permissions/{id}/apis', true)) return
   const version = mappingGeneration.next(),
     identity = identityKey(),
     system = systemId.value
@@ -204,7 +205,7 @@ async function save() {
     if (tab.value === savedTab) await load(page.value)
   } catch (e) {
     if (editing.value !== item) return
-    actionError.value = errorText(e)
+    actionError.value = e
     if (errorStatus(e) === 403) {
       actionDenied.value = true
       if (!session.authorizationUnavailable) await load(page.value)
@@ -281,7 +282,7 @@ onUnmounted(() => {
       >
         <option v-if="!canRoute('GET', '/systems', true)" value="">当前RBAC系统</option>
         <option v-for="system in systems" :key="system.id" :value="String(system.id)">
-          {{ system.name }}{{ applicationEnabled(system) ? '' : '（已停用）' }}
+          {{ system.name }}{{ system.enabled ? '' : '（已停用）' }}
         </option>
       </select>
     </form>
@@ -401,54 +402,59 @@ onUnmounted(() => {
               }}</span>
             </dd>
           </dl>
-          <button v-if="canRoute('PATCH', '/permissions/{id}', true)"
-            class="secondary"
-            :disabled="saving"
-            :title="!canRoute('PATCH', '/permissions/{id}', true) ? '没有编辑权限属性的权限' : ''"
-            @click="edit(selected)"
-          >
-            编辑属性
-          </button>
-          <div class="permission-mapping-heading">
-            <h3>
-              已映射API <span>{{ permissionApis?.length ?? '—' }}</span>
-            </h3>
-            <button v-if="canRoute('GET', '/permissions/{id}/apis', true)"
-              class="text-button"
-              :disabled="busy || saving"
-              :title="!canRoute('GET', '/permissions/{id}/apis', true) ? '没有读取API映射的权限' : ''"
-              @click="mapping = selected"
+          <p v-if="isLoginPermission(selected)" class="resource-hint">
+            登录资格由系统维护，无需绑定业务接口。请在角色授权时分配。
+          </p>
+          <template v-else>
+            <button v-if="canRoute('PATCH', '/permissions/{id}', true)"
+              class="secondary"
+              :disabled="saving"
+              :title="!canRoute('PATCH', '/permissions/{id}', true) ? '没有编辑权限属性的权限' : ''"
+              @click="edit(selected)"
             >
-              {{ canRoute('PUT', '/permissions/{id}/apis', true) ? '配置映射' : '查看映射' }}
+              编辑属性
             </button>
-          </div>
-          <p v-if="!canRoute('GET', '/permissions/{id}/apis', true)" class="muted">
-            当前没有读取映射的权限。
-          </p>
-          <p v-else-if="mappingBusy" class="muted" role="status">正在读取完整API映射…</p>
-          <p v-else-if="mappingError" class="error" role="alert">
-            {{ mappingError
-            }}<button class="text-button" @click="loadPermissionApis">重试映射</button>
-          </p>
-          <template v-else
-            ><div v-for="item in permissionApis || []" :key="item.id" class="mapped-api">
-              <span class="http-method" :class="item.method.toLowerCase()">{{ item.method }}</span
-              ><code>{{ item.path }}</code
-              ><span class="resource-status" :class="{ off: !item.enabled }">{{
-                item.enabled ? '启用' : '停用'
-              }}</span>
+            <div class="permission-mapping-heading">
+              <h3>
+                已映射API <span>{{ permissionApis?.length ?? '—' }}</span>
+              </h3>
+              <button v-if="canRoute('GET', '/permissions/{id}/apis', true)"
+                class="text-button"
+                :disabled="busy || saving"
+                :title="!canRoute('GET', '/permissions/{id}/apis', true) ? '没有读取API映射的权限' : ''"
+                @click="mapping = selected"
+              >
+                {{ canRoute('PUT', '/permissions/{id}/apis', true) ? '配置映射' : '查看映射' }}
+              </button>
             </div>
-            <p v-if="permissionApis && !permissionApis.length" class="mapping-empty">
-              尚未关联API
-            </p></template
-          >
-          <p v-if="!menuReads.length" class="resource-hint">
-            {{
-              selected.type === 'API'
-                ? 'API权限必须完整映射同系统的启用接口，才导出有效权限短码。'
-                : '每个操作独立授权；选择父菜单不会自动授予其子权限。'
-            }}
-          </p>
+            <p v-if="!canRoute('GET', '/permissions/{id}/apis', true)" class="muted">
+              当前没有读取映射的权限。
+            </p>
+            <p v-else-if="mappingBusy" class="muted" role="status">正在读取完整API映射…</p>
+            <p v-else-if="mappingError" class="error" role="alert">
+              {{ mappingError
+              }}<button class="text-button" @click="loadPermissionApis">重试映射</button>
+            </p>
+            <template v-else
+              ><div v-for="item in permissionApis || []" :key="item.id" class="mapped-api">
+                <span class="http-method" :class="item.method.toLowerCase()">{{ item.method }}</span
+                ><code>{{ item.path }}</code
+                ><span class="resource-status" :class="{ off: !item.enabled }">{{
+                  item.enabled ? '启用' : '停用'
+                }}</span>
+              </div>
+              <p v-if="permissionApis && !permissionApis.length" class="mapping-empty">
+                尚未关联API
+              </p></template
+            >
+            <p v-if="!menuReads.length" class="resource-hint">
+              {{
+                selected.type === 'API'
+                  ? 'API权限必须完整映射同系统的启用接口，才导出有效权限短码。'
+                  : '每个操作独立授权；选择父菜单不会自动授予其子权限。'
+              }}
+            </p>
+          </template>
           <p v-if="selected.type === 'MENU' && !isLoginPermission(selected)" class="resource-hint">
             停用父菜单不会级联停用直接授予的子权限。
           </p>
@@ -544,7 +550,7 @@ onUnmounted(() => {
       <p class="muted">
         停用、撤映射或撤权提交后，新请求立即按最新状态判定。完整维护者保护可能拒绝危险操作。
       </p>
-      <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+      <ActionError :error="actionError" title="资源配置未保存" />
       <p v-if="actionDenied" class="error">
         权限或范围已变化，本次操作已禁用；请关闭弹窗并刷新后重新进入。
       </p>

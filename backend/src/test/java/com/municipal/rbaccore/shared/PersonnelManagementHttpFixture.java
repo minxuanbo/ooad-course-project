@@ -420,7 +420,12 @@ public abstract class PersonnelManagementHttpFixture extends MongoAuditFixture {
     assertEquals(status, response.getStatusCode().value(), response::getBody);
     JsonNode body = json.readTree(response.getBody());
     assertEquals(code, body.get("code").asText());
-    assertTrue(body.get("data").isNull());
+    if ("RBAC_CONSTRAINT_VIOLATION".equals(code)) {
+      assertTrue(body.at("/data/conflictIds").isArray());
+      assertTrue(body.at("/data/relation").isTextual());
+    } else {
+      assertTrue(body.get("data").isNull());
+    }
     assertFalse(response.getBody().contains(PASSWORD));
     assertFalse(response.getBody().contains("SQL"));
   }

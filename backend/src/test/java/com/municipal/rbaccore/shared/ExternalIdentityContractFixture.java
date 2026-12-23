@@ -38,7 +38,7 @@ public abstract class ExternalIdentityContractFixture extends MongoAuditFixture 
   protected static final String TARGET_CANDIDATES = "/api/users/3/assignable-roles";
   protected static final String TARGET_ROLES = "/api/users/3/roles";
   protected static final String IDENTITY_API_STATE = "/api/api-resources/105";
-  protected static final String PASSWORD = "r29-fixture-password";
+  protected static final String PASSWORD = "r32-fixture-password";
   protected static final String APP_LOGOUT = "/auth/logout";
   protected static final String DIRECTORY = "/auth/departments";
   protected static final String DEPARTMENT_USERS = "/auth/departments/1/users";
@@ -86,16 +86,16 @@ public abstract class ExternalIdentityContractFixture extends MongoAuditFixture 
     jdbc.update("UPDATE departments SET parent_id=NULL");
     jdbc.update("DELETE FROM departments");
     jdbc.update(
-        "INSERT INTO departments(id,code,name,type) VALUES(1,'r29-root','联调总公司','HEADQUARTERS')");
+        "INSERT INTO departments(id,code,name,type) VALUES(1,'r32-root','联调总公司','HEADQUARTERS')");
     data.root(1);
     jdbc.update(
         "INSERT INTO systems(id,code,name,enabled)"
-            + " VALUES(1,'rbac','RBAC',1),(2,'course-project-management','课程项目管理',1),(3,'unapproved','未接入系统',1)");
-    data.role(1L, "r29-admin", "完整维护者", "SYSTEM_BUILTIN", 5, null, null);
-    data.role(2L, "r29-course", "课程教师", "GLOBAL_CUSTOM", null, null, null);
-    data.role(3L, "r29-ordinary", "普通员工", "SYSTEM_BUILTIN", 1, null, null);
+            + " VALUES(1,'rbac','RBAC',1),(2,'course-project-management','课程项目管理',1),(3,'unapproved','未授权系统',1)");
+    data.role(1L, "r32-admin", "完整维护者", "SYSTEM_BUILTIN", 5, null, null);
+    data.role(2L, "r32-course", "课程教师", "GLOBAL_CUSTOM", null, null, null);
+    data.role(3L, "r32-ordinary", "普通员工", "SYSTEM_BUILTIN", 1, null, null);
     for (long id = 1; id <= 3; id++) {
-      String username = id == 1 ? "r29-admin" : id == 2 ? "r29-employee" : "r29-unassigned";
+      String username = id == 1 ? "r32-admin" : id == 2 ? "r32-employee" : "r32-unassigned";
       data.user(id, username, passwords.encode(PASSWORD), "虚构员工" + id, null, null, 1, true);
       jdbc.update("INSERT INTO user_roles(user_id,role_id) VALUES(?,?)", id, id);
     }
@@ -171,7 +171,7 @@ public abstract class ExternalIdentityContractFixture extends MongoAuditFixture 
 
   /** 从老师既有登录协议取得课程应用受众JWT。 */
   protected String courseLogin() {
-    return courseLogin("r29-employee");
+    return courseLogin("r32-employee");
   }
 
   /** 使用指定隔离账号取得课程令牌，便于对照多个会话。 */
@@ -198,7 +198,7 @@ public abstract class ExternalIdentityContractFixture extends MongoAuditFixture 
             RBAC_LOGIN,
             HttpMethod.POST,
             null,
-            Map.of("account", "r29-admin", "password", PASSWORD),
+            Map.of("account", "r32-admin", "password", PASSWORD),
             200)
         .path("data")
         .path("token")

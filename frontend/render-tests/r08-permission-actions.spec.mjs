@@ -1,11 +1,9 @@
 import { test, expect } from '@playwright/test'
 import { permission, fixture, hidden } from './permission-actions.fixture.mjs'
 
-/** 即使保留统计接口权限，个人首页也不读取组织数据。 */
+/** 登录资格单独生效，工作台无需人员管理权限。 */
 test('TC-R08 工作台不查询组织统计及员工', async ({ page }) => {
-  const state = await fixture(page, ['GET /api/overview'])
-  await expect(page.getByText('公司组织概况')).toHaveCount(0)
-  expect(state.calls.some(call => call.path === '/api/overview')).toBe(false)
+  const state = await fixture(page, [])
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('navigation').getByRole('link', { name: '人员管理', exact: true })).toHaveCount(0)
   expect(state.calls.some((call) => call.path === '/api/users')).toBe(false)

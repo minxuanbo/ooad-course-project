@@ -123,8 +123,8 @@ onUnmounted(() => generation.cancel())
         <summary>
           <strong>{{ group.name }}</strong>
           <small>{{ group.code }}</small>
-          <span class="badge" :class="group.enabled && group.connectionStatus === 'CONNECTED' ? 'green' : 'red'">
-            {{ !group.enabled ? '停用' : group.connectionStatus === 'CONNECTED' ? '启用' : '待接入' }}
+          <span class="badge" :class="group.enabled ? 'green' : 'red'">
+            {{ group.enabled ? '启用' : '停用' }}
           </span>
           <span class="total">共 {{ group.items.length }} 项有效权限</span>
         </summary>

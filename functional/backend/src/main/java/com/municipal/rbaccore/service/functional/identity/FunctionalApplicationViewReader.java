@@ -11,7 +11,6 @@ import com.municipal.rbaccore.service.port.cache.CacheNames;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.identity.ApplicationIdentityResult;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.security.RbacCatalog.Route;
 import java.util.List;
@@ -75,8 +74,7 @@ public class FunctionalApplicationViewReader {
             api.isEnabled() && api.getSystem().isEnabled() && systemId.equals(api.getSystem().getId())))
         .toList();
     return new ApplicationPermissions.Permission(permission.getId(), permission.getCode(),
-        permission.getSystem().isEnabled()
-            && permission.getSystem().getConnectionStatus() == ConnectionStatus.CONNECTED,
+        permission.getSystem().isEnabled(),
         permission.getType() == PermissionType.API, mappings);
   }
 

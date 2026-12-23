@@ -156,9 +156,9 @@ class R14DepartmentMaintenanceHttpTest extends OrganizationManagementHttpFixture
     assertTrue(List.of(401, 403).contains(missingContext));
   }
 
-  /** 部门写接口需真实落库并体现层级类型、统计与根保护。 */
+  /** 核对项目节点增删改及根部门的删除保护。 */
   @Test
-  @DisplayName("TC-R14 部门新增改名删除与范围总览")
+  @DisplayName("TC-R14 部门新增、改名、删除及根部门保护")
   void R14_DepartmentLifecycle() {
     String token = token(1);
     ResponseEntity<JsonNode> created =
@@ -181,9 +181,6 @@ class R14DepartmentMaintenanceHttpTest extends OrganizationManagementHttpFixture
         200, call(HttpMethod.DELETE, DEPARTMENTS + "/" + id, token, null).getStatusCode().value());
     assertEquals(
         409, call(HttpMethod.DELETE, DEPARTMENTS + "/1", token, null).getStatusCode().value());
-    JsonNode overview = call(HttpMethod.GET, OVERVIEW, token, null).getBody().path("data");
-    assertEquals(4, overview.path("totalUsers").asInt());
-    assertEquals(3, overview.path("totalDepartments").asInt());
   }
 
   /** 改名后回传真实人数与删除资格，调用方不必重新读整棵目录才能得到正确状态。 */

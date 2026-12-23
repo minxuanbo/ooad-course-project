@@ -31,6 +31,6 @@ class R08FrontendWorkspaceBoundaryTest {
     }
     assertTrue(Files.exists(ROOT.resolve("frontend/src/pages/Login.vue")));
     assertTrue(Files.exists(ROOT.resolve("frontend/src/pages/AuditLogs.vue")));
-    assertTrue(Files.exists(ROOT.resolve("frontend/tests/r40-prototype.test.mjs")));
+    assertTrue(Files.exists(ROOT.resolve("frontend/tests/r43-prototype.test.mjs")));
   }
 }

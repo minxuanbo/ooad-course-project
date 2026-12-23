@@ -157,4 +157,21 @@ public class FullPowerJpaRoleRepositoryAdapter implements RoleRepository {
           return FullPowerJpaDomainMapper.role(rows.saveAndFlush(row));
         });
   }
+
+  /** 只查询目标角色的入向引用和父子边。 */
+  @Override
+  public Role.References references(Role role) {
+    RoleJpaRepository.References row = rows.references(role.id());
+    return new Role.References(row.getHolderCount(), row.getInheritanceCount(), row.getRuleCount());
+  }
+
+  /** 逐实体删除，以保留持久化监听器的授权签名校验。 */
+  @Override
+  public void delete(Role role) {
+    JpaWriteErrors.persist("角色", false, () -> {
+      rows.deleteById(role.id());
+      rows.flush();
+      return null;
+    });
+  }
 }

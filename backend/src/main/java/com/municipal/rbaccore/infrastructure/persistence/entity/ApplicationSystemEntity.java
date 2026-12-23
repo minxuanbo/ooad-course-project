@@ -1,6 +1,5 @@
 package com.municipal.rbaccore.infrastructure.persistence.entity;
 
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.SystemResult;
 import com.municipal.rbaccore.service.port.resource.UpdateSystemCommand;
 import jakarta.persistence.*;
@@ -29,11 +28,6 @@ public class ApplicationSystemEntity {
   @Column(nullable = false, length = 191)
   @lombok.Setter
   private String name;
-
-  @Enumerated(EnumType.STRING)
-  @Column(name = "connection_status", nullable = false, length = 16)
-  @lombok.Setter
-  private ConnectionStatus connectionStatus = ConnectionStatus.CONNECTED;
 
   @Column(nullable = false)
   @cn.edu.xmu.clonefactory.CopyTo.Exclude({SystemResult.class})

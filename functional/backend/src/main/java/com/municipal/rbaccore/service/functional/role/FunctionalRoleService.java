@@ -8,6 +8,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJp
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleDepartmentPredicates;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
+import com.municipal.rbaccore.service.functional.core.DeletionDecision;
 import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
@@ -254,5 +255,24 @@ public class FunctionalRoleService implements RoleUseCase {
                 })
             .toList();
     return new RolePermissionsResult(role.getId(), items);
+  }
+
+  /** 组装角色删除所需事实，只有判定通过才触发删除。 */
+  @Override
+  public void deleteRole(String header, Long id) {
+    write(header, actor -> {
+      requireAdministratorLevel(actor);
+      RoleEntity target = role(id);
+      RoleJpaRepository.References refs = roles.references(id);
+      DeletionDecision.role(new DeletionDecision.Role(
+          target.getType(), target.getOwnerDepartment() != null, target.getDepartmentRules().size(),
+          target.getPermissions().size(), refs.getHolderCount(), refs.getInheritanceCount(),
+          refs.getRuleCount())).ifPresent(reason -> {
+            throw new BusinessException(409, reason.code(), reason.message());
+          });
+      roles.delete(target);
+      roles.flush();
+      return null;
+    });
   }
 }

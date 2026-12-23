@@ -34,7 +34,7 @@ RBAC实现9项统一身份鉴权，清单和字段见[OpenAPI](../api/openapi.ya
 
 目录接口遵循page从1、pageSize默认20最多100。拥有当前应用相应的实际API权限时，可从可信组织根展开各分支、按指定有效部门查询直属人员。协议参数 operationId 表示当前应用的 API 权限短码，未知短码返回 404。全局门禁通过后，课程Service仍检查授课、选课、分组、课程状态等对象条件。
 
-当前课程目录含24项真实API、26条短码映射。CTM覆盖课程组长、教学班教师、教学班读取及建班四条路由；`createClasses`对课程管理员执行该全局门禁，普通教师继续由课程对象规则判断。首次目录及现有库均须保留`POST /courses/{courseId}/classes`与CTM的映射，启用应用时校验启用的接口均有有效映射。
+当前课程目录含24项真实API、26条短码映射。CTM覆盖课程组长、教学班教师、教学班读取及建班四条路由；`createClasses`对课程管理员执行该全局门禁，普通教师继续由课程对象规则判断。首次目录及现有库均须保留`POST /courses/{courseId}/classes`与CTM的映射，只有短码所需的全部接口均在本应用中启用且授权有效，才允许相应访问。
 
 ### 课程统一登录与工作区
 
@@ -103,16 +103,16 @@ python scripts/initialize_course_integration.py --mysql <mysql.exe绝对路径> 
 
 RBAC 支持三策略，原版课程后端支持 Structured、DDD 和 FullPower，但不得同时写同一验收库；课程源码使用上述准备脚本，初始化命令见第4节。RBAC开启APP_IDENTITY_ENABLED，首次脚本按权限短码登记同应用接口映射；后续在应用配置中维护。课程Vue关闭mock，分别设置课程API和身份支撑地址。运行配置和检查见[本地复现](initialization.md#reproduction-6-课程系统本地联调)。
 
-RBAC1 允许从适用的父角色取得课程 LOGIN。课程接口仍用统一主体查找课程库中的教师和学生绑定。RBAC 对应用返回直接持有的角色编码，在条件 API 核验内部检查有效父链。[角色继承接口](api-contract.md#25-角色继承)
+RBAC1 允许从适用的父角色取得课程 LOGIN。课程接口仍用统一主体查找课程库中的教师和学生绑定。RBAC 返回直接持有且为课程应用贡献有效权限的角色编码。校验 API 权限短码时会计入有效父链贡献的课程权限，其他应用的同名短码不生效。[角色继承接口](api-contract.md#25-角色继承)
 
-复现 R36 时，用 `UI_FIXTURE_PASSWORD` 提供虚构账号口令。先在 `.local` 的新目录生成 R36 专用 SQL，再分别导入新建的本机 RBAC 和课程专库。连通课程、RBAC 和本机身份支撑后，运行 `--r36-only`。各策略组合使用新夹具，便于核对应用准入、档案分流及原绑定。R36 专用夹具的 course-login-only 通过父角色获得课程 LOGIN，同一个角色供教师与学生档案分别验证入口。另有账号仅获授直接课程 LOGIN 且无师生档案，用于核对 RBAC 准入成功且两端因缺档案拒绝。 [夹具生成](../scripts/course_integration_fixture.py) · [HTTP 联调入口](../scripts/verify_course_integration.py)
+复现 R39 时，用 `UI_FIXTURE_PASSWORD` 提供虚构账号口令。先在 `.local` 的新目录生成 R39 专用 SQL，再分别导入新建的本机 RBAC 和课程专库。连通课程、RBAC 和本机身份支撑后，运行 `--r39-only`。各策略组合使用新夹具，便于核对应用准入、档案分流及原绑定。R39 专用夹具的 course-login-only 通过父角色获得课程 LOGIN，同一个角色供教师与学生档案分别验证入口。另有账号仅获授直接课程 LOGIN 且无师生档案，用于核对 RBAC 准入成功且两端因缺档案拒绝。 [夹具生成](../scripts/course_integration_fixture.py) · [HTTP 联调入口](../scripts/verify_course_integration.py)
 
 ```powershell
-python scripts/course_integration_fixture.py --r36 --output-dir .local/r36-ddd
-python scripts/verify_course_integration.py --fixture --r36-only --rbac http://127.0.0.1:8081 --course http://127.0.0.1:8080 --report .local/r36-ddd/http.json
+python scripts/course_integration_fixture.py --r39 --output-dir .local/r39-ddd
+python scripts/verify_course_integration.py --fixture --r39-only --rbac http://127.0.0.1:8081 --course http://127.0.0.1:8080 --report .local/r39-ddd/http.json
 ```
 
-课程前端构建并启动后，使用同一套 R36 专用夹具运行 `node scripts/verify_course_browser.mjs --r36-only`，核对选端请求、工作台跳转和缺档案提示。前端或 API 使用其他本机地址时，通过 `COURSE_WEB_URL` 和 `COURSE_API_URL` 指定浏览器实际访问的地址。 [课程浏览器验证](../scripts/verify_course_browser.mjs)
+课程前端构建并启动后，使用同一套 R39 专用夹具运行 `node scripts/verify_course_browser.mjs --r39-only`，核对选端请求、工作台跳转和缺档案提示。前端或 API 使用其他本机地址时，通过 `COURSE_WEB_URL` 和 `COURSE_API_URL` 指定浏览器实际访问的地址。 [课程浏览器验证](../scripts/verify_course_browser.mjs)
 
 ### 本机浏览器入口与跨域配置
 

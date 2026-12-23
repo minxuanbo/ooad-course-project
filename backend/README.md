@@ -21,7 +21,7 @@ backend/
 │   ├── infrastructure/{persistence,security,web,logging,excel}
 │   ├── config
 │   └── bootstrap
-├── src/test/java/com/municipal/rbaccore/{r01…r47,shared,api,config,infrastructure}
+├── src/test/java/com/municipal/rbaccore/{r01…r50,shared,api,config,infrastructure}
 └── scripts/{accept-runtime.py,jacoco-evidence.py,tests,test-backend.ps1}
 ```
 
@@ -83,7 +83,7 @@ java '-Dloader.main=com.municipal.rbaccore.bootstrap.BootstrapAuthorizationComma
 java -jar backend/target/rbac0-0.1.0.jar
 ```
 
-HTTP默认8081，前端代理/api不变。后端49项管理操作与9项可选通用应用身份操作的机器契约见[OpenAPI](../api/openapi.yaml)。需要新空库端到端复现时，使用[accept-runtime.py](scripts/accept-runtime.py)并按[验收说明](../docs/backend-test-cases.md#验证记录)提供实际私有datadir、MySQL客户端及JDK21。每次为所选 `APP_BACKEND_STRATEGY` 提供独立空库，报告会记录策略。验收须显式传入本机非默认端口、直连的 `RBAC_AUDIT_MONGO_URI`，路径为 `rbac_audit`，使用专用空审计库。探针拒绝非空 MySQL 库和额外Spring/JVM覆盖，不提供清库开关。若 Windows 上 JDK 报本机套接字 `Invalid argument: connect`，可在当前终端将 `TEMP` 和 `TMP` 指向实际存在、可写的短路径目录，再启动验收。
+HTTP默认8081，前端代理/api不变。后端52项管理操作与9项可选通用应用身份操作的机器契约见[OpenAPI](../api/openapi.yaml)。需要新空库端到端复现时，使用[accept-runtime.py](scripts/accept-runtime.py)并按[验收说明](../docs/backend-test-cases.md#验证记录)提供实际私有datadir、MySQL客户端及JDK21。每次为所选 `APP_BACKEND_STRATEGY` 提供独立空库，报告会记录策略。验收须显式传入本机非默认端口、直连的 `RBAC_AUDIT_MONGO_URI`，路径为 `rbac_audit`，使用专用空审计库。探针拒绝非空 MySQL 库和额外Spring/JVM覆盖，不提供清库开关。若 Windows 上 JDK 报本机套接字 `Invalid argument: connect`，可在当前终端将 `TEMP` 和 `TMP` 指向实际存在、可写的短路径目录，再启动验收。
 
 ## 4. 当前部署边界
 
@@ -105,13 +105,13 @@ API 授权查询只识别当前应用登记的接口权限短码，后续在应�
 
 本节记录 RBAC 测试 JVM 的结构覆盖率。[最近一次完整回归](../docs/backend-test-cases.md#验证记录)列出版本和执行计数。报告保留完整 HTML 目录、XML、CSV、原始 exec 及脱敏摘要，解压后打开 index.html。构建机隔离入口见 [test-backend.sh](../deploy/test-backend.sh)。
 
-使用独立的真实MySQL测试实例及第2节六个专库，测试会建立和清理夹具、注入故障，不能使用业务库。纯领域、端口边界、文件和密码学测试与真实MySQL契约测试互补，不能将全部测试称为数据库测试。不同策略须使用独立的 target 和隔离的数据库。共用目录时逐套运行并先保存结果。完整快照还需提供回环 Redis 的 `RBAC_CACHE_REDIS_PORT`，让 R46 命中场景实际执行。
+使用独立的真实MySQL测试实例及第2节六个专库，测试会建立和清理夹具、注入故障，不能使用业务库。纯领域、端口边界、文件和密码学测试与真实MySQL契约测试互补，不能将全部测试称为数据库测试。不同策略须使用独立的 target 和隔离的数据库。共用目录时逐套运行并先保存结果。完整快照还需提供回环 Redis 的 `RBAC_CACHE_REDIS_PORT`，让 R49 命中场景实际执行。
 
 先安装官方JaCoCo CLI 0.8.14的nodeps JAR，例如通过Maven的`dependency:get`获取`org.jacoco:org.jacoco.cli:0.8.14:jar:nodeps`。下列命令在仓库根执行，Maven使用JDK21，测试数据库环境变量已配置；Maven镜像按本机情况选择。`.local/coverage-run`必须是本次新证据目录。
 
 ### 当前三策略全量回归
 
-R47 的 [响应式身份 HTTP 测试](src/test/java/com/municipal/rbaccore/r47/R47ReactiveIdentityHttpTest.java) 只在 FullPower 执行。三套实现分别在全新工作目录中运行 `mvn -f backend/pom.xml clean test`，使用相同的源码、工作簿、编译环境和第 2 节的独立测试库。每次通过 `APP_BACKEND_STRATEGY` 选择实现。保留各目录的 `target`，不要把含环境信息的 Surefire XML 上传到仓库。
+R50 的 [响应式身份 HTTP 测试](src/test/java/com/municipal/rbaccore/r50/R50ReactiveIdentityHttpTest.java) 只在 FullPower 执行。三套实现分别在全新工作目录中运行 `mvn -f backend/pom.xml clean test`，使用相同的源码、工作簿、编译环境和第 2 节的独立测试库。每次通过 `APP_BACKEND_STRATEGY` 选择实现。保留各目录的 `target`，不要把含环境信息的 Surefire XML 上传到仓库。
 
 合并前逐套核实构建成功、用例清单相同、失败和错误均为零。FullPower 全部执行，其他两套只能跳过上述类中的测试，这些测试必须能在 FullPower 找到同名通过记录。跳过次数单列，不能算作通过。逐文件比较三套源码、POM 和全部生产 `.class` 的 SHA-256，任一不符就停止合并。
 

@@ -128,12 +128,6 @@ class R09EffectivePermissionHttpTest extends PersonnelManagementHttpFixture {
               .booleanValue());
       jdbc.update("UPDATE roles SET enabled=1 WHERE id=?", roleA);
       // 停用外部应用仅移除该应用权限，RBAC 权限保留。
-      jdbc.update("UPDATE systems SET connection_status='PENDING' WHERE id=?", courseSystem);
-      JsonNode pending = success(request("GET", path, root, null), 200);
-      assertNull(find(pending, "course.login"));
-      assertEquals("PENDING", findField(pending.path("applications"), "code", "course")
-          .path("connectionStatus").asText());
-      jdbc.update("UPDATE systems SET connection_status='CONNECTED' WHERE id=?", courseSystem);
       jdbc.update("UPDATE systems SET enabled=0 WHERE id=?", courseSystem);
       JsonNode noApp = success(request("GET", path, root, null), 200);
       assertNull(find(noApp, "course.login"));
@@ -217,7 +211,7 @@ class R09EffectivePermissionHttpTest extends PersonnelManagementHttpFixture {
   /** 登记独立应用供本用例验证跨应用授权。 */
   private long externalSystem(String code, String name) {
     jdbc.update(
-        "INSERT INTO systems(code,name,enabled,connection_status) VALUES(?,?,1,'CONNECTED')",
+        "INSERT INTO systems(code,name,enabled) VALUES(?,?,1)",
         code,
         name);
     return jdbc.queryForObject("SELECT id FROM systems WHERE code=?", Long.class, code);

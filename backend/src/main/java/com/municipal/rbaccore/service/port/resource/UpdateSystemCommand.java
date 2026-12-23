@@ -9,5 +9,5 @@ import lombok.Setter;
 public class UpdateSystemCommand {
   private String name;
   private Boolean enabled;
-  private ConnectionStatus connectionStatus;
+  private String entryUrl;
 }

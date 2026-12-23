@@ -5,6 +5,7 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJp
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleConstraintJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.role.ConstraintMembershipGateway;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
 import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
@@ -13,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class StructuredConstraintService implements RoleConstraintUseCase {
   private final RoleConstraintJpaRepository rules;
+  private final ConstraintMembershipGateway directory;
   private final RoleJpaRepository roles;
   private final PermissionJpaRepository permissions;
   private final StructuredGlobalManagementAccess access;
@@ -39,20 +40,21 @@ class StructuredConstraintService implements RoleConstraintUseCase {
   /** 分页和类型清单同一请求返回，只允许有实际权限的可信根五级维护人员。 */
   @Override
   @Transactional(isolation = Isolation.REPEATABLE_READ)
-  public Page list(String header, int page, int size) {
+  public Page list(
+      String header, int page, int size, String keyword, Relation relation, String type) {
     checkAccess(header);
-    if ((long) page * size > Integer.MAX_VALUE) {
-      return new Page(List.of(), validator.types(), rules.count());
-    }
+    boolean overflow = (long) page * size > Integer.MAX_VALUE;
     org.springframework.data.domain.Page<RoleConstraintEntity> result =
-        rules.findAll(PageRequest.of(page, size, Sort.by("id")));
-    return new Page(result.getContent().stream().map(this::view).toList(),
-        validator.types(), result.getTotalElements());
+        rules.search(keyword, relation == null ? null : relation.name(), type,
+            overflow ? PageRequest.of(0, 1) : PageRequest.of(page, size));
+    List<Rule> items = overflow ? List.of() : result.getContent().stream().map(this::view).toList();
+    return new Page(items, validator.types(), result.getTotalElements(),
+        directory.names(items.stream().map(Rule::definition).toList()));
   }
 
   /** 根锁后重验资格、成员与写后快照。 */
   @Override
-  public Rule save(String header, Long id, Definition definition) {
+  public Saved save(String header, Long id, Definition definition) {
     return access.writeAsActor(header, actor -> {
       requireLevel(authority.level(actor));
       RoleConstraintEntity row = id == null ? new RoleConstraintEntity() : existing(id);
@@ -69,7 +71,8 @@ class StructuredConstraintService implements RoleConstraintUseCase {
       row.replace(definition.name().strip(), definition.relation().name(), definition.type(),
           definition.minimum(), definition.maximum(), roleMembers ? members : Map.of(),
           roleMembers ? Map.of() : members);
-      return view(rules.save(row));
+      Rule saved = view(rules.save(row));
+      return new Saved(saved, directory.names(List.of(saved.definition())));
     });
   }
 

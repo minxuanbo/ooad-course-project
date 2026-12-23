@@ -18,7 +18,7 @@ import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.springframework.cache.CacheManager;
 
-/** R46 各 HTTP 入口按相同口径记录冷暖数据。 */
+/** R49 各 HTTP 入口按相同口径记录冷暖数据。 */
 public final class RedisCacheBaseline {
   private static final int REQUESTS = 30;
   private final CacheManager caches;

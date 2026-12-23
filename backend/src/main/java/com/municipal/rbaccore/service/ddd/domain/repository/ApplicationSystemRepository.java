@@ -18,4 +18,10 @@ public interface ApplicationSystemRepository {
 
   /** 根据本系统编码定位唯一目录。 */
   Optional<ApplicationSystem> findRbac();
+
+  /** 读取应用登记的权限、资源及引用事实。 */
+  ApplicationSystem.Registration registration(ApplicationSystem system);
+
+  /** 清除已核准的登记及附属登录资格、入口资料。 */
+  void delete(ApplicationSystem system);
 }

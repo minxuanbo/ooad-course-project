@@ -73,7 +73,8 @@ test('TC-R08 仅授API目录或权限树读取时有可用资源入口，无隐�
       await expect(tree.locator('.permission-choice')).toHaveCount(5)
       const groups = await tree.getByRole('button', { name: /^展开/ }).all()
       for (const toggle of groups.reverse()) await toggle.click()
-      await expect(tree.locator('.permission-choice')).toHaveCount(30)
+      await expect(tree.locator('.permission-choice')).toHaveCount(29)
+      await expect(tree.getByText('查看总览')).toHaveCount(0)
     }
     await expect(isolated.getByRole('alert')).toHaveCount(0)
     expect(requests.some((item) => item.path === '/systems')).toBe(false)

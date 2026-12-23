@@ -10,7 +10,6 @@ import com.municipal.rbaccore.service.port.auth.EffectivePermissionResult;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionSource;
 import com.municipal.rbaccore.service.port.auth.EffectivePermissionsResult;
 import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.resource.SystemResult;
 import com.municipal.rbaccore.service.port.role.RoleResult;
@@ -155,7 +154,6 @@ public final class DddResults {
     result.setCode(system.code());
     result.setName(system.name());
     result.setEnabled(system.enabled());
-    result.setConnectionStatus(ConnectionStatus.valueOf(system.connectionStatus().name()));
     return result;
   }
 

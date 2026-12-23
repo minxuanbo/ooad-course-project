@@ -1435,3 +1435,12 @@ input[type='checkbox'] {
 .welcome h2 {
   margin: 12px 0;
 }
+
+/* 保留复选状态，用边框标出需要调整的授权项。 */
+.conflict-item {
+  outline: 1px solid #db5447;
+  outline-offset: -1px;
+  border-radius: 6px;
+  background: #fff2ef !important;
+  color: #9e2d24 !important;
+}

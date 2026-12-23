@@ -11,7 +11,7 @@ SUITES = (
     "backend/src/test/java", "frontend/tests", "frontend/render-tests",
     "frontend/e2e", "backend/scripts/tests", "scripts/tests",
 )
-LAST_REQUIREMENT = 47
+LAST_REQUIREMENT = 50
 TEST_NAME = re.compile(r"(?:test_)?[rR](\d{2})(?!\d)")
 LINK = re.compile(r"\]\(([^)]+)\)")
 
@@ -76,7 +76,7 @@ def verify_functional(rows, errors):
             values = re.findall(pattern, body)
             if len(values) != 1 or not values[0].strip():
                 errors.append(f"{key} 需要一条{label}说明")
-            elif number not in {"44", "47"} and values != re.findall(pattern, main):
+            elif number not in {"47", "50"} and values != re.findall(pattern, main):
                 errors.append(f"{key} 的共用{label}说明与主工程不同")
         links = LINK.findall(body)
         cases = "../../docs/backend-test-cases.md"
@@ -137,7 +137,7 @@ def verify():
                 errors.append(f"{key} 文件不存在 {link}")
             primary.add((number, (DOCS / link).resolve()))
         # 课程建档走接入脚本，跨应用草稿由前端维护。
-        if number not in {"35", "25"} and not any(
+        if number not in {"38", "28"} and not any(
                 link.startswith("../functional/backend/src/test/java/")
                 and Path(link).parent.name == key.lower()
                 and re.fullmatch(rf"{key}[A-Za-z0-9_]*Test\.java", Path(link).name)

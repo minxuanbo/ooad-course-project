@@ -33,7 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R05ChangePasswordHttpTest extends ManagementHttpFixture {
   private static final String PATH = "/api/me/password";
-  private static final String ACCOUNT = "r46-self";
+  private static final String ACCOUNT = "r49-self";
   private static final String NEW_PASSWORD = " 新口令-with-spaces ";
 
   @Autowired
@@ -43,8 +43,8 @@ class R05ChangePasswordHttpTest extends ManagementHttpFixture {
   @Test
   @DisplayName("TC-R05-A 仅修改本人密码，提交后撤销本人各受众令牌并保留其他账号")
   void R05_changeOwnPassword() throws Exception {
-    long role = createRole("r46-login-only", "rbac.login");
-    long id = fixture(ACCOUNT, null, "r46-login-only", PASSWORD);
+    long role = createRole("r49-login-only", "rbac.login");
+    long id = fixture(ACCOUNT, null, "r49-login-only", PASSWORD);
     try {
       IdentityTokenStore.LoginAttempt pending = identities.beginLogin();
       String first = token(ACCOUNT, PASSWORD);

@@ -6,7 +6,7 @@ import { api, canRoute } from '../api.ts'
 import Modal from '../components/Modal.vue'
 import PageActions from '../components/PageActions.vue'
 import AppIcon from '../components/AppIcon.vue'
-import { applicationEnabled, authorizationResultLabel, formatBeijingTime, beijingInputToUtc, errorText } from '../lib/presentation.ts'
+import { authorizationResultLabel, formatBeijingTime, beijingInputToUtc, errorText } from '../lib/presentation.ts'
 type LogQuery = GetQuery<'/authorization-logs'>
 type LogFilters = { userId: string | number; username: string; appCode: string;
   allowed: '' | NonNullable<LogQuery['allowed']>; event: string; from: string; to: string }
@@ -194,7 +194,7 @@ onUnmounted(() => {
         <select v-model="filters.appCode">
           <option value="">全部系统</option>
           <option v-for="system in systems" :key="system.id" :value="system.code">
-            {{ system.name }}{{ applicationEnabled(system) ? '' : '（已停用）' }} · {{ system.code }}
+            {{ system.name }}{{ system.enabled ? '' : '（已停用）' }} · {{ system.code }}
           </option>
           <option
             v-if="filters.appCode && !systems.some((item) => item.code === filters.appCode)"

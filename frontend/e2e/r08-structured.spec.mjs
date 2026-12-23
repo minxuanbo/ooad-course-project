@@ -7,7 +7,7 @@ test('TC-R08 窄屏所有管理页无文档横向溢出，日志快照总数可�
   await login(page)
   for (const width of [390, 540, 768, 1280]) {
     await page.setViewportSize({ width, height: 844 })
-    for (const name of ['工作台', '部门管理', '人员管理', '角色与权限', '资源与API', '鉴权日志']) {
+    for (const name of ['工作台', '部门管理', '人员管理', '角色与权限', '授权约束', '资源与API', '应用管理', '鉴权日志']) {
       await page.getByRole('navigation').getByRole('link', { name, exact: true }).click()
       await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
       const layout = await page.evaluate(() => ({

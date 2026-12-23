@@ -8,7 +8,8 @@ import java.util.Optional;
 /** 授权规则聚合及其判定依赖的当前配置事实。 */
 public interface ConstraintRuleRepository {
   /** 分页读取规则聚合。 */
-  DomainPage<ConstraintRule> page(int page, int size);
+  DomainPage<ConstraintRule> page(
+      int page, int size, String keyword, ConstraintRule.Relation relation, String type);
 
   /** 返回按编号排序的全部已保存规则。 */
   List<ConstraintRule> all();

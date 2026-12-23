@@ -5,7 +5,6 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.*;
 import com.municipal.rbaccore.service.fullpower.domain.model.*;
 import com.municipal.rbaccore.service.fullpower.domain.repository.OnboardingRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -86,8 +85,7 @@ public class FullPowerJpaOnboardingRepositoryAdapter implements OnboardingReposi
             system.getId(),
             system.getCode(),
             system.getName(),
-            system.isEnabled(),
-            ApplicationSystem.Connection.valueOf(system.getConnectionStatus().name()));
+            system.isEnabled());
     ApplicationOnboarding.Configuration configuration =
         new ApplicationOnboarding.Configuration(
             profile == null ? null : profile.getEntryUrl(),
@@ -182,16 +180,17 @@ public class FullPowerJpaOnboardingRepositoryAdapter implements OnboardingReposi
         if (!row.getPermissions().contains(permission)) row.grantPermission(permission);
       roles.save(row);
     }
-    ApplicationProfileEntity profile =
-        profiles
-            .findById(system.getId())
-            .orElseGet(() -> new ApplicationProfileEntity(system, null, null));
-    profile.revise(
-        desired.entryUrl() == null || desired.entryUrl().isBlank() ? null : desired.entryUrl(),
-        desired.loginPermissionCode());
-    profiles.save(profile);
-    system.setEnabled(aggregate.application().enabled());
-    system.setConnectionStatus(ConnectionStatus.valueOf(aggregate.application().connectionStatus().name()));
-    systems.saveAndFlush(system);
+    if (!profiles.existsById(system.getId())) {
+      profiles.save(new ApplicationProfileEntity(system, desired.entryUrl(), desired.loginPermissionCode()));
+    }
+    permissions.flush();
+  }
+
+  /** 只写入口列，避免覆盖并发配置或重新分配角色。 */
+  @Override
+  public void changeEntry(ApplicationOnboarding.Key key, String entryUrl) {
+    ApplicationProfileEntity profile = profiles.findById(key.systemId()).orElseThrow(
+        () -> BusinessException.bad("ONBOARDING_INVALID", "应用缺少登录资格，无法设置入口。"));
+    profile.changeEntry(entryUrl);
   }
 }

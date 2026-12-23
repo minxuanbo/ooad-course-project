@@ -36,8 +36,8 @@ const targetPermissions = [
   })),
 ]
 
-const rbac = { id: 1, code: 'rbac', name: '权限管理系统', enabled: true, connectionStatus: 'CONNECTED' }
-const stoppedCourse = { id: 2, code: 'course', name: '课程系统', enabled: false, connectionStatus: 'PENDING' }
+const rbac = { id: 1, code: 'rbac', name: '权限管理系统', enabled: true }
+const stoppedCourse = { id: 2, code: 'course', name: '课程系统', enabled: false }
 const stoppedRole = { roleId: 8, roleCode: 'course-role', roleName: '课程角色', roleEnabled: false }
 function response(permissions, applications, extraRoles = []) {
   // 继承权限不等于直接持有父角色。额外的已授角色由场景显式提供。

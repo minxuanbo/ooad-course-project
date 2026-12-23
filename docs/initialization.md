@@ -37,7 +37,7 @@ users.id只负责新库关联；username来自“用户名”即工号，phone�
 | 角色 | 已确认分类 | 人数 | 初始RBAC能力 |
 | --- | --- | ---: | --- |
 | 系统管理员 | 独立admin | 1 | 本系统全部维护及日志 |
-| 公司领导 | 总公司/分公司直属领导 | 64 | 获准时查看公司总览和全组织人员。角色分配、停用、调动和部门增删改名受本人子树与级别保护 |
+| 公司领导 | 总公司/分公司直属领导 | 64 | 获准时查看全组织部门与人员。角色分配、停用、调动和部门增删改名受本人子树与级别保护 |
 | 部门经理 | 部长、副部长 | 106 | 同上 |
 | 项目经理 | 项目经理、项目副经理 | 72 | 同上 |
 | 普通员工 | 其余核实人员 | 9758 | 不含RBAC管理操作，拒绝管理端登录 |
@@ -64,28 +64,35 @@ users.id只负责新库关联；username来自“用户名”即工号，phone�
 
 ## 7. 权限中文展示名称
 
-name用于人员理解，code保持稳定，不能按中文名称鉴权。三套首次授权共用RbacCatalog.displayNames；课程名称来自独立接入目录，不在Vue建立翻译白名单。
+name用于人员理解，code保持稳定，不能按中文名称鉴权。各策略首次授权共用RbacCatalog.displayNames；课程名称来自独立接入目录，不在Vue建立翻译白名单。
 
 | 稳定编码 | 中文名称 |
 | --- | --- |
 | rbac.login | 登录RBAC |
-| rbac.systems.create | 新增受管应用 |
-| rbac.systems.page.read | 查询受管应用 |
-| rbac.systems.write | 维护应用资料与接入 |
-| rbac.systems.remove | 移除受管应用 |
+| rbac.systems.menu | 应用管理 |
+| rbac.workspace | 人员管理 |
+| rbac.roles.menu | 角色与权限 |
+| rbac.roles.constraints.menu | 授权约束 |
+| rbac.resources.menu | 资源与API |
+| rbac.logs.menu | 鉴权日志 |
+| rbac.departments.menu | 部门管理 |
 | rbac.systems.onboarding.read | 查看应用配置 |
 | rbac.systems.onboarding.import | 导入接入接口 |
-| rbac.systems.onboarding.check | 检查接入配置 |
 | rbac.systems.onboarding.complete | 保存应用配置 |
-| rbac.overview.read | 查询公司统计 |
+| rbac.systems.create | 新增受管应用 |
+| rbac.systems.page.read | 查询受管应用 |
+| rbac.systems.write | 编辑和启用应用 |
+| rbac.systems.remove | 停用应用 |
+| rbac.systems.delete | 删除应用 |
 | rbac.departments.read | 查看部门目录 |
 | rbac.departments.write | 修改部门名称 |
 | rbac.departments.create | 新增下级部门 |
 | rbac.departments.delete | 删除空部门 |
 | rbac.departments.tree.read | 查看部门树 |
 | rbac.users.read | 查询人员 |
-| rbac.users.create | 新增员工 |
 | rbac.users.profile.write | 编辑员工 |
+| rbac.users.create | 新增员工 |
+| rbac.users.import | 批量导入员工 |
 | rbac.users.permissions.read | 查看人员有效权限 |
 | rbac.users.roles.read | 查看人员角色 |
 | rbac.users.roles.candidates.read | 查询可授予角色 |
@@ -103,14 +110,22 @@ name用于人员理解，code保持稳定，不能按中文名称鉴权。三套
 | rbac.roles.permissions.read | 查看角色权限 |
 | rbac.roles.create | 新建角色 |
 | rbac.roles.write | 修改角色 |
+| rbac.roles.delete | 删除角色 |
 | rbac.roles.permissions.write | 配置角色权限 |
+| rbac.roles.hierarchy.read | 查看角色继承 |
+| rbac.roles.hierarchy.write | 配置角色继承 |
+| rbac.roles.constraints.read | 查看授权约束 |
+| rbac.roles.constraints.create | 新增授权约束 |
+| rbac.roles.constraints.write | 修改授权约束 |
+| rbac.roles.constraints.remove | 移除授权约束 |
 | rbac.logs.read | 查询鉴权日志 |
+| rbac.logs.detail.read | 查看鉴权日志详情 |
 
-43 项操作权限分别映射实际 API。RBAC2 规则目录首次为空，查看、新增、修改和移除由独立操作授权。`rbac.login` 与六个业务菜单位于同一级。工作台登录即用，不生成总览菜单。公司统计保留独立读取接口。六个菜单共映射十二条 GET，角色权限、API 映射及日志详情随各自菜单读取。菜单显式映射本页基础读取，必要的写操作及其他独立操作单独授权。人员管理菜单映射人员列表和部门树。系统管理员初始化具备全部项。新增员工、编辑员工和查看人员有效权限默认仅授予系统管理员。单独授予查看人员有效权限后可查全组织，普通员工初始化无 RBAC 登录权限。已有回执继续保护原配置；若已初始化环境的人员菜单缺少部门树读取，获授权的管理员可在“资源与API”中为该菜单显式补上 `GET /api/departments/tree`。产品启动和重复初始化保留已保存映射及授予关系。原有库中的人员权限详情仍取决于数据库是否已登记并授予该操作。
+各项操作权限显式映射实际 API。RBAC2 规则目录首次为空。授权约束菜单 `rbac.roles.constraints.menu` 包含读取，新增、修改和移除单独授权。`rbac.login` 与七个业务菜单位于同一级。工作台登录即用。七个菜单共映射十三条 GET，角色权限、API 映射及日志详情随各自菜单读取。菜单显式映射本页基础读取，必要的写操作及其他独立操作单独授权。人员管理菜单映射人员列表和部门树。系统管理员初始化具备全部项。新增员工、编辑员工和查看人员有效权限默认仅授予系统管理员。单独授予查看人员有效权限后可查全组织，普通员工初始化无 RBAC 登录权限。已有回执继续保护原配置；若已初始化环境的人员菜单缺少部门树读取，获授权的管理员可在“资源与API”中为该菜单显式补上 `GET /api/departments/tree`。产品启动和重复初始化保留已保存映射及授予关系。原有库中的人员权限详情仍取决于数据库是否已登记并授予该操作。
 
 ## 8. 业务目录与角色来源
 
-正式部署仅初始化RBAC与课程；其他原表系统不进入正式目录或授权集合。原权限表保留为来源和离线原型。新增应用由应用管理登记，初始停用，完成资源配置后可启用。
+正式部署仅初始化RBAC与课程；其他原表系统不进入正式目录或授权集合。原权限表保留为来源和离线原型。新增应用默认启用并创建固定登录资格。只有实际获授权的员工能登录。
 
 
 课程首次配置创建教师、学生和课程管理员角色，来源字段记录接入应用。五个系统内置角色拥有固定管理级别。其余角色统一按自定义角色处理，可分别在部门节点设置可用。定义、选权与启停由管理员维护；领导只分配/撤回，不在初始化时任意认领既有角色。
@@ -201,7 +216,7 @@ java '-Dapp.fullpower.reactive.enabled=false' '-Dloader.main=com.municipal.rbacc
 java '-Dapp.fullpower.reactive.enabled=false' '-Dloader.main=com.municipal.rbaccore.bootstrap.BootstrapAuthorizationCommand' -cp backend/target/rbac0-0.1.0.jar org.springframework.boot.loader.launch.PropertiesLauncher
 ```
 
-首次核对值：110有效组织、10000员工加独立admin、根直属11人；五角色人数1/64/106/72/9758，固定级别5/4/3/2/1；核心阶段仅1个rbac系统及43个独立操作API资源；课程独立配置后共2项，不导入其他业务目录。普通员工默认无RBAC管理权限，拒绝登录属于正确结果。
+首次核对值：110有效组织、10000员工加独立admin、根直属11人；五角色人数1/64/106/72/9758，固定级别5/4/3/2/1；核心阶段仅登记 RBAC，包含 47 个独立 API 资源和 52 项权限；课程独立配置后共2项，不导入其他业务目录。普通员工默认无RBAC管理权限，拒绝登录属于正确结果。
 
 <a id="reproduction-4-分别启动前后端"></a>
 
@@ -232,7 +247,7 @@ npm run dev
 ### 5. 建议组员依次检查
 
 1. admin用独立配置口令登录，检查个人工作台、部门、人员、角色、资源和日志；员工工号或手机号用员工口令定位同一账号，普通员工默认403管理准入。
-2. 初始三管理角色按获准 API 查询全组织。总览使用公司根。可授候选和管理写入使用本人管理范围；同级领导、本人和上级只读。授下级为本级后，原管理者后续不能再改该目标，需更高级管理者处理。
+2. 初始三管理角色按获准 API 查询全组织。可授候选和管理写入使用本人管理范围；同级领导、本人和上级只读。授下级为本级后，原管理者后续不能再改该目标，需更高级管理者处理。
 3. 员工资料编辑须有独立授权，调动部门不改变岗位。角色停用与账号启用分别展示。角色/权限整体替换先读完整已保存集合，失败不能当空选覆盖；空选、非空共享配置都明确确认影响。
 4. 部门按连续子树显示，直属/含下级人数不重计；新增类型受父级限制，只删无人无下级且非根节点，无层级调整。局部不能改删本人、上级或平级。
 5. 另一个管理员撤权后，旧令牌的新请求立即按最新权限拒绝；前端403后更新实际能力并禁用失效提交，500/网络失败安全重试。
@@ -285,4 +300,4 @@ python integrations/course/local_identity_gateway.py --database .local/your-run/
 
 ## 应用后续接入
 
-首次接入读取 `integrations/course/catalog.json` 和 `initialization.json`，登记登录资格并将目录及配置纳入回执摘要。相同回执直接跳过并保留后续界面维护结果。改变首次输入须明确处理来源差异。新应用登记后可进入“应用配置”，也可从应用列表选“配置应用”。管理员可以在停用期间手工登记API或从OpenAPI预览选入，保存并校验接口映射及登录项后启用，角色授权可随后配置。接入系统自行实现并校验业务对象权限。
+首次接入读取 `integrations/course/catalog.json` 和 `initialization.json`，登记登录资格并将目录及配置纳入回执摘要。相同回执直接跳过并保留后续界面维护结果。改变首次输入须明确处理来源差异。新增应用后仍停留在列表。管理员从“配置应用”进入，手工登记 API 或从 OpenAPI 预览中选入，可分步保存和授权。应用的启停状态不随配置保存改变。接入系统自行校验业务对象权限。

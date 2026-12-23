@@ -1,6 +1,8 @@
 package com.municipal.rbaccore.infrastructure.identity;
 
-import com.municipal.rbaccore.infrastructure.persistence.repository.*;
+import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationProfileEntity;
+import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationProfileJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
 import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +23,20 @@ public class DatabaseApplicationPermissionCatalog implements ApplicationPermissi
     return permissions.applicationApiCodes(system);
   }
 
-  /** 未采用向导的历史接入继续遵守原有有效权限准入，显式发布后使用所选登录项。 */
+  /** 只投影有地址的应用，不向管理端返回其他接入资料。 */
+  @Override
+  public Map<Long, String> entryUrls(Collection<Long> ids) {
+    Map<Long, String> entries = new HashMap<>();
+    if (!ids.isEmpty()) {
+      for (ApplicationProfileEntity profile : profiles.findAllById(ids)) {
+        if (profile.getEntryUrl() != null)
+          entries.put(profile.getSystemId(), profile.getEntryUrl());
+      }
+    }
+    return entries;
+  }
+
+  /** 查询应用登记时固定的登录资格编码，未配置时返回空结果。 */
   @Override
   public Optional<String> loginPermission(String system) {
     return profiles.findBySystemCode(system).map(row -> row.getLoginPermissionCode());

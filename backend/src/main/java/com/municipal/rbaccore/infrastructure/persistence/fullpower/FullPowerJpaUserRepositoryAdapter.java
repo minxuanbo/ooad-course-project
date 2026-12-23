@@ -65,23 +65,34 @@ public class FullPowerJpaUserRepositoryAdapter implements UserRepository {
         });
   }
 
-  /** 持久化新人员，只写账号、归属、状态和联系资料，角色由后续授权入口维护。 */
+  /** 单建和批量导入使用相同人员映射。 */
   @Override
   public User create(User user) {
     return JpaWriteErrors.persist(
-        "人员",
-        false,
-        () -> {
-          UserEntity row =
-              new UserEntity(
-                  user.username(),
-                  user.passwordHash(),
-                  user.name(),
-                  departments.getReferenceById(user.department().id()),
-                  user.enabled());
-          row.updateProfile(user.phone(), user.position());
-          return FullPowerJpaDomainMapper.person(rows.saveAndFlush(row));
-        });
+        "人员", false, () -> FullPowerJpaDomainMapper.person(rows.saveAndFlush(newEmployee(user))));
+  }
+
+  /** 服务端仅对候选标识做精确匹配，批次大小由导入入口限制。 */
+  @Override
+  public Set<User.LoginIdentity> occupied(Set<User.LoginIdentity> identifiers) {
+    Set<String> values = identifiers.stream().map(User.LoginIdentity::value).collect(Collectors.toSet());
+    return rows.occupiedIdentifiers(values).stream()
+        .map(User.LoginIdentity::new).collect(Collectors.toUnmodifiableSet());
+  }
+
+  /** 在当前事务中一次写回整批人员，失败交由事务回滚。 */
+  @Override
+  public void createAll(List<User> employees) {
+    JpaWriteErrors.persist("人员", false,
+        () -> rows.saveAllAndFlush(employees.stream().map(this::newEmployee).toList()));
+  }
+
+  /** 新账号只写归属和个人资料，角色由独立的授权入口维护。 */
+  private UserEntity newEmployee(User user) {
+    UserEntity row = new UserEntity(user.username(), user.passwordHash(), user.name(),
+        departments.getReferenceById(user.department().id()), user.enabled());
+    row.updateProfile(user.phone(), user.position());
+    return row;
   }
 
   /** 先按领域给定部门集合过滤，再应用搜索、状态和分页。 */

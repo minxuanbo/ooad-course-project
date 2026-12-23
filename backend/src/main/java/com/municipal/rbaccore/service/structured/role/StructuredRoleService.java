@@ -261,4 +261,31 @@ public class StructuredRoleService implements RoleUseCase {
             .toList();
     return new RolePermissionsResult(role.getId(), items);
   }
+
+  /** 全局五级仅可删除没有任何引用的自定义角色。 */
+  @Override
+  public void deleteRole(String header, Long id) {
+    write(header, actor -> {
+      requireAdministratorLevel(actor);
+      RoleEntity target = role(id);
+      Set<PermissionEntity> granted = target.getPermissions();
+      if (target.getType() == RoleType.SYSTEM_BUILTIN || target.getType() == RoleType.APPLICATION_PRESET)
+        throw new BusinessException(409, "ROLE_PROTECTED", "系统内置角色和应用预置角色不能删除。");
+      if (target.getOwnerDepartment() != null || !target.getDepartmentRules().isEmpty())
+        throw new BusinessException(409, "ROLE_IN_USE",
+            "角色仍关联部门，请先解除部门可用关系或保留原归属。");
+      if (!granted.isEmpty())
+        throw new BusinessException(409, "ROLE_IN_USE", "角色仍有权限，请先清空该角色的权限。");
+      RoleJpaRepository.References refs = roles.references(id);
+      if (refs.getHolderCount() > 0)
+        throw new BusinessException(409, "ROLE_IN_USE", "员工仍持有该角色，请先撤回分配。");
+      if (refs.getInheritanceCount() > 0)
+        throw new BusinessException(409, "ROLE_IN_USE", "角色仍参与继承，请先解除与父角色和子角色的关系。");
+      if (refs.getRuleCount() > 0)
+        throw new BusinessException(409, "ROLE_IN_USE", "授权约束仍引用该角色，请先调整约束。");
+      roles.delete(target);
+      roles.flush();
+      return null;
+    });
+  }
 }

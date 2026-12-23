@@ -6,7 +6,10 @@ import com.municipal.rbaccore.service.ddd.domain.model.constraint.ConstraintRule
 import com.municipal.rbaccore.service.ddd.domain.model.constraint.ConstraintRuleType.Description;
 import com.municipal.rbaccore.service.ddd.domain.repository.ConstraintRuleRepository;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.error.ConstraintConflict;
 import com.municipal.rbaccore.service.port.role.ConstraintMembershipGateway;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -60,11 +63,18 @@ public class DddConstraintValidator {
         queries.roleParents());
     for (ConstraintRule rule : configured) {
       memberships.violation(rule, type(rule.type())).ifPresent(id -> {
-        String label = rule.relation() == ConstraintRule.Relation.USER_ROLE ? "员工" : "角色";
-        throw new BusinessException(409, "RBAC_CONSTRAINT_VIOLATION",
-            "约束「" + rule.name() + "」与" + label + " #" + id + " 的配置冲突");
+        Map<Long, Set<Long>> sources = memberships.contributions(rule, id);
+        Definition definition = definition(rule);
+        throw new ConstraintConflict(definition, id, sources,
+            queries.conflictNames(definition, id, sources.keySet()));
       });
     }
+  }
+
+  /** 列表与冲突回显需要同一份已保存规则定义。 */
+  Definition definition(ConstraintRule rule) {
+    return new Definition(rule.name(), Relation.valueOf(rule.relation().name()), rule.type(),
+        rule.memberIds(), rule.requiredIds(), rule.minimum(), rule.maximum());
   }
 
   /** 已删除或未知的类型不能静默绕过规则。 */

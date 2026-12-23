@@ -26,7 +26,7 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-user-test")
 @Import(PersonnelManagementHttpFixture.LockFixtures.class)
 class R15PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
-  private static final String NEW_PASSWORD = "r39-initial-password";
+  private static final String NEW_PASSWORD = "r42-initial-password";
 
   /** 有权者在管理子树内新增员工，回读字段且口令只保存哈希。 */
   @Test
@@ -34,7 +34,7 @@ class R15PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
   void R15_CreatesEmployeeWithHashedPassword() throws Exception {
     String admin = token(ROOT);
     Map<String, Object> payload = new LinkedHashMap<>();
-    payload.put("username", " r39-new-user ");
+    payload.put("username", " r42-new-user ");
     payload.put("name", " 新增员工 ");
     payload.put("departmentId", childId);
     payload.put("password", NEW_PASSWORD);
@@ -42,7 +42,7 @@ class R15PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
     payload.put("position", "道路质检员");
     JsonNode created = success(request("POST", USERS, admin, payload), 201);
     long id = created.get("id").asLong();
-    assertEquals("r39-new-user", created.get("username").asText());
+    assertEquals("r42-new-user", created.get("username").asText());
     assertEquals("新增员工", created.get("name").asText());
     assertEquals(childId, created.get("departmentId").asLong());
     assertTrue(created.get("enabled").asBoolean());
@@ -54,13 +54,13 @@ class R15PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
         jdbc.queryForMap(
             "SELECT username,name,department_id,phone,position,password_hash FROM users WHERE id=?",
             id);
-    assertEquals("r39-new-user", stored.get("username"));
+    assertEquals("r42-new-user", stored.get("username"));
     assertNotEquals("新增员工", stored.get("name"));
     assertEquals("新增员工", protection.decrypt("personnel-name", (String) stored.get("name")));
     assertEquals(childId, ((Number) stored.get("department_id")).longValue());
     assertNotEquals("13800000000", stored.get("phone"));
     assertEquals("13800000000", protection.decrypt("personnel-phone", (String) stored.get("phone")));
-    JsonNode listed = success(request("GET", USERS + "?q=r39-new-user", admin, null), 200)
+    JsonNode listed = success(request("GET", USERS + "?q=r42-new-user", admin, null), 200)
         .path("items").get(0);
     assertEquals("13800000000", listed.path("phone").asText());
     assertEquals("道路质检员", stored.get("position"));
@@ -76,12 +76,12 @@ class R15PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
   void R15_RejectsStaleInitialRoleSelection() throws Exception {
     String admin = token(ROOT);
     JsonNode created =
-        success(request("POST", USERS, admin, createPayload("r39-stale-role", childId)), 201);
+        success(request("POST", USERS, admin, createPayload("r42-stale-role", childId)), 201);
     long id = created.path("id").asLong();
     String path = userRoles(id);
     assertTrue(success(request("GET", path, admin, null), 200).path("roles").isEmpty());
-    long assigned = role("r39-role-assigned", List.of(permissionIds.get("rbac.login")), true);
-    long suggested = role("r39-role-suggested", List.of(), true);
+    long assigned = role("r42-role-assigned", List.of(permissionIds.get("rbac.login")), true);
+    long suggested = role("r42-role-suggested", List.of(), true);
     success(request("PUT", path, admin, Map.of("ids", List.of(assigned))), 200);
 
     assertError(
@@ -110,7 +110,7 @@ class R15PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
   void R15_RequiresCreatePermission() throws Exception {
     long before = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
     assertError(
-        request("POST", USERS, token(DEPT), createPayload("r39-no-perm", childId)),
+        request("POST", USERS, token(DEPT), createPayload("r42-no-perm", childId)),
         403,
         "PERMISSION_DENIED");
     assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class));
@@ -128,16 +128,16 @@ class R15PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
     long before = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
     // 祖先根部门在本人子树之外。
     assertError(
-        request("POST", USERS, creator, createPayload("r39-outside-root", rootId)),
+        request("POST", USERS, creator, createPayload("r42-outside-root", rootId)),
         403,
         "MANAGEMENT_SCOPE_DENIED");
     assertError(
-        request("POST", USERS, creator, createPayload("r39-outside-sibling", siblingId)),
+        request("POST", USERS, creator, createPayload("r42-outside-sibling", siblingId)),
         403,
         "MANAGEMENT_SCOPE_DENIED");
     // 共同根范围请求未知部门返回404，其它范围统一范围拒绝。
     assertError(
-        request("POST", USERS, token(ROOT), createPayload("r39-unknown", 999999999L)),
+        request("POST", USERS, token(ROOT), createPayload("r42-unknown", 999999999L)),
         404,
         "RESOURCE_NOT_FOUND");
     assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class));
@@ -153,10 +153,10 @@ class R15PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
         request("POST", USERS, admin, createPayload(EMPLOYEE, childId)), 409, "DATA_CONFLICT");
     assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class));
 
-    Map<String, Object> first = createPayload("r39-phone-owner", childId);
+    Map<String, Object> first = createPayload("r42-phone-owner", childId);
     first.put("phone", "13900000001");
     success(request("POST", USERS, admin, first), 201);
-    Map<String, Object> duplicate = createPayload("r39-phone-dup", childId);
+    Map<String, Object> duplicate = createPayload("r42-phone-dup", childId);
     duplicate.put("phone", "13900000001");
     long afterFirst = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
     assertError(request("POST", USERS, admin, duplicate), 409, "DATA_CONFLICT");
@@ -171,7 +171,7 @@ class R15PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
   @Test
   @DisplayName("TC-R15 空白手机号不占唯一值")
   void R15_BlankPhoneStoredAsNull() throws Exception {
-    Map<String, Object> payload = createPayload("r39-blank-phone", grandchildId);
+    Map<String, Object> payload = createPayload("r42-blank-phone", grandchildId);
     payload.put("phone", "   ");
     JsonNode created = success(request("POST", USERS, token(ROOT), payload), 201);
     assertNull(
@@ -196,7 +196,7 @@ class R15PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
     long before = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
     for (String field : List.of("username", "name")) {
       for (String value : List.of("   ", "x".repeat(101))) {
-        Map<String, Object> payload = createPayload("r39-invalid-length", childId);
+        Map<String, Object> payload = createPayload("r42-invalid-length", childId);
         payload.put(field, value);
         assertError(request("POST", USERS, admin, payload), 400, "INVALID_ARGUMENT");
       }
@@ -210,7 +210,7 @@ class R15PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
   void R15_initialPasswordByteLimits() throws Exception {
     String admin = token(ROOT);
     for (String password : List.of("a".repeat(72), "密".repeat(24))) {
-      String username = "r39-bytes-" + password.length();
+      String username = "r42-bytes-" + password.length();
       Map<String, Object> payload = createPayload(username, childId);
       payload.put("password", password + "x");
       assertError(request("POST", USERS, admin, payload), 400, "INVALID_ARGUMENT");
@@ -226,15 +226,15 @@ class R15PersonnelCreateHttpTest extends PersonnelManagementHttpFixture {
   void R15_RejectsInvalidInput() throws Exception {
     String admin = token(ROOT);
     long before = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
-    Map<String, Object> missingDepartment = createPayload("r39-missing-department", childId);
+    Map<String, Object> missingDepartment = createPayload("r42-missing-department", childId);
     missingDepartment.remove("departmentId");
     assertError(request("POST", USERS, admin, missingDepartment), 400, "INVALID_ARGUMENT");
-    Map<String, Object> missingPassword = createPayload("r39-missing-password", childId);
+    Map<String, Object> missingPassword = createPayload("r42-missing-password", childId);
     missingPassword.remove("password");
     assertError(request("POST", USERS, admin, missingPassword), 400, "INVALID_ARGUMENT");
     Map<String, Object> blankUsername = createPayload("   ", childId);
     assertError(request("POST", USERS, admin, blankUsername), 400, "INVALID_ARGUMENT");
-    Map<String, Object> longPassword = createPayload("r39-long-password", childId);
+    Map<String, Object> longPassword = createPayload("r42-long-password", childId);
     longPassword.put("password", "密".repeat(25));
     assertError(request("POST", USERS, admin, longPassword), 400, "INVALID_ARGUMENT");
     assertEquals(before, jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class));

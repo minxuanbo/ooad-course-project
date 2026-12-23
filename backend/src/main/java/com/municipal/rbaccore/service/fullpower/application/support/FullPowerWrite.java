@@ -57,6 +57,10 @@ public class FullPowerWrite {
             DEPARTMENT_ROOT_REQUIRED,
             DEPARTMENT_NOT_EMPTY,
             DEPARTMENT_NAME_CONFLICT,
+            APPLICATION_PROTECTED,
+            APPLICATION_IN_USE,
+            ROLE_PROTECTED,
+            ROLE_IN_USE,
             ROLE_AVAILABILITY_IN_USE,
             USER_ROLES_CHANGED ->
             new BusinessException(409, violation.rule().name(), violation.getMessage());

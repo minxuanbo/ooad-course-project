@@ -141,7 +141,7 @@ public class ManagementPreflight implements HandlerInterceptor {
       HttpServletRequest request, String header, String template, Long id) {
     Long systemId =
         switch (template) {
-          case "/api/systems/{id}" -> id;
+          case "/api/systems/{id}", "/api/systems/{id}/registration" -> id;
           case "/api/permissions/tree", "/api/api-resources" ->
               safeId(request.getParameter("systemId"));
           default -> null;

@@ -15,7 +15,7 @@ public interface ReactiveIdentitySource {
   /** 管理身份投影需要可信根及有效组织关系。 */
   Mono<OrganizationFacts> organization();
 
-  /** 已启用且已接入的应用登录配置，停用或未登记时返回空。 */
+  /** 已启用的应用登录配置，停用或未登记时返回空。 */
   Mono<ExternalApplication> application(String code);
 
   /** 授权版本与当前领域事实从同一个提交快照取得。 */

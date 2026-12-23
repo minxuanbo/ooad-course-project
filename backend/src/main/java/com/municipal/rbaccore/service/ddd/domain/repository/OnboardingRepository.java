@@ -14,4 +14,7 @@ public interface OnboardingRepository {
 
   /** 保存领域已验证的配置，保留其他应用的关联与所有人员角色。 */
   void save(ApplicationOnboarding value);
+
+  /** 只变更现有应用的入口，保持登录定义和授权不变。 */
+  void changeEntry(ApplicationOnboarding.Key key, String entryUrl);
 }

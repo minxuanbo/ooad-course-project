@@ -6,8 +6,9 @@ import com.municipal.rbaccore.service.ddd.domain.repository.*;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
 import com.municipal.rbaccore.service.port.resource.*;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
+import com.municipal.rbaccore.service.port.security.IdentityTokenStore;
 import com.municipal.rbaccore.service.port.security.ManagementAccessUseCase;
+import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import java.util.*;
 import java.util.function.Function;
@@ -22,11 +23,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional
 public class DddResourceService implements ResourceUseCase {
+  private final IdentityTokenStore tokens;
   private final ApplicationSystemRepository systems;
   private final PermissionRepository permissions;
   private final ApiResourceRepository apis;
   private final OnboardingRepository onboarding;
   private final UserRepository users;
+  private final ManagementAuthorization authorization;
   private final ApplicationPermissionCatalog catalog;
   private final ManagementAccessUseCase access;
   private final DddWrite writes;
@@ -41,71 +44,75 @@ public class DddResourceService implements ResourceUseCase {
             new SearchCriteria.Systems(
                 query.getQ(), query.getEnabled(), query.getPage(), query.getSize()));
     return new SystemPageResult(
-        page.items().stream().map(this::systemResult).toList(),
+        withEntries(page.items().stream().map(this::systemResult).toList()),
         page.total(),
         page.page(),
         page.size());
   }
 
-  /** 新应用停用期间可以维护配置，登记不会授予已有角色。 */
+  /** 应用与其固定登录资格同一事务登记，角色授权另行配置。 */
   @Override
   public SystemResult createSystem(String header, CreateSystemCommand command) {
-    return writes.global(
+    return writes.globalAsActor(
         header,
-        () ->
-            systemResult(
-                systems.save(
-                    new ApplicationSystem(
-                        null,
-                        command.getCode(),
-                        command.getName().trim(),
-                        false,
-                        ApplicationSystem.Connection.PENDING))));
+        actor -> {
+          requireAdministrator(actor.id());
+          if (!authorization.allows(actor.id(), "PATCH", "/api/systems/{id}"))
+            throw BusinessException.forbidden();
+          ApplicationSystem application = systems.save(
+              new ApplicationSystem(null, command.getCode(), command.getName().trim(), true));
+          onboarding.save(ApplicationOnboarding.register(application, address(command.getEntryUrl())));
+          return withEntries(List.of(systemResult(application))).getFirst();
+        });
   }
 
-  /** 根锁内用已保存配置核实启用资格，再保存同一目录事实。 */
+  /** 应用地址决定浏览器来源，修改地址与启用应用都需要有效五级。 */
+  private void requireAdministrator(Long id) {
+    User user = users.find(new User.Key(id)).filter(User::enabled)
+        .orElseThrow(BusinessException::unauthorized);
+    if (user.level() != Role.ADMIN_LEVEL) throw BusinessException.scopeDenied();
+  }
+
+  /** 省略地址保留原值，显式空白清除入口。 */
+  private String address(String value) {
+    return value == null || value.isBlank() ? null : value.trim();
+  }
+
+  /** 在根锁内保存资料，启用时复核已登记的独立登录资格。 */
   @Override
   public SystemResult patchSystem(String header, Long id, UpdateSystemCommand command) {
     return writes.globalAsActor(
         header,
         actor -> {
           ApplicationSystem system = selectSystem(id);
-          ApplicationSystem.Connection status =
-              command.getConnectionStatus() == null
-                  ? null
-                  : ApplicationSystem.Connection.valueOf(command.getConnectionStatus().name());
-          if (system.isRbac()) {
-            return systemResult(
-                systems.save(system.revise(command.getName(), command.getEnabled(), status)));
+          ApplicationOnboarding.Key key = new ApplicationOnboarding.Key(id);
+          if (!system.isRbac() && (Boolean.TRUE.equals(command.getEnabled()) || command.getEntryUrl() != null))
+            requireAdministrator(actor.id());
+          if (!system.isRbac() && Boolean.TRUE.equals(command.getEnabled())) {
+            ApplicationOnboarding saved = onboarding.find(key).orElseThrow(BusinessException::scopeDenied);
+            system = saved.activateSaved().application();
           }
-          Boolean enabled = requestedAvailability(command.getEnabled(), status);
-          if (Boolean.TRUE.equals(enabled)) {
-            User user =
-                users
-                    .find(new User.Key(actor.id()))
-                    .filter(User::enabled)
-                    .orElseThrow(BusinessException::unauthorized);
-            if (user.level() != Role.ADMIN_LEVEL) throw BusinessException.scopeDenied();
-            ApplicationOnboarding saved =
-                onboarding
-                    .find(new ApplicationOnboarding.Key(system.id()))
-                    .orElseThrow(BusinessException::scopeDenied);
-            system = saved.configure(saved.configuration(), true).application();
-          } else if (Boolean.FALSE.equals(enabled)) {
-            system = system.revise(null, false, ApplicationSystem.Connection.PENDING);
+          if (command.getEntryUrl() != null) {
+            if (system.isRbac()) throw BusinessException.bad("INVALID_ARGUMENT", "本系统无需配置外部入口");
+            onboarding.changeEntry(key, address(command.getEntryUrl()));
           }
-          return systemResult(systems.save(system.revise(command.getName(), null, null)));
+          ApplicationSystem updated = system.revise(command.getName(), command.getEnabled());
+          return withEntries(List.of(systemResult(systems.save(updated)))).getFirst();
         });
   }
 
-  /** 兼容旧接入状态字段，同时提供的两个字段必须表达一致的启停目标。 */
-  private static Boolean requestedAvailability(
-      Boolean enabled, ApplicationSystem.Connection status) {
-    if (status == null) return enabled;
-    boolean connected = status == ApplicationSystem.Connection.CONNECTED;
-    if (enabled != null && enabled != connected)
-      throw BusinessException.bad("INVALID_ARGUMENT", "应用启用状态与接入状态冲突");
-    return connected;
+  /** 保护外部应用的固定登录资格，资源页不能绕过应用配置规则。 */
+  private void requireEditable(Permission permission) {
+    if (!permission.system().isRbac()
+        && catalog.loginPermission(permission.system().code()).filter(permission.code()::equals).isPresent())
+      throw BusinessException.bad("INVALID_ARGUMENT", "登录资格已固定，不能修改或设置上下级。");
+  }
+
+  /** 一次查询本页入口，保持目录顺序。 */
+  private List<SystemResult> withEntries(List<SystemResult> rows) {
+    Map<Long, String> entries = catalog.entryUrls(rows.stream().map(SystemResult::getId).toList());
+    rows.forEach(row -> row.setEntryUrl(entries.get(row.getId())));
+    return rows;
   }
 
   /** 停用保留配置、授权及历史数据，启用前重新检查保存的配置。 */
@@ -123,7 +130,6 @@ public class DddResourceService implements ResourceUseCase {
     result.setCode(system.code());
     result.setName(system.name());
     result.setEnabled(system.enabled());
-    result.setConnectionStatus(ConnectionStatus.valueOf(system.connectionStatus().name()));
     return result;
   }
 
@@ -132,7 +138,7 @@ public class DddResourceService implements ResourceUseCase {
   public List<SystemResult> systems(String header) {
     access.require(header);
     selectSystem(null);
-    return systems.catalog().stream().map(this::systemResult).toList();
+    return withEntries(systems.catalog().stream().map(this::systemResult).toList());
   }
 
   /** 同一事务快照读取树及登录配置，按稳定ID组装并保留停用节点。 */
@@ -231,6 +237,7 @@ public class DddResourceService implements ResourceUseCase {
         header,
         () -> {
           Permission current = permission(id);
+          requireEditable(current);
           List<ApiResource.Key> requested =
               command.getIds().stream().map(ApiResource.Key::new).toList();
           Permission changed = current.replaceApis(apis.select(Set.copyOf(requested)), requested);
@@ -246,6 +253,7 @@ public class DddResourceService implements ResourceUseCase {
         header,
         () -> {
           Permission current = permission(id);
+          requireEditable(current);
           boolean parentPresent = Boolean.TRUE.equals(command.getParentIdPresent());
           Long parent = parentPresent ? command.getParentId() : current.parentId();
           Permission.Type type =
@@ -255,6 +263,7 @@ public class DddResourceService implements ResourceUseCase {
             Map<Long, Permission> tree =
                 permissions.tree(current.system()).stream()
                     .collect(Collectors.toMap(Permission::id, Function.identity()));
+            if (parent != null && tree.containsKey(parent)) requireEditable(tree.get(parent));
             changed =
                 current.reviseNode(new PermissionTree(tree), parent, type, command.getEnabled());
           } else {
@@ -330,5 +339,18 @@ public class DddResourceService implements ResourceUseCase {
   /** 统一可见资源的不存在错误。 */
   private BusinessException notFound() {
     return new BusinessException(404, "RESOURCE_NOT_FOUND", "资源不存在");
+  }
+
+  /** 核实登记的全部引用，删除成功提交后再撤销旧受众会话。 */
+  @Override
+  public void deleteRegistration(String header, Long id) {
+    writes.globalAsActor(header, actor -> {
+      requireAdministrator(actor.id());
+      ApplicationSystem target = selectSystem(id);
+      target.requireDeletable(systems.registration(target));
+      systems.delete(target);
+      tokens.revokeApplicationAfterCommit(target.code());
+      return null;
+    });
   }
 }

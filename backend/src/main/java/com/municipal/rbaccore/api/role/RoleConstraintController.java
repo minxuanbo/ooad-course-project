@@ -4,12 +4,15 @@ import cn.edu.xmu.clonefactory.util.CloneFactory;
 import com.municipal.rbaccore.api.role.dto.RoleConstraintDTO;
 import com.municipal.rbaccore.api.role.vo.RoleConstraintVO;
 import com.municipal.rbaccore.api.shared.ApiLimits;
+import com.municipal.rbaccore.service.port.role.ConstraintMembershipGateway.Names;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase;
 import com.municipal.rbaccore.service.port.security.Managed;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -43,11 +46,19 @@ public class RoleConstraintController {
       @RequestParam(defaultValue = "20")
       @Min(1)
       @Max(100)
-      int size) {
-    RoleConstraintUseCase.Page result = service.list(header, page, size);
+      int size,
+      @RequestParam(defaultValue = "")
+      @Size(max = 100)
+      String keyword,
+      @RequestParam(required = false)
+      RoleConstraintUseCase.Relation relation,
+      @RequestParam(required = false)
+      @Pattern(regexp = "[A-Z][A-Z0-9_]{0,39}")
+      String type) {
+    RoleConstraintUseCase.Page result = service.list(header, page, size, keyword.strip(), relation, type);
     return new RoleConstraintVO(
-        result.items().stream().map(this::view).toList(),
-        result.types().stream().map(type -> CloneFactory.copy((RoleConstraintVO.Type) null, type)).toList(),
+        result.items().stream().map(item -> view(item, result.names())).toList(),
+        result.types().stream().map(item -> CloneFactory.copy((RoleConstraintVO.Type) null, item)).toList(),
         result.total());
   }
 
@@ -96,9 +107,16 @@ public class RoleConstraintController {
     return CloneFactory.copy((RoleConstraintUseCase.Definition) null, dto);
   }
 
-  /** 内部定义和报文定义按同名字段复制。 */
-  private RoleConstraintVO.Rule view(RoleConstraintUseCase.Rule source) {
+  /** 保存后的回显和列表使用相同的说明。 */
+  private RoleConstraintVO.Rule view(RoleConstraintUseCase.Saved saved) {
+    return view(saved.item(), saved.names());
+  }
+
+  /** 内部定义和报文定义按同名字段复制，说明根据名称目录生成。 */
+  private RoleConstraintVO.Rule view(RoleConstraintUseCase.Rule source, Names names) {
+    ConstraintText text = new ConstraintText(source.definition(), names);
     return new RoleConstraintVO.Rule(
-        source.id(), CloneFactory.copy((RoleConstraintVO.Definition) null, source.definition()));
+        source.id(), CloneFactory.copy((RoleConstraintVO.Definition) null, source.definition()),
+        text.description(), text.memberLabels());
   }
 }

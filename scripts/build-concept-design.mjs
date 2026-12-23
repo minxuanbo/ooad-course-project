@@ -5,8 +5,8 @@ const service = 'Domain Service', policy = 'Domain Policy'
 const person = '- id : Long|- username : String|- enabled : boolean'
 const role = '- code : String|- managementLevel : Integer|- enabled : boolean'
 const permission = '- code : String|- type : Type|- enabled : boolean'
-const system = '- code : String|- enabled : boolean|- connectionStatus : Connection'
-const rule = '- name : String|- relation : Relation|- type : String|- minimum : Integer|- maximum : Integer'
+const system = '- code : String|- enabled : boolean'
+const rule = '- name : String|- relation : Relation|- type : String|- memberIds : List<Long>|- requiredIds : List<Long>|- minimum : Integer|- maximum : Integer'
 const route = '- method : String|- path : String'
 const link = (a, b, name, count = '1') => [a, b, 'open', name, count]
 const board = (w, h) => rect(26, 106, w - 52, h - 132, '#f5f6f8', '#e1e5ea', 22)
@@ -20,10 +20,10 @@ await diagram('domain-concepts', 2050, 1030, 'RBAC 领域模型  /  授权关系
     node('ApiResource', 1795, 260, '- enabled : boolean', '+ changeAvailability()', root),
     node('Department', 255, 575, '- code : String|- type : Type|- deleted : boolean', '', root),
     node('ApplicationOnboarding', 770, 575, '', '+ problems()|+ configure()', root),
-    node('ApplicationSystem', 1280, 575, system, '+ connected()', root),
+    node('ApplicationSystem', 1280, 575, system, '+ isRbac()', root),
     node('ApiResource.Route', 1795, 575, route, '', value),
-    node('ConstraintMemberships', 770, 865, '', '+ violation()', view),
-    node('ConstraintRule', 1280, 865, '- relation : Relation|- type : String', '+ rejects()', root),
+    node('ConstraintMemberships', 770, 865, '', '+ violation()|+ contributions()', view),
+    node('ConstraintRule', 1280, 865, '- relation : Relation|- type : String|- memberIds : List<Long>|- requiredIds : List<Long>', '+ rejects()', root),
   ], [
     link('User', 'Department', 'department'), link('User', 'Role', 'roles', '0..*'),
     link('Role', 'Permission', 'permissions', '0..*'), link('Permission', 'ApiResource', 'apis', '0..*'),
@@ -50,11 +50,11 @@ await focus('delegation', '人员委派与角色来源', '授权事实记录人�
   ['UserRoleAssignment', 'RoleHierarchy'],
 ])
 
-await focus('resources', '权限目录与路由', '目录提供父节点校验的上下文。权限节点与路由各自指向所属应用，方法和模板组成一个路由值。', [
+await focus('resources', '权限目录与路由', '登记应用时生成固定登录资格。权限节点和接口必须属于同一应用，HTTP 方法与路径模板共同标识接口。', [
   node('PermissionTree', 270, 272, '', '~ checkPlacement()', view),
   node('Permission', 815, 272, permission, '+ reviseNode()|+ replaceApis()', root),
   node('ApiResource', 1360, 272, '- enabled : boolean', '+ changeAvailability()', root),
-  node('ApplicationOnboarding', 270, 590, '', '+ configure()|+ problems()', root),
+  node('ApplicationOnboarding', 270, 590, '', '*+ register()|+ configure()|+ problems()', root),
   node('ApplicationSystem', 815, 590, system, '+ revise()', root),
   node('ApiResource.Route', 1360, 590, route, '', value),
 ], [
@@ -67,9 +67,9 @@ await focus('governance', '组织维护与授权约束', '上排核实部门的�
   node('DepartmentMaintenance', 270, 272, '- manager : boolean', '+ createChild()|+ rename()|+ remove()', service),
   node('OrganizationFacts', 815, 272, '', '', view),
   node('Department', 1360, 272, '- code : String|- type : Type|- deleted : boolean', '', root),
-  node('ConstraintMemberships', 270, 590, '', '+ violation()', view),
-  node('ConstraintRule', 815, 590, rule, '+ rejects()', root),
-  node('ConstraintRuleType', 1360, 590, '', '+ accepts()|+ permits()', policy),
+  node('ConstraintMemberships', 270, 560, '', '+ violation()|+ contributions()', view),
+  node('ConstraintRule', 815, 560, rule, '+ rejects()', root),
+  node('ConstraintRuleType', 1360, 560, '', '+ accepts()|+ permits()', policy),
 ], [
   link('DepartmentMaintenance', 'OrganizationFacts', 'facts'), link('OrganizationFacts', 'Department', 'departments', '0..*'),
   ['ConstraintMemberships', 'ConstraintRule'], ['ConstraintRule', 'ConstraintRuleType'],
@@ -135,16 +135,16 @@ await aggregate('ApiResource', '路由由 HTTP 方法和模板识别。切换启
   '- id : Long|- enabled : boolean', '+ changeAvailability()', [
     ['ApiResource.Route', route, '', value, 'route'], ['ApplicationSystem', system, '', root, 'system'],
   ])
-await aggregate('ApplicationSystem', '应用独立维护名称、启用标记与接入状态，配置明细由接入聚合负责。',
-  '- id : Long|- name : String|' + system, '+ connected()|+ isRbac()|+ revise()', [])
-await aggregate('ApplicationOnboarding', '以应用为单位核实待保存的配置。可选角色是读取快照，配置保存不改变员工的直接角色。',
-  '', '+ problems()|+ configure()|+ activateSaved()', [
+await aggregate('ApplicationSystem', '应用以 enabled 表示启停状态。保存资源和角色授权时不改变启停状态。',
+  '- id : Long|- name : String|' + system, '+ isRbac()|+ revise()', [])
+await aggregate('ApplicationOnboarding', '登记时创建固定登录资格。保存配置不修改入口、启停状态或员工直接持有的角色。',
+  '', '*+ register()|+ problems()|+ configure()|+ activateSaved()', [
     ['ApplicationSystem', system, '+ revise()', root, 'application'],
     ['Configuration', '- entryUrl : String|- loginPermissionCode : String', '', value, 'configuration'],
     ['RoleOption', '- code : String|- name : String|- enabled : Boolean', '', view, 'roles', '0..*'],
   ])
-await aggregate('ConstraintRule', '规则负责适用性和拒绝判断，处理器解释类型语义，成员快照提供各主体的静态配置。',
-  rule, '+ accepts()|+ rejects()|+ requireSatisfiedBy()|+ omitsBounds()', [
+await aggregate('ConstraintRule', '规则根据配置快照判定冲突，记录违规主体和角色来源。直接授予与继承来源按成员编号去重计数。',
+  rule, '+ accepts()|+ rejects()|+ requireSatisfiedBy()', [
     ['ConstraintRuleType', '', '+ accepts()|+ permits()', policy],
-    ['ConstraintMemberships', '', '+ violation()', view],
+    ['ConstraintMemberships', '', '+ violation()|+ contributions()', view],
   ])

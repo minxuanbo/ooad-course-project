@@ -22,8 +22,7 @@ final class JpaDomainMapper {
         row.getId(),
         row.getCode(),
         row.getName(),
-        row.isEnabled(),
-        ApplicationSystem.Connection.valueOf(row.getConnectionStatus().name()));
+        row.isEnabled());
   }
 
   /** 方法和模板属于同一个路由值。 */

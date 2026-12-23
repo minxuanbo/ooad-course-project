@@ -63,7 +63,7 @@ test('TC-R07 工作台搜索、分页、安全跳转和窄屏布局', async ({ p
   await expect(page.getByText('未找到匹配的应用')).toBeVisible()
   await page.getByRole('button', { name: '清空' }).click()
   await expect(entries).toHaveCount(6)
-  expect(state.calls.some(call => ['/api/users', '/api/overview', '/api/authorization-logs',
+  expect(state.calls.some(call => ['/api/users', '/api/authorization-logs',
     '/api/systems', '/api/systems/page'].includes(call.path))).toBe(false)
   expect(state.errors).toEqual([])
 })

@@ -9,7 +9,6 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepos
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApplicationIdentityResult;
 import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import com.municipal.rbaccore.service.structured.security.StructuredEffectivePermissionService;
@@ -109,7 +108,6 @@ public class StructuredApplicationViewReader {
   /** 无API的菜单与资格权限直接生效；有映射的短码要求全部映射同系统且启用。 */
   private boolean exportable(PermissionEntity permission) {
     return permission.getSystem().isEnabled()
-        && permission.getSystem().getConnectionStatus() == ConnectionStatus.CONNECTED
         && (permission.getType() != PermissionType.API || !permission.getApis().isEmpty())
         && permission.getApis().stream()
             .allMatch(

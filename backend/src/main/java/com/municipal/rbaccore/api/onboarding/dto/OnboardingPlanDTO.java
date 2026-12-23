@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
-import java.net.URI;
+import com.municipal.rbaccore.api.resource.dto.ApplicationAddress;
 import java.util.List;
 
 /** 向导输入形状和字段边界在API层检查，不把不可信关联当作授权结果。 */
@@ -41,16 +41,7 @@ public record OnboardingPlanDTO(
   @AssertTrue(message = "入口地址须为不含凭据的HTTP或HTTPS地址")
   @JsonIgnore
   public boolean isEntryUrlValid() {
-    if (entryUrl == null || entryUrl.isBlank()) return true;
-    try {
-      URI uri = URI.create(entryUrl);
-      return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
-          && uri.getHost() != null
-          && uri.getUserInfo() == null
-          && uri.getFragment() == null;
-    } catch (IllegalArgumentException exception) {
-      return false;
-    }
+    return ApplicationAddress.valid(entryUrl);
   }
 
   /** 单个API的格式，唯一性与同应用引用由业务服务检查。 */

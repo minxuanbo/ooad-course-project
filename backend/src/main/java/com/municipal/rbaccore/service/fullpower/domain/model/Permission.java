@@ -106,20 +106,20 @@ public final class Permission {
   public boolean exportable() {
     return enabled
         && system.enabled()
-        && system.connected()
+
         && legacyForeignApis.isEmpty()
         && (type != Type.API || !apis.isEmpty())
         && apis.stream().allMatch(api -> api.enabled() && api.system().enabled());
   }
 
-  /** 同属启用且已接入 RBAC 的直接映射才产生实际管理路由。 */
+  /** 同属启用 RBAC 的直接映射才产生实际管理路由。 */
   public Stream<ApiResource.Route> managementRoutes() {
-    if (!enabled || !system.isRbac() || !system.enabled() || !system.connected()) {
+    if (!enabled || !system.isRbac() || !system.enabled()) {
       return Stream.empty();
     }
     // 构造和替换映射时已经核验归属，历史跨应用关联不参与路由。
     return apis.stream()
-        .filter(api -> api.enabled() && api.system().enabled() && api.system().connected())
+        .filter(api -> api.enabled() && api.system().enabled())
         .map(ApiResource::route);
   }
 
@@ -138,9 +138,9 @@ public final class Permission {
     return this;
   }
 
-  /** 只展示当前已登记、已接入且启用的系统权限。 */
+  /** 只展示当前已登记且启用的系统权限。 */
   public boolean activeIn(Set<String> systems) {
-    return enabled && system.enabled() && system.connected() && systems.contains(system.code());
+    return enabled && system.enabled() && systems.contains(system.code());
   }
 
   /** 已登记的外部应用可停用后预配置；RBAC 自身须保持启用。 */

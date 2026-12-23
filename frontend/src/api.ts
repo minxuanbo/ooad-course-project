@@ -38,20 +38,33 @@ export function api<const Path extends RequestPath, const Method extends ApiMeth
 ): Promise<ApiData<NoInfer<Path>, NoInfer<Method>>>
 export async function api(path: string, method: HttpMethod = 'GET', body?: unknown): Promise<unknown> {
   const requestToken = session.token
+  const upload = body !== undefined && body instanceof FormData
+  const confirming = path === '/users/import/confirm'
   let response: Response
   try {
     response = await fetch('/api' + path, {
       method,
       cache: 'no-store',
       headers: {
-        'Content-Type': 'application/json',
+        // 浏览器会为分段上传写入与请求体匹配的边界。
+        ...(upload ? {} : { 'Content-Type': 'application/json' }),
         Authorization: 'Bearer ' + requestToken,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
+      body: upload ? body : JSON.stringify(body),
+      signal: AbortSignal.timeout(confirming ? 300000 : 20000),
     })
   } catch {
+    if (confirming) throw Error('未收到导入结果，请先查询员工是否已创建，避免重复导入。')
     throw Error('无法连接服务，请检查后端服务及网络。')
+  }
+  if (response.ok && path === '/users/import/template') {
+    const media = response.headers.get('content-type')?.split(';')[0]
+    if (media !== 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
+      throw Error('未收到 Excel 模板，请稍后重试。')
+    }
+    const file = await response.blob()
+    if (session.token !== requestToken) throw Error('登录身份已改变，请重新加载。')
+    return file
   }
   const text = await response.text()
   let data: unknown = null
@@ -72,6 +85,7 @@ export async function api(path: string, method: HttpMethod = 'GET', body?: unkno
       response.status,
       errorField(data, 'code') || 'HTTP_ERROR',
       errorField(data, 'requestId'),
+      isRecord(data) ? data.data : undefined,
     )
     if (
       response.status === 403 &&

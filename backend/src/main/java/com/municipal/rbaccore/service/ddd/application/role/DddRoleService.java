@@ -187,4 +187,16 @@ public class DddRoleService implements RoleUseCase {
             .toList();
     return new RolePermissionsResult(role.id(), items);
   }
+
+  /** 持有根锁后重新核实五级资格，由角色校验所有关系。 */
+  @Override
+  public void deleteRole(String header, Long id) {
+    writes.globalAsActor(header, actor -> {
+      requireAdministratorLevel(actor);
+      Role target = role(id);
+      target.requireDeletable(roles.references(target));
+      roles.delete(target);
+      return null;
+    });
+  }
 }

@@ -8,7 +8,6 @@ import com.municipal.rbaccore.service.port.auth.LoginCommand;
 import com.municipal.rbaccore.service.port.cache.AuthorizationVersion;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.*;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.security.*;
 import com.municipal.rbaccore.service.structured.security.StructuredDepartmentScopeService;
 import java.util.List;
@@ -157,9 +156,7 @@ public class StructuredApplicationIdentityService implements ApplicationIdentity
       throw BusinessException.bad("INVALID_ARGUMENT", "管理端请使用管理登录接口");
     if (systems
         .findByCode(code)
-        .filter(
-            system ->
-                system.isEnabled() && system.getConnectionStatus() == ConnectionStatus.CONNECTED)
+        .filter(system -> system.isEnabled())
         .isEmpty())
       throw new BusinessException(403, "APPLICATION_ACCESS_DENIED", "应用未登记或未启用");
   }

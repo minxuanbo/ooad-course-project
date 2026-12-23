@@ -208,7 +208,7 @@ async function onboarding(strategy) {
     : ['systems: ApplicationSystemJpaRepository',
       'authorization: ManagementAuthorization', 'permissions: PermissionJpaRepository']
   const { call, fragment, exception, draw } = sequence(prefix + 'OnboardingService',
-    'save(header, id, plan, activate)', participants)
+    'save(header, id, plan)', participants)
   const notes = {
     Structured: '服务自己判断配置问题与授予变化，只有确实改变授权时才检查角色选权权限。persist 按应用写回配置。',
     DDD: '应用服务比较旧配置与新请求。即使 configure 已生成新对象，未通过附加授权也不会保存。',
@@ -225,9 +225,10 @@ async function onboarding(strategy) {
       if (domain) {
         call(1, 2, 'globalAsActor(header, change)', () => call(2, 1, 'apply(actor)', () => {
           call(1, 1, 'current = select(id)')
+          call(1, 1, 'match(current, plan)')
           if (full) {
-            call(1, 3, 'configure(desired, activate, check)', () => {
-              call(3, 3, 'errors = problems(desired, activate)')
+            call(1, 3, 'configure(desired, check)', () => {
+              call(3, 3, 'requireValid(desired)', () => call(3, 3, 'errors = problems(desired)'))
               call(3, 3, 'changed = changesGrants(desired)')
               fragment('opt', 'changed', 0, 5, () => {
                 call(3, 4, 'allowed = getAsBoolean()', () => call(4, 5, 'allows(actorId, method, route)'))
@@ -239,7 +240,7 @@ async function onboarding(strategy) {
             })
             call(1, 6, 'save(current)')
           } else {
-            call(1, 3, 'updated = configure(desired, activate)', () => call(3, 3, 'errors = problems(desired, activate)'))
+            call(1, 3, 'updated = configure(desired)', () => call(3, 3, 'errors = problems(desired)'))
             call(1, 1, 'changed = grantsChanged(before, desired)')
             requireGrantAccess(4)
             call(1, 5, 'save(updated)')
@@ -249,12 +250,13 @@ async function onboarding(strategy) {
         const auth = 3
         call(1, 1, 'system = select(id)', () => call(1, 2, 'row = findById(id)'))
         call(1, 1, 'before = current(system)')
-        call(1, 1, 'errors = problems(before, desired, activate)')
+        call(1, 1, 'match(before.plan(), desired)')
+        call(1, 1, 'errors = problems(before, desired)')
         call(1, 1, 'changed = grantsChanged(plan, desired)')
         requireGrantAccess(auth)
-        call(1, 1, 'persist(system, desired, activate)', () => {
+        call(1, 1, 'persist(system, desired)', () => {
           fragment('loop', '待保存权限节点，节选', 1, auth + 1, () => call(1, auth + 1, 'save(row)'))
-          call(1, 2, 'saveAndFlush(system)')
+          call(1, auth + 1, 'flush()')
         })
       }
     })
@@ -271,9 +273,14 @@ async function constraints(strategy) {
       'type: StructuredConstraintType']
   const { call, fragment, exception, draw } = sequence(validator, 'validateCurrent()', participants)
   const notes = {
-    Structured: '校验器按关系惰性装载配置，逐规则、逐主体判断。发现首个冲突立即抛出业务异常。',
-    DDD: '成员快照返回第一个违规主体的编号，由校验器将编号和规则名称转换为业务异常。',
-    FullPower: '规则向快照询问违规主体并主动抛出领域异常。校验器捕获后翻译为 HTTP 409 对应的业务异常。',
+    Structured: '校验器按关系读取配置，再逐个检查主体。遇到首个冲突时收集角色来源，补齐名称后抛出业务异常。',
+    DDD: '成员快照定位违规主体并提供其角色来源。校验器补齐名称，抛出携带冲突详情的业务异常。',
+    FullPower: '规则从快照取得主体与来源，抛出领域异常。校验器在同一事务内补齐名称，再抛出业务异常。',
+  }
+  function explain() {
+    if (domain) call(1, 1, 'definition = definition(rule)')
+    call(1, 3, 'names = conflictNames(rule, id, roles)')
+    exception(1, 0, 'ConstraintConflict (409)')
   }
   await draw('sequence-constraints-' + strategy.toLowerCase(),
     '授权约束  /  ' + prefix + 'MaintenanceGuard.retainOne 调用下列片段。以已有员工与角色约束为例。', notes[strategy], () => {
@@ -287,21 +294,25 @@ async function constraints(strategy) {
         if (full) {
           call(1, 4, 'requireSatisfiedBy(facts, type)', () => {
             call(4, 5, 'id = violation(this, type)')
-            fragment('opt', '存在违规主体', 0, 4, () => {
-              exception(4, 1, 'DomainRuleViolation')
-              exception(1, 0, 'BusinessException (409)')
+            fragment('opt', '存在违规主体', 0, 5, () => {
+              call(4, 5, 'sources = contributions(this, id)')
+              exception(4, 1, 'ConstraintRule.Conflict')
+              explain()
             })
           })
         } else if (domain) {
           call(1, 5, 'id = violation(rule, type)', () => {
             fragment('loop', '逐个主体，首个违规即停止', 4, 5, () => call(5, 4, 'rejects(type, members)'))
           })
-          fragment('opt', '存在违规主体', 0, 1, () => exception(1, 0, 'BusinessException (409)'))
+          fragment('opt', '存在违规主体', 0, 5, () => {
+            call(1, 5, 'sources = contributions(rule, id)')
+            explain()
+          })
         } else {
           fragment('opt', '首次遇到该关系', 1, 3, () => call(1, 3, 'members = userRoles()'))
           fragment('loop', '逐个主体', 0, 4, () => {
             call(1, 4, 'ok = permits(rule, members)')
-            fragment('opt', '!ok', 0, 1, () => exception(1, 0, 'BusinessException (409)'))
+            fragment('opt', '!ok', 0, 3, explain)
           })
         }
       })

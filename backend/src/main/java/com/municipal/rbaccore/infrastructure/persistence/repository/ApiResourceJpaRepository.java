@@ -1,7 +1,6 @@
 package com.municipal.rbaccore.infrastructure.persistence.repository;
 
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApiResourceEntity;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import java.util.List;
 import java.util.Set;
 import org.springframework.data.domain.Page;
@@ -29,7 +28,7 @@ public interface ApiResourceJpaRepository
       "select distinct a from PermissionEntity p join p.apis a where exists (select"
           + " u.id from UserEntity u where u.id=:userId and u.enabled=true) and p.id in :permissionIds"
           + " and p.enabled=true and a.enabled=true and p.system.id=a.system.id"
-          + " and a.system.enabled=true and a.system.connectionStatus=ConnectionStatus.CONNECTED"
+          + " and a.system.enabled=true"
           + " and a.system.code=:system")
   List<ApiResourceEntity> effectiveApis(Long userId, java.util.Set<Long> permissionIds, String system);
 
@@ -38,7 +37,7 @@ public interface ApiResourceJpaRepository
       select distinct a.httpMethod as routeMethod, a.pathTemplate as routePath, u.enabled as subjectEnabled,
           p.enabled as permissionEnabled, a.enabled as routeEnabled,
           p.system.id as permissionSystemId, a.system.id as routeSystemId,
-          a.system.enabled as applicationEnabled, a.system.connectionStatus as applicationStatus
+          a.system.enabled as applicationEnabled
       from UserEntity u, PermissionEntity p join p.apis a
       where u.id = :userId and p.id in :permissionIds and a.system.code = :system
       """)
@@ -69,8 +68,5 @@ public interface ApiResourceJpaRepository
 
     /** API 所属应用的启用状态。 */
     boolean getApplicationEnabled();
-
-    /** API 所属应用的当前接入状态。 */
-    ConnectionStatus getApplicationStatus();
   }
 }

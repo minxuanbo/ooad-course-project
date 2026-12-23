@@ -191,4 +191,29 @@ public record Role(
         && !ownerDepartment.deleted()
         && ancestors.contains(ownerDepartment.id());
   }
+
+  /** 角色外部的持有、继承和授权约束关系。 */
+  public record References(long holders, long inheritance, long rules) {}
+
+  /** 删除不得隐式撤销授权、部门委派、继承或约束。 */
+  public void requireDeletable(References current) {
+    if (type == Type.SYSTEM_BUILTIN || type == Type.APPLICATION_PRESET)
+      throw new DomainRuleViolation(DomainRuleViolation.Rule.ROLE_PROTECTED,
+          "系统内置角色和应用预置角色不能删除。");
+    if (ownerDepartment != null || !departmentRules.isEmpty())
+      throw new DomainRuleViolation(DomainRuleViolation.Rule.ROLE_IN_USE,
+          "角色仍关联部门，请先解除部门可用关系或保留原归属。");
+    if (!permissions.isEmpty())
+      throw new DomainRuleViolation(DomainRuleViolation.Rule.ROLE_IN_USE,
+          "角色仍有权限，请先清空该角色的权限。");
+    if (current.holders() > 0)
+      throw new DomainRuleViolation(DomainRuleViolation.Rule.ROLE_IN_USE,
+          "员工仍持有该角色，请先撤回分配。");
+    if (current.inheritance() > 0)
+      throw new DomainRuleViolation(DomainRuleViolation.Rule.ROLE_IN_USE,
+          "角色仍参与继承，请先解除与父角色和子角色的关系。");
+    if (current.rules() > 0)
+      throw new DomainRuleViolation(DomainRuleViolation.Rule.ROLE_IN_USE,
+          "授权约束仍引用该角色，请先调整约束。");
+  }
 }

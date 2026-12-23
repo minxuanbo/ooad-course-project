@@ -41,7 +41,7 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     String token = courseLogin();
     JsonNode identity = request(ME, HttpMethod.GET, token, null, 200);
     assertEquals("2", identity.path("subject").asText());
-    assertEquals("r29-course", identity.path("roles").get(0).asText());
+    assertEquals("r32-course", identity.path("roles").get(0).asText());
     assertTrue(identity.path("permissions").toString().contains("\"TC\""));
     assertEquals(
         "course-project-management",
@@ -50,7 +50,7 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
         RBAC_LOGIN,
         HttpMethod.POST,
         null,
-        Map.of("account", "r29-employee", "password", PASSWORD),
+        Map.of("account", "r32-employee", "password", PASSWORD),
         403);
     request(RBAC_ME, HttpMethod.GET, token, null, 401);
     request(ME, HttpMethod.GET, adminLogin(), null, 401);
@@ -68,7 +68,7 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
                 null,
                 Map.of(
                     "username",
-                    "r29-unassigned",
+                    "r32-unassigned",
                     "password",
                     PASSWORD,
                     "systems",
@@ -83,14 +83,12 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     request(ME, HttpMethod.GET, token, null, 403);
   }
 
-  /** 两个状态条件缺一不可，未知或不可用应用在验证凭据前被拒绝。 */
+  /** 未知或停用的应用在验证凭据前被拒绝。 */
   @Test
-  @DisplayName("TC-R03 未知应用及启停接入混合状态拒绝登录并按请求标识记录审计")
+  @DisplayName("TC-R03 未知和停用应用拒绝登录并按请求标识记录审计")
   void R03_ApplicationStateRejectsBeforeCredentialCheck() {
     assertApplicationUnavailable("unknown-r03-system");
-    jdbc.update("UPDATE systems SET enabled=0,connection_status='CONNECTED' WHERE id=2");
-    assertApplicationUnavailable(COURSE);
-    jdbc.update("UPDATE systems SET enabled=1,connection_status='PENDING' WHERE id=2");
+    jdbc.update("UPDATE systems SET enabled=0 WHERE id=2");
     assertApplicationUnavailable(COURSE);
   }
 
@@ -99,7 +97,7 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   @DisplayName("TC-R03 非法应用选择及管理端编码返回400并保留拒绝日志")
   void R03_RejectsMalformedApplicationSelection() {
     Map<String, Object> body = new HashMap<>();
-    body.put("username", "r29-employee");
+    body.put("username", "r32-employee");
     body.put("password", PASSWORD);
     assertApplicationRejected(body, 400, "INVALID_ARGUMENT");
     body.put("systems", null);
@@ -122,7 +120,7 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   private void assertApplicationUnavailable(String application) {
     for (String password : List.of(PASSWORD, "wrong-r03")) {
       assertApplicationRejected(
-          Map.of("username", "r29-employee", "password", password, "systems", List.of(application)),
+          Map.of("username", "r32-employee", "password", password, "systems", List.of(application)),
           403,
           "APPLICATION_ACCESS_DENIED");
     }
@@ -176,7 +174,7 @@ class R03ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   /** 通过响应标识核对同一次失败只记一条审计且没有签发令牌。 */
   private void assertAdmissionDenied() {
     Map<String, Object> input =
-        Map.of("username", "r29-employee", "password", PASSWORD, "systems", List.of(COURSE));
+        Map.of("username", "r32-employee", "password", PASSWORD, "systems", List.of(COURSE));
     ResponseEntity<JsonNode> response = http.postForEntity(LOGIN, input, JsonNode.class);
     assertEquals(403, response.getStatusCode().value());
     JsonNode body = response.getBody();

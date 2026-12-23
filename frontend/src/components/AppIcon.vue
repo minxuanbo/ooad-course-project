@@ -13,6 +13,7 @@ const paths: Record<string, string[] | undefined> = {
     'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M17 4a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87',
     'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
   ],
+  rules: ['M3 6h10m4 0h4M3 12h4m4 0h10M3 18h10m4 0h4', 'M13 4h4v4h-4zM7 10h4v4H7zM13 16h4v4h-4z'],
   shield: ['m12 3 8 4v5c0 5-8 9-8 9s-8-4-8-9V7l8-4Z', 'm8.5 12 2.5 2.5 4.5-5'],
   resource: ['m12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5'],
   history: ['M3 4v5h5M3.5 9A9 9 0 1 1 3 16M12 7v5l3 2'],

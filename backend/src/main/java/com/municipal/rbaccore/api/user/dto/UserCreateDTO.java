@@ -45,7 +45,12 @@ public class UserCreateDTO {
   @JsonIgnore
   @AssertTrue(message = "初始口令不得超过 72 个 UTF-8 字节")
   public boolean isPasswordLengthValid() {
-    return password == null || password.getBytes(StandardCharsets.UTF_8).length <= 72;
+    return validInitialPassword(password);
+  }
+
+  /** 单建与批量导入共享口令边界，不截断多字节字符。 */
+  public static boolean validInitialPassword(String password) {
+    return password != null && !password.isBlank() && password.getBytes(StandardCharsets.UTF_8).length <= 72;
   }
 
   /** 工号先去首尾空白，再执行长度与唯一性校验。 */

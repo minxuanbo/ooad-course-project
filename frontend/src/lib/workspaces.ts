@@ -54,6 +54,10 @@ export const workspaceNavigation = [
     capability: '/roles',
   },
   {
+    path: '/role-constraints', label: '授权约束', group: '权限管理', icon: 'rules',
+    capability: '/role-constraints', global: true, managementLevel: 5,
+  },
+  {
     path: '/resources', label: '资源与API', group: '权限管理', icon: 'resource',
     resource: true,
   },

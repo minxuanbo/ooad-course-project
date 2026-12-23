@@ -9,4 +9,5 @@ import lombok.Setter;
 public class CreateSystemCommand {
   private String code;
   private String name;
+  private String entryUrl;
 }

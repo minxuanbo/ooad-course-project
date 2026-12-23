@@ -26,7 +26,7 @@ import org.springframework.test.context.ActiveProfiles;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R02ExternalIdentityContractTest extends ExternalIdentityContractFixture {
   private static final String COURSE = "course-project-management";
-  private static final String EMPLOYEE = "r29-employee";
+  private static final String EMPLOYEE = "r32-employee";
   private static final String PHONE = "13800000002";
 
   /** 在同一个启用应用内分别核对未知、错口令、停用及歧义。 */

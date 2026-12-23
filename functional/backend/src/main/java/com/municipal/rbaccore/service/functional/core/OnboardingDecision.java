@@ -29,12 +29,9 @@ public final class OnboardingDecision {
 
   /** 根据校验阶段返回去重且有稳定顺序的中文错误。 */
   public static List<String> problems(
-      OnboardingPlan current, OnboardingPlan desired, List<RoleOption> roles, boolean activating) {
+      OnboardingPlan current, OnboardingPlan desired, List<RoleOption> roles) {
     Map<String, Api> apis = index(desired.apis(), Api::key);
     Map<String, Permission> permissions = index(desired.permissions(), Permission::code);
-    Set<String> mapped = desired.permissions().stream().filter(Permission::enabled)
-        .filter(permission -> fullyMapped(permission, apis))
-        .flatMap(permission -> permission.apiKeys().stream()).collect(Collectors.toUnmodifiableSet());
     Set<Long> roleIds = roles.stream().map(RoleOption::id).collect(Collectors.toUnmodifiableSet());
 
     return Stream.of(
@@ -46,10 +43,8 @@ public final class OnboardingDecision {
             .map(permission -> "已有权限须保留，可显式停用：" + permission.code()),
         desired.permissions().stream()
             .flatMap(permission -> permissionProblems(permission, apis, permissions)),
-        message(!validLogin(desired.loginPermissionCode(), permissions),
-            "请在「菜单与权限」中选择一个已启用、未绑定业务接口的菜单或按钮作为登录资格"),
-        desired.apis().stream().filter(api -> activating && api.enabled() && !mapped.contains(api.key()))
-            .map(api -> "请在「菜单与权限」中关联已启用的权限，或停用此接口：" + api.key()),
+        message(!validLogin(current, desired, permissions), "登录资格已固定，不能修改、停用、绑定接口或设置上下级。"),
+        message(!java.util.Objects.equals(current.entryUrl(), desired.entryUrl()), "请在应用管理中修改应用地址。"),
         withDuplicates(desired.roleGrants(), Grant::roleId, (grant, duplicate) -> Stream.concat(
             message(duplicate || !roleIds.contains(grant.roleId()),
                 "角色不存在或重复：" + grant.roleId()),
@@ -116,10 +111,16 @@ public final class OnboardingDecision {
     return null;
   }
 
-  /** 登录资格是启用的前端权限且不能绑定业务 API。 */
-  private static boolean validLogin(String code, Map<String, Permission> permissions) {
+  /** 对照本次保存前的登录定义，禁止改码、挂接父子节点或关联接口。 */
+  private static boolean validLogin(
+      OnboardingPlan current, OnboardingPlan desired, Map<String, Permission> permissions) {
+    String code = current.loginPermissionCode();
     Permission login = code == null ? null : permissions.get(code);
-    return login != null && login.enabled() && !"API".equals(login.type()) && login.apiKeys().isEmpty();
+    return login != null && code.equals(desired.loginPermissionCode())
+        && current.permissions().contains(login) && login.enabled()
+        && !"API".equals(login.type()) && login.apiKeys().isEmpty()
+        && (login.parentCode() == null || login.parentCode().isBlank())
+        && desired.permissions().stream().noneMatch(item -> code.equals(item.parentCode()));
   }
 
   /** 统一比较保持原始长度的关系和唯一编号的个数。 */
@@ -130,5 +131,15 @@ public final class OnboardingDecision {
   /** 仅失败条件产生一条校验消息。 */
   private static Stream<String> message(boolean invalid, String text) {
     return invalid ? Stream.of(text) : Stream.empty();
+  }
+
+  /** 新应用只获得一个独立的登录定义，权限分配由管理员显式完成。 */
+  public static Permission initialLogin() {
+    return new Permission("LOGIN", "登录应用", "MENU", null, true, List.of());
+  }
+
+  /** 对可选入口执行确定性的空值归一。 */
+  public static String address(String value) {
+    return value == null || value.isBlank() ? null : value.trim();
   }
 }

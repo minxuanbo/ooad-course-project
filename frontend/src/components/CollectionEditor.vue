@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { queryPath } from '../lib/http-query.ts'
-import { errorField, errorStatus } from '../lib/http-error.ts'
+import ActionError from './ActionError.vue'
+import { errorField, errorStatus, isConflict } from '../lib/http-error.ts'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import Modal from './Modal.vue'
 import Pagination from './Pagination.vue'
 import PermissionTree from './PermissionTree.vue'
 import { api, notify, canRoute } from '../api.ts'
-import { applicationEnabled, errorText, RequestGeneration } from '../lib/presentation.ts'
+import { errorText, RequestGeneration } from '../lib/presentation.ts'
 import { directorySystemCode, menuReadParents, permissionDirectory, permissionKind, permissionRows } from '../lib/permission-tree.ts'
 import type { ApiResource, PermissionNode, Role, Schema, System } from '../types/contracts'
 
@@ -35,7 +36,7 @@ const selected = ref(new Set<number>()),
   ready = ref(false),
   loading = ref(false),
   saving = ref(false),
-  error = ref('')
+  error = ref<unknown>('')
 const systems = ref<(Partial<System> & { name: string })[]>([]),
   systemId = ref(''),
   q = ref(''),
@@ -194,8 +195,13 @@ function candidateName(item: Candidate | SavedPermission) {
   return 'name' in item ? item.name : `${item.method} ${item.path}`
 }
 
+function marked(id: number) {
+  return props.kind !== 'apis' && isConflict(error.value, props.kind === 'roles' ? 'USER_ROLE' : 'ROLE_PERMISSION', id)
+}
+
 function toggle(id: number, checked: boolean) {
   if (props.readonly || accessDenied.value || saving.value || locked.value.has(id)) return
+  error.value = ''
   confirmEmpty.value = false
   confirmSave.value = false
   const value = new Set(selected.value)
@@ -222,7 +228,8 @@ async function save() {
     notify('已保存，后续请求按最新授权生效。')
     emit('saved')
   } catch (e) {
-    error.value = errorText(e)
+    error.value = e
+    if (errorField(e, 'code') === 'RBAC_CONSTRAINT_VIOLATION') confirmSave.value = false
     if (errorField(e, 'code') === 'USER_ROLES_CHANGED') {
       rolesChanged.value = true
       confirmSave.value = false
@@ -245,7 +252,7 @@ onUnmounted(() => {
   <Modal :title="title" :busy="saving" :wide="kind !== 'roles'" @close="emit('close')">
     <p class="muted">账号、角色与资源状态独立。停用关联仍保留，且不贡献有效权限。</p>
     <p v-if="loading && !ready" role="status">正在读取完整已保存集合…</p>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <ActionError :error="error" :title="!ready ? '读取失败' : kind === 'roles' ? '角色分配失败' : kind === 'permissions' ? '权限分配失败' : '保存映射失败'" />
     <button v-if="rolesChanged" class="secondary" @click="loadInitial">重新读取角色</button>
     <button v-if="!ready && !loading" class="secondary" @click="loadInitial">完整重试</button>
     <template v-if="ready">
@@ -256,7 +263,7 @@ onUnmounted(() => {
           <strong>{{ summarizeCurrentSystem ? '当前系统已选' : '已选' }} {{ displayedSelected.length }} 项</strong>
           <p v-if="!displayedSelected.length" class="muted">{{ summarizeCurrentSystem ? '当前系统未选择权限' : '当前未授予任何项' }}</p>
           <div class="selected-chips">
-            <span v-for="id in displayedSelected" :key="id" class="selection-chip">
+            <span v-for="id in displayedSelected" :key="id" class="selection-chip" :class="{ 'conflict-item': marked(id) }">
               {{ labels.get(id) || (canBrowseCandidates ? `ID ${id}（不在当前候选）` : `ID ${id}`) }}
               <small v-if="displayedKinds.has(id)"> · {{ displayedKinds.get(id) }}</small>
               <small v-if="locked.has(id)">（锁定，保留现有授权）</small>
@@ -289,7 +296,7 @@ onUnmounted(() => {
               @change="loadCandidates(0)"
             >
               <option v-for="system in systems" :key="system.id" :value="String(system.id ?? '')">
-                {{ system.name }}{{ applicationEnabled(system) ? '' : '（已停用）' }}
+                {{ system.name }}{{ system.enabled ? '' : '（已停用）' }}
               </option>
             </select>
           </label>
@@ -314,7 +321,7 @@ onUnmounted(() => {
             label="候选权限树"
           >
             <template #default="{ node }">
-              <label class="permission-candidate">
+              <label class="permission-candidate" :class="{ 'conflict-item': marked(node.id) }">
                 <input
                   type="checkbox"
                   :checked="selected.has(node.id)"
@@ -328,7 +335,8 @@ onUnmounted(() => {
               </label>
             </template>
           </PermissionTree>
-          <label v-for="item in kind === 'permissions' ? [] : candidates" :key="item.id">
+          <label v-for="item in kind === 'permissions' ? [] : candidates" :key="item.id"
+            :class="{ 'conflict-item': marked(item.id) }">
             <input
               type="checkbox"
               :checked="selected.has(item.id)"

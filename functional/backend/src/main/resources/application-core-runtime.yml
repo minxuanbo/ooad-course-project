@@ -1,4 +1,7 @@
 spring:
+  servlet.multipart.max-file-size: 2MB
+  servlet.multipart.max-request-size: 3MB
+  servlet.multipart.resolve-lazily: true
   application.name: municipal-rbac-functional
   datasource:
     url: ${RBAC_CORE_DB_URL:}

@@ -22,7 +22,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 /** 组织管理 HTTP 测试共用的真实 MySQL 夹具与客户端。 */
 public abstract class OrganizationManagementHttpFixture extends MongoAuditFixture {
-  protected static final String OVERVIEW = "/api/overview";
   protected static final String ME = "/api/me";
   protected static final String MY_PERMISSIONS = "/api/me/permissions";
   private static final String LOGIN = "/api/auth/login";

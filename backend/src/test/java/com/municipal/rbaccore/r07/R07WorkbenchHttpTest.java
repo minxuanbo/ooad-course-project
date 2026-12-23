@@ -32,7 +32,6 @@ import org.springframework.test.context.ActiveProfiles;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R07WorkbenchHttpTest extends ManagementHttpFixture {
   private static final String WORKBENCH = ME + "/workbench";
-  private static final String OVERVIEW = "/api/overview";
 
   @Autowired
   private MongoAuditStore auditStore;
@@ -75,8 +74,7 @@ class R07WorkbenchHttpTest extends ManagementHttpFixture {
           "r07-portal-4"), second.path("recent").findValuesAsText("code"));
       assertEquals(2, second.path("applications").size());
       assertEquals("https://example.org/6", second.at("/applications/0/entryUrl").asText());
-      jdbc.update("UPDATE systems SET enabled=0 WHERE id=?", systems.get(0));
-      jdbc.update("UPDATE systems SET connection_status='PENDING' WHERE id=?", systems.get(1));
+      jdbc.update("UPDATE systems SET enabled=0 WHERE id IN (?,?)", systems.get(0), systems.get(1));
       jdbc.update("DELETE FROM role_permissions WHERE role_id=? AND permission_id IN"
           + " (SELECT id FROM permissions WHERE system_id=?)", roleId, systems.get(2));
       fixtureData().rolePermissions(roleId);
@@ -126,7 +124,6 @@ class R07WorkbenchHttpTest extends ManagementHttpFixture {
       assertFalse(data.has("totalUsers"));
       assertFalse(data.toString().contains("admin"));
       assertFalse(data.toString().contains("127.0.0.1"));
-      assertEquals(403, request("GET", OVERVIEW, bearer, null).getStatusCode().value());
       assertEquals(403, request("GET", USERS, bearer, null).getStatusCode().value());
     } finally {
       removeFixture(id);

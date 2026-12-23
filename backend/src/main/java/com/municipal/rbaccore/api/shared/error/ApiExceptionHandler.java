@@ -1,7 +1,9 @@
 package com.municipal.rbaccore.api.shared.error;
 
+import com.municipal.rbaccore.api.role.ConstraintText;
 import com.municipal.rbaccore.api.shared.ApiResponse;
 import com.municipal.rbaccore.service.port.error.BusinessException;
+import com.municipal.rbaccore.service.port.error.ConstraintConflict;
 import com.municipal.rbaccore.service.port.error.PersonnelDataException;
 import com.municipal.rbaccore.service.port.security.RequestContext;
 import lombok.RequiredArgsConstructor;
@@ -15,10 +17,36 @@ import org.springframework.web.bind.annotation.*;
 public class ApiExceptionHandler {
   private final RequestContext requests;
 
+  /** 约束冲突附带可操作成员，高亮信息与中文说明来自同一个失败快照。 */
+  @ExceptionHandler(ConstraintConflict.class)
+  ResponseEntity<ApiResponse<Object>> constraint(ConstraintConflict conflict) {
+    ConstraintText.Feedback feedback =
+        new ConstraintText(conflict.getRule(), conflict.getNames()).feedback(conflict);
+    requests.error(conflict.getCode());
+    return ResponseEntity.status(conflict.getStatus()).body(new ApiResponse<>(
+        conflict.getCode(), feedback.message(), feedback.details(), requests.requestId()));
+  }
+
   /** 业务层已翻译的异常保留其状态与错误码。 */
   @ExceptionHandler(BusinessException.class)
   ResponseEntity<ApiResponse<Object>> api(BusinessException e) {
     return error(HttpStatus.valueOf(e.getStatus()), e.getCode(), e.getMessage());
+  }
+
+  /** 上传由容器先行限制体积，业务层不读取超过上限的工作簿。 */
+  @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+  ResponseEntity<ApiResponse<Object>> tooLarge() {
+    return error(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", "导入文件不能超过 2 MiB");
+  }
+
+  /** 缺少表单部分或文件格式无效时，保持统一的输入错误响应。 */
+  @ExceptionHandler({
+    org.springframework.web.multipart.MultipartException.class,
+    org.springframework.web.multipart.support.MissingServletRequestPartException.class,
+    org.springframework.web.HttpMediaTypeNotSupportedException.class
+  })
+  ResponseEntity<ApiResponse<Object>> invalidForm() {
+    return error(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", "请检查请求格式和必填字段");
   }
 
   /** 请求解析或Bean Validation失败统一返回输入错误。 */

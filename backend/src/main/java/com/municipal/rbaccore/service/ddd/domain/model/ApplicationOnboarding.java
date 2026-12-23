@@ -6,6 +6,14 @@ import java.util.*;
 /** 应用接入配置聚合，维护树、映射及角色子集的完整一致性。 */
 public record ApplicationOnboarding(
     ApplicationSystem application, Configuration configuration, List<RoleOption> roles) {
+  /** 登记时只创建固定的登录权限，不向任何已有角色分配它。 */
+  public static ApplicationOnboarding register(ApplicationSystem application, String entryUrl) {
+    Permission login = new Permission("LOGIN", "登录应用", Type.MENU, null, true, List.of());
+    Configuration initial = new Configuration(
+        entryUrl, login.code(), List.of(), List.of(login), List.of());
+    return new ApplicationOnboarding(application, initial, List.of());
+  }
+
   /** 仓储定位使用领域键，不把HTTP参数类型直接作为仓储契约。 */
   public record Key(Long systemId) {}
 
@@ -62,8 +70,8 @@ public record ApplicationOnboarding(
     }
   }
 
-  /** 检查配置完整性，启用应用另需满足运行准入条件。 */
-  public List<String> problems(Configuration desired, boolean activating) {
+  /** 校验权限树和已配置的映射，未关联权限的接口暂不授予访问。 */
+  public List<String> problems(Configuration desired) {
     Configuration current = configuration;
 
     List<String> errors = new ArrayList<>();
@@ -79,7 +87,6 @@ public record ApplicationOnboarding(
     for (Permission permission : current.permissions())
       if (!permissionIndex.containsKey(permission.code()))
         errors.add("已有权限须保留，可显式停用：" + permission.code());
-    Set<String> mapped = new HashSet<>();
     for (Permission permission : desired.permissions()) {
       if (new HashSet<>(permission.apiKeys()).size() != permission.apiKeys().size())
         errors.add("API映射重复：" + permission.code());
@@ -90,9 +97,7 @@ public record ApplicationOnboarding(
             !permission.apiKeys().isEmpty()
                 && permission.apiKeys().stream()
                     .allMatch(key -> apiIndex.containsKey(key) && apiIndex.get(key).enabled());
-        if (fullyMapped) {
-          mapped.addAll(permission.apiKeys());
-        } else if (permission.type() == Type.API) {
+        if (!fullyMapped && permission.type() == Type.API) {
           errors.add("启用API权限须完整映射启用接口：" + permission.code());
         }
       }
@@ -118,17 +123,17 @@ public record ApplicationOnboarding(
         }
       }
     }
-    Permission login = permissionIndex.get(desired.loginPermissionCode());
-    if (login == null || !login.enabled() || login.type() == Type.API || !login.apiKeys().isEmpty())
-      errors.add("请在「菜单与权限」中选择一个已启用、未绑定业务接口的菜单或按钮作为登录资格");
-    // 手工登记与导入的接口使用同一启用条件，不允许角色例外。
-    if (activating) {
-      apiIndex.forEach(
-          (key, api) -> {
-            if (api.enabled() && !mapped.contains(key))
-              errors.add("请在「菜单与权限」中关联已启用的权限，或停用此接口：" + key);
-          });
-    }
+    String code = current.loginPermissionCode();
+    Permission login = permissionIndex.get(code);
+    if (login == null || !login.enabled() || login.type() == Type.API
+        || !Objects.equals(code, desired.loginPermissionCode())
+        || login.parentCode() != null && !login.parentCode().isBlank()
+        || !login.apiKeys().isEmpty()
+        || !current.permissions().contains(login)
+        || desired.permissions().stream().anyMatch(item -> code.equals(item.parentCode())))
+      errors.add("登录资格已固定，不能修改、停用、绑定接口或设置上下级。");
+    if (!Objects.equals(current.entryUrl(), desired.entryUrl()))
+      errors.add("请在应用管理中修改应用地址。");
     Set<Long> roleIds =
         roles.stream().map(RoleOption::id).collect(java.util.stream.Collectors.toSet());
     Set<Long> selected = new HashSet<>();
@@ -142,17 +147,19 @@ public record ApplicationOnboarding(
     return errors.stream().distinct().toList();
   }
 
-  /** 保存配置，只有显式请求并且准入检查通过才启用应用。 */
-  public ApplicationOnboarding configure(Configuration desired, boolean activate) {
-    List<String> errors = problems(desired, activate);
+  /** 返回校验后的配置，应用状态与授权范围保持不变。 */
+  public ApplicationOnboarding configure(Configuration desired) {
+    List<String> errors = problems(desired);
     if (!errors.isEmpty()) {
       throw new DomainRuleViolation(
           DomainRuleViolation.Rule.ONBOARDING_INVALID, String.join("；", errors));
     }
-    ApplicationSystem updated =
-        activate
-            ? application.revise(null, true, ApplicationSystem.Connection.CONNECTED)
-            : application;
-    return new ApplicationOnboarding(updated, desired, roles);
+    return new ApplicationOnboarding(application, desired, roles);
+  }
+
+  /** 复核现有配置后启用，不重新创建权限或分配角色。 */
+  public ApplicationOnboarding activateSaved() {
+    configure(configuration);
+    return new ApplicationOnboarding(application.revise(null, true), configuration, roles);
   }
 }

@@ -37,7 +37,7 @@ class R06ExternalIdentityContractTest extends ExternalIdentityContractFixture {
         ROLE_PERMISSIONS, HttpMethod.PUT, adminLogin(), Map.of("ids", List.of(100, 101, 102)), 200);
     JsonNode identity = request(ME, HttpMethod.GET, course, null, 200);
     assertFalse(identity.path("permissions").toString().contains("\"TC\""));
-    assertEquals("r29-course", identity.path("roles").get(0).asText());
+    assertEquals("r32-course", identity.path("roles").get(0).asText());
   }
 
   /** 人员角色替换是真实管理写入，不能靠重新登录或刷新令牌体现撤权。 */

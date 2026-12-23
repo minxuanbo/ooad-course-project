@@ -1,38 +1,35 @@
 """R40 独立部署接入：协议透明、即时失权、隔离及真实MySQL持久审计。"""
+from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from integrations.course.deployment_store import AuditConflict, MysqlAuditStore
 
 
 if __package__:
-    from .deployment_gateway_fixture import GatewayFixture
+    from .deployment_gateway_fixture import MysqlAuditFixture
 else:
-    from deployment_gateway_fixture import GatewayFixture
+    from deployment_gateway_fixture import MysqlAuditFixture
 
 
-class R40GatewayTest(GatewayFixture, unittest.TestCase):
-    def test_tc_r40_health_uses_operational_probe_without_anonymous_identity_requests(self):
-        """存活探测只读运维健康状态，不制造未识别主体的鉴权失败。"""
-        class Store:
-            """只记录健康调用，业务审计接口不参与本测试。"""
-            def ping(self):
-                return None
-        self.app.store = Store()
-        probes = []
-        def health():
-            probes.append(True)
-            return 200, {'status': 'UP'}
-        self.app.health_probe = health
-        for _ in range(3):
-            self.assertEqual(200, self.request('/healthz', token=None)['status'])
-        self.assertEqual(3, len(probes))
-        self.assertEqual([], self.calls)
-        self.app.health_probe = lambda: (503, {'status': 'DOWN'})
-        self.assertEqual(503, self.request('/healthz', token=None)['status'])
-        self.app.health_probe = lambda: (200, {'status': 'DOWN'})
-        self.assertEqual(503, self.request('/healthz', token=None)['status'])
+@unittest.skipUnless(os.environ.get('DEPLOY_TEST_DB_FILE'), '需要本轮隔离MySQL配置')
+class R40MysqlAuditTest(MysqlAuditFixture, unittest.TestCase):
+    def test_tc_r40_concurrent_idempotency_and_restart(self):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: self.store.write(self.system, self.actor, self.body), range(4)))
+        self.assertTrue(all(result == results[0] for result in results))
+        restarted = MysqlAuditStore(self.connect, self.connect)
+        result = restarted.query(self.system, {})
+        self.assertEqual(1, result['total'])
+        self.assertEqual(results[0], result['items'][0])
+        self.assertEqual(0, restarted.query('other-' + self.system, {})['total'])
+        with self.assertRaises(AuditConflict):
+            restarted.write(self.system, self.actor, dict(self.body, target='不同重放'))
+        with self.assertRaises(AuditConflict):
+            restarted.write(self.system, dict(self.actor, id=9), self.body)
 
 
 if __name__ == '__main__':

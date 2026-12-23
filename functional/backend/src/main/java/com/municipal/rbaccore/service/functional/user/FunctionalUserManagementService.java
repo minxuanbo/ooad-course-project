@@ -279,7 +279,7 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
   }
 
   /** 与T07/T09共用同一根锁：加锁后重新鉴权、校验并修改，最后检查完整K。 */
-  private <T> T write(String header, Function<CurrentIdentity, T> change) {
+  <T> T write(String header, Function<CurrentIdentity, T> change) {
     try {
       return writes.write(() -> reauthenticate(header), change);
     } catch (DataIntegrityViolationException | ConcurrencyFailureException exception) {
@@ -290,7 +290,7 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
   }
 
   /** 拿锁后按Spring服务端方法与模板重新鉴权，不能沿用加锁前的授权结论。 */
-  private CurrentIdentity reauthenticate(String header) {
+  CurrentIdentity reauthenticate(String header) {
     CurrentIdentity actor = auth.require(header);
     RequestContext.Operation operation = requestContext.operation();
     if (operation == null) throw BusinessException.unauthorized();

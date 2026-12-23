@@ -1,6 +1,8 @@
 package com.municipal.rbaccore.service.port.identity;
 
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -8,6 +10,9 @@ import java.util.Set;
 public interface ApplicationPermissionCatalog {
   /** 同一应用内已登记的 API 权限短码，包括停用项。 */
   Set<String> apiCodes(String system);
+
+  /** 批量读取本页应用的入口，避免逐项查库。 */
+  Map<Long, String> entryUrls(Collection<Long> ids);
 
   /** 返回外部应用的登录资格编码。 */
   Optional<String> loginPermission(String system);

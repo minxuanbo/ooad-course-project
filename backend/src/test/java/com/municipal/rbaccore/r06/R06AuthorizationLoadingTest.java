@@ -15,7 +15,6 @@ import com.municipal.rbaccore.service.ddd.domain.model.ApiResource;
 import com.municipal.rbaccore.service.ddd.domain.model.AuthorizationFacts;
 import com.municipal.rbaccore.service.ddd.domain.model.User;
 import com.municipal.rbaccore.service.ddd.domain.model.policy.AuthorizationPolicy;
-import com.municipal.rbaccore.service.port.resource.ConnectionStatus;
 import com.municipal.rbaccore.service.port.resource.PermissionType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -68,12 +67,12 @@ class R06AuthorizationLoadingTest {
   void R06_CompleteFactsRemainFreshWithBoundedQueries(int plannedPermissions) {
     ApplicationSystemEntity rbac =
         systems.save(new ApplicationSystemEntity("rbac", "测试权限系统"));
-    List<ApplicationSystemEntity> pending = new ArrayList<>();
+    List<ApplicationSystemEntity> disabledSystems = new ArrayList<>();
     for (int index = 0; index < 18; index++) {
       ApplicationSystemEntity application =
-          new ApplicationSystemEntity("planned-" + index, "待接入测试系统" + index);
-      application.setConnectionStatus(ConnectionStatus.PENDING);
-      pending.add(systems.save(application));
+          new ApplicationSystemEntity("planned-" + index, "停用测试系统" + index);
+      application.setEnabled(false);
+      disabledSystems.add(systems.save(application));
     }
     DepartmentEntity root = departments.save(new DepartmentEntity("root", "测试根部门"));
     ApiResourceEntity api = apis.save(new ApiResourceEntity(rbac, "GET", READ_PATH));
@@ -85,7 +84,7 @@ class R06AuthorizationLoadingTest {
     for (int index = 0; index < plannedPermissions; index++) {
       PermissionEntity permission =
           new PermissionEntity(
-              pending.get(index % pending.size()), "planned-" + index, "测试计划权限", PermissionType.MENU);
+              disabledSystems.get(index % disabledSystems.size()), "planned-" + index, "测试计划权限", PermissionType.MENU);
       permission.setEnabled(index != 0);
       role.grantPermission(permissions.save(permission));
     }

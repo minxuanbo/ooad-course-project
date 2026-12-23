@@ -12,7 +12,7 @@ export interface paths {
         put?: never;
         /**
          * 工号或手机号登录
-         * @description 工号或手机号定位同一启用账号，验证口令后必须拥有本RBAC登录API的当前有效映射；无登录资格403 MANAGEMENT_ACCESS_DENIED。仅登录资格可以进入空工作台，不取得总览、菜单或写入能力；每项业务仍独立授权。HS256身份JWT通过Bearer携带，无角色权限快照。
+         * @description 工号或手机号定位同一启用账号，验证口令后必须拥有本RBAC登录API的当前有效映射；无登录资格403 MANAGEMENT_ACCESS_DENIED。仅有登录资格时可进入个人工作台和我的权限，业务菜单及写操作需另行授权；每项业务仍独立授权。HS256身份JWT通过Bearer携带，无角色权限快照。
          */
         post: operations["login"];
         delete?: never;
@@ -70,7 +70,7 @@ export interface paths {
         };
         /**
          * 本人工作台
-         * @description 只要求有效 RBAC 登录。按本人有效角色及继承所得的登录资格筛选已启用且已接入的应用，含 RBAC 自身。最近五个不同应用按本人成功登录倒序，仍受当前授权限制，独立于搜索和分页。上次管理登录仅返回时间和掩码 IP。审计不可用仍返回应用页。
+         * @description 只要求有效 RBAC 登录。按本人有效角色及继承所得的登录资格筛选已启用的应用，含 RBAC 自身。最近五个不同应用按本人成功登录倒序，仍受当前授权限制，独立于搜索和分页。上次管理登录仅返回时间和掩码 IP。审计不可用仍返回应用页。
          */
         get: operations["getMyWorkbench"];
         put?: never;
@@ -135,6 +135,66 @@ export interface paths {
         get: operations["listDepartments"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 下载员工导入模板
+         * @description 按当前管理范围生成 Excel 部门下拉框。部门路径带编号，同名部门可区分。
+         */
+        get: operations["employeeImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 预检员工导入表
+         * @description 校验 1 至 500 名员工、可管理部门及登录标识，按表格行号返回错误，不写入员工。
+         */
+        post: operations["employeeImportPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/import/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 确认导入员工
+         * @description 使用管理员指定的初始密码。锁后重新鉴权并检查整批；任何一行失败则全部回滚。新员工无角色，不创建课程档案。
+         */
+        post: operations["employeeImportConfirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -323,7 +383,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * 删除角色
+         * @description 可信根有效五级管理员可删除误建且未被引用的角色。系统内置和应用预置角色受保护。有关联人员、权限、部门、继承或约束时拒绝。
+         */
+        delete: operations["deleteRole"];
         options?: never;
         head?: never;
         /**
@@ -347,7 +411,7 @@ export interface paths {
         get: operations["getRolePermissions"];
         /**
          * 整体替换角色权限
-         * @description 仅已登记系统的启用权限（包含PENDING规划权限），[]清空；整组校验，不静默保留/去重；修改后完整K至少保留一人。
+         * @description 仅已登记系统的启用权限（包括停用应用的规划权限），[]清空；整组校验，不静默保留/去重；修改后完整K至少保留一人。
          */
         put: operations["replaceRolePermissions"];
         post?: never;
@@ -444,7 +508,7 @@ export interface paths {
         put?: never;
         /**
          * 新增受管应用
-         * @description 逐请求读取当前有效授权。维护须可信根及对应实际API，写入先锁共同根再重新鉴权。新应用默认enabled=false、PENDING，停用期间可配置API和角色权限。应用编号与编码稳定，已有角色授权保持原值。code唯一，重复登记409 APPLICATION_CODE_CONFLICT。
+         * @description 可信根直属的有效五级管理员须同时具有新增和修改应用权限。新应用默认启用，自动创建独立 LOGIN 权限，不向任何角色授予权限。可选填应用地址。编码重复返回 409 APPLICATION_CODE_CONFLICT。
          */
         post: operations["createApplication"];
         delete?: never;
@@ -645,26 +709,6 @@ export interface paths {
         patch: operations["renameDepartment"];
         trace?: never;
     };
-    "/api/overview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 公司总览
-         * @description 有总览读取权即可从可信公司根统计全组织的人员启停、有效组织节点及各直接分支。最近活动仍由具日志接口及共同根资格的用户另行查询。
-         */
-        get: operations["getOverview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -676,7 +720,7 @@ export interface paths {
         put?: never;
         /**
          * 外部应用身份登录
-         * @description 外部登录须满足应用已登记、启用且处于CONNECTED，当前账号还须拥有有效登录资格。PENDING可保存目录并规划授权，外部登录及运行期短码和API通行拒绝。JWT不含角色权限快照。管理端使用/api/auth/login。
+         * @description 外部登录要求应用和账号启用，且账号具有该应用的有效登录资格。停用应用拒绝登录及后续访问。JWT 不含角色权限快照。
          */
         post: operations["applicationIdentityLogin"];
         delete?: never;
@@ -845,6 +889,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    [path: `/api/systems/${number}/registration`]: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 删除应用
+         * @description 可信根有效五级管理员可删除误建且未被引用的应用。自动生成的 LOGIN 和入口资料一并删除。已有接口、其他权限、角色或授权引用时拒绝。
+         */
+        delete: operations["deleteApplicationRegistration"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     [path: `/api/systems/${number}`]: {
         parameters: {
             query?: never;
@@ -857,14 +921,14 @@ export interface paths {
         post?: never;
         /**
          * 停用应用
-         * @description 逐请求读取当前有效授权。维护须可信根及对应实际API，写入先锁共同根再重新鉴权。停用外部应用写入enabled=false、PENDING，保留编号、目录、权限映射、角色授权和历史日志。提交后新登录与原令牌的下一次受控请求均拒绝，后续可经PATCH enabled=true重新校验并启用。未知目录返回403，停用RBAC导致无完整维护者则返回409 LAST_ADMIN_REQUIRED并回滚。
+         * @description 逐请求读取当前有效授权。维护须可信根及对应实际API，写入先锁共同根再重新鉴权。停用外部应用写入enabled=false，保留编号、目录、权限映射、角色授权和历史日志。提交后新登录与原令牌的下一次受控请求均拒绝，后续可经PATCH enabled=true重新校验并启用。未知目录返回403，停用RBAC导致无完整维护者则返回409 LAST_ADMIN_REQUIRED并回滚。
          */
         delete: operations["removeApplication"];
         options?: never;
         head?: never;
         /**
          * 改名或启停应用
-         * @description 可信根和实际操作API决定权限，写入先锁共同根再重新鉴权。仅支持name、enabled和connectionStatus，至少一项。外部应用设置enabled=true或兼容字段CONNECTED时，由有效五级管理员校验当前已保存配置，满足启用条件后原子写入enabled=true、CONNECTED。enabled=false或兼容字段PENDING停用应用，原子写入enabled=false、PENDING并保留配置及授权。两字段同时提供时须表达同一状态。RBAC自身仍受完整维护者保护。应用ID和编码稳定。
+         * @description 可信根与实际操作权限决定范围，锁后重新鉴权。支持 name、entryUrl 和 enabled，至少提供一项。启用外部应用或修改地址须为有效五级。无需业务接口或预先授予角色。停用后保留配置与授权。RBAC 自身仍受最后维护者保护。
          */
         patch: operations["updateApplication"];
         trace?: never;
@@ -878,7 +942,7 @@ export interface paths {
         };
         /**
          * 分页查询受管应用
-         * @description 逐请求读取当前有效授权。q按名称或编码包含匹配，百分号和下划线为普通文本。enabled省略为全部。外部应用以enabled=true且CONNECTED筛为已启用，旧记录的混合状态归入已停用。RBAC自身按enabled筛选。数据库同谓词计数分页，越末页items为空但total保留。
+         * @description 按名称或编码包含匹配，百分号和下划线按字面处理。enabled 省略时查询全部。越末页 items 为空，total 仍返回匹配总数。
          */
         get: operations["searchApplications"];
         put?: never;
@@ -929,26 +993,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    [path: `/api/systems/${number}/onboarding/check`]: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 诊断应用开放条件和身份协议
-         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。只读比对指纹并校验草稿的启用条件，停用期间也可执行。具备条件时可用成对专用凭据探测当前已保存配置，停用应用的真实403报告待启用。诊断独立于保存配置和应用启停。业务对象权限由接入应用验证。
-         */
-        post: operations["checkOnboarding"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     [path: `/api/systems/${number}/onboarding/complete`]: {
         parameters: {
             query?: never;
@@ -959,8 +1003,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 保存应用配置并兼容一次提交启用
-         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED，未知应用按范围拒绝。共同根锁后重验权限、完整指纹和配置，原子保存差量。activate=false保持应用当前状态。兼容activate=true或旧双确认请求，按提交后的配置校验启用条件，通过后保存配置并原子写入enabled=true、CONNECTED。启用要求独立登录项有效，且每个启用的接口都关联了有效权限。可以在启用后授予角色，实际登录仍检查员工当前的有效登录资格。权限的全部映射须指向启用的同应用API。实际修改本应用角色子集另需对应选权API。已有API和权限ID及其他应用授权和人员角色关联保持原值。诊断独立执行。
+         * 保存应用配置
+         * @description 仅可信根直属的有效五级管理员持对应权限可操作。校验指纹后原子保存，不改变应用启停状态。可先登记接口再关联权限，未映射的接口不授予访问。登录资格和入口地址按原值回传，不可在此变更。角色授权有变化时另需选权权限。
          */
         post: operations["completeOnboarding"];
         delete?: never;
@@ -973,14 +1017,41 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        EmployeeImportPreviewResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: {
+                total: number;
+                valid: number;
+                errors: {
+                    row: number;
+                    username: string;
+                    message: string;
+                }[];
+            };
+            requestId: string;
+        };
+        EmployeeImportResultResponse: {
+            /** @constant */
+            code: "OK";
+            message: string;
+            data: {
+                created: number;
+            };
+            requestId: string;
+        };
         SystemCreateDTO: {
             code: string;
             name: string;
+            /** @description 可选的 HTTP(S) 地址，不允许凭据或片段。修改时省略表示保留，空字符串表示清除。 */
+            entryUrl?: string;
         };
         SystemPatchDTO: {
             name?: string;
             enabled?: boolean;
-            connectionStatus?: components["schemas"]["ConnectionStatus"];
+            /** @description 可选的 HTTP(S) 地址，不允许凭据或片段。修改时省略表示保留，空字符串表示清除。 */
+            entryUrl?: string;
         };
         SystemPageVO: {
             items: components["schemas"]["SystemVO"][];
@@ -1104,7 +1175,7 @@ export interface components {
             code: string;
             name: string;
             enabled: boolean;
-            connectionStatus: components["schemas"]["ConnectionStatus"];
+            entryUrl?: string | null;
         };
         ApiVO: {
             id: number;
@@ -1347,6 +1418,12 @@ export interface components {
             /** Format: int64 */
             id: number;
             definition: components["schemas"]["RoleConstraintDTO"];
+            /** @description 以实际成员名称说明约束条件。 */
+            description: string;
+            /** @description 从规则成员编号到名称的映射，包含共现所需成员。 */
+            memberLabels: {
+                [key: string]: string;
+            };
         };
         RoleConstraintTypeVO: {
             /** @description 当前内置 CARDINALITY、MUTEX 和 COREQUISITE，类型可注册扩展。 */
@@ -1377,10 +1454,15 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "RBAC_CONSTRAINT_VIOLATION" | "USER_ROLES_CHANGED" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "PERSONNEL_DATA_INVALID" | "AUDIT_LOG_NOT_FOUND" | "AUDIT_STORAGE_UNAVAILABLE" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_CONFIRMATION_REQUIRED" | "ONBOARDING_INVALID";
+            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "RBAC_CONSTRAINT_VIOLATION" | "USER_ROLES_CHANGED" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "APPLICATION_PROTECTED" | "APPLICATION_IN_USE" | "ROLE_PROTECTED" | "ROLE_IN_USE" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "PERSONNEL_DATA_INVALID" | "AUDIT_LOG_NOT_FOUND" | "AUDIT_STORAGE_UNAVAILABLE" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_INVALID";
             /** @description 安全的中文业务提示，不回显内部异常或秘密 */
             message: string;
-            data: null;
+            /** @description 授权约束冲突时返回冲突关系和相关成员编号，其他错误为 null。 */
+            data: {
+                /** @enum {string} */
+                relation: "USER_ROLE" | "ROLE_PERMISSION";
+                conflictIds: number[];
+            } | null;
             requestId: string;
         };
         IdentityVOResponse: {
@@ -1633,23 +1715,6 @@ export interface components {
             /** @description true 设为可用，false 移除可用关系，只作用于当前节点 */
             roleAllowed: boolean;
         };
-        OverviewVO: {
-            departmentId: number;
-            departmentName: string;
-            totalUsers: number;
-            enabledUsers: number;
-            disabledUsers: number;
-            totalDepartments: number;
-            /** @description 公司根的直接子节点，每项总人数已含其子树；不重复列出孙节点参与加总 */
-            distribution: components["schemas"]["DepartmentVO"][];
-        };
-        OverviewVOResponse: {
-            /** @constant */
-            code: "OK";
-            message: string;
-            data: components["schemas"]["OverviewVO"];
-            requestId: string;
-        };
         ApplicationLoginDTO: {
             /** @description 老师课程入口使用工号；RBAC兼容入口可解析工号或手机号 */
             username: string;
@@ -1741,11 +1806,6 @@ export interface components {
          * @enum {string}
          */
         RoleType: "SYSTEM_BUILTIN" | "APPLICATION_PRESET" | "DEPARTMENT_CUSTOM" | "GLOBAL_CUSTOM";
-        /**
-         * @description 外部应用停用时写入PENDING，启用时经校验写入CONNECTED。运行期同时核对enabled与CONNECTED，历史混合状态拒绝通行。
-         * @enum {string}
-         */
-        ConnectionStatus: "PENDING" | "CONNECTED";
         OnboardingApi: {
             /** @enum {string} */
             method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
@@ -1804,39 +1864,8 @@ export interface components {
         OnboardingImportVO: {
             apis: components["schemas"]["OnboardingApi"][];
         };
-        /** @description 测试账号和密码须同时为空或同时非空；只用于本次RBAC本机真实HTTP探测，不持久化、不入日志。检查当前已发布配置，不把草稿当作已生效。 */
-        OnboardingCheckDTO: {
-            plan: components["schemas"]["OnboardingPlanDTO"];
-            testAccount?: string | null;
-            testPassword?: string | null;
-        };
-        OnboardingCheckVO: {
-            code: string;
-            /** @enum {string} */
-            status: "PASS" | "FAIL" | "PENDING";
-            message: string;
-            httpStatus: number | null;
-        };
-        OnboardingReportVO: {
-            configurationValid: boolean;
-            errors: string[];
-            protocolChecks: components["schemas"]["OnboardingCheckVO"][];
-        };
         OnboardingCompleteDTO: {
             plan: components["schemas"]["OnboardingPlanDTO"];
-            activate: boolean;
-            /** @deprecated */
-            businessConfirmed?: boolean | null;
-            /** @deprecated */
-            revocationConfirmed?: boolean | null;
-        } | {
-            plan: components["schemas"]["OnboardingPlanDTO"];
-            /** @description false保存配置并保持应用状态，true保存配置并校验启用。布尔值优先于旧确认字段，缺省或null时按旧确认字段处理。 */
-            activate?: boolean | null;
-            /** @constant */
-            businessConfirmed: true;
-            /** @constant */
-            revocationConfirmed: true;
         };
         OnboardingSnapshotVOResponse: {
             /** @constant */
@@ -1850,13 +1879,6 @@ export interface components {
             code: "OK";
             message: string;
             data: components["schemas"]["OnboardingImportVO"];
-            requestId: string;
-        };
-        OnboardingReportVOResponse: {
-            /** @constant */
-            code: "OK";
-            message: string;
-            data: components["schemas"]["OnboardingReportVO"];
             requestId: string;
         };
     };
@@ -1876,7 +1898,7 @@ export interface components {
         Enabled: "true" | "false";
         /** @description 省略时查询全组织，指定有效部门时按departmentScope选择直属或子树员工 */
         DepartmentId: number;
-        /** @description 省略为真实rbac系统ID；可选择任意已登记系统（含PENDING待接入目录），未登记系统403；运行时业务准入另查CONNECTED */
+        /** @description 省略时使用 RBAC 应用编号。允许维护已登记的停用应用，运行时仍检查启用状态及授权。 */
         SystemId: number;
         /** @description 正用户ID */
         LogUserId: number;
@@ -2236,6 +2258,208 @@ export interface operations {
             };
             /** @description 当前管理准入或实际读取授权不足 */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    employeeImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Excel 模板 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description 输入格式/字段长度或标识约束错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    employeeImportPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description 已填写的 .xlsx 工作簿，最多 2 MiB
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 预检结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeImportPreviewResponse"];
+                };
+            };
+            /** @description 输入格式/字段长度或标识约束错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，requestId可追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    employeeImportConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description 已填写的 .xlsx 工作簿，最多 2 MiB
+                     */
+                    file: string;
+                    /**
+                     * Format: password
+                     * @description 不允许空白，最多 72 个 UTF-8 字节
+                     */
+                    initialPassword: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 整批创建成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeImportResultResponse"];
+                };
+            };
+            /** @description 输入格式/字段长度或标识约束错误；无部分写入 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 账号/口令或可信身份失败 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际API权限/部门范围/管理准入拒绝 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 工号或手机号冲突；全回滚 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3092,6 +3316,81 @@ export interface operations {
             };
         };
     };
+    deleteRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已移除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 标识超出允许范围 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 可信身份无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际接口权限不足或不具备可信根有效五级 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 角色不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description ROLE_PROTECTED 或 ROLE_IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，可按 requestId 追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     patchRole: {
         parameters: {
             query?: never;
@@ -3476,6 +3775,9 @@ export interface operations {
             query?: {
                 page?: number;
                 size?: number;
+                keyword?: string;
+                relation?: "USER_ROLE" | "ROLE_PERMISSION";
+                type?: string;
             };
             header?: never;
             path?: never;
@@ -3874,7 +4176,7 @@ export interface operations {
     getPermissionTree: {
         parameters: {
             query?: {
-                /** @description 省略为真实rbac系统ID；可选择任意已登记系统（含PENDING待接入目录），未登记系统403；运行时业务准入另查CONNECTED */
+                /** @description 省略时使用 RBAC 应用编号。允许维护已登记的停用应用，运行时仍检查启用状态及授权。 */
                 systemId?: components["parameters"]["SystemId"];
             };
             header?: never;
@@ -3933,7 +4235,7 @@ export interface operations {
     listApiResources: {
         parameters: {
             query?: {
-                /** @description 省略为真实rbac系统ID；可选择任意已登记系统（含PENDING待接入目录），未登记系统403；运行时业务准入另查CONNECTED */
+                /** @description 省略时使用 RBAC 应用编号。允许维护已登记的停用应用，运行时仍检查启用状态及授权。 */
                 systemId?: components["parameters"]["SystemId"];
                 /** @description 按接口指定的姓名/工号、名称/编码或方法/路径作不区分大小写的包含搜索；先去首尾空白，处理后长度上限100 */
                 q?: components["parameters"]["Q"];
@@ -4781,80 +5083,6 @@ export interface operations {
             };
         };
     };
-    getOverview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OverviewVOResponse"];
-                };
-            };
-            /** @description 输入格式/关联/树或日志游标错误；无部分写入 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 账号/口令或可信身份失败 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 实际API权限/部门范围/管理准入拒绝 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 已获可见范围内目标不存在 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 数据冲突或写后失去最后完整维护者；全回滚 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 安全内部错误，requestId可追踪 */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     applicationIdentityLogin: {
         parameters: {
             query?: never;
@@ -5379,6 +5607,72 @@ export interface operations {
             };
         };
     };
+    deleteApplicationRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 正安全整数；范围外与不存在的错误顺序见业务约束 */
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已移除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 标识超出允许范围 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 可信身份无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 实际接口权限不足或不具备可信根有效五级 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description APPLICATION_PROTECTED 或 APPLICATION_IN_USE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 安全内部错误，可按 requestId 追踪 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     removeApplication: {
         parameters: {
             query?: never;
@@ -5678,77 +5972,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OnboardingImportVOResponse"];
-                };
-            };
-            /** @description 请求字段、枚举、分页或ID越界 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 缺少或失效身份 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 缺少实际操作权限、登录资格或可信根范围 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 编码冲突或最后维护者保护，整次事务回滚 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 安全内部错误，保留requestId */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    checkOnboarding: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OnboardingCheckDTO"];
-            };
-        };
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OnboardingReportVOResponse"];
                 };
             };
             /** @description 请求字段、枚举、分页或ID越界 */
