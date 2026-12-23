@@ -1465,6 +1465,46 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ## 验证记录
 
+### 2026-12-23 应用配置与独立函数式全量复核
+
+[受测版本 5f781ed1](https://github.com/minxuanbo/ooad-course-project/commit/5f781ed138aa54b022d6f8560642560d4507f124) 在 JDK 21 和本机隔离的 MySQL、MongoDB 副本集、Redis 上验证。三种主工程策略分别运行，编译后的生产类逐文件校验一致，再合并执行数据。结构化和 DDD 的测试副本与该版主工程 Java 源码仅差满血模型的一行注释。独立工程单独运行 `clean verify`，单独计算覆盖率。
+
+| 验证项 | 通过 | 失败 | 错误 | 跳过 |
+| --- | ---: | ---: | ---: | ---: |
+| Structured | 669 | 0 | 0 | 7 |
+| DDD | 669 | 0 | 0 | 7 |
+| FullPower | 676 | 0 | 0 | 0 |
+| 独立函数式 | 618 | 0 | 0 | 0 |
+| 无 Spring 容器及数据库的单独复跑，已计入独立工程 | 35 | 0 | 0 | 0 |
+| 主工程及独立工程的 JAR、Docker 和 Stack 边界检查 | 5 | 0 | 0 | 0 |
+| 应用配置初始化脚本离线测试 | 3 | 0 | 0 | 0 |
+| 前端单元测试 | 73 | 0 | 0 | 0 |
+| 前端浏览器渲染测试 | 119 | 0 | 0 | 0 |
+
+跳过的 7 项为 R41 满血模型专属响应式测试。独立工程运行 75 个专用测试类共 103 项，另有 515 项共享测试。前端测试后仅同步了一条生成类型的接口描述，类型检查再次通过。两份 OpenAPI 逐项一致，61 个操作、48 条路径、109 个 Schema。核对 41 条需求、450 份编号测试文件及 737 个 Java 测试方法，引用问题 0 项。
+
+| JaCoCo 统计范围 | 指令 | 分支 | 行 | 圈复杂度 | 方法 | 类 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 主工程三策略合并 | 61,567 | 4,894 | 11,527 | 5,289 | 2,826 | 579 |
+| 独立函数式 | 29,139 | 2,412 | 5,396 | 2,595 | 1,384 | 345 |
+
+表内为覆盖数量，两份报告的六项遗漏均为 0，覆盖率均为 100%。没有调整统计范围或检查门槛。首次回归漏掉 6 个分支，复跑仍有 1 个分支未执行。最后增加 R18 的 HTTP 用例，先验证菜单有子项时转换失败且库中类型不变，再移走最后一个子项，验证可以改为按钮并回读。R19 复现了清空调用方列表后同一草稿重算得到不同授权的问题，修正后对原输入重算并核对完整计划。
+
+**查询开销抽样。** [9988c52c](https://github.com/minxuanbo/ooad-course-project/commit/9988c52c607b4a86f82d9c99fb613dc283a39025) 与 [173e65c2](https://github.com/minxuanbo/ooad-course-project/commit/173e65c27b686267c7585ee5f8110e2b12df369a) 在新专库各跑同样的 42 项 HTTP 测试，均通过。后一个提交与上方受测版本的生产 Java 代码相同。按测试类统计 Hibernate 日志中的 SELECT、WITH 和写语句，包含夹具、初始化和回读。首组包含万人初始化，不能将其计数当作单次登录成本。
+
+| 样本 | 原查询数 | 本次查询数 | 两版各自写语句数 |
+| --- | ---: | ---: | ---: |
+| R01ManagementLoginHttpTest | 256 | 256 | 70,875 |
+| R09OrganizationDirectoryHttpTest | 126 | 126 | 2 |
+| R12DepartmentMaintenanceHttpTest | 1,413 | 1,413 | 22 |
+| R15RoleTransferCleanupHttpTest | 912 | 912 | 462 |
+| R18PermissionTreeIntegrityHttpTest | 44 | 44 | 0 |
+| R19ApplicationConfigurationContractTest | 2,334 | 2,334 | 50 |
+| R21RoleMaintenanceHttpTest | 2,603 | 2,603 | 2,623 |
+| R26OrganizationRoleGrantHttpTest | 501 | 501 | 12 |
+
+本轮未压测、未进行课程端真实联调或 Swarm 部署，也未迁移旧库。SQL 样本只用于对照查询次数，不代表吞吐量或响应时间。
+
 ### 2026-12-23 独立函数式后端决策与写回
 
 [受测源码 b849ead2](https://github.com/minxuanbo/ooad-course-project/commit/b849ead260d01d79ee83f020ddacec35d6d013b1) 使用 JDK 21、本机隔离 MySQL 专库、MongoDB 副本集和回环 Redis。完整验证与查询复测的源码、测试、构建及契约文件均与受测版本一致。
