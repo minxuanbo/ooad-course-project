@@ -22,7 +22,12 @@ public record Permission(
   public enum Type {
     MENU,
     BUTTON,
-    API
+    API;
+
+    /** 接口型权限必须有映射，菜单与按钮可以独立使用。 */
+    public boolean acceptsMapping(boolean mapped) {
+      return this != API || mapped;
+    }
   }
 
   /** 持久化身份与协议字段分离。 */
@@ -94,7 +99,7 @@ public record Permission(
         && system.enabled()
 
         && legacyForeignApis.isEmpty()
-        && (type != Type.API || !apis.isEmpty())
+        && type.acceptsMapping(!apis.isEmpty())
         && apis.stream().allMatch(api -> api.enabled() && api.system().enabled());
   }
 

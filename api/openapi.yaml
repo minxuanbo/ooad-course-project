@@ -3050,15 +3050,15 @@ paths:
       - $ref: '#/components/parameters/Size'
       - $ref: '#/components/parameters/Q'
       - $ref: '#/components/parameters/Enabled'
-  /api/systems/{id}/onboarding:
+  /api/systems/{id}/configuration:
     get:
-      operationId: getOnboarding
+      operationId: getApplicationConfiguration
       tags:
       - 应用管理
       summary: 读取应用配置
-      description: 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。返回当前完整接入配置及指纹，角色选项不包含人员。
+      description: 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 APPLICATION_CONFIGURATION_RBAC_RESERVED；未知应用按范围拒绝。返回当前完整应用配置及指纹，角色选项不包含人员。
       x-management-scope: trusted-root-level-5
-      x-initial-permission-code: rbac.systems.onboarding.read
+      x-initial-permission-code: rbac.systems.configuration.read
       x-maintenance-member: false
       responses:
         '200':
@@ -3066,7 +3066,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OnboardingSnapshotVOResponse'
+                $ref: '#/components/schemas/ApplicationConfigurationSnapshotVOResponse'
         '400':
           description: 请求字段、枚举、分页或ID越界
           content:
@@ -3105,15 +3105,15 @@ paths:
           type: integer
           minimum: 1
           maximum: 9007199254740991
-  /api/systems/{id}/onboarding/import:
+  /api/systems/{id}/configuration/import:
     post:
-      operationId: previewOnboardingOpenApi
+      operationId: previewApplicationConfigurationOpenApi
       tags:
       - 应用管理
       summary: 预览导入OpenAPI
-      description: 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。只读解析，不访问远端URL或写库。只提取 HTTP 方法与路径，按路由去重预览，不改变已登记接口状态。
+      description: 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 APPLICATION_CONFIGURATION_RBAC_RESERVED；未知应用按范围拒绝。只读解析，不访问远端URL或写库。只提取 HTTP 方法与路径，按路由去重预览，不改变已登记接口状态。
       x-management-scope: trusted-root-level-5
-      x-initial-permission-code: rbac.systems.onboarding.import
+      x-initial-permission-code: rbac.systems.configuration.import
       x-maintenance-member: false
       responses:
         '200':
@@ -3121,7 +3121,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OnboardingImportVOResponse'
+                $ref: '#/components/schemas/ApplicationConfigurationImportVOResponse'
         '400':
           description: 请求字段、枚举、分页或ID越界
           content:
@@ -3157,7 +3157,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OnboardingImportDTO'
+              $ref: '#/components/schemas/ApplicationConfigurationImportDTO'
       parameters:
       - name: id
         in: path
@@ -3166,15 +3166,15 @@ paths:
           type: integer
           minimum: 1
           maximum: 9007199254740991
-  /api/systems/{id}/onboarding/complete:
+  /api/systems/{id}/configuration/save:
     post:
-      operationId: completeOnboarding
+      operationId: saveApplicationConfiguration
       tags:
       - 应用管理
       summary: 保存应用配置
       description: 仅可信根直属的有效五级管理员持对应权限可操作。校验指纹后原子保存，不改变应用启停状态。可先登记接口再关联权限，未映射的接口不授予访问。登录资格和入口地址按原值回传，不可在此变更。角色授权有变化时另需选权权限。
       x-management-scope: trusted-root-level-5
-      x-initial-permission-code: rbac.systems.onboarding.complete
+      x-initial-permission-code: rbac.systems.configuration.save
       x-maintenance-member: false
       responses:
         '200':
@@ -3182,7 +3182,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OnboardingSnapshotVOResponse'
+                $ref: '#/components/schemas/ApplicationConfigurationSnapshotVOResponse'
         '400':
           description: 请求字段、枚举、分页或ID越界
           content:
@@ -3218,7 +3218,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OnboardingCompleteDTO'
+              $ref: '#/components/schemas/SaveApplicationConfigurationDTO'
       parameters:
       - name: id
         in: path
@@ -4838,9 +4838,9 @@ components:
           - IDENTITY_DEPARTMENT_NOT_FOUND
           - API_OPERATION_NOT_FOUND
           - OPENAPI_INVALID
-          - ONBOARDING_RBAC_RESERVED
-          - ONBOARDING_STALE
-          - ONBOARDING_INVALID
+          - APPLICATION_CONFIGURATION_RBAC_RESERVED
+          - APPLICATION_CONFIGURATION_STALE
+          - APPLICATION_CONFIGURATION_INVALID
         message:
           type: string
           description: 安全的中文业务提示，不回显内部异常或秘密
@@ -5766,7 +5766,7 @@ components:
       - DEPARTMENT_CUSTOM
       - GLOBAL_CUSTOM
       description: 技术来源元数据。仅五个系统内置角色有固定级别，其他角色统一按自定义角色授权
-    OnboardingApi:
+    ApplicationConfigurationApi:
       type: object
       additionalProperties: false
       properties:
@@ -5790,7 +5790,7 @@ components:
       - method
       - path
       - enabled
-    OnboardingPermission:
+    ApplicationConfigurationPermission:
       type: object
       additionalProperties: false
       properties:
@@ -5828,7 +5828,7 @@ components:
       - type
       - enabled
       - apiKeys
-    OnboardingGrant:
+    ApplicationConfigurationGrant:
       type: object
       additionalProperties: false
       properties:
@@ -5848,7 +5848,7 @@ components:
       required:
       - roleId
       - permissionCodes
-    OnboardingPlanDTO:
+    ApplicationConfigurationPlanDTO:
       type: object
       additionalProperties: false
       properties:
@@ -5864,19 +5864,19 @@ components:
         apis:
           type: array
           items:
-            $ref: '#/components/schemas/OnboardingApi'
+            $ref: '#/components/schemas/ApplicationConfigurationApi'
           minItems: 0
           maxItems: 2000
         permissions:
           type: array
           items:
-            $ref: '#/components/schemas/OnboardingPermission'
+            $ref: '#/components/schemas/ApplicationConfigurationPermission'
           minItems: 1
           maxItems: 2000
         roleGrants:
           type: array
           items:
-            $ref: '#/components/schemas/OnboardingGrant'
+            $ref: '#/components/schemas/ApplicationConfigurationGrant'
           minItems: 0
           maxItems: 2000
       required:
@@ -5886,7 +5886,7 @@ components:
       - permissions
       - roleGrants
       description: 入口为空或合法HTTP(S)且无userinfo/fragment，用于展示及动态身份Origin。保存须包含有效独立登录项及最新指纹。已有API方法和路径、权限编码和ID为稳定引用。更换路由时添加新记录，明确调整权限映射，再停用旧记录。角色只更新明确提交的本应用权限子集，其他应用和人员角色关联保持原值。
-    OnboardingPlanVO:
+    ApplicationConfigurationPlanVO:
       type: object
       additionalProperties: false
       properties:
@@ -5906,19 +5906,19 @@ components:
         apis:
           type: array
           items:
-            $ref: '#/components/schemas/OnboardingApi'
+            $ref: '#/components/schemas/ApplicationConfigurationApi'
           minItems: 0
           maxItems: 2000
         permissions:
           type: array
           items:
-            $ref: '#/components/schemas/OnboardingPermission'
+            $ref: '#/components/schemas/ApplicationConfigurationPermission'
           minItems: 0
           maxItems: 2000
         roleGrants:
           type: array
           items:
-            $ref: '#/components/schemas/OnboardingGrant'
+            $ref: '#/components/schemas/ApplicationConfigurationGrant'
           minItems: 0
           maxItems: 2000
       required:
@@ -5928,7 +5928,7 @@ components:
       - apis
       - permissions
       - roleGrants
-    OnboardingRoleVO:
+    ApplicationConfigurationRoleVO:
       type: object
       additionalProperties: false
       properties:
@@ -5953,25 +5953,25 @@ components:
       - name
       - type
       - enabled
-    OnboardingSnapshotVO:
+    ApplicationConfigurationSnapshotVO:
       type: object
       additionalProperties: false
       properties:
         system:
           $ref: '#/components/schemas/SystemVO'
         plan:
-          $ref: '#/components/schemas/OnboardingPlanVO'
+          $ref: '#/components/schemas/ApplicationConfigurationPlanVO'
         roles:
           type: array
           items:
-            $ref: '#/components/schemas/OnboardingRoleVO'
+            $ref: '#/components/schemas/ApplicationConfigurationRoleVO'
           minItems: 0
           maxItems: 2147483647
       required:
       - system
       - plan
       - roles
-    OnboardingImportDTO:
+    ApplicationConfigurationImportDTO:
       type: object
       additionalProperties: false
       properties:
@@ -5982,26 +5982,26 @@ components:
           description: 内联OpenAPI3 JSON或YAML文本。拒绝重复键、集合别名、深度超限、路径外部引用、重复路由，最多1000项。
       required:
       - document
-    OnboardingImportVO:
+    ApplicationConfigurationImportVO:
       type: object
       additionalProperties: false
       properties:
         apis:
           type: array
           items:
-            $ref: '#/components/schemas/OnboardingApi'
+            $ref: '#/components/schemas/ApplicationConfigurationApi'
           minItems: 0
           maxItems: 1000
       required:
       - apis
-    OnboardingCompleteDTO:
+    SaveApplicationConfigurationDTO:
       type: object
       additionalProperties: false
       properties:
         plan:
-          $ref: '#/components/schemas/OnboardingPlanDTO'
+          $ref: '#/components/schemas/ApplicationConfigurationPlanDTO'
       required: [plan]
-    OnboardingSnapshotVOResponse:
+    ApplicationConfigurationSnapshotVOResponse:
       type: object
       additionalProperties: false
       properties:
@@ -6011,7 +6011,7 @@ components:
         message:
           type: string
         data:
-          $ref: '#/components/schemas/OnboardingSnapshotVO'
+          $ref: '#/components/schemas/ApplicationConfigurationSnapshotVO'
         requestId:
           type: string
       required:
@@ -6019,7 +6019,7 @@ components:
       - message
       - data
       - requestId
-    OnboardingImportVOResponse:
+    ApplicationConfigurationImportVOResponse:
       type: object
       additionalProperties: false
       properties:
@@ -6029,7 +6029,7 @@ components:
         message:
           type: string
         data:
-          $ref: '#/components/schemas/OnboardingImportVO'
+          $ref: '#/components/schemas/ApplicationConfigurationImportVO'
         requestId:
           type: string
       required:

@@ -13,9 +13,16 @@ import java.util.stream.Collectors;
 
 /** 表格、可选部门和占用集合决定唯一预检结果，计算过程不访问数据库或编码口令。 */
 public record EmployeeImportDecision(List<Row> rows, Directory directory, Map<String, Long> counts) {
+  /** 两种构造入口都冻结调用方的列表、部门反查表和计数。 */
+  public EmployeeImportDecision {
+    rows = List.copyOf(rows);
+    directory = new Directory(Map.copyOf(directory.ids()));
+    counts = Map.copyOf(counts);
+  }
+
   /** 只对格式正确且在管理范围内的输入统计冲突，单行重复标识只计一次。 */
   public EmployeeImportDecision(List<Row> rows, Directory directory) {
-    this(List.copyOf(rows), directory, rows.stream()
+    this(rows, directory, rows.stream()
         .filter(row -> row.formatError() == null && directory.ids().containsKey(row.department()))
         .flatMap(row -> row.identifiers().stream())
         .collect(Collectors.toUnmodifiableMap(Function.identity(), value -> 1L, Long::sum)));

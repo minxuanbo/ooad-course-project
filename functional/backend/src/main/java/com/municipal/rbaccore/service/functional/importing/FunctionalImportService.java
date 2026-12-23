@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.service.functional.importing;
 
+import com.municipal.rbaccore.service.functional.core.DirectoryImport;
 import com.municipal.rbaccore.infrastructure.excel.SourceCellsJson;
 import com.municipal.rbaccore.infrastructure.excel.LoginIdentifiers;
 import com.municipal.rbaccore.infrastructure.excel.WorkbookImportPlanner;
@@ -114,38 +115,14 @@ public class FunctionalImportService implements ImportUseCase {
 
   /** 按依赖顺序建树，稳定编码不依赖源行顺序；领导来源不另建目标节点。 */
   private Map<String, DepartmentEntity> createDepartments(ImportPlan plan) {
-    Map<String, ImportPlan.Organization> pending = new LinkedHashMap<>();
-    for (ImportPlan.Organization organization : plan.organizations()) {
-      if (organization.name().trim().equals(organization.targetName())) {
-        pending.put(organization.targetName(), organization);
-      }
-    }
+    List<DirectoryImport.Node> nodes = DirectoryImport.plan(plan.organizations(), WorkbookImportPlanner.ROOT_NAME)
+        .orElseThrow(() -> new ImportException("ORGANIZATION_INVALID", "目标组织层级无法完整建立"));
     Map<String, DepartmentEntity> targets = new LinkedHashMap<>();
-    while (!pending.isEmpty()) {
-      boolean progressed = false;
-      for (String name : List.copyOf(pending.keySet())) {
-        ImportPlan.Organization organization = pending.get(name);
-        String parentName = organization.parent().trim();
-        if (!parentName.isEmpty() && !targets.containsKey(parentName)) {
-          continue;
-        }
-        DepartmentEntity department = new DepartmentEntity(organization.targetCode(), name);
-        department.setType(
-            name.equals(WorkbookImportPlanner.ROOT_NAME)
-                ? com.municipal.rbaccore.service.port.department.DepartmentType.HEADQUARTERS
-                : name.endsWith("分公司")
-                    ? com.municipal.rbaccore.service.port.department.DepartmentType.COMPANY
-                    : name.contains("项目")
-                        ? com.municipal.rbaccore.service.port.department.DepartmentType.PROJECT
-                        : com.municipal.rbaccore.service.port.department.DepartmentType.DEPARTMENT);
-        department.moveTo(targets.get(parentName));
-        targets.put(name, departments.save(department));
-        pending.remove(name);
-        progressed = true;
-      }
-      if (!progressed) {
-        throw new ImportException("ORGANIZATION_INVALID", "目标组织层级无法完整建立");
-      }
+    for (DirectoryImport.Node node : nodes) {
+      DepartmentEntity department = new DepartmentEntity(node.code(), node.name());
+      department.setType(node.type());
+      department.moveTo(targets.get(node.parent()));
+      targets.put(node.name(), departments.save(department));
     }
     return targets;
   }

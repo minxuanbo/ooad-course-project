@@ -953,7 +953,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    [path: `/api/systems/${number}/onboarding`]: {
+    [path: `/api/systems/${number}/configuration`]: {
         parameters: {
             query?: never;
             header?: never;
@@ -962,9 +962,9 @@ export interface paths {
         };
         /**
          * 读取应用配置
-         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。返回当前完整接入配置及指纹，角色选项不包含人员。
+         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 APPLICATION_CONFIGURATION_RBAC_RESERVED；未知应用按范围拒绝。返回当前完整应用配置及指纹，角色选项不包含人员。
          */
-        get: operations["getOnboarding"];
+        get: operations["getApplicationConfiguration"];
         put?: never;
         post?: never;
         delete?: never;
@@ -973,7 +973,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    [path: `/api/systems/${number}/onboarding/import`]: {
+    [path: `/api/systems/${number}/configuration/import`]: {
         parameters: {
             query?: never;
             header?: never;
@@ -984,16 +984,16 @@ export interface paths {
         put?: never;
         /**
          * 预览导入OpenAPI
-         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 ONBOARDING_RBAC_RESERVED；未知应用按范围拒绝。只读解析，不访问远端URL或写库。只提取 HTTP 方法与路径，按路由去重预览，不改变已登记接口状态。
+         * @description 仅可信根直属、有效五级且拥有该实际API的管理员。RBAC自身拒绝409 APPLICATION_CONFIGURATION_RBAC_RESERVED；未知应用按范围拒绝。只读解析，不访问远端URL或写库。只提取 HTTP 方法与路径，按路由去重预览，不改变已登记接口状态。
          */
-        post: operations["previewOnboardingOpenApi"];
+        post: operations["previewApplicationConfigurationOpenApi"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    [path: `/api/systems/${number}/onboarding/complete`]: {
+    [path: `/api/systems/${number}/configuration/save`]: {
         parameters: {
             query?: never;
             header?: never;
@@ -1006,7 +1006,7 @@ export interface paths {
          * 保存应用配置
          * @description 仅可信根直属的有效五级管理员持对应权限可操作。校验指纹后原子保存，不改变应用启停状态。可先登记接口再关联权限，未映射的接口不授予访问。登录资格和入口地址按原值回传，不可在此变更。角色授权有变化时另需选权权限。
          */
-        post: operations["completeOnboarding"];
+        post: operations["saveApplicationConfiguration"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1454,7 +1454,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "RBAC_CONSTRAINT_VIOLATION" | "USER_ROLES_CHANGED" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "APPLICATION_PROTECTED" | "APPLICATION_IN_USE" | "ROLE_PROTECTED" | "ROLE_IN_USE" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "PERSONNEL_DATA_INVALID" | "AUDIT_LOG_NOT_FOUND" | "AUDIT_STORAGE_UNAVAILABLE" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "ONBOARDING_RBAC_RESERVED" | "ONBOARDING_STALE" | "ONBOARDING_INVALID";
+            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "RBAC_CONSTRAINT_VIOLATION" | "USER_ROLES_CHANGED" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "APPLICATION_PROTECTED" | "APPLICATION_IN_USE" | "ROLE_PROTECTED" | "ROLE_IN_USE" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "PERSONNEL_DATA_INVALID" | "AUDIT_LOG_NOT_FOUND" | "AUDIT_STORAGE_UNAVAILABLE" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "APPLICATION_CONFIGURATION_RBAC_RESERVED" | "APPLICATION_CONFIGURATION_STALE" | "APPLICATION_CONFIGURATION_INVALID";
             /** @description 安全的中文业务提示，不回显内部异常或秘密 */
             message: string;
             /** @description 授权约束冲突时返回冲突关系和相关成员编号，其他错误为 null。 */
@@ -1806,13 +1806,13 @@ export interface components {
          * @enum {string}
          */
         RoleType: "SYSTEM_BUILTIN" | "APPLICATION_PRESET" | "DEPARTMENT_CUSTOM" | "GLOBAL_CUSTOM";
-        OnboardingApi: {
+        ApplicationConfigurationApi: {
             /** @enum {string} */
             method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
             path: string;
             enabled: boolean;
         };
-        OnboardingPermission: {
+        ApplicationConfigurationPermission: {
             code: string;
             name: string;
             /** @enum {string} */
@@ -1821,29 +1821,29 @@ export interface components {
             enabled: boolean;
             apiKeys: string[];
         };
-        OnboardingGrant: {
+        ApplicationConfigurationGrant: {
             /** Format: int64 */
             roleId: number;
             permissionCodes: string[];
         };
         /** @description 入口为空或合法HTTP(S)且无userinfo/fragment，用于展示及动态身份Origin。保存须包含有效独立登录项及最新指纹。已有API方法和路径、权限编码和ID为稳定引用。更换路由时添加新记录，明确调整权限映射，再停用旧记录。角色只更新明确提交的本应用权限子集，其他应用和人员角色关联保持原值。 */
-        OnboardingPlanDTO: {
+        ApplicationConfigurationPlanDTO: {
             baseFingerprint: string;
             entryUrl?: string | null;
             loginPermissionCode: string;
-            apis: components["schemas"]["OnboardingApi"][];
-            permissions: components["schemas"]["OnboardingPermission"][];
-            roleGrants: components["schemas"]["OnboardingGrant"][];
+            apis: components["schemas"]["ApplicationConfigurationApi"][];
+            permissions: components["schemas"]["ApplicationConfigurationPermission"][];
+            roleGrants: components["schemas"]["ApplicationConfigurationGrant"][];
         };
-        OnboardingPlanVO: {
+        ApplicationConfigurationPlanVO: {
             baseFingerprint: string;
             entryUrl: string | null;
             loginPermissionCode: string | null;
-            apis: components["schemas"]["OnboardingApi"][];
-            permissions: components["schemas"]["OnboardingPermission"][];
-            roleGrants: components["schemas"]["OnboardingGrant"][];
+            apis: components["schemas"]["ApplicationConfigurationApi"][];
+            permissions: components["schemas"]["ApplicationConfigurationPermission"][];
+            roleGrants: components["schemas"]["ApplicationConfigurationGrant"][];
         };
-        OnboardingRoleVO: {
+        ApplicationConfigurationRoleVO: {
             /** Format: int64 */
             id: number;
             code: string;
@@ -1852,33 +1852,33 @@ export interface components {
             type: "SYSTEM_BUILTIN" | "APPLICATION_PRESET" | "DEPARTMENT_CUSTOM" | "GLOBAL_CUSTOM";
             enabled: boolean;
         };
-        OnboardingSnapshotVO: {
+        ApplicationConfigurationSnapshotVO: {
             system: components["schemas"]["SystemVO"];
-            plan: components["schemas"]["OnboardingPlanVO"];
-            roles: components["schemas"]["OnboardingRoleVO"][];
+            plan: components["schemas"]["ApplicationConfigurationPlanVO"];
+            roles: components["schemas"]["ApplicationConfigurationRoleVO"][];
         };
-        OnboardingImportDTO: {
+        ApplicationConfigurationImportDTO: {
             /** @description 内联OpenAPI3 JSON或YAML文本。拒绝重复键、集合别名、深度超限、路径外部引用、重复路由，最多1000项。 */
             document: string;
         };
-        OnboardingImportVO: {
-            apis: components["schemas"]["OnboardingApi"][];
+        ApplicationConfigurationImportVO: {
+            apis: components["schemas"]["ApplicationConfigurationApi"][];
         };
-        OnboardingCompleteDTO: {
-            plan: components["schemas"]["OnboardingPlanDTO"];
+        SaveApplicationConfigurationDTO: {
+            plan: components["schemas"]["ApplicationConfigurationPlanDTO"];
         };
-        OnboardingSnapshotVOResponse: {
+        ApplicationConfigurationSnapshotVOResponse: {
             /** @constant */
             code: "OK";
             message: string;
-            data: components["schemas"]["OnboardingSnapshotVO"];
+            data: components["schemas"]["ApplicationConfigurationSnapshotVO"];
             requestId: string;
         };
-        OnboardingImportVOResponse: {
+        ApplicationConfigurationImportVOResponse: {
             /** @constant */
             code: "OK";
             message: string;
-            data: components["schemas"]["OnboardingImportVO"];
+            data: components["schemas"]["ApplicationConfigurationImportVO"];
             requestId: string;
         };
     };
@@ -5883,7 +5883,7 @@ export interface operations {
             };
         };
     };
-    getOnboarding: {
+    getApplicationConfiguration: {
         parameters: {
             query?: never;
             header?: never;
@@ -5900,7 +5900,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OnboardingSnapshotVOResponse"];
+                    "application/json": components["schemas"]["ApplicationConfigurationSnapshotVOResponse"];
                 };
             };
             /** @description 请求字段、枚举、分页或ID越界 */
@@ -5950,7 +5950,7 @@ export interface operations {
             };
         };
     };
-    previewOnboardingOpenApi: {
+    previewApplicationConfigurationOpenApi: {
         parameters: {
             query?: never;
             header?: never;
@@ -5961,7 +5961,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OnboardingImportDTO"];
+                "application/json": components["schemas"]["ApplicationConfigurationImportDTO"];
             };
         };
         responses: {
@@ -5971,7 +5971,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OnboardingImportVOResponse"];
+                    "application/json": components["schemas"]["ApplicationConfigurationImportVOResponse"];
                 };
             };
             /** @description 请求字段、枚举、分页或ID越界 */
@@ -6021,7 +6021,7 @@ export interface operations {
             };
         };
     };
-    completeOnboarding: {
+    saveApplicationConfiguration: {
         parameters: {
             query?: never;
             header?: never;
@@ -6032,7 +6032,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OnboardingCompleteDTO"];
+                "application/json": components["schemas"]["SaveApplicationConfigurationDTO"];
             };
         };
         responses: {
@@ -6042,7 +6042,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OnboardingSnapshotVOResponse"];
+                    "application/json": components["schemas"]["ApplicationConfigurationSnapshotVOResponse"];
                 };
             };
             /** @description 请求字段、枚举、分页或ID越界 */

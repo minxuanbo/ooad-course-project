@@ -32,7 +32,7 @@ import com.municipal.rbaccore.service.port.security.IdentityTokenStore;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
-import com.municipal.rbaccore.service.structured.onboarding.StructuredOnboardingService;
+import com.municipal.rbaccore.service.structured.configuration.StructuredApplicationConfigurationService;
 import com.municipal.rbaccore.service.structured.security.StructuredGlobalManagementAccess;
 import com.municipal.rbaccore.service.structured.security.StructuredPersonnelAuthority;
 import java.util.*;
@@ -65,7 +65,7 @@ public class StructuredResourceService implements ResourceUseCase {
   private final ApplicationPermissionCatalog catalog;
   private final StructuredGlobalManagementAccess access;
   private final StructuredPersonnelAuthority authority;
-  private final StructuredOnboardingService onboarding;
+  private final StructuredApplicationConfigurationService configurations;
 
   /** 使用同一数据库谓词完成筛选、计数和分页，越末页保留真实总数。 */
   @Override
@@ -119,11 +119,11 @@ public class StructuredResourceService implements ResourceUseCase {
           boolean external = !RbacCatalog.SYSTEM_CODE.equals(system.getCode());
           if (external && (Boolean.TRUE.equals(command.getEnabled()) || command.getEntryUrl() != null)
               && authority.level(actor) != 5) throw BusinessException.scopeDenied();
-          if (external && Boolean.TRUE.equals(command.getEnabled())) onboarding.requireReady(system);
+          if (external && Boolean.TRUE.equals(command.getEnabled())) configurations.requireReady(system);
           if (command.getEntryUrl() != null) {
             if (!external) throw BusinessException.bad("INVALID_ARGUMENT", "本系统无需配置外部入口");
             ApplicationProfileEntity profile = profiles.findById(id).orElseThrow(
-                () -> BusinessException.bad("ONBOARDING_INVALID", "应用缺少登录资格，无法设置入口。"));
+                () -> BusinessException.bad("APPLICATION_CONFIGURATION_INVALID", "应用缺少登录资格，无法设置入口。"));
             profile.changeEntry(address(command.getEntryUrl()));
           }
           CloneFactory.copyNotNull(system, command);

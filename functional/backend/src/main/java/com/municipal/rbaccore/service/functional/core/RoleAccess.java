@@ -58,4 +58,26 @@ public final class RoleAccess {
         .map(root -> new Source(root, inheritance.effective(Set.of(root), allowed)))
         .toList();
   }
+
+  /** 调动只撤回至少在一端不适用的直接角色。停用不会取消已有分配。 */
+  public static Set<Long> withdrawals(Map<Long, Scope> roles, Long source, Set<Long> before,
+                                      Long destination, Set<Long> after) {
+    return roles.entrySet().stream()
+        .filter(entry -> !applicable(entry.getValue(), source, before)
+            || !applicable(entry.getValue(), destination, after))
+        .map(Map.Entry::getKey)
+        .collect(Collectors.toUnmodifiableSet());
+  }
+
+  /** 需要保护已有分配时先查占用。显式值为空表示移除挂载，假值覆盖历史归属。 */
+  public record Availability(boolean checkAssignments, Boolean explicit) {}
+
+  /** 统一自定义角色新增挂载只扩大委派范围，历史部门角色还会改变当前资格。 */
+  public static Availability availability(Scope role, Long department, Set<Long> ancestors,
+                                          boolean requested) {
+    boolean changed = departmentAvailable(role, department, ancestors) != requested;
+    boolean check = changed && (!requested || role.departmentRole());
+    Boolean explicit = requested || legacyApplies(role, ancestors) ? requested : null;
+    return new Availability(check, explicit);
+  }
 }

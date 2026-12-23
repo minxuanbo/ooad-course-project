@@ -10,6 +10,17 @@ import com.municipal.rbaccore.infrastructure.persistence.repository.DepartmentJp
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleDepartmentPredicates;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.UserJpaRepository;
+import com.municipal.rbaccore.service.functional.auth.FunctionalAuthenticationService;
+import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
+import com.municipal.rbaccore.service.functional.core.ProfileChanges;
+import com.municipal.rbaccore.service.functional.core.RoleAccess;
+import com.municipal.rbaccore.service.functional.core.RoleAssignments;
+import com.municipal.rbaccore.service.functional.core.RoleAssignments.Action;
+import com.municipal.rbaccore.service.functional.role.FunctionalRoleGraph;
+import com.municipal.rbaccore.service.functional.security.FunctionalDepartmentScopeService;
+import com.municipal.rbaccore.service.functional.security.FunctionalEffectivePermissionService;
+import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
+import com.municipal.rbaccore.service.functional.security.FunctionalWriteService;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.role.RoleResult;
 import com.municipal.rbaccore.service.port.role.RoleType;
@@ -27,16 +38,6 @@ import com.municipal.rbaccore.service.port.user.UpdateProfileCommand;
 import com.municipal.rbaccore.service.port.user.UserManagementUseCase;
 import com.municipal.rbaccore.service.port.user.UserRolesResult;
 import com.municipal.rbaccore.service.port.user.UserWithRolesResult;
-import com.municipal.rbaccore.service.functional.auth.FunctionalAuthenticationService;
-import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
-import com.municipal.rbaccore.service.functional.core.ProfileChanges;
-import com.municipal.rbaccore.service.functional.core.RoleAccess;
-import com.municipal.rbaccore.service.functional.core.RoleAssignments;
-import com.municipal.rbaccore.service.functional.role.FunctionalRoleGraph;
-import com.municipal.rbaccore.service.functional.security.FunctionalDepartmentScopeService;
-import com.municipal.rbaccore.service.functional.security.FunctionalEffectivePermissionService;
-import com.municipal.rbaccore.service.functional.security.FunctionalWriteService;
-import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
@@ -44,8 +45,8 @@ import jakarta.persistence.criteria.Subquery;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -106,16 +107,10 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
 
   /** 工号与手机号跨用户不碰撞，任一字段被占用即拒绝，不能取第一条或部分写入。 */
   private void checkUnique(CreateUserCommand command) {
-    String username = command.getUsername().trim();
-    if (!users.findByUsernameOrPhone(username, username).isEmpty()) {
-      throw new BusinessException(409, "DATA_CONFLICT", "工号已被占用");
-    }
-    String phone = command.getPhone();
-    if (phone != null && !phone.isBlank()) {
-      String normalized = phone.trim();
-      if (!normalized.equals(username)
-          && !users.findByUsernameOrPhone(normalized, normalized).isEmpty()) {
-        throw new BusinessException(409, "DATA_CONFLICT", "手机号已被占用");
+    for (ProfileChanges.Identifier identifier :
+        ProfileChanges.identifiers(command.getUsername(), command.getPhone())) {
+      if (!users.findByUsernameOrPhone(identifier.value(), identifier.value()).isEmpty()) {
+        throw new BusinessException(409, "DATA_CONFLICT", identifier.field() + "已被占用");
       }
     }
   }
@@ -187,21 +182,18 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
           Set<Long> ancestors = departments.ancestorIds(departmentId);
           Set<String> systems = applications.codes();
           RoleAssignments.Delegation delegation = new RoleAssignments.Delegation(
-              operator.level(), operator.administrator(), departmentId, owners, ancestors);
-          Stream<RoleEntity> revoked = target.getRoles().stream()
+              operator.level(), operator.administrator(), departmentId, owners, ancestors, ownIds, systems);
+          Stream<RoleEntity> additions = selected.stream()
+              .filter(role -> !existingIds.contains(role.getId()));
+          Stream<RoleEntity> removals = target.getRoles().stream()
               .filter(role -> !wanted.contains(role.getId()));
-          Map<Long, RoleAssignments.Eligibility> eligibility = Stream.concat(selected.stream(), revoked)
-              .collect(Collectors.toUnmodifiableMap(RoleEntity::getId, role -> {
-                boolean held = existingIds.contains(role.getId());
-                boolean removing = !wanted.contains(role.getId());
-                boolean adding = !held && role.isEnabled()
-                    && FunctionalEffectivePermissionService.applicable(role, departmentId, ancestors);
-                boolean permitted = (adding || removing) && canChange(role, delegation, ownIds, systems);
-                return new RoleAssignments.Eligibility(adding && permitted, removing && permitted);
-              }));
+          Map<Long, RoleAssignments.Role> facts = Stream.concat(additions, removals)
+              .collect(Collectors.toUnmodifiableMap(RoleEntity::getId,
+                  role -> roleFacts(role, delegation,
+                      wanted.contains(role.getId()) ? Action.ASSIGN : Action.REVOKE)));
           RoleAssignments.Plan plan = RoleAssignments.decide(
-              new RoleAssignments.Proposal(existingIds, wanted, eligibility));
-          if (plan.status() != RoleAssignments.Status.ACCEPTED) {
+              new RoleAssignments.Proposal(existingIds, wanted, delegation, facts));
+          if (plan.rejection().isPresent()) {
             throw BusinessException.scopeDenied();
           }
           List.copyOf(target.getRoles()).stream().filter(role -> plan.removed().contains(role.getId()))
@@ -266,12 +258,12 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
           Long sourceId = target.getDepartment().getId();
           Set<Long> sourceAncestors = departments.ancestorIds(sourceId);
           Set<Long> ancestors = departments.ancestorIds(departmentId);
-          for (RoleEntity role : List.copyOf(target.getRoles())) {
-            if (!FunctionalEffectivePermissionService.applicable(role, sourceId, sourceAncestors)
-                || !FunctionalEffectivePermissionService.applicable(role, departmentId, ancestors)) {
-              target.removeRole(role);
-            }
-          }
+          List<RoleEntity> assigned = List.copyOf(target.getRoles());
+          Map<Long, RoleAccess.Scope> scopes = assigned.stream()
+              .collect(Collectors.toUnmodifiableMap(RoleEntity::getId,
+                  role -> FunctionalEffectivePermissionService.assignmentScope(role, sourceId, departmentId)));
+          Set<Long> withdrawn = RoleAccess.withdrawals(scopes, sourceId, sourceAncestors, departmentId, ancestors);
+          assigned.stream().filter(role -> withdrawn.contains(role.getId())).forEach(target::removeRole);
           target.moveTo(department);
           users.save(target);
           return withRoles(target);
@@ -402,28 +394,50 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
     return RoleResultMapping.result(role);
   }
 
-  /** 先判断角色级别和部门委派，满足后才装载父链上的计划权限。 */
-  private boolean canChange(
-      RoleEntity role, RoleAssignments.Delegation delegation, Set<Long> ownIds, Set<String> systems) {
-    Integer level = role.getManagementLevel();
-    RoleAccess.Scope scope = role.isCustom() && !delegation.administrator()
-        ? FunctionalEffectivePermissionService.roleScope(role, delegation.department()) : null;
-    return RoleAssignments.permitsDelegation(delegation, level, role.isCustom(), scope)
-        && withinPermissionSubset(role, ownIds, systems);
+  /** 按同一操作方向收集事实并判断当前项是否应在界面中锁定。 */
+  private boolean blocked(RoleEntity role, RoleAssignments.Delegation delegation, Action action) {
+    return RoleAssignments.failure(delegation, roleFacts(role, delegation, action), action).isPresent();
   }
 
-  /** 即使父角色在目标部门当前不适用，也用可能生效的完整权限核对授予上限。 */
-  private boolean withinPermissionSubset(RoleEntity role, Set<Long> ownIds, Set<String> systems) {
-    return FunctionalRoleGraph.reachable(
-            role, node -> node.getId().equals(role.getId()) || node.isEnabled())
-        .stream()
-        .allMatch(node -> withinDirectSubset(node, ownIds, systems));
+  /** 只有可能通过部门委派的变化项才读取父链，核心仅收到不可变值。 */
+  private RoleAssignments.Role roleFacts(
+      RoleEntity role, RoleAssignments.Delegation delegation, Action action) {
+    Integer level = role.getManagementLevel();
+    RoleAccess.Scope scope = RoleAssignments.needsScope(
+        delegation, level, role.getType(), role.isEnabled(), action)
+        ? FunctionalEffectivePermissionService.roleScope(role, delegation.department())
+        : new RoleAccess.Scope(role.isEnabled(), role.getType() == RoleType.DEPARTMENT_CUSTOM, null, Map.of());
+    Set<PermissionAssignments.Permission> grants =
+        RoleAssignments.delegationFailure(delegation, level, role.isCustom(), scope, action).isEmpty()
+            ? plannedPermissions(role, delegation.ownPermissions(), delegation.applications()) : Set.of();
+    return new RoleAssignments.Role(level, role.isCustom(), scope, grants);
+  }
+
+  /** 成功时收集全部启用父链。发现越权即停止读后续关联，保留使计划失败的原始事实。 */
+  private Set<PermissionAssignments.Permission> plannedPermissions(
+      RoleEntity role, Set<Long> ownIds, Set<String> systems) {
+    FunctionalRoleGraph.Snapshot graph = FunctionalRoleGraph.reachable(role);
+    Set<Long> enabled = graph.roles().values().stream().filter(RoleEntity::isEnabled)
+        .map(RoleEntity::getId).collect(Collectors.toSet());
+    Set<PermissionAssignments.Permission> facts = new LinkedHashSet<>();
+    for (Long id : graph.inheritance().planned(role.getId(), enabled)) {
+      List<PermissionAssignments.Permission> direct = permissionFacts(graph.roles().get(id));
+      facts.addAll(direct);
+      if (!PermissionAssignments.withinSubset(direct, ownIds, systems)) {
+        break;
+      }
+    }
+    return facts;
+  }
+
+  /** 仅在外层解引用实体，核心按不可变权限值判断。 */
+  private List<PermissionAssignments.Permission> permissionFacts(RoleEntity role) {
+    return role.getPermissions().stream().map(FunctionalEffectivePermissionService::permissionFacts).toList();
   }
 
   /** 资格只按系统登记和直接计划权限比较。 */
   private boolean withinDirectSubset(RoleEntity role, Set<Long> ownIds, Set<String> systems) {
-    return PermissionAssignments.withinSubset(role.getPermissions().stream()
-        .map(FunctionalEffectivePermissionService::permissionFacts).toList(), ownIds, systems);
+    return PermissionAssignments.withinSubset(permissionFacts(role), ownIds, systems);
   }
 
   /** 返回不可改变的现有角色ID；客户端保留项仍由锁后的数据库集合重新核实。 */
@@ -441,13 +455,10 @@ public class FunctionalUserManagementService implements UserManagementUseCase {
     Set<String> systems = applications.codes();
     boolean manageable = owners.contains(departmentId) && authority.canManage(operator, user);
     RoleAssignments.Delegation delegation = new RoleAssignments.Delegation(
-        operator.level(), operator.administrator(), departmentId, owners, ancestors);
+        operator.level(), operator.administrator(), departmentId, owners, ancestors, ownIds, systems);
     List<Long> locked =
         user.getRoles().stream()
-            .filter(
-                role ->
-                    !manageable
-                        || !canChange(role, delegation, ownIds, systems))
+            .filter(role -> !manageable || blocked(role, delegation, Action.REVOKE))
             .map(RoleEntity::getId)
             .sorted()
             .toList();

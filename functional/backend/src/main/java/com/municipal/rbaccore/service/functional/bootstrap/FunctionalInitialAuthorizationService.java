@@ -1,5 +1,6 @@
 package com.municipal.rbaccore.service.functional.bootstrap;
 
+import com.municipal.rbaccore.service.functional.core.InitialGrants;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApiResourceEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationSystemEntity;
@@ -226,17 +227,9 @@ public class FunctionalInitialAuthorizationService implements AuthorizationBoots
     for (InitialRole initial : InitialRole.values()) {
       RoleEntity role = new RoleEntity(initial.getCode(), initial.getName());
       role.setManagementLevel(initial.getManagementLevel());
-      if (initial != InitialRole.EMPLOYEE) {
-        if (initial == InitialRole.SYSTEM_ADMIN) menus.values().forEach(role::grantPermission);
-        resourcePermissions.forEach(
-            (code, permission) -> {
-              if (initial == InitialRole.SYSTEM_ADMIN || RbacCatalog.PERSONNEL.contains(code)) {
-                role.grantPermission(permission);
-                PermissionEntity parent = menus.get(RbacCatalog.parentCode(code));
-                if (parent != null) role.grantPermission(parent);
-              }
-            });
-      }
+      InitialGrants.codes(initial, menus.keySet(), resourcePermissions.keySet()).stream()
+          .map(code -> menus.getOrDefault(code, resourcePermissions.get(code)))
+          .forEach(role::grantPermission);
       initialRoles.put(initial, roles.save(role));
     }
     return initialRoles;

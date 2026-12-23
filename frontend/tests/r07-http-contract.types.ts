@@ -46,7 +46,7 @@ export async function verifyHttpContract(userId: number, departmentId: number, n
   // @ts-expect-error 部门改名和角色可用关系不能混合提交。
   await api('/departments/1', 'PATCH', { name: '部门', roleId: 1, roleAllowed: true })
   // @ts-expect-error 启停选项不能替代完整配置。
-  await api('/systems/1/onboarding/complete', 'POST', { activate: true })
+  await api('/systems/1/configuration/save', 'POST', { activate: true })
   // @ts-expect-error 未登记的路径不能误用为管理接口。
   await api('/not-a-route')
 

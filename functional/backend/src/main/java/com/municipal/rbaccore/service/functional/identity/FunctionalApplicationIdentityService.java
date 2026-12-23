@@ -129,9 +129,8 @@ public class FunctionalApplicationIdentityService implements ApplicationIdentity
   public boolean apiAllowed(String header, String operationId) {
     ApplicationIdentityResult identity = current(header);
     Set<String> codes = catalog.apiCodes(identity.system());
-    if (!codes.contains(operationId))
-      throw new BusinessException(404, "API_OPERATION_NOT_FOUND", "没有找到对应的 API 权限码");
-    boolean granted = ApplicationPermissions.apiCodes(identity.permissions(), codes).contains(operationId);
+    boolean granted = ApplicationPermissions.operation(identity.permissions(), codes, operationId)
+        .orElseThrow(() -> new BusinessException(404, "API_OPERATION_NOT_FOUND", "没有找到对应的 API 权限码"));
     requests.permissionCheck(granted);
     return granted;
   }

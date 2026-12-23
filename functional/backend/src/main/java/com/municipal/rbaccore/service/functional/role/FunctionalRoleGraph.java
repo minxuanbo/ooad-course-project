@@ -17,7 +17,7 @@ public final class FunctionalRoleGraph {
   private FunctionalRoleGraph() {}
 
   /** 管理界面按需要装载可达实体，实际遍历判定委托给不可变编号图。 */
-  public static Set<RoleEntity> reachable(RoleEntity root, Predicate<RoleEntity> allowed) {
+  public static Snapshot reachable(RoleEntity root) {
     Map<Long, RoleEntity> roles = new LinkedHashMap<>();
     ArrayDeque<RoleEntity> next = new ArrayDeque<>();
     next.add(root);
@@ -27,9 +27,7 @@ public final class FunctionalRoleGraph {
         next.addAll(role.getParents());
       }
     }
-    Set<Long> candidates = selectedIds(roles.values(), allowed);
-    return entityGraph(roles.values(), RoleEntity::getParents).effective(Set.of(root.getId()), candidates)
-        .stream().map(roles::get).collect(Collectors.toUnmodifiableSet());
+    return new Snapshot(Map.copyOf(roles), entityGraph(roles.values(), RoleEntity::getParents));
   }
 
   /** 批量载入当前直接角色及可达父角色，深度不增加数据库往返。 */

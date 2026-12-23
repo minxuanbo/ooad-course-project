@@ -2,6 +2,8 @@ package com.municipal.rbaccore.service.functional.core;
 
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,7 +20,42 @@ public final class ConstraintRules {
   public record Check(Definition definition, BiPredicate<Definition, Set<Long>> permits) {}
 
   /** 第一条不满足的规则和第一个受影响的主体。 */
-  public record Violation(Definition rule, Long subject, Map<Long, Set<Long>> sources) {}
+  public record Violation(Definition rule, Long subject, Map<Long, Set<Long>> sources) {
+    /** 事务回滚或调用者继续修改关系时，冲突解释仍保留当时的来源。 */
+    public Violation {
+      sources = sources.entrySet().stream().collect(Collectors.toUnmodifiableMap(
+          Map.Entry::getKey, entry -> Set.copyOf(entry.getValue())));
+    }
+  }
+
+  /** 已通过定义校验的触发成员标记为普通端，共现所需成员标记为必需端。 */
+  public static Map<Long, Boolean> members(Definition rule) {
+    Map<Long, Boolean> members = new LinkedHashMap<>();
+    rule.memberIds().forEach(id -> members.put(id, false));
+    rule.requiredIds().forEach(id -> members.put(id, true));
+    return Collections.unmodifiableMap(members);
+  }
+
+  /** 不接受上下限的规则要求这两个参数都省略。 */
+  private static boolean noBounds(Definition rule) {
+    return rule.minimum() == null && rule.maximum() == null;
+  }
+
+  /** 在读取成员关系之前验证基数上下限。 */
+  public static boolean acceptsCardinality(Definition rule) {
+    return rule.maximum() != null && rule.maximum() <= rule.memberIds().size()
+        && rule.requiredIds().isEmpty();
+  }
+
+  /** 在读取成员关系之前验证互斥组参数。 */
+  public static boolean acceptsMutex(Definition rule) {
+    return rule.memberIds().size() >= 2 && rule.requiredIds().isEmpty() && noBounds(rule);
+  }
+
+  /** 在读取成员关系之前验证共现必需项。 */
+  public static boolean acceptsCorequisite(Definition rule) {
+    return !rule.requiredIds().isEmpty() && noBounds(rule);
+  }
 
   /** 未持有组内任何成员始终合法，其余主体须满足上下界。 */
   public static boolean permitsCardinality(Definition rule, Set<Long> members) {

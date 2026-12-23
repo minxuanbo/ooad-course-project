@@ -35,4 +35,17 @@ class R13FunctionalEmployeeImportDecisionTest {
     assertEquals(List.of(4, 5, 6), later.errors().stream().map(Problem::row).toList());
     assertEquals(original, decision.evaluate(Set.of()));
   }
+
+  /** 预检申请形成后，调用者改写源目录不能改变同一批次的决定。 */
+  @Test
+  @DisplayName("TC-R13 预检批次冻结部门目录和计数")
+  void R13_snapshotDirectory() {
+    Map<String, Long> departments = new java.util.HashMap<>(Map.of("开发", 8L));
+    Map<String, Long> counts = new java.util.HashMap<>(Map.of("001", 1L));
+    EmployeeImportDecision batch = new EmployeeImportDecision(List.of(), new Directory(departments), counts);
+    departments.clear();
+    counts.clear();
+    assertEquals(8L, batch.directory().ids().get("开发"));
+    assertEquals(Set.of("001"), batch.identifiers());
+  }
 }

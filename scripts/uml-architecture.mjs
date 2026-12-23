@@ -36,8 +36,8 @@ export async function architecture(functional = false) {
     box(1050, 520, 540, '函数式事务服务', 'FunctionalUserManagementService 等')
     up(1050, 520, 448)
     box(340, 520, 450, '计算核心 · service.functional.core', 'RoleAssignments · RoleInheritance')
-    link([[780, 556], [565, 556]], '传入值，计算计划', 670, 539)
-    box(792, 706, 416, 'FunctionalWriteService', '在已有事务中执行鉴权与变更函数')
+    link([[780, 556], [565, 556]], '事实 → 决策计划', 670, 539)
+    box(792, 706, 416, 'FunctionalWriteService', '根锁内重新鉴权、执行变更、复核写后状态')
     link([[890, 592], [890, 656], [792, 656], [792, 706]], '委托写入', 842, 641)
     box(900, 906, 440, '共享 JPA 仓储与实体')
     link([[1130, 592], [1130, 836], [900, 836], [900, 906]], '读取事实、写回计划', 1130, 717)
@@ -124,7 +124,10 @@ export async function packages(strategy) {
       rect(x - 180, y - 54, 360, 128, 'white', '#96a8bd') +
       rect(x - 180, y - 54, 5, 128, color, 'none') +
       text(x - 162, y - 19, pkg, 17, 'start', '#172c45', 700, 330) +
-      text(x - 162, y + 18, type, 17, 'start', '#24364a', 500, 330) +
+      (type.length > 43 && type.endsWith('RepositoryAdapter')
+        ? text(x - 162, y + 6, type.slice(0, -17), 16, 'start', '#24364a', 500, 330) +
+          text(x - 162, y + 26, 'RepositoryAdapter', 16, 'start', '#24364a', 500, 330)
+        : text(x - 162, y + 18, type, 17, 'start', '#24364a', 500, 330)) +
       text(x - 162, y + 52, purpose, 16, 'start', '#475d76')
     boxes.push({ name, x, y: y + 10, w: 360, h: 128, body, java, type, pkg })
   }
@@ -142,7 +145,7 @@ export async function packages(strategy) {
     edges.push([from, to, realizes ? 'triangle' : 'open'])
   }
   const rows = [
-    ['onboarding', 'Onboarding', 'Onboarding', '应用接入', 'ApplicationSystem'],
+    ['configuration', 'ApplicationConfiguration', 'ApplicationConfiguration', '应用配置', 'ApplicationSystem'],
     ['role', 'Role', 'Role', '角色选权', 'Role'],
     ['user', 'User', 'UserManagement', '人员授角', 'User'],
   ]
@@ -177,7 +180,7 @@ export async function packages(strategy) {
   } else {
     folder('rule', 2, 3, prefix + (functional ? '.core' : '.security'),
       functional ? 'RoleAssignments' : 'StructuredPersonnelAuthority',
-      functional ? '计算不可变授撤计划' : '核对操作者资格')
+      functional ? '按角色和部门事实计算授撤差量' : '核对操作者资格')
     uses('service2', 'rule')
   }
   const suffix = { structured: 'structured-current', ddd: 'ddd-design' }[key] || key

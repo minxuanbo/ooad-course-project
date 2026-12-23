@@ -11,7 +11,7 @@ import com.municipal.rbaccore.service.port.audit.AuditWriter;
 import com.municipal.rbaccore.service.port.auth.AuthenticationUseCase;
 import com.municipal.rbaccore.service.port.department.DepartmentUseCase;
 import com.municipal.rbaccore.service.port.error.BusinessException;
-import com.municipal.rbaccore.service.port.onboarding.OnboardingUseCase;
+import com.municipal.rbaccore.service.port.configuration.ApplicationConfigurationUseCase;
 import com.municipal.rbaccore.service.port.resource.ResourceUseCase;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase;
 import com.municipal.rbaccore.service.port.role.RoleHierarchyUseCase;
@@ -139,7 +139,7 @@ class R33ManagedAuditTest {
         auth,
         permissions,
         mock(ManagementAccessUseCase.class),
-        mock(OnboardingUseCase.class),
+        mock(ApplicationConfigurationUseCase.class),
         mock(ResourceUseCase.class),
         mock(UserManagementUseCase.class),
         mock(DepartmentUseCase.class),

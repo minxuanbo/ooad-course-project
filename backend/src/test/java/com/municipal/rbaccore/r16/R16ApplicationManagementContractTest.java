@@ -203,7 +203,7 @@ class R16ApplicationManagementContractTest extends ApplicationManagementContract
     assertEquals("INVALID_ARGUMENT", internal.getBody().path("code").asText());
     ResponseEntity<JsonNode> external = call(HttpMethod.PATCH, SYSTEMS + "/2", admin, body);
     assertEquals(400, external.getStatusCode().value());
-    assertEquals("ONBOARDING_INVALID", external.getBody().path("code").asText());
+    assertEquals("APPLICATION_CONFIGURATION_INVALID", external.getBody().path("code").asText());
     assertEquals(List.of("RBAC", "业务系统"),
         jdbc.queryForList("SELECT name FROM systems ORDER BY id", String.class));
     assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM application_profiles", Integer.class));

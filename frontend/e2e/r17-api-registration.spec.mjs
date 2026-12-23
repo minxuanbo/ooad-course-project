@@ -20,11 +20,11 @@ test('TC-R17 登记后直接配置并保存手工和导入的 API', async ({ pag
   const row = page.getByRole('row').filter({ hasText: code })
   await expect(row).toContainText('已启用')
   await row.getByRole('button', { name: '配置应用', exact: true }).click()
-  await expect(page).toHaveURL(/\/applications\/\d+\/onboarding$/)
+  await expect(page).toHaveURL(/\/applications\/\d+\/configuration$/)
   await expect(page.getByRole('heading', { name: '应用配置', level: 1 })).toBeVisible()
   await expect(page.getByText('已启用', { exact: true })).toBeVisible()
   const applicationId = new URL(page.url()).pathname.split('/')[2]
-  const prefix = '/systems/' + applicationId + '/onboarding'
+  const prefix = '/systems/' + applicationId + '/configuration'
   await page.getByLabel('路径模板', { exact: true }).fill(manualPath)
   await page.getByRole('button', { name: '添加 API', exact: true }).click()
   await page.getByText('从 OpenAPI 导入', { exact: true }).click()
@@ -46,7 +46,7 @@ test('TC-R17 登记后直接配置并保存手工和导入的 API', async ({ pag
 
   const saved = page.waitForResponse((response) =>
     response.request().method() === 'POST' &&
-    new URL(response.url()).pathname === '/api' + prefix + '/complete',
+    new URL(response.url()).pathname === '/api' + prefix + '/save',
   )
   await page.getByRole('button', { name: '保存配置', exact: true }).click()
   expect((await saved).status()).toBe(200)

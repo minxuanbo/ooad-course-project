@@ -19,7 +19,7 @@ await diagram('domain-concepts', 2050, 1030, 'RBAC 领域模型  /  授权关系
     node('Permission', 1280, 260, permission, '+ replaceApis()', root),
     node('ApiResource', 1795, 260, '- enabled : boolean', '+ changeAvailability()', root),
     node('Department', 255, 575, '- code : String|- type : Type|- deleted : boolean', '', root),
-    node('ApplicationOnboarding', 770, 575, '', '+ problems()|+ configure()', root),
+    node('ApplicationConfiguration', 770, 575, '', '+ problems()|+ configure()', value),
     node('ApplicationSystem', 1280, 575, system, '+ isRbac()', root),
     node('ApiResource.Route', 1795, 575, route, '', value),
     node('ConstraintMemberships', 770, 865, '', '+ violation()|+ contributions()', view),
@@ -28,7 +28,7 @@ await diagram('domain-concepts', 2050, 1030, 'RBAC 领域模型  /  授权关系
     link('User', 'Department', 'department'), link('User', 'Role', 'roles', '0..*'),
     link('Role', 'Permission', 'permissions', '0..*'), link('Permission', 'ApiResource', 'apis', '0..*'),
     link('Permission', 'ApplicationSystem', 'system'), link('ApiResource', 'ApplicationSystem', 'system'),
-    link('ApplicationOnboarding', 'ApplicationSystem', 'application'), link('ApiResource', 'ApiResource.Route', 'route'),
+    link('ApplicationConfiguration', 'ApplicationSystem', 'application'), link('ApiResource', 'ApiResource.Route', 'route'),
     ['ConstraintMemberships', 'ConstraintRule'],
   ], board(2050, 1030))
 
@@ -54,13 +54,13 @@ await focus('resources', '权限目录与路由', '登记应用时生成固定�
   node('PermissionTree', 270, 272, '', '~ checkPlacement()', view),
   node('Permission', 815, 272, permission, '+ reviseNode()|+ replaceApis()', root),
   node('ApiResource', 1360, 272, '- enabled : boolean', '+ changeAvailability()', root),
-  node('ApplicationOnboarding', 270, 590, '', '*+ register()|+ configure()|+ problems()', root),
+  node('ApplicationConfiguration', 270, 590, '', '*+ register()|+ configure()|+ problems()', value),
   node('ApplicationSystem', 815, 590, system, '+ revise()', root),
   node('ApiResource.Route', 1360, 590, route, '', value),
 ], [
   link('PermissionTree', 'Permission', 'nodes', '0..*'), link('Permission', 'ApiResource', 'apis', '0..*'),
   link('ApiResource', 'ApiResource.Route', 'route'), link('Permission', 'ApplicationSystem', 'system'),
-  link('ApiResource', 'ApplicationSystem', 'system'), link('ApplicationOnboarding', 'ApplicationSystem', 'application'),
+  link('ApiResource', 'ApplicationSystem', 'system'), link('ApplicationConfiguration', 'ApplicationSystem', 'application'),
 ])
 
 await focus('governance', '组织维护与授权约束', '上排核实部门的组织位置和已有引用。下排按主体集合与指定规则类型检查静态配置。', [
@@ -75,13 +75,13 @@ await focus('governance', '组织维护与授权约束', '上排核实部门的�
   ['ConstraintMemberships', 'ConstraintRule'], ['ConstraintRule', 'ConstraintRuleType'],
 ])
 
-// 每张 FullPower 图聚焦一个根。左右只放它直接使用的值、规则或共享对象。
-async function aggregate(name, caption, fields, operations, neighbors) {
+// 每张 FullPower 图聚焦一个领域对象。左右只放它直接使用的值、规则或共享对象。
+async function detail(name, caption, fields, operations, neighbors, kind = root) {
   const java = source('service.fullpower.domain.model.' + (name === 'ConstraintRule' ? 'constraint.' : '') + name)
   for (const match of operations.matchAll(/(\w+)\(/g)) {
     if (!java.includes(' ' + match[1] + '(')) throw Error(name + '.' + match[1])
   }
-  const boxes = [node(name, 820, 430, fields, operations, root, 456)]
+  const boxes = [node(name, 820, 430, fields, operations, kind, 456)]
   const edges = []
   neighbors.forEach(([type, attrs, methods, stereotype, field, count], i) => {
     const x = i % 2 ? 252 : 1388
@@ -99,11 +99,11 @@ async function aggregate(name, caption, fields, operations, neighbors) {
     edges.push([name, 'RoleCatalog'])
   }
   const height = usesCatalog ? 956 : 780
-  await diagram('aggregate-' + name.toLowerCase(), 1640, height, 'FullPower ' + name + ' Aggregate',
+  await diagram(name === 'ApplicationConfiguration' ? 'application-configuration' : 'aggregate-' + name.toLowerCase(), 1640, height, 'FullPower ' + name + (kind === root ? ' Aggregate' : ' · 应用配置'),
     caption, boxes, edges, board(1640, height))
 }
 
-await aggregate('User', '人员核对手机号归属后更新资料，核验旧密码后更新哈希。委派对象协助判断授撤资格。',
+await detail('User', '人员核对手机号归属后更新资料，核验旧密码后更新哈希。委派对象协助判断授撤资格。',
   person + '|- passwordHash : String|- name : String|- phone : String|- position : String',
   '+ level()|+ canManage()|+ changeRoles()|+ reviseProfile()|+ changePassword()|+ transfer()|+ disable()', [
     ['Role', role, '+ permitsDelegation()', root, 'roles', '0..*'],
@@ -111,7 +111,7 @@ await aggregate('User', '人员核对手机号归属后更新资料，核验旧�
     ['UserRoleAssignment', '- editable : boolean', '~ canAssign()|~ canRemove()', service],
     ['User.RoleChange', '- expected : List<Long>|- requested : List<Long>', '', value],
   ])
-await aggregate('Role', '角色持有直接权限。继承检查通过后，聚合把新父边导出为变更值交给仓储。',
+await detail('Role', '角色持有直接权限。继承检查通过后，聚合把新父边导出为变更值交给仓储。',
   role + '|- name : String|- type : Type',
   '+ revise()|+ inheritFrom()|+ parentChange()|+ replacePermissions()|+ changeDepartmentAvailability()|+ permitsDelegation()', [
     ['Permission', permission, '', root, 'permissions', '0..*'],
@@ -119,31 +119,31 @@ await aggregate('Role', '角色持有直接权限。继承检查通过后，聚�
     ['RoleHierarchy.ParentChange', '- parentIds : Set<Long>', '', value],
     ['Role.Delegation', '- actorLevel : int|- administrator : boolean', '', value],
   ])
-await aggregate('Department', '部门维护名称、类型和软删除标记。跨节点的占用和层级条件来自维护上下文。',
+await detail('Department', '部门维护名称、类型和软删除标记。跨节点的占用和层级条件来自维护上下文。',
   '- code : String|- name : String|- type : Type|- deleted : boolean',
   '+ openChild()|+ renameTo()|+ retire()', [
     ['DepartmentMaintenance', '', '~ requireChild()|~ requireName()|~ requireRemoval()', service],
     ['OrganizationFacts.Usage', '- hasUsers : boolean|- hasChildren : boolean|- hasRoles : boolean', '', value],
   ])
-await aggregate('Permission', '权限维护节点位置与 API 集合。目录快照只参与校验，映射的路由可以被其他权限复用。',
+await detail('Permission', '权限维护节点位置与 API 集合。目录快照只参与校验，映射的路由可以被其他权限复用。',
   permission + '|- name : String', '+ reviseNode()|+ replaceApis()|+ activeIn()|+ changeAvailability()', [
     ['ApiResource', '- enabled : boolean', '', root, 'apis', '0..*'],
     ['PermissionTree', '', '~ checkPlacement()', view],
     ['ApplicationSystem', system, '', root, 'system'],
   ])
-await aggregate('ApiResource', '路由由 HTTP 方法和模板识别。切换启用状态时保留所属应用与路由值。',
+await detail('ApiResource', '路由由 HTTP 方法和模板识别。切换启用状态时保留所属应用与路由值。',
   '- id : Long|- enabled : boolean', '+ changeAvailability()', [
     ['ApiResource.Route', route, '', value, 'route'], ['ApplicationSystem', system, '', root, 'system'],
   ])
-await aggregate('ApplicationSystem', '应用以 enabled 表示启停状态。保存资源和角色授权时不改变启停状态。',
+await detail('ApplicationSystem', '应用以 enabled 表示启停状态。保存资源和角色授权时不改变启停状态。',
   '- id : Long|- name : String|' + system, '+ isRbac()|+ revise()', [])
-await aggregate('ApplicationOnboarding', '登记时创建固定登录资格。保存配置不修改入口、启停状态或员工直接持有的角色。',
-  '', '*+ register()|+ problems()|+ configure()|+ activateSaved()', [
-    ['ApplicationSystem', system, '+ revise()', root, 'application'],
+await detail('ApplicationConfiguration', '登记时创建固定登录资格。保存配置不修改入口、启停状态或员工直接持有的角色。',
+  '', '*+ register()|+ problems()|+ configure()|+ requireValidSaved()', [
+    ['ApplicationSystem', system, '+ isRbac()', root, 'application'],
     ['Configuration', '- entryUrl : String|- loginPermissionCode : String', '', value, 'configuration'],
     ['RoleOption', '- code : String|- name : String|- enabled : Boolean', '', view, 'roles', '0..*'],
-  ])
-await aggregate('ConstraintRule', '规则根据配置快照判定冲突，记录违规主体和角色来源。直接授予与继承来源按成员编号去重计数。',
+  ], value)
+await detail('ConstraintRule', '规则根据配置快照判定冲突，记录违规主体和角色来源。直接授予与继承来源按成员编号去重计数。',
   rule, '+ accepts()|+ rejects()|+ requireSatisfiedBy()', [
     ['ConstraintRuleType', '', '+ accepts()|+ permits()', policy],
     ['ConstraintMemberships', '', '+ violation()|+ contributions()', view],

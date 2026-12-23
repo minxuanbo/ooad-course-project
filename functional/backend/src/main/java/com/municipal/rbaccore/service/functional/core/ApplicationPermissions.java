@@ -78,4 +78,9 @@ public final class ApplicationPermissions {
   private static boolean contributes(Contribution source, Set<Long> visibleIds) {
     return source.permissionIds().stream().anyMatch(visibleIds::contains);
   }
+
+  /** 空结果表示当前应用未登记操作。只有已登记的操作才能产生允许或拒绝记录。 */
+  public static Optional<Boolean> operation(List<String> visible, Set<String> registered, String code) {
+    return registered.contains(code) ? Optional.of(visible.contains(code)) : Optional.empty();
+  }
 }

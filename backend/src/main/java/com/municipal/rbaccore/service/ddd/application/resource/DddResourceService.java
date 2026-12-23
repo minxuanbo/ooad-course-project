@@ -27,7 +27,7 @@ public class DddResourceService implements ResourceUseCase {
   private final ApplicationSystemRepository systems;
   private final PermissionRepository permissions;
   private final ApiResourceRepository apis;
-  private final OnboardingRepository onboarding;
+  private final ApplicationConfigurationRepository configurations;
   private final UserRepository users;
   private final ManagementAuthorization authorization;
   private final ApplicationPermissionCatalog catalog;
@@ -61,7 +61,8 @@ public class DddResourceService implements ResourceUseCase {
             throw BusinessException.forbidden();
           ApplicationSystem application = systems.save(
               new ApplicationSystem(null, command.getCode(), command.getName().trim(), true));
-          onboarding.save(ApplicationOnboarding.register(application, address(command.getEntryUrl())));
+          ApplicationConfiguration.Entry entry = new ApplicationConfiguration.Entry(command.getEntryUrl());
+          configurations.save(ApplicationConfiguration.register(application, entry));
           return withEntries(List.of(systemResult(application))).getFirst();
         });
   }
@@ -73,11 +74,6 @@ public class DddResourceService implements ResourceUseCase {
     if (user.level() != Role.ADMIN_LEVEL) throw BusinessException.scopeDenied();
   }
 
-  /** 省略地址保留原值，显式空白清除入口。 */
-  private String address(String value) {
-    return value == null || value.isBlank() ? null : value.trim();
-  }
-
   /** 在根锁内保存资料，启用时复核已登记的独立登录资格。 */
   @Override
   public SystemResult patchSystem(String header, Long id, UpdateSystemCommand command) {
@@ -85,16 +81,16 @@ public class DddResourceService implements ResourceUseCase {
         header,
         actor -> {
           ApplicationSystem system = selectSystem(id);
-          ApplicationOnboarding.Key key = new ApplicationOnboarding.Key(id);
+          ApplicationSystem.Key key = new ApplicationSystem.Key(id);
           if (!system.isRbac() && (Boolean.TRUE.equals(command.getEnabled()) || command.getEntryUrl() != null))
             requireAdministrator(actor.id());
           if (!system.isRbac() && Boolean.TRUE.equals(command.getEnabled())) {
-            ApplicationOnboarding saved = onboarding.find(key).orElseThrow(BusinessException::scopeDenied);
-            system = saved.activateSaved().application();
+            ApplicationConfiguration saved = configurations.find(key).orElseThrow(BusinessException::scopeDenied);
+            saved.requireValidSaved();
           }
           if (command.getEntryUrl() != null) {
             if (system.isRbac()) throw BusinessException.bad("INVALID_ARGUMENT", "本系统无需配置外部入口");
-            onboarding.changeEntry(key, address(command.getEntryUrl()));
+            configurations.changeEntry(key, new ApplicationConfiguration.Entry(command.getEntryUrl()));
           }
           ApplicationSystem updated = system.revise(command.getName(), command.getEnabled());
           return withEntries(List.of(systemResult(systems.save(updated)))).getFirst();

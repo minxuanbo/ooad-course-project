@@ -5,6 +5,9 @@ public record ApplicationSystem(
     Long id, String code, String name, boolean enabled) {
   public static final String CODE_RBAC = "rbac";
 
+  /** 应用与配置共用一个系统标识。 */
+  public record Key(Long systemId) {}
+
   /** 判断是否为RBAC管理受众，不限制数据库登记的其他应用目录。 */
   public boolean isRbac() {
     return CODE_RBAC.equals(code);

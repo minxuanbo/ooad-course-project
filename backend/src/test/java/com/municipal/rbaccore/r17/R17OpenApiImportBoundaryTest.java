@@ -2,7 +2,7 @@ package com.municipal.rbaccore.r17;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.municipal.rbaccore.infrastructure.onboarding.SafeOpenApiReader;
+import com.municipal.rbaccore.infrastructure.configuration.SafeOpenApiReader;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;

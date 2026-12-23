@@ -4,12 +4,12 @@ import com.municipal.rbaccore.infrastructure.persistence.entity.RoleConstraintEn
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleConstraintJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.RoleJpaRepository;
+import com.municipal.rbaccore.service.functional.core.ConstraintRules;
+import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
+import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.role.ConstraintMembershipGateway;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase;
-import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
-import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -59,9 +59,7 @@ class FunctionalConstraintService implements RoleConstraintUseCase {
       requireLevel(authority.level(actor));
       RoleConstraintEntity row = id == null ? new RoleConstraintEntity() : existing(id);
       validator.validateDefinition(definition);
-      Map<Long, Boolean> members = new LinkedHashMap<>();
-      definition.memberIds().forEach(member -> members.put(member, false));
-      definition.requiredIds().forEach(member -> members.put(member, true));
+      Map<Long, Boolean> members = ConstraintRules.members(definition);
       boolean roleMembers = definition.relation() == Relation.USER_ROLE;
       int found = roleMembers
           ? roles.findAllById(members.keySet()).size() : permissions.findAllById(members.keySet()).size();

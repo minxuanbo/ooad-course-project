@@ -132,7 +132,7 @@ async function comparison(strategy, topic) {
   const { domain, full } = features(strategy)
   const [title, folder, subject, contract, operation] = {
     permissions: ['角色选权', 'role', 'Role', 'RoleUseCase', 'replacePermissions'],
-    onboarding: ['应用接入配置', 'onboarding', 'Onboarding', 'OnboardingUseCase', 'save'],
+    configuration: ['应用配置', 'configuration', 'ApplicationConfiguration', 'ApplicationConfigurationUseCase', 'save'],
     constraints: ['授权约束', domain ? 'role' : 'constraint', 'Constraint', 'RoleConstraintUseCase', 'save'],
   }[topic]
   const cls = prefix + subject + 'Service'
@@ -164,20 +164,20 @@ async function comparison(strategy, topic) {
       domain ? '+ selectableIn()' : '+ isEnabled()', domain ? root : '', role, 'permissions', '0..*')
     if (domain) member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
     else member('ManagedApplications', -1, 1, 'applications', '+ codes()')
-  } else if (topic === 'onboarding') {
-    const checks = full ? '' : '|- grantsChanged()'
+  } else if (topic === 'configuration') {
+    const checks = domain ? '' : '|- grantsChanged()'
     place(cls, 0, 0, '', method + '|- match()' + checks + (domain ? '' : '|- persist()') +
       (domain ? '' : '|- problems()'))
-    place('OnboardingPlan', -1, -1, '- baseFingerprint : String|- entryUrl : String|- loginPermissionCode : String', '', '', cls)
-    place('OnboardingSnapshot', 1, -1, '', '', '', cls)
+    place('ApplicationConfigurationPlan', -1, -1, '- baseFingerprint : String|- entryUrl : String|- loginPermissionCode : String', '', '', cls)
+    place('ApplicationConfigurationSnapshot', 1, -1, '', '', '', cls)
     member('ManagementAuthorization', 1, 0, 'authorization', '+ allows() : boolean')
     if (domain) {
-      member('OnboardingRepository', -1, 0, 'repository', '+ find()|+ save(ApplicationOnboarding)')
+      member('ApplicationConfigurationRepository', -1, 0, 'repository', '+ find()|+ save(ApplicationConfiguration)')
       member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
-      place('ApplicationOnboarding', 0, 1, '', '+ configure()|+ problems()' + (full ? '|- requireValid()|- changesGrants()' : ''), root, cls)
-      place(full ? 'BooleanSupplier' : 'ApplicationOnboarding.Configuration', 1, 1,
+      place('ApplicationConfiguration', 0, 1, '', '+ configure()|+ problems()' + (full ? '|- requireValid()|- changesGrants()' : '|- requireValid()|+ changesGrants()'), value, cls)
+      place(full ? 'BooleanSupplier' : 'ApplicationConfiguration.Configuration', 1, 1,
         full ? '' : '- entryUrl : String', full ? '+ getAsBoolean()' : '', full ? port : value,
-        'ApplicationOnboarding', full ? undefined : 'configuration')
+        'ApplicationConfiguration', full ? undefined : 'configuration')
     } else {
       member('ApplicationSystemJpaRepository', -1, 0, 'systems', '+ findById()')
       member('ApiResourceJpaRepository', -1, 1, 'apis', '+ findBySystemIdOrderByIdAsc()')
@@ -215,10 +215,10 @@ async function comparison(strategy, topic) {
   await diagram('class-' + key + '-' + topic, 1800, 1190, strategy + ' ' + title + '类图',
     cls + '.' + operation + '  /  ' + (topic === 'constraints'
       ? '分页时批量读取成员名称。提交前复核配置，发生冲突时补充角色来源与名称。'
-      : topic === 'onboarding' ? '应用入口和登录资格按已存配置校验。保存资源与授权时不改变应用资料或启停状态。'
+      : topic === 'configuration' ? '应用入口和登录资格按已存配置校验。保存资源与授权时不改变应用资料或启停状态。'
         : '实线标注持有的对象，虚线表示使用，空心三角指向用例接口。'), boxes, edges)
 }
 
 for (const strategy of strategies) {
-  for (const topic of ['permissions', 'onboarding', 'constraints']) await comparison(strategy, topic)
+  for (const topic of ['permissions', 'configuration', 'constraints']) await comparison(strategy, topic)
 }

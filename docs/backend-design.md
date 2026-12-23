@@ -4,7 +4,7 @@
 
 主工程提供 Structured、DDD 和 FullPower 三套实现，共用 HTTP 契约、Vue 和 MySQL。[函数式工程](../functional/docs/backend-design.md)独立构建和启动，使用相同的五个业务场景说明设计差异。实际验证范围见[测试与验收](backend-test-cases.md#验证记录)。
 
-[实现选择](#3-三种实现选择方式) · [共享用例契约](#4-共享用例契约) · [关键模块与用例](#5-关键模块与用例) · [三套包图](#91-包图) · [全局概念模型](#9221-全局概念模型) · [满血模型八个聚合](#9233-聚合根领域类图) · [同一接口对照](#93-三种模型差异最大的-api-设计) · [七项设计原则](#94-七项设计原则) · [接口索引](#95-接口索引)
+[实现选择](#3-三种实现选择方式) · [共享用例契约](#4-共享用例契约) · [关键模块与用例](#5-关键模块与用例) · [三套包图](#91-包图) · [全局概念模型](#9221-全局概念模型) · [满血模型七个聚合与应用配置](#9233-聚合根领域类图) · [同一接口对照](#93-三种模型差异最大的-api-设计) · [七项设计原则](#94-七项设计原则) · [接口索引](#95-接口索引)
 
 ## 1. 设计目标
 
@@ -92,7 +92,7 @@ UserManagementUseCase
 | `Role` | 拥有父角色编号、权限集合和挂载状态；判断可委派性及完整权限子集；通过 `RoleCatalog` 取得候选父角色和当前父边后执行防环并更新自身父集合 |
 | `User` | 比较客户端快照和当前角色、核对实际授撤资格、原子修改角色集合；校验人员权限等级与本人保护后执行调动或停用 |
 | `Permission`、`Department` | 校验同应用 API 映射、权限树落点；维护部门父子类型、名称及退役条件 |
-| `ApplicationOnboarding`、`ConstraintRule` | 前者通过当前配置判断实际角色授权变化并校验草稿；后者用锁内新读到的配置闭包判定合规，冲突使整笔写入回滚 |
+| `ApplicationConfiguration`、`ConstraintRule` | 前者通过当前配置判断实际角色授权变化并校验草稿；后者用锁内新读到的配置闭包判定合规，冲突使整笔写入回滚 |
 
 在同一 `PUT /api/roles/{id}/parents` 中，DDD 应用服务读取父图和候选角色，向独立的继承图提交变更。FullPower 应用服务锁后加载带直接父边的 `Role`，调用该实例的 `inheritFrom`，传入锁内可信根事实。角色实例核对操作者直属可信根且具备有效五级，再从 `RoleCatalog` 查询本次候选和全图，检查父角色存在性、自指和间接环；全部通过后修改自身父集合。应用服务保存实例的 `parentChange`，继续执行全局 RBAC2 约束、最后维护者保护及事务提交。 [FullPower 聚合测试](../backend/src/test/java/com/municipal/rbaccore/r24/R24FullPowerRoleAggregateTest.java) · [共享继承 HTTP 测试](../backend/src/test/java/com/municipal/rbaccore/r24/R24RoleHierarchyHttpTest.java)
 
@@ -122,7 +122,7 @@ EmployeeImportUseCase
 DepartmentUseCase
 DepartmentRoleUseCase
 ResourceUseCase
-OnboardingUseCase
+ApplicationConfigurationUseCase
 RoleUseCase
 RoleHierarchyUseCase
 RoleConstraintUseCase
@@ -153,7 +153,7 @@ AuthorizationBootstrapUseCase
 | 员工维护（[R14–R15](requirements.md#r14-编辑员工资料)） | 编辑资料、调动、停用 | 工号不可改，手机号不能与其他账号的登录标识冲突。调动须同时检查原部门和目标部门，并执行人员保护规则。 |
 | 应用管理（[R16](requirements.md#r16-管理应用登记)） | 登记、改名、配置地址、启停、删除 | 新应用默认启用并生成登录资格，不自动授权。停用保留配置，只有未使用且未受保护的外部应用才能删除。 |
 | 资源与应用配置（[R17–R19](requirements.md#r17-登记应用接口)） | 登记 API、维护权限树、预览和保存配置 | 菜单和按钮可以不绑定 API。启用接口型权限时必须关联本应用的有效 API。保存前核对配置指纹，改变角色授权时另查选权权限。 |
-| 应用隔离（[R20](requirements.md#r20-隔离不同应用的授权和浏览器来源)） | 校验令牌受众、访问来源和资源归属 | 令牌只适用于目标应用。浏览器来源按接入配置检查，权限与映射的 API 必须属于同一应用。 |
+| 应用隔离（[R20](requirements.md#r20-隔离不同应用的授权和浏览器来源)） | 校验令牌受众、访问来源和资源归属 | 令牌只适用于目标应用。浏览器来源按应用配置检查，权限与映射的 API 必须属于同一应用。 |
 | 角色与部门可用范围（[R21](requirements.md#r21-维护角色及部门可用范围)） | 维护角色、设置部门可用角色、删除空角色 | 各部门引用同一角色定义。设置可用范围不会给员工授角，也不自动向下级开放。仅可删除无引用的自定义角色。 |
 | 角色选权（[R22–R23](requirements.md#r22-为角色分配应用权限)） | 替换角色权限、合并多角色授权 | 按完整目标集合检查可授权限。多条授权路径取并集，撤销一条路径后仍保留其他路径贡献的权限。 |
 | 角色继承（[R24](requirements.md#r24-通过父角色继承权限)） | 替换父角色、计算继承权限 | 拒绝自指和间接环。只有启用且适用的父链贡献权限，继承不提高基础管理级别。 |
@@ -188,7 +188,7 @@ AuthorizationBootstrapUseCase
 | 同一父边只存一次 | `role_inheritance(role_id, parent_role_id)` 联合主键，`CHECK` 禁止自身为父 | 拒绝多级环，沿可用父链合并有效权限 |
 | 约束成员不重复 | 两张成员表分别按规则 ID 与成员 ID 组成主键，`required_member` 标明必需项，删除规则时级联删除成员 | 区分关系类型，按含停用配置的父链复核基数、互斥和共现 |
 | 同一来源与首次授权回执不重复 | `import_sources(source_type, source_key)` 唯一，`user_id` 另设唯一索引。`bootstrap_receipts.seed_key` 为主键 | 核对来源摘要，重跑时保留人工维护结果 |
-| 每个外部应用至多一份接入配置 | `application_profiles.system_id` 既是主键又引用应用 | 同一应用的登录资格必须启用，且不能映射业务接口 |
+| 每个外部应用至多一份应用配置 | `application_profiles.system_id` 既是主键又引用应用 | 同一应用的登录资格必须启用，且不能映射业务接口 |
 
 例如新增部门时，服务检查父子类型和管理范围，数据库拦截同一父节点下的重名。设置角色继承时，`CHECK` 拦截 A 继承 A，A → B → A 这样的间接环由业务逻辑在根锁内检查。授予权限时还要核实权限与 API 同属一个应用，单列外键只能证明两者各自存在。
 
@@ -201,7 +201,7 @@ AuthorizationBootstrapUseCase
 | 部门可用角色与继承 | `role_department_rules`、`role_inheritance` | 2 |
 | RBAC2 规则及成员 | `role_constraints`、`role_constraint_roles`、`role_constraint_permissions` | 3 |
 | 导入与授权回执 | `import_sources`、`bootstrap_receipts` | 2 |
-| 应用接入 | `application_profiles` | 1 |
+| 应用配置 | `application_profiles` | 1 |
 | 授权版本 | `authorization_cache_state` | 1 |
 
 前两组是九张核心表，后五组是九张支撑表。RBAC 审计事件及序号保存在 MongoDB，课程档案和课程业务审计使用各自的 MySQL 库。
@@ -273,7 +273,7 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 | `DepartmentService.list` | `REQUIRED`，`REPEATABLE_READ` | 组织范围、部门树和人数来自同一快照。 |
 | `AuthenticationUseCase.changePassword` | `REQUIRED`，`READ_COMMITTED` | 检查管理令牌，取得共同根锁后重验本人、账号状态和有效登录资格。核验旧密码后更新 BCrypt 哈希和资料签名，提交后撤销本人各受众的会话。 |
 | `ApplicationIdentityService` 的登录、本人、权限与操作鉴权、用户查询和目录 | `REQUIRED`，`REPEATABLE_READ` | 应用状态、账号、角色、权限及其接口映射共同参与判定，使用同一请求的数据库快照。目录计数与条目保持一致。退出只撤销进程内会话。 |
-| `OnboardingService` 的快照与导入预览 | `REQUIRED`，`REPEATABLE_READ` | 配置、引用和指纹读取保持一致，导入预览不写库。 |
+| `ApplicationConfigurationService` 的快照与导入预览 | `REQUIRED`，`REPEATABLE_READ` | 配置、引用和指纹读取保持一致，导入预览不写库。 |
 | `InitialAuthorizationService.preview` | `REQUIRED`，`REPEATABLE_READ` | 核对来源、目录和回执；预检路径只生成清单。随后单独调用的 `initialAdminUsername` 使用池默认隔离。 |
 | 管理登录与 MVC 入口预检 | `REQUIRED`，`REPEATABLE_READ` | 同一快照校验人员资料、成员和签名；写事务仍在根锁后重新鉴权。 |
 | 常规详情、权限与范围守卫、日志查询 | `REQUIRED`，`READ_COMMITTED` | 加入现有事务时沿用该边界。审计分页由 MongoDB 提交序号确定，应用筛选目录读 MySQL。 |
@@ -309,7 +309,7 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 写事务先通过 `StructuredMaintenanceGuard`、`DddMaintenanceGuard` 或 `FullPowerMaintenanceGuard` 锁定同一个可信根。Structured 直接使用 JPA，另两套通过各自领域仓储取锁。锁后重读身份、实际 API、管理范围和目标，执行变更并重新计算维护能力与授权约束。锁前的 MVC 预检只对当次请求入口有效。
 
-应用接入分别通过 `StructuredGlobalManagementAccess.writeAsActor`、`DddWrite.globalAsActor` 和 `FullPowerWrite.globalAsActor` 把锁后确认的操作人交给用例。用例检查有效五级、目标应用和当前配置指纹。只有角色授权发生变化，才追加角色选权写权限检查。
+应用配置分别通过 `StructuredGlobalManagementAccess.writeAsActor`、`DddWrite.globalAsActor` 和 `FullPowerWrite.globalAsActor` 把锁后确认的操作人交给用例。用例检查有效五级、目标应用和当前配置指纹。只有角色授权发生变化，才追加角色选权写权限检查。
 
 应用创建、地址维护、启用、自定义角色和部门可用关系均使用锁后确认的操作人。创建应用时一并检查新增和修改权限，在同一事务中写入应用、固定登录资格及配置。修改外部应用地址会改变受信任的浏览器来源，只允许可信根直属有效五级管理员操作。启用应用须核实登录资格，无需事先登记业务 API 或授予角色。角色定义与节点配置分别校验有效级别、目标部门和持有关系。部门查询面向全组织，写入仍受操作者管理范围约束。
 
@@ -399,7 +399,7 @@ DDD 的 `DomainViolation` 只包含领域原因和可公开提示。`DddFailureT
 
 ### 9.1 包图
 
-每张图按列划分代码层，按行选择应用接入、角色选权和人员授角的代表类型。开放箭头表示直接依赖，空心三角表示代表类实现接口。DDD 与 FullPower 的持久化适配器指向各自的领域仓储接口。运行时的调用次序见[五组 API 设计](#93-三种模型差异最大的-api-设计)。
+每张图按列划分代码层，按行选择应用配置、角色选权和人员授角的代表类型。开放箭头表示直接依赖，空心三角表示代表类实现接口。DDD 与 FullPower 的持久化适配器指向各自的领域仓储接口。运行时的调用次序见[五组 API 设计](#93-三种模型差异最大的-api-设计)。
 
 #### Structured 包依赖
 
@@ -445,10 +445,9 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | ApiResource | 保持应用、方法和路径不变，只改变启用状态 | 受影响的有效路由与维护资格 |
 | Department | 维护名称、类型、上级与删除状态 | 父子类型、不重名、可信根保护及已有人员或下级引用 |
 | ApplicationSystem | 维护名称、状态和应用准入 | 固定登录资格、启停与维护资格 |
-| ApplicationOnboarding | 以应用编号为入口，成批保存权限树、路由映射和应用内的角色授权 | 配置完整性、当前指纹、授权变化与保留项 |
 | ConstraintRule | 定义员工持有角色或角色持有权限的限制 | 规则类型、成员范围及已有配置是否满足规则 |
 
-六个核心对象之外，接入配置与约束规则也有独立的维护入口。`ApplicationOnboarding` 与 `ApplicationSystem` 共用应用标识，前者负责配置整体，后者负责应用本身。聚合边界不要求每个聚合只写一张表。
+六个核心对象和约束规则共七个聚合根。应用配置是跨对象的编辑用例，使用 `ApplicationSystem.Key` 装载同一应用的接口、权限树及角色授权。草稿用编码和路由引用尚未分配数据库编号的新项目。配置值对象校验整批关联，权限类型负责映射要求，应用自身维护启停。`ApplicationConfiguration.Entry` 在登记或编辑应用时去除地址首尾空白，空地址表示不提供工作台跳转。保存配置不改应用地址、启停或员工持有的角色。
 
 ##### 9.2.2.3 人员委派与角色来源
 
@@ -456,7 +455,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 `AuthorizationFacts` 合并人员、祖先部门和继承关系。`UserRoleAssignment` 使用操作者与目标的事实，先判断能否编辑，再核实要增加或撤销的角色。`RoleHierarchy` 计算可达角色，继承权限不复制到员工的直接角色集。
 
-##### 9.2.2.4 资源目录和应用接入
+##### 9.2.2.4 资源目录和应用配置
 
 [![DDD 权限目录与路由值](design/domain-ddd-resources.png)](design/domain-ddd-resources.svg)
 
@@ -484,7 +483,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | 停用 | 通过操作权限与维护者保护检查 | 拒绝新登录和下一次访问，已有配置与授权保留 |
 | 校验失败 | 如越权、指纹过期、违反约束或失去最后一名维护者 | 事务回滚，原状态和配置保留 |
 
-[目录写入](../backend/src/main/java/com/municipal/rbaccore/service/structured/resource/StructuredResourceService.java) · [配置校验与保存](../backend/src/main/java/com/municipal/rbaccore/service/structured/onboarding/StructuredOnboardingService.java) · [应用用例](backend-test-cases.md)。RBAC 自身走专用分支，不套用外部接入表。课程登录另需本地档案及用户的有效准入资格。
+[目录写入](../backend/src/main/java/com/municipal/rbaccore/service/structured/resource/StructuredResourceService.java) · [配置校验与保存](../backend/src/main/java/com/municipal/rbaccore/service/structured/configuration/StructuredApplicationConfigurationService.java) · [应用用例](backend-test-cases.md)。RBAC 自身走专用分支，不套用外部接入表。课程登录另需本地档案及用户的有效准入资格。
 
 #### 9.2.3 FullPower 领域模型
 
@@ -500,7 +499,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 ###### 9.2.3.3.1 聚合根划分
 
-下列八图分别以一个聚合根为中心。旁边再次出现的蓝色类表示对其他聚合的引用。人员、角色、部门和权限可修改已加载的实例。应用与 API 等记录类型仍返回新值，调用者必须接收返回结果。
+下列八图展示七个聚合根及应用配置对象。旁边再次出现的蓝色类表示对其他聚合的引用。人员、角色、部门和权限可修改已加载的实例。应用与 API 等记录类型仍返回新值，调用者必须接收返回结果。
 
 ###### 9.2.3.3.2 User 聚合
 
@@ -538,11 +537,11 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 [![FullPower ApplicationSystem 聚合根及直接协作对象](design/aggregate-applicationsystem.png)](design/aggregate-applicationsystem.svg)
 
-###### 9.2.3.3.8 ApplicationOnboarding 聚合
+###### 9.2.3.3.8 ApplicationConfiguration 配置对象
 
-[ApplicationOnboarding](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/ApplicationOnboarding.java) · 接入聚合校验 API、权限树与角色授权。地址和固定登录项来自应用目录，不能通过配置草稿替换。即使无业务 API 也允许登录，后续访问仍需实际授权。
+[ApplicationConfiguration](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/ApplicationConfiguration.java) · 应用配置对象校验 API、权限树与角色授权。地址和固定登录项来自应用目录，不能通过配置草稿替换。即使无业务 API 也允许登录，后续访问仍需实际授权。
 
-[![FullPower ApplicationOnboarding 聚合根及直接协作对象](design/aggregate-applicationonboarding.png)](design/aggregate-applicationonboarding.svg)
+[![FullPower ApplicationConfiguration 与配置值](design/application-configuration.png)](design/application-configuration.svg)
 
 ###### 9.2.3.3.9 ConstraintRule 聚合
 
@@ -552,14 +551,14 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 ### 9.3 三种模型差异最大的 API 设计
 
-五组接口各自回答一个问题。人员授权关注谁能授撤，继承关注谁检查成环，角色选权关注修改哪个对象，应用接入关注何时追加鉴权，授权约束关注谁发现配置冲突。
+五组接口各自回答一个问题。人员授权关注谁能授撤，继承关注谁检查成环，角色选权关注修改哪个对象，应用配置关注何时追加鉴权，授权约束关注谁发现配置冲突。
 
 | 接口 | Structured | DDD | FullPower |
 | --- | --- | --- | --- |
 | [替换人员角色](#931-人员角色整体替换) | 服务逐项授撤 | 委派对象判定，人员产生新实例 | 人员查目录后改变自身 |
 | [替换父角色](#932-整体替换父角色并防环) | 逐个遍历父实体 | 图快照返回父边变更值 | 子角色查询全图并更新父编号 |
 | [角色选权](#933-角色权限整体替换) | 直接检查实体 | 新角色保留原身份 | 原角色替换权限集合 |
-| [接入配置](#934-应用接入配置) | 服务判断授权变化 | 新配置通过附加鉴权后保存 | 聚合按需调用鉴权函数 |
+| [应用配置](#934-应用配置) | 服务判断授权变化 | 新配置通过附加鉴权后保存 | 配置对象按需调用鉴权函数 |
 | [授权约束](#935-rbac2-授权约束) | 双层循环逐项检查 | 成员快照返回违规编号 | 规则主动拒绝违规配置 |
 
 类图以服务为中心，摘录相关成员。顺序图聚焦决策和写回，省略共同的 HTTP 绑定、根锁与锁后鉴权、结果转换和提交。`apply(actor)` 表示执行服务传入的回调。类图的实线空心三角表示接口继承，虚线空心三角表示类实现接口。红色异常路径终止本次操作，后续消息只属于成功路径。点击图片可打开矢量图。
@@ -712,51 +711,51 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 [![FullPower 角色权限整体替换顺序图](design/sequence-permissions-fullpower.png)](design/sequence-permissions-fullpower.svg)
 
-#### 9.3.4 应用接入配置
+#### 9.3.4 应用配置
 
-`POST /api/systems/{id}/onboarding/complete` 只接收 `{plan}`，调用 `OnboardingUseCase.save` 保存配置。更新资源、权限树时只需配置写权限。实际改变角色授权时另需角色选权权限，缺少时返回 403，整次保存回滚。三套实现的差异在于谁判断角色授权发生变化、何时追加鉴权。保存不改变应用启停。
+`POST /api/systems/{id}/configuration/save` 只接收 `{plan}`，调用 `ApplicationConfigurationUseCase.save` 保存配置。更新资源、权限树时只需配置写权限。实际改变角色授权时另需角色选权权限，缺少时返回 403，整次保存回滚。三套实现的差异在于谁判断角色授权发生变化、何时追加鉴权。保存不改变应用启停。
 
 ##### 9.3.4.1 Structured
 
 ###### 9.3.4.1.1 类图
 
-[StructuredOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/structured/onboarding/StructuredOnboardingService.java) · 服务引用应用、资源、权限和角色仓储，并依赖管理鉴权接口。
+[StructuredApplicationConfigurationService](../backend/src/main/java/com/municipal/rbaccore/service/structured/configuration/StructuredApplicationConfigurationService.java) · 服务引用应用、资源、权限和角色仓储，并依赖管理鉴权接口。
 
-[![Structured 应用接入配置类图](design/class-structured-onboarding.png)](design/class-structured-onboarding.svg)
+[![Structured 应用配置类图](design/class-structured-configuration.png)](design/class-structured-configuration.svg)
 
 ###### 9.3.4.1.2 顺序图
 
 服务比较当前配置和请求，授权有变化时检查角色选权权限，再由 `persist` 写回。接口、权限和角色关联在同一事务中提交。
 
-[![Structured 应用接入配置顺序图](design/sequence-onboarding-structured.png)](design/sequence-onboarding-structured.svg)
+[![Structured 应用配置顺序图](design/sequence-configuration-structured.png)](design/sequence-configuration-structured.svg)
 
 ##### 9.3.4.2 DDD
 
 ###### 9.3.4.2.1 类图
 
-[DddOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/onboarding/DddOnboardingService.java) · 仓储装配当前接入聚合，服务将请求转换为配置值。
+[DddApplicationConfigurationService](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/configuration/DddApplicationConfigurationService.java) · 仓储装配当前应用配置对象，服务将请求转换为配置值。
 
-[![DDD 应用接入配置类图](design/class-ddd-onboarding.png)](design/class-ddd-onboarding.svg)
+[![DDD 应用配置类图](design/class-ddd-configuration.png)](design/class-ddd-configuration.svg)
 
 ###### 9.3.4.2.2 顺序图
 
-`configure` 先产生更新后的聚合。服务保留旧配置作比较，必要时追加鉴权，通过后才保存新对象。
+`configure` 产生校验后的新配置。原配置通过 `changesGrants` 比较角色授权，服务按需追加鉴权，通过后才保存新对象。
 
-[![DDD 应用接入配置顺序图](design/sequence-onboarding-ddd.png)](design/sequence-onboarding-ddd.svg)
+[![DDD 应用配置顺序图](design/sequence-configuration-ddd.png)](design/sequence-configuration-ddd.svg)
 
 ##### 9.3.4.3 FullPower
 
 ###### 9.3.4.3.1 类图
 
-[FullPowerOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/onboarding/FullPowerOnboardingService.java) · 服务将附加鉴权封装成 `BooleanSupplier` 传入接入聚合。
+[FullPowerApplicationConfigurationService](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/application/configuration/FullPowerApplicationConfigurationService.java) · 服务将附加鉴权封装成 `BooleanSupplier` 传入应用配置对象。
 
-[![FullPower 应用接入配置类图](design/class-fullpower-onboarding.png)](design/class-fullpower-onboarding.svg)
+[![FullPower 应用配置类图](design/class-fullpower-configuration.png)](design/class-fullpower-configuration.svg)
 
 ###### 9.3.4.3.2 顺序图
 
-聚合先校验请求，发现角色授权变化才调用传入函数。通过后仅更新当前配置。
+配置值对象先校验请求，发现角色授权变化才调用传入的鉴权函数。通过后返回新的配置值，由应用服务保存，原快照不变。
 
-[![FullPower 应用接入配置顺序图](design/sequence-onboarding-fullpower.png)](design/sequence-onboarding-fullpower.svg)
+[![FullPower 应用配置顺序图](design/sequence-configuration-fullpower.png)](design/sequence-configuration-fullpower.svg)
 
 #### 9.3.5 RBAC2 授权约束
 
@@ -879,9 +878,9 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | `DELETE /api/systems/{id}` | `ResourceUseCase.removeSystem` | 停用应用，保留原配置和授权 |
 | `DELETE /api/systems/{id}/registration` | `ResourceUseCase.deleteRegistration` | 清理误建登记及默认登录资格 |
 | `GET /api/systems/page` | `ResourceUseCase.searchSystems` | 分页读仅查询边界不同 |
-| `GET /api/systems/{id}/onboarding` | `OnboardingUseCase.snapshot` | 共用指纹算法，仅装载方式不同 |
-| `POST /api/systems/{id}/onboarding/import` | `OnboardingUseCase.preview` | 共用 OpenAPI 解析器 |
-| `POST /api/systems/{id}/onboarding/complete` | `OnboardingUseCase.save` | [应用接入配置](#934-应用接入配置) |
+| `GET /api/systems/{id}/configuration` | `ApplicationConfigurationUseCase.snapshot` | 共用指纹算法，仅装载方式不同 |
+| `POST /api/systems/{id}/configuration/import` | `ApplicationConfigurationUseCase.preview` | 共用 OpenAPI 解析器 |
+| `POST /api/systems/{id}/configuration/save` | `ApplicationConfigurationUseCase.save` | [应用配置](#934-应用配置) |
 | `GET /api/role-constraints` | `RoleConstraintUseCase.list` | 按名称、关系与类型筛选，返回分页结果、类型目录与规则说明 |
 | `POST /api/role-constraints` | `RoleConstraintUseCase.save` | [RBAC2 授权约束](#935-rbac2-授权约束) |
 | `PUT /api/role-constraints/{id}` | `RoleConstraintUseCase.save` | [RBAC2 授权约束](#935-rbac2-授权约束) |

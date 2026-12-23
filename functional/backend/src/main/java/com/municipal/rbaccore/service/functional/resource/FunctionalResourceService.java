@@ -1,20 +1,27 @@
 package com.municipal.rbaccore.service.functional.resource;
 
+import com.municipal.rbaccore.service.functional.core.PermissionTree;
+import com.municipal.rbaccore.service.functional.core.ApplicationUpdate;
+import com.municipal.rbaccore.service.functional.core.MenuMapping;
 import cn.edu.xmu.clonefactory.util.CloneFactory;
-import com.municipal.rbaccore.service.functional.core.DeletionDecision;
-import com.municipal.rbaccore.service.functional.core.OnboardingDecision;
 import com.municipal.rbaccore.infrastructure.persistence.ApplicationSystemSpecifications;
-import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationProfileEntity;
-import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationProfileJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApiResourceEntity;
+import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationProfileEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.ApplicationSystemEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.PermissionEntity;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApiResourceJpaRepository;
+import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationProfileJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationSystemJpaRepository;
 import com.municipal.rbaccore.infrastructure.persistence.repository.PermissionJpaRepository;
+import com.municipal.rbaccore.service.functional.core.DeletionDecision;
+import com.municipal.rbaccore.service.functional.core.ApplicationConfigurationDecision;
+import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
+import com.municipal.rbaccore.service.functional.configuration.FunctionalApplicationConfigurationService;
+import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
+import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.identity.ApplicationPermissionCatalog;
-import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
+import com.municipal.rbaccore.service.port.configuration.ApplicationConfigurationPlan;
 import com.municipal.rbaccore.service.port.resource.ApiPageResult;
 import com.municipal.rbaccore.service.port.resource.ApiQuery;
 import com.municipal.rbaccore.service.port.resource.ApiResult;
@@ -35,9 +42,6 @@ import com.municipal.rbaccore.service.port.security.IdentityTokenStore;
 import com.municipal.rbaccore.service.port.security.ManagedApplications;
 import com.municipal.rbaccore.service.port.security.ManagementAuthorization;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
-import com.municipal.rbaccore.service.functional.onboarding.FunctionalOnboardingService;
-import com.municipal.rbaccore.service.functional.security.FunctionalGlobalManagementAccess;
-import com.municipal.rbaccore.service.functional.security.FunctionalPersonnelAuthority;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -49,8 +53,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 登记应用资源的查询与维护，范围、树规则和完整K在服务事务内完成。 */
@@ -68,7 +72,7 @@ public class FunctionalResourceService implements ResourceUseCase {
   private final ApplicationPermissionCatalog catalog;
   private final FunctionalGlobalManagementAccess access;
   private final FunctionalPersonnelAuthority authority;
-  private final FunctionalOnboardingService onboarding;
+  private final FunctionalApplicationConfigurationService configurations;
 
   /** 使用同一数据库谓词完成筛选、计数和分页，越末页保留真实总数。 */
   @Override
@@ -106,11 +110,11 @@ public class FunctionalResourceService implements ResourceUseCase {
           } catch (DataIntegrityViolationException exception) {
             throw new BusinessException(409, "APPLICATION_CODE_CONFLICT", "应用编码已经登记");
           }
-          OnboardingPlan.Permission login = OnboardingDecision.initialLogin();
+          ApplicationConfigurationPlan.Permission login = ApplicationConfigurationDecision.initialLogin();
           permissions.save(new PermissionEntity(
               system, login.code(), login.name(), PermissionType.valueOf(login.type())));
           profiles.saveAndFlush(new ApplicationProfileEntity(
-              system, OnboardingDecision.address(command.getEntryUrl()), login.code()));
+              system, ApplicationConfigurationDecision.address(command.getEntryUrl()), login.code()));
           return withEntries(List.of(systemResult(system))).getFirst();
         });
   }
@@ -122,15 +126,17 @@ public class FunctionalResourceService implements ResourceUseCase {
         header,
         actor -> {
           ApplicationSystemEntity system = selectSystem(id);
-          boolean external = !RbacCatalog.SYSTEM_CODE.equals(system.getCode());
-          if (external && (Boolean.TRUE.equals(command.getEnabled()) || command.getEntryUrl() != null)
-              && authority.level(actor) != 5) throw BusinessException.scopeDenied();
-          if (external && Boolean.TRUE.equals(command.getEnabled())) onboarding.requireReady(system);
+          ApplicationUpdate plan = ApplicationUpdate.plan(
+              system.getCode(), command.getEnabled(), command.getEntryUrl());
+          if (plan.requiresAdministrator() && authority.level(actor) != 5) {
+            throw BusinessException.scopeDenied();
+          }
+          if (plan.verifyConfiguration()) configurations.requireReady(system);
+          if (plan.invalidEntry()) throw BusinessException.bad("INVALID_ARGUMENT", "本系统无需配置外部入口");
           if (command.getEntryUrl() != null) {
-            if (!external) throw BusinessException.bad("INVALID_ARGUMENT", "本系统无需配置外部入口");
             ApplicationProfileEntity profile = profiles.findById(id).orElseThrow(
-                () -> BusinessException.bad("ONBOARDING_INVALID", "应用缺少登录资格，无法设置入口。"));
-            profile.changeEntry(OnboardingDecision.address(command.getEntryUrl()));
+                () -> BusinessException.bad("APPLICATION_CONFIGURATION_INVALID", "应用缺少登录资格，无法设置入口。"));
+            profile.changeEntry(ApplicationConfigurationDecision.address(command.getEntryUrl()));
           }
           CloneFactory.copyNotNull(system, command);
           if (command.getEnabled() != null) system.setEnabled(command.getEnabled());
@@ -209,16 +215,15 @@ public class FunctionalResourceService implements ResourceUseCase {
   /** 基础读取只有被启用的对应菜单完整映射时，才从新增选权候选中收起。 */
   private boolean includedInMenu(PermissionEntity permission) {
     PermissionEntity parent = permission.getParent();
-    if (parent == null || parent.getType() != PermissionType.MENU || !parent.isEnabled()
-        || permission.getType() != PermissionType.BUTTON
-        || !RbacCatalog.isMenuBaseRead(permission.getCode(), parent.getCode())
-        || permission.getApis().isEmpty()) {
+    if (parent == null || !MenuMapping.candidate(parent.getType(), parent.isEnabled(), parent.getCode(),
+        permission.getType(), permission.getCode())) {
       return false;
     }
-    Set<Long> menuApiIds = new HashSet<>();
-    parent.getApis().forEach(api -> menuApiIds.add(api.getId()));
-    return permission.getApis().stream()
-        .allMatch(api -> "GET".equals(api.getHttpMethod()) && menuApiIds.contains(api.getId()));
+    List<MenuMapping.Api> mappings = permission.getApis().stream()
+        .map(api -> new MenuMapping.Api(api.getId(), api.getHttpMethod())).toList();
+    Set<Long> menu = new HashSet<>();
+    if (!mappings.isEmpty()) parent.getApis().forEach(api -> menu.add(api.getId()));
+    return MenuMapping.covers(menu, mappings);
   }
 
   /** 同一个系统及搜索谓词负责范围、分页和总数，极大越末页不进入JPA偏移转换。 */
@@ -283,13 +288,11 @@ public class FunctionalResourceService implements ResourceUseCase {
           PermissionEntity permission = permission(permissionId);
           requireEditable(permission);
           List<ApiResourceEntity> selected = apis.findAllById(command.getIds());
-          if (selected.size() != command.getIds().size()
-              || selected.stream()
-                  .anyMatch(
-                      api -> !api.getSystem().getId().equals(permission.getSystem().getId()))) {
-            throw BusinessException.bad("INVALID_ARGUMENT", "API不存在或不属于当前系统");
-          }
-          Set<Long> wanted = new HashSet<>(command.getIds());
+          Map<Long, Long> owners = selected.stream().collect(java.util.stream.Collectors.toMap(
+              ApiResourceEntity::getId, api -> api.getSystem().getId()));
+          Set<Long> wanted = PermissionAssignments.mapping(
+              permission.getSystem().getId(), command.getIds(), owners)
+              .orElseThrow(() -> BusinessException.bad("INVALID_ARGUMENT", "API不存在或不属于当前系统"));
           for (ApiResourceEntity current : List.copyOf(permission.getApis())) {
             if (!wanted.contains(current.getId())) permission.unmapApi(current);
           }
@@ -314,20 +317,33 @@ public class FunctionalResourceService implements ResourceUseCase {
                     .findById(command.getParentId())
                     .orElseThrow(() -> BusinessException.bad("INVALID_ARGUMENT", "父权限不存在"));
             requireEditable(parent);
-            if (!parent.getSystem().getId().equals(permission.getSystem().getId())) {
-              throw BusinessException.bad("INVALID_ARGUMENT", "父子权限必须属于同一系统");
-            }
           }
-          try {
-            if (command.getType() != null) permission.changeType(command.getType());
-            if (Boolean.TRUE.equals(command.getParentIdPresent())) permission.moveTo(parent);
-          } catch (IllegalArgumentException exception) {
-            throw BusinessException.bad("INVALID_ARGUMENT", "权限父级或类型违反树约束");
-          }
+          requirePlacement(permission, command.getType(), parent);
+          if (command.getType() != null) permission.changeType(command.getType());
+          if (Boolean.TRUE.equals(command.getParentIdPresent())) permission.moveTo(parent);
           if (command.getEnabled() != null) permission.setEnabled(command.getEnabled());
           permissions.saveAndFlush(permission);
           return permissionResult(permission);
         });
+  }
+
+  /** 只在改成非菜单时读取子项。按核心判定逐步读取父链，遇到环即停止。 */
+  private void requirePlacement(PermissionEntity target, PermissionType type, PermissionEntity parent) {
+    Long system = target.getSystem().getId();
+    PermissionTree.Parent proposed = parent == null ? null
+        : new PermissionTree.Parent(parent.getSystem().getId(), parent.getType());
+    boolean children = PermissionTree.needsChildren(system, type, proposed) && !target.getChildren().isEmpty();
+    PermissionTree.validate(system, type, children, proposed).ifPresent(problem -> {
+      throw BusinessException.bad("INVALID_ARGUMENT", problem == PermissionTree.Problem.SYSTEM
+          ? "父子权限必须属于同一系统" : "权限父级或类型违反树约束");
+    });
+    Set<Long> visited = new HashSet<>();
+    for (PermissionEntity node = parent; node != null; node = node.getParent()) {
+      if (!PermissionTree.canVisit(target.getId(), visited, node.getId())) {
+        throw BusinessException.bad("INVALID_ARGUMENT", "权限父级或类型违反树约束");
+      }
+      visited.add(node.getId());
+    }
   }
 
   /** API启停保留所有引用，修改后按同用户完整K验证恢复维护能力。 */
