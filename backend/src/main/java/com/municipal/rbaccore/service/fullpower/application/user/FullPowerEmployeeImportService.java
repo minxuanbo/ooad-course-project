@@ -72,12 +72,12 @@ public class FullPowerEmployeeImportService implements EmployeeImportUseCase {
     return new EmployeeBatch(applicants, users::occupied);
   }
 
-  /** 解析范围一次，同一批次内不逐行加载部门。 */
+  /** 仓储提供未删除部门的快照，在同一快照中按操作者可管范围筛选。 */
   private Map<Long, Department> allowed(CurrentIdentity actor) {
     OrganizationFacts facts = scope.facts();
     Set<Long> ids = scope.filter(facts, actor.departmentId(), null).departmentIds();
     return facts.departments().stream()
-        .filter(item -> !item.deleted() && ids.contains(item.id()))
+        .filter(item -> ids.contains(item.id()))
         .collect(Collectors.toMap(Department::id, Function.identity()));
   }
 

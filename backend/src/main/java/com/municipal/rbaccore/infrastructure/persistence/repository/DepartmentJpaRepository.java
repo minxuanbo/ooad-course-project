@@ -53,6 +53,9 @@ public interface DepartmentJpaRepository extends JpaRepository<DepartmentEntity,
   /** 仅计算当前有效组织，来源墓碑不进入范围。 */
   long countByDeletedFalse();
 
+  /** 生成员工导入选项时按可管编号批量读取，查询时排除已删除部门。 */
+  List<DepartmentEntity> findByIdInAndDeletedFalse(List<Long> ids);
+
   /** 空节点判断排除已删除墓碑。 */
   boolean existsByParentIdAndDeletedFalse(Long id);
 

@@ -235,6 +235,52 @@ class R19OnboardingContractTest extends OnboardingContractFixture {
 
   }
 
+  /** 即使权限表里有同名菜单，缺少应用登记资料时也不能推断登录资格。 */
+  @Test
+  @DisplayName("TC-R19 缺少应用登记资料时可读取已有权限，但不能启用应用")
+  void R19_MissingProfilePreventsActivation() {
+    String admin = token();
+    jdbc.update("DELETE FROM application_profiles WHERE system_id=2");
+    JsonNode snapshot = call(HttpMethod.GET, WIZARD, admin, null, 200).path("data");
+    assertEquals(2, snapshot.at("/plan/permissions").size());
+    assertNull(snapshot.at("/system/entryUrl").asText(null));
+    assertNull(snapshot.at("/plan/entryUrl").asText(null));
+    assertNull(snapshot.at("/plan/loginPermissionCode").asText(null));
+
+    JsonNode failure = call(HttpMethod.PATCH, APPLICATION, admin, Map.of("enabled", true), 400);
+    assertEquals("ONBOARDING_INVALID", failure.path("code").asText());
+    assertTrue(failure.path("message").asText().contains("登录资格"));
+    assertFalse(jdbc.queryForObject("SELECT enabled FROM systems WHERE id=2", Boolean.class));
+  }
+
+  /** 按钮不能作为父权限，固定登录资格的名称和原始父级都必须保持不变。 */
+  @Test
+  @DisplayName("TC-R19 拒绝以按钮为父项和改写登录资格的草稿，原配置保持不变")
+  void R19_InvalidParentAndLoginChangesLeaveConfigurationIntact() {
+    String admin = token();
+    Map<String, Object> before = snapshotPlan(admin);
+    Map<String, Object> original = plan(admin);
+    Map<String, Object> buttonParent = mutable(original);
+    rows(buttonParent, "permissions").get(3).put("parentCode", "sensitive");
+    assertInvalidPlan(admin, buttonParent, "父权限必须是菜单");
+
+    Map<String, Object> renamedLogin = mutable(original);
+    rows(renamedLogin, "permissions").get(1).put("name", "更改后的登录名称");
+    assertInvalidPlan(admin, renamedLogin, "登录资格");
+
+    Map<String, Object> blankParent = mutable(original);
+    rows(blankParent, "permissions").get(1).put("parentCode", " ");
+    assertInvalidPlan(admin, blankParent, "登录资格");
+    assertEquals(before, snapshotPlan(admin));
+  }
+
+  /** 校验失败必须指出对应的业务原因，不能被表单格式错误掩盖。 */
+  private void assertInvalidPlan(String admin, Map<String, Object> draft, String reason) {
+    JsonNode failure = call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", draft), 400);
+    assertEquals("ONBOARDING_INVALID", failure.path("code").asText());
+    assertTrue(failure.path("message").asText().contains(reason));
+  }
+
   /** 等待期间别人修改配置时，旧指纹不能覆盖目录或元数据。 */
   @Test
   @DisplayName("TC-R19 并发指纹变化及有效级别限制应用启用")
@@ -271,6 +317,9 @@ class R19OnboardingContractTest extends OnboardingContractFixture {
     call(HttpMethod.DELETE, APPLICATION, admin, null, 200);
     jdbc.update("UPDATE users SET department_id=1 WHERE id=2");
     fixtureData().person(2);
+    assertEquals(
+        "MANAGEMENT_SCOPE_DENIED",
+        call(HttpMethod.GET, WIZARD, token(2), null, 403).path("code").asText());
     jdbc.update(
         "INSERT INTO role_permissions SELECT 2,id FROM permissions WHERE code='rbac.systems.write'");
     fixtureData().rolePermissions(2);

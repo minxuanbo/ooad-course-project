@@ -9,7 +9,9 @@ import com.municipal.rbaccore.api.onboarding.dto.OnboardingPlanDTO;
 import com.municipal.rbaccore.infrastructure.onboarding.JsonOnboardingCodec;
 import com.municipal.rbaccore.infrastructure.persistence.repository.ApplicationProfileJpaRepository;
 import com.municipal.rbaccore.infrastructure.web.IdentityWebConfiguration;
+import com.municipal.rbaccore.service.functional.core.OnboardingDecision;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
+import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Permission;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +19,38 @@ import org.junit.jupiter.api.Test;
 
 /** 验证应用接入资料、指纹、表单及地址配置的领域边界。 */
 class R19FunctionalOnboardingMetadataBoundaryTest {
+  /** 启用时复核保存的登录定义，不应因本次未修改配置就跳过有效性检查。 */
+  @Test
+  @DisplayName("TC-R19 已保存的登录资格必须启用、独立于权限树且不绑定接口")
+  void R19_ValidateSavedLoginBeforeActivation() {
+    List<String> mapping = List.of("GET /documents");
+    for (Permission login :
+        List.of(
+            new Permission("LOGIN", "登录应用", "MENU", null, false, List.of()),
+            new Permission("LOGIN", "登录应用", "API", null, true, mapping),
+            new Permission("LOGIN", "登录应用", "MENU", null, true, mapping),
+            new Permission("LOGIN", "登录应用", "MENU", "DOC_MENU", true, List.of()))) {
+      List<String> errors = savedLoginProblems(login);
+      assertEquals(1, errors.size(), login::toString);
+      assertTrue(errors.get(0).contains("登录资格"), login::toString);
+    }
+    Permission root = new Permission("LOGIN", "登录应用", "MENU", " ", true, List.of());
+    assertTrue(savedLoginProblems(root).isEmpty());
+  }
+
+  /** 使用同一份已保存配置复现启用校验，保留有效的业务菜单和接口。 */
+  private List<String> savedLoginProblems(Permission login) {
+    OnboardingPlan saved =
+        new OnboardingPlan(
+            "",
+            null,
+            "LOGIN",
+            List.of(new OnboardingPlan.Api("GET", "/documents", true)),
+            List.of(login, new Permission("DOC_MENU", "文档管理", "MENU", null, true, List.of())),
+            List.of());
+    return OnboardingDecision.problems(saved, saved, List.of());
+  }
+
   /** 摘要失败时禁止发布，状态变化应改变指纹。 */
   @Test
   @DisplayName("TC-R19 序列化失败时拒绝生成配置指纹")

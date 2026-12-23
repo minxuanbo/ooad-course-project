@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.municipal.rbaccore.config.RuntimeConfiguration;
 import com.municipal.rbaccore.shared.ApplicationManagementContractFixture;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -97,7 +98,7 @@ class R16ApplicationManagementContractTest extends ApplicationManagementContract
   @Test
   @DisplayName("TC-R16 应用非法输入仍先检查身份权限和范围")
   void R16_AccessPrecedesInvalidInput() {
-    for (String header : java.util.List.of("", token(2))) {
+    for (String header : List.of("", token(2))) {
       int expected = header.isEmpty() ? 401 : 403;
       assertEquals(expected, call(HttpMethod.POST, SYSTEMS, header, Map.of()).getStatusCode().value());
       assertEquals(expected, call(HttpMethod.PATCH, SYSTEMS + "/bad", header, Map.of()).getStatusCode().value());
@@ -116,7 +117,7 @@ class R16ApplicationManagementContractTest extends ApplicationManagementContract
             .getStatusCode()
             .value());
     for (Map<String, String> body :
-        java.util.List.of(
+        List.of(
             Map.of("code", " ", "name", "空白"),
             Map.of("code", "a".repeat(101), "name", "太长"),
             Map.of("code", "valid", "name", " "),
@@ -136,7 +137,7 @@ class R16ApplicationManagementContractTest extends ApplicationManagementContract
             .getStatusCode()
             .value());
     String original = jdbc.queryForObject("SELECT name FROM systems WHERE id=2", String.class);
-    for (String field : java.util.List.of("name", "enabled")) {
+    for (String field : List.of("name", "enabled")) {
       Map<String, Object> mixed = new java.util.HashMap<>(Map.of("name", "不应保存", "enabled", false));
       mixed.put(field, null);
       assertEquals(400, call(HttpMethod.PATCH, SYSTEMS + "/2", admin, mixed).getStatusCode().value());
@@ -163,24 +164,71 @@ class R16ApplicationManagementContractTest extends ApplicationManagementContract
 
   }
 
+  /** 将操作人放在可信根，分别验证管理级别和修改权限，避免由部门范围提前拒绝。 */
+  @Test
+  @DisplayName("TC-R16 登记应用同时要求有效五级和新增、修改两项授权")
+  void R16_registrationRequiresAdministratorAndBothRoutes() {
+    jdbc.update("UPDATE users SET department_id=1 WHERE id=2");
+    fixtureData().person(2);
+    jdbc.update("INSERT INTO role_permissions(role_id,permission_id)"
+        + " SELECT 2,id FROM permissions WHERE code='rbac.systems.create'");
+    fixtureData().rolePermissions(2);
+    String manager = token(2);
+    Map<String, String> body = Map.of("code", "library", "name", "图书馆");
+    ResponseEntity<JsonNode> insufficientLevel = call(HttpMethod.POST, SYSTEMS, manager, body);
+    assertEquals(403, insufficientLevel.getStatusCode().value());
+    assertEquals("MANAGEMENT_SCOPE_DENIED", insufficientLevel.getBody().path("code").asText());
+
+    jdbc.update("UPDATE roles SET management_level=5 WHERE id=2");
+    ResponseEntity<JsonNode> missingEdit = call(HttpMethod.POST, SYSTEMS, manager, body);
+    assertEquals(403, missingEdit.getStatusCode().value());
+    assertEquals("PERMISSION_DENIED", missingEdit.getBody().path("code").asText());
+    assertEquals(0, jdbc.queryForObject(
+        "SELECT COUNT(*) FROM systems WHERE code='library'", Integer.class));
+
+    jdbc.update("INSERT INTO role_permissions(role_id,permission_id)"
+        + " SELECT 2,id FROM permissions WHERE code='rbac.systems.write'");
+    fixtureData().rolePermissions(2);
+    assertEquals(201, call(HttpMethod.POST, SYSTEMS, manager, body).getStatusCode().value());
+  }
+
+  /** 地址更新失败时，同一补丁提交的名称也不能保存。 */
+  @Test
+  @DisplayName("TC-R16 RBAC 自身和缺少登录资料的外部应用均拒绝设置入口")
+  void R16_entryRequiresExternalLoginProfile() {
+    String admin = token(1);
+    Map<String, String> body = Map.of("entryUrl", "https://books.example", "name", "新名称");
+    ResponseEntity<JsonNode> internal = call(HttpMethod.PATCH, SYSTEMS + "/1", admin, body);
+    assertEquals(400, internal.getStatusCode().value());
+    assertEquals("INVALID_ARGUMENT", internal.getBody().path("code").asText());
+    ResponseEntity<JsonNode> external = call(HttpMethod.PATCH, SYSTEMS + "/2", admin, body);
+    assertEquals(400, external.getStatusCode().value());
+    assertEquals("ONBOARDING_INVALID", external.getBody().path("code").asText());
+    assertEquals(List.of("RBAC", "业务系统"),
+        jdbc.queryForList("SELECT name FROM systems ORDER BY id", String.class));
+    assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM application_profiles", Integer.class));
+  }
+
   /** 可选入口在资料中维护，危险协议、凭据和片段不得成为跳转地址。 */
   @Test
   @DisplayName("TC-R16 入口地址可新增、修改、清除，非法输入不创建应用")
   void R16_applicationEntry() {
     String admin = token(1);
-    for (String bad : java.util.List.of("javascript:alert(1)", "https://u:p@example.com",
-        "https://example.com/#fragment", "not a url", "ftp://example.com")) {
+    for (String bad : List.of("javascript:alert(1)", "https://u:p@example.com",
+        "https://example.com/#fragment", "not a url", "ftp://example.com",
+        "https://example.com:0", "http://example.com:65536")) {
       assertEquals(400, call(HttpMethod.POST, SYSTEMS, admin,
           Map.of("code", "books", "name", "图书", "entryUrl", bad)).getStatusCode().value());
     }
-    String url = "https://books.example/library";
+    String url = "https://books.example:65535/library";
     JsonNode created = call(HttpMethod.POST, SYSTEMS, admin,
         Map.of("code", "books", "name", "图书", "entryUrl", url)).getBody().path("data");
     assertEquals(url, created.path("entryUrl").asText());
     String path = SYSTEMS + "/" + created.path("id").asLong();
     assertEquals(url, call(HttpMethod.PATCH, path, admin, Map.of("name", "图书馆"))
         .getBody().at("/data/entryUrl").asText());
-    assertEquals(url + "/new", call(HttpMethod.PATCH, path, admin, Map.of("entryUrl", url + "/new"))
+    String updated = "http://books.example:1/new";
+    assertEquals(updated, call(HttpMethod.PATCH, path, admin, Map.of("entryUrl", updated))
         .getBody().at("/data/entryUrl").asText());
     assertTrue(call(HttpMethod.PATCH, path, admin, Map.of("entryUrl", ""))
         .getBody().at("/data/entryUrl").isNull());

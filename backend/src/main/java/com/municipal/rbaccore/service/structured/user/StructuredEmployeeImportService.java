@@ -60,8 +60,7 @@ public class StructuredEmployeeImportService implements EmployeeImportUseCase {
 
   /** 以选项的完整标签匹配部门，手工输入任意编号不会扩大范围。 */
   private Directory directory(CurrentIdentity actor) {
-    return new Directory(departments.findAllById(scope.allowedIds(actor)).stream()
-        .filter(node -> !node.isDeleted())
+    return new Directory(departments.findByIdInAndDeletedFalse(scope.allowedIds(actor)).stream()
         .map(node -> new Option(node.getId(), node.getName(),
             node.getParent() == null ? null : node.getParent().getId()))
         .toList());

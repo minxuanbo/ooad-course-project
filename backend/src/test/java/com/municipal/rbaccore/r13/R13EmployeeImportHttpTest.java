@@ -11,6 +11,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -59,10 +60,7 @@ class R13EmployeeImportHttpTest extends PersonnelManagementHttpFixture {
   void R13_importsScopedEmployees() throws Exception {
     String bearer = importer();
     byte[] template = template(bearer);
-    List<String> choices = new ArrayList<>();
-    try (XSSFWorkbook book = new XSSFWorkbook(new ByteArrayInputStream(template))) {
-      book.getSheet("部门目录").forEach(row -> choices.add(row.getCell(0).getStringCellValue()));
-    }
+    List<String> choices = choices(template);
     assertEquals(2, choices.size());
     assertTrue(choices.contains(department()));
     assertTrue(choices.contains("工程部 / 道路组（#" + grandchildId + "）"));
@@ -99,12 +97,41 @@ class R13EmployeeImportHttpTest extends PersonnelManagementHttpFixture {
       assertNotEquals(first.getPasswordHash(), second.getPasswordHash());
       assertTrue(hasher.matches(PASSWORD, first.getPasswordHash()));
       assertTrue(hasher.matches(PASSWORD, second.getPasswordHash()));
+      assertEquals(Set.of("00123"), accounts.occupiedIdentifiers(Set.of("00123", "unused")));
+      assertEquals(Set.of("13000001234"),
+          accounts.occupiedIdentifiers(Set.of("13000001234", "unused")));
       assertEquals(0, jdbc.queryForObject(
           "SELECT COUNT(*) FROM users WHERE username=? AND (name=? OR phone=?)",
           Integer.class, "00123", first.getName(), first.getPhone()));
     });
     assertError(upload(bearer, batch, PASSWORD), 400, "INVALID_ARGUMENT");
     assertEquals(before + 2, accounts.count());
+  }
+
+  /** 同一行的工号和手机可相同，但预检后删除的部门不能再用于确认。 */
+  @Test
+  @DisplayName("TC-R13 根部门模板列出完整路径，部门删除后旧表格不能用于新增员工")
+  void R13_rechecksDepartmentOnConfirmation() throws Exception {
+    String bearer = token(ROOT);
+    jdbc.update("INSERT INTO departments(code,name,parent_id,type)"
+        + " VALUES ('temp-r13','临时部',?,'DEPARTMENT')", rootId);
+    long id = jdbc.queryForObject("SELECT id FROM departments WHERE code='temp-r13'", Long.class);
+    byte[] template = template(bearer);
+    List<String> choices = choices(template);
+    String option = "核实根部门 / 临时部（#" + id + "）";
+    assertTrue(choices.contains("核实根部门（#" + rootId + "）"));
+    assertTrue(choices.contains(option));
+    byte[] batch = fill(template,
+        new String[]{"13000001235", "甲", option, "13000001235", ""});
+    long before = accounts.count();
+    assertEquals(1, success(upload(bearer, batch, null), 200).required("valid").asInt());
+    assertEquals(1, jdbc.update("UPDATE departments SET deleted=1 WHERE id=?", id));
+    assertFalse(choices(template(bearer)).contains(option));
+    JsonNode preview = success(upload(bearer, batch, null), 200);
+    assertEquals(0, preview.required("valid").asInt());
+    assertTrue(preview.required("errors").get(0).required("message").asText().contains("部门"));
+    assertError(upload(bearer, batch, PASSWORD), 400, "INVALID_ARGUMENT");
+    assertEquals(before, accounts.count());
   }
 
   /** 同时检查行号、越界、文件内跨列碰撞、已有账号和字段长度，不得只保存正确行。 */
@@ -236,6 +263,15 @@ class R13EmployeeImportHttpTest extends PersonnelManagementHttpFixture {
     assertEquals(200, result.getStatusCode().value());
     assertTrue(result.getHeaders().getContentDisposition().isAttachment());
     return result.getBody();
+  }
+
+  /** 读取模板中实际提供给员工导入下拉框的部门选项。 */
+  private List<String> choices(byte[] template) throws Exception {
+    List<String> choices = new ArrayList<>();
+    try (XSSFWorkbook book = new XSSFWorkbook(new ByteArrayInputStream(template))) {
+      book.getSheet("部门目录").forEach(row -> choices.add(row.getCell(0).getStringCellValue()));
+    }
+    return choices;
   }
 
   /** 复用服务端的真实模板，避免测试生成另一份表头规范。 */
