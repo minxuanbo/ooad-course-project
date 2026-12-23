@@ -36,8 +36,8 @@ export async function architecture(functional = false) {
     box(1050, 520, 540, '函数式事务服务', 'FunctionalUserManagementService 等')
     up(1050, 520, 448)
     box(340, 520, 450, '计算核心 · service.functional.core', 'RoleAssignments · RoleInheritance')
-    link([[780, 556], [565, 556]], '传入值，计算计划', 670, 539)
-    box(792, 706, 416, 'FunctionalWriteService', '在已有事务中执行鉴权与变更函数')
+    link([[780, 556], [565, 556]], '事实 → 决策计划', 670, 539)
+    box(792, 706, 416, 'FunctionalWriteService', '根锁内重新鉴权、执行变更、复核写后状态')
     link([[890, 592], [890, 656], [792, 656], [792, 706]], '委托写入', 842, 641)
     box(900, 906, 440, '共享 JPA 仓储与实体')
     link([[1130, 592], [1130, 836], [900, 836], [900, 906]], '读取事实、写回计划', 1130, 717)
@@ -177,7 +177,7 @@ export async function packages(strategy) {
   } else {
     folder('rule', 2, 3, prefix + (functional ? '.core' : '.security'),
       functional ? 'RoleAssignments' : 'StructuredPersonnelAuthority',
-      functional ? '计算不可变授撤计划' : '核对操作者资格')
+      functional ? '按角色和部门事实计算授撤差量' : '核对操作者资格')
     uses('service2', 'rule')
   }
   const suffix = { structured: 'structured-current', ddd: 'ddd-design' }[key] || key

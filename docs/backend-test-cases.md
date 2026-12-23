@@ -381,6 +381,8 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### R13 · 新增员工
 
+- **TC-R13 函数式预检**　构造预检后清空调用方的表格行，重复预检仍返回原行号和原冲突结果。另对传入的部门索引与计数清空，确认快照仍保留原编号和标识。
+
 #### 单人新增
 
 使用有、无新增权限的账号分别提交 `POST /api/users`。每次只改变一项输入，检查响应、员工列表、角色关系和数据库记录。[新增员工 HTTP](../backend/src/test/java/com/municipal/rbaccore/r13/R13PersonnelCreateHttpTest.java)
@@ -419,7 +421,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | TC-R13-K 部门变更 | 使用同一行工号和手机号相同的合法表格。预检通过后删除目标部门，再下载的模板不含该部门，旧表预检指出错误行，确认返回 400，员工总数不变。 |
 | TC-R13-L 批次校验 | 在 DDD 和 FullPower 中将已删除部门与有效部门的员工放在同一批次。只查询有效行的登录标识，整批拒绝且不生成口令。FullPower 另验证成功登记的批次不能重复登记。 |
 
-[表格边界](../backend/src/test/java/com/municipal/rbaccore/infrastructure/excel/R13EmployeeWorkbookTest.java) · [上传校验](../backend/src/test/java/com/municipal/rbaccore/api/user/R13EmployeeUploadContractTest.java) · [DDD 批次校验](../backend/src/test/java/com/municipal/rbaccore/r13/R13DddEmployeeBatchTest.java) · [FullPower 批次登记](../backend/src/test/java/com/municipal/rbaccore/r13/R13FullPowerEmployeeBatchTest.java) · [HTTP 契约](../backend/src/test/java/com/municipal/rbaccore/r13/R13EmployeeImportHttpTest.java) · [真实浏览器](../frontend/e2e/r13-user-import.spec.mjs) · [页面交互](../frontend/render-tests/r13-user-import.spec.mjs) · [函数式决策](../functional/backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalEmployeeImportDecisionTest.java)
+[表格边界](../backend/src/test/java/com/municipal/rbaccore/infrastructure/excel/R13EmployeeWorkbookTest.java) · [上传校验](../backend/src/test/java/com/municipal/rbaccore/api/user/R13EmployeeUploadContractTest.java) · [DDD 批次校验](../backend/src/test/java/com/municipal/rbaccore/r13/R13DddEmployeeBatchTest.java) · [FullPower 批次登记](../backend/src/test/java/com/municipal/rbaccore/r13/R13FullPowerEmployeeBatchTest.java) · [HTTP 契约](../backend/src/test/java/com/municipal/rbaccore/r13/R13EmployeeImportHttpTest.java) · [真实浏览器](../frontend/e2e/r13-user-import.spec.mjs) · [页面交互](../frontend/render-tests/r13-user-import.spec.mjs) · [表格预检快照](../functional/backend/src/test/java/com/municipal/rbaccore/r13/R13FunctionalEmployeeImportDecisionTest.java)
 
 ### R14 · 编辑员工资料
 
@@ -551,7 +553,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
-- [接口归属](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalApiOwnershipTest.java)　同路径的其他应用接口不能替代本应用映射。
+- [接口归属与映射](../functional/backend/src/test/java/com/municipal/rbaccore/r18/R18FunctionalApiOwnershipTest.java)　同路径的其他应用接口不能替代本应用映射。映射须核对每个编号及所属应用，空集可清空。
 
 </details>
 
@@ -587,7 +589,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
-- [配置指纹](../functional/backend/src/test/java/com/municipal/rbaccore/r19/R19FunctionalOnboardingMetadataBoundaryTest.java)　序列化失败时拒绝生成配置指纹。
+- [配置指纹与授权差量](../functional/backend/src/test/java/com/municipal/rbaccore/r19/R19FunctionalOnboardingMetadataBoundaryTest.java)　序列化失败时拒绝生成配置指纹。旧指纹优先于无效草稿。改动原始列表后，配置计划和授权差量保持不变。
 
 </details>
 
@@ -686,7 +688,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
-- [菜单映射](../functional/backend/src/test/java/com/municipal/rbaccore/r22/R22FunctionalMenuRoutesTest.java)　现行人员菜单包含人员列表和部门树两项读取。旧版回执仍沿用原映射，不能追加查看权。
+- [菜单映射与选权校验](../functional/backend/src/test/java/com/municipal/rbaccore/r22/R22FunctionalMenuRoutesTest.java)　现行人员菜单包含人员列表和部门树两项读取。旧版回执仍沿用原映射，不能追加查看权。允许跨应用选权，拒绝数量相同但编号不符、重复和停用项，空集合可清空。
 
 </details>
 
@@ -751,7 +753,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 **函数式工程**
 
 - [继承授权](../functional/backend/src/test/java/com/municipal/rbaccore/r24/R24FunctionalParentGateTest.java)　缺少路由时继承读取和全局写入均在变更前拒绝。
-- [父链筛选](../functional/backend/src/test/java/com/municipal/rbaccore/r24/R24FunctionalRoleInheritanceTest.java)　函数式来源按启用状态和任职部门筛选完整路径。
+- [配置、计划与生效父链](../functional/backend/src/test/java/com/municipal/rbaccore/r24/R24FunctionalRoleInheritanceTest.java)　函数式来源按启用状态和任职部门筛选完整路径。防环包含停用边。检查委派时保留直接角色，只沿启用父链收集计划权限。
 
 </details>
 
@@ -794,7 +796,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
-- [约束规则](../functional/backend/src/test/java/com/municipal/rbaccore/r25/R25FunctionalConstraintRulesTest.java)　函数式规则按组内计数和触发集处理边界。
+- [规则方向与冲突来源](../functional/backend/src/test/java/com/municipal/rbaccore/r25/R25FunctionalConstraintRulesTest.java)　函数式规则按组内计数和触发集处理边界。共现保留方向。修改原始集合后，首个冲突仍保留当时的直接和继承来源。
 
 </details>
 
@@ -829,7 +831,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 - [委派范围](../functional/backend/src/test/java/com/municipal/rbaccore/r26/R26FunctionalDelegationBoundaryTest.java)　缺少管理级别、角色资格、部门范围或撤回依据时拒绝授撤。
 - [空权限候选](../functional/backend/src/test/java/com/municipal/rbaccore/r26/R26FunctionalEmptyPermissionCandidatesTest.java)　空权限只能委派空角色，候选总数和内容一致。
-- [授撤计划](../functional/backend/src/test/java/com/municipal/rbaccore/r26/R26FunctionalGrantPlanTest.java)　锁后快照不可变，原样保留不可授撤角色。
+- [授撤事实与拒绝原因](../functional/backend/src/test/java/com/municipal/rbaccore/r26/R26FunctionalGrantPlanTest.java)　锁后快照不可变，原样保留不可授撤角色。从 {7, 9} 改为 {7, 12} 只撤 9、增 12。撤回越权时返回角色 9、撤回方向和权限超限原因，两组差量均为空。
 - [父角色停用](../functional/backend/src/test/java/com/municipal/rbaccore/r26/R26FunctionalInheritedDelegationTest.java)　父角色停用后其额外权限不再阻止下级角色的撤回。
 - [部门缺失](../functional/backend/src/test/java/com/municipal/rbaccore/r26/R26FunctionalMissingDepartmentTest.java)　未指定目标部门时只使用历史归属且空范围不放行。
 - [角色变更](../functional/backend/src/test/java/com/municipal/rbaccore/r26/R26FunctionalRoleAssignmentsTest.java)　函数式授撤按实际差量保留锁定角色。
@@ -854,7 +856,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
-- [员工角色授撤](../functional/backend/src/test/java/com/municipal/rbaccore/r26/R26FunctionalPersonnelRolesTest.java)　给下级员工授予候选角色，再由上级管理员撤回。每次提交后重新读取该员工的角色列表。
+- [锁后撤权与整体替换](../functional/backend/src/test/java/com/municipal/rbaccore/r26/R26FunctionalPersonnelRolesTest.java)　给下级员工授予候选角色，再由上级管理员撤回。每次提交后重新读取该员工的角色列表。锁等待期间撤销写权限返回 403 和 PERMISSION_DENIED。整批撤回越权返回 403，过期请求返回 409，分别直接核对数据库中的角色集合。
 
 </details>
 
@@ -1274,7 +1276,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 **函数式工程**
 
-- [依赖隔离](../functional/backend/src/test/java/com/municipal/rbaccore/r38/R38FunctionalBoundaryTest.java)　函数式核心只依赖 JDK、协议值和核心自身。
+- [核心依赖与输入类型](../functional/backend/src/test/java/com/municipal/rbaccore/r38/R38FunctionalBoundaryTest.java)　函数式核心只依赖 JDK、协议值和核心自身。同时核对角色明细的输入类型，禁止服务预先提交逐项资格结论。
 - [路由契约](../functional/backend/src/test/java/com/municipal/rbaccore/r38/R38FunctionalRoutesTest.java)　函数式应用实际开放的操作与 OpenAPI 完全一致。
 - 补充验证　[双包隔离](../functional/tests/test_r38_distribution.py) · [独立 Stack](../functional/tests/test_r38_stack.py)
 
@@ -1450,6 +1452,28 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 - **Swarm 重启后会怎样？** 两端后端单副本，stop-first 期间可能短时不可用。RBAC 进程内会话随重启失效。先查任务与依赖再重新登录。不得将重启描述为高可用切换。
 
 ## 验证记录
+
+### 2026-12-23 独立函数式后端决策与写回
+
+[受测源码 b849ead2](https://github.com/minxuanbo/ooad-course-project/commit/b849ead260d01d79ee83f020ddacec35d6d013b1) 使用 JDK 21、本机隔离 MySQL 专库、MongoDB 副本集和回环 Redis。完整验证与查询复测的源码、测试、构建及契约文件均与受测版本一致。
+
+| 检查 | 通过 | 失败 | 错误 | 跳过 |
+| --- | ---: | ---: | ---: | ---: |
+| 函数式独立工程 clean verify | 606 | 0 | 0 | 0 |
+| 无 Spring 容器和数据库的单独复跑，已计入上行 | 21 | 0 | 0 | 0 |
+| 双 JAR、Docker 构建边界和 Stack 配置 | 5 | 0 | 0 | 0 |
+
+独立工程执行全部 63 个专用测试类，共 91 项，另有 515 项共享测试。JaCoCo 指令 28,518、分支 2,350、行 5,337、圈复杂度 2,533、方法 1,353、类 330，六项遗漏均为 0，覆盖率均为 100%。门槛与统计范围保持原样。41 条需求、438 份编号测试文件、725 个 Java 测试方法，引用问题 0 项。
+
+- 先用失败断言复现授权约束来源随输入变化、授撤依赖预计算结论及重复权限明细被接受。修正后重新执行完整套件。锁后撤权、旧快照、拒绝无部分写入见 R26。双包检查首次的临时副本缺少根目录构建文件，补入同版 Dockerfile 和 .dockerignore 后原样复跑通过。
+- 对照 [720f133f](https://github.com/minxuanbo/ooad-course-project/commit/720f133f37dd7eb635bb1719b6319d48b3903c9b) 的业务实现，分别在新专库中执行相同 5 项 HTTP 测试。基线已加入两份未参与抽样的 R25、R38 测试修改。按 Hibernate SQL 日志的测试类分段计数，含夹具和回读，排除 JVM 参数行。
+
+| 样本 | 原查询数 | 本次查询数 | 两版各自的写语句数 |
+| --- | ---: | ---: | ---: |
+| R19OnboardingContractTest 的 R19_SaveWithoutGrantingAccess 与 R19_PublishAndUseDynamicCatalog | 681 | 673 | 27 |
+| R26OrganizationRoleGrantHttpTest 全部 3 项 | 501 | 501 | 12 |
+
+这里只统计所选用例的 SELECT 和 WITH 查询，以及 INSERT、UPDATE 和 DELETE 写入。R19 复用已装载的目录，省去 8 次查询。样本不能代表单个请求的成本或大规模目录下的响应时间。未执行主工程三策略完整回归、Vue、课程联调、容器部署或线上验证。主工程仅打包，未生成新的主工程覆盖率。
 
 ### 2026-12-23 后端覆盖率复核
 

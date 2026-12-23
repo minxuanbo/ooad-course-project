@@ -17,9 +17,11 @@ java -jar functional/backend/target/rbac-functional-0.1.0.jar
 
 ## 独立验证
 
+可先看[员工角色授撤示例](docs/backend-design.md#92-决策模型)。只运行普通 Java 规则测试时，在仓库根目录执行 `mvn -f functional/backend/pom.xml clean test -Dtest=R26FunctionalGrantPlanTest,R25FunctionalConstraintRulesTest,R24FunctionalRoleInheritanceTest`，无需启动 Spring 或连接数据库。HTTP 回归与完整覆盖率仍须使用下面的隔离环境。
+
 先按[需求编号](docs/requirements.md)查找业务场景，再从[测试用例](../docs/backend-test-cases.md)核对输入、操作和预期结果。独立测试与主工程沿用同一编号。例如 [R01 登录成功](backend/src/test/java/com/municipal/rbaccore/r01/R01FunctionalManagementLoginTest.java)和 [R01 登录失败](backend/src/test/java/com/municipal/rbaccore/r01/R01FunctionalRejectedCredentialsTest.java)分别验证账号匹配与拒绝登录。公共 HTTP 和基础设施测试由 Maven 按清单复用，专用夹具独立存放。
 
-R31 由接入脚本验证，R22 由 Vue 渲染测试验证。独立工程的 R41 只检查共用日志切面。响应式接口仅由主工程 FullPower 验证。
+R31 由接入脚本验证。R22 的菜单展示由 Vue 测试验证，独立后端另行验证权限编号、应用登记、启停与整体替换。独立工程的 R41 只检查共用日志切面。响应式接口仅由主工程 FullPower 验证。
 
 1. 按[隔离配置](../backend/README.md#2-本地回归与隔离)准备单独的 MySQL 六个专库、MongoDB 单节点副本集和临时保护密钥。设置 `RBAC_CACHE_REDIS_PORT` 指向本次测试的回环 Redis。三份源工作簿在仓库根或 `RBAC_TEST_EXCEL_DIR`。测试会重建夹具，严禁连接业务实例。
 2. 执行下列命令。第一个命令运行含数据库和 HTTP 的完整函数式套件，第二个命令仅构建用于核对隔离性的主 JAR。最后一步需要 Python 3 和 PyYAML。

@@ -6,7 +6,7 @@
 
 同一名员工原来持有角色 7、9，管理者希望调整为 7、12。数据库负责提供当前事实，业务函数要回答三个问题。哪些角色需要增加？哪些需要撤回？如果管理者无权撤回 9，能否只增加 12？
 
-在本工程中，`RoleAssignments.decide` 接收当前集合、目标集合和授撤资格。允许变更时返回新增 12、撤回 9 的计划。缺少任一资格时返回拒绝和两个空集合。事务服务负责在锁内读取事实、解释结果、执行计划并检查写后状态。这样可以用普通 Java 值单独检验规则，也可以通过 HTTP 验证整个请求是否回滚。
+在本工程中，`RoleAssignments.decide` 接收目标员工的当前与期望角色集合、管理者级别和范围、部门挂载、角色及权限事实。允许变更时返回新增 12、撤回 9 的计划。缺少任一资格时返回拒绝和两个空集合。事务服务负责在锁内读取事实、解释结果、执行计划并检查写后状态。这样可以用普通 Java 值单独检验规则，也可以通过 HTTP 验证整个请求是否回滚。
 
 ## 2. 总体结构
 
@@ -25,6 +25,18 @@
 | 存储与技术服务 | 共享 `infrastructure` | MySQL 事务、身份令牌、数据保护、Redis 投影、MongoDB 审计及工作簿读取 |
 
 静态方法本身不能保证计算可重复。`FunctionalRoleGraph.configured` 会查仓储，属于读取数据的步骤。它构造的 `RoleInheritance` 只持有父边快照，对同一组输入反复调用 `wouldCycle` 无需连接数据库。
+
+### 2.2 五组写操作的职责变化
+
+| 需求 | 原先在哪里作判断 | 现在由核心决定 | 事务服务保留的工作 |
+| --- | --- | --- | --- |
+| R26 员工授撤 | 服务先算出每项能否授予或撤回 | 根据角色级别、部门适用性、委派范围和完整权限上限算出实际增删及拒绝原因 | 锁后保护目标，按需读取关联，执行通过的差量 |
+| R24 父角色 | 服务核对候选数量，图计算防环 | 核对编号，分别计算配置闭包、授权计划和生效路径 | 分阶段读父边，保存子角色 |
+| R22 角色选权、R18 接口映射 | 服务组合登记检查、数量和关联判断 | 核对请求与实际编号，区分合法清空和非法替换，限制接口归属 | 按编号查实体，一次替换通过校验的关联 |
+| R19 应用配置 | 服务分别比对指纹、问题列表和授权变化 | 按顺序返回过期、无效或可执行的配置与角色差量 | 读取并复用同一批实体，有授权差量才追加鉴权，保存后回读 |
+| R25 授权约束 | 配置类判断参数，服务拼装成员，核心检查关系 | 校验三类规则的参数，区分触发端和必需端，冻结首个冲突及来源 | 注册规则，查询成员、写后配置和冲突名称，失败时抛错回滚 |
+
+其余用例沿用现有边界。登录要核对当前会话、账号与口令，服务负责取这些事实。有效权限由 `RoleAccess.sources` 逐个直接角色计算。人员保护、调动与停用要核实锁后部门路径和双方级别，手机号冲突交给 `ProfileChanges` 判断。单人新增和表格导入都要在写入前核对标识占用，导入预检冻结行、部门索引和计数。受限删除用 `DeletionDecision` 检查引用，权限树和接口映射还要在同一事务查询目标与上级。最后维护者检查必须看到本次事务写入的实际关系。
 
 ## 3. 构建与实现选择
 
@@ -82,12 +94,12 @@ AuthorizationBootstrapUseCase
 | 新增员工（[R13](requirements.md#r13-新增员工)） | 单人录入、Excel 批量导入 | 单人和批量入口分别鉴权。[EmployeeImportDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/EmployeeImportDecision.java) 根据表格行和目录快照判断整批数据，确认时服务重新读取目录并执行整批写入。 |
 | 员工维护（[R14–R15](requirements.md#r14-编辑员工资料)） | 编辑资料、调动、停用 | [ProfileChanges](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ProfileChanges.java) 根据匹配账号判断手机号能否使用。服务重查原部门、目标部门和人员级别，拒绝越权调动或停用。 |
 | 应用管理（[R16](requirements.md#r16-管理应用登记)） | 登记、改名、配置地址、启停、删除 | [OnboardingDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OnboardingDecision.java) 提供初始登录资格并校验地址。服务默认启用新应用，删除前由 [DeletionDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DeletionDecision.java) 核对保护条件和引用。 |
-| 资源与应用配置（[R17–R19](requirements.md#r17-登记应用接口)） | 登记 API、维护权限树、预览和保存配置 | [OnboardingDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OnboardingDecision.java) 按草稿标识校验映射并识别授权变更。服务核实应用和配置指纹，变更授权时另查选权权限。 |
+| 资源与应用配置（[R17–R19](requirements.md#r17-登记应用接口)） | 登记 API、维护权限树、预览和保存配置 | [OnboardingDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OnboardingDecision.java) 先比配置指纹，再校验映射并识别授权变更。服务核实应用，变更授权时另查选权权限。 |
 | 应用隔离（[R20](requirements.md#r20-隔离不同应用的授权和浏览器来源)） | 校验令牌受众、访问来源和资源归属 | 服务校验令牌受众和浏览器来源，[ApplicationPermissions](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationPermissions.java) 只根据目标应用的有效映射计算权限。 |
 | 角色与部门可用范围（[R21](requirements.md#r21-维护角色及部门可用范围)） | 维护角色、设置部门可用角色、删除空角色 | `RoleAccess.departmentAvailable` 判断目标部门能否使用角色。设置可用关系不授角，删除角色前由 [DeletionDecision](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/DeletionDecision.java) 检查引用。 |
 | 角色选权（[R22–R23](requirements.md#r22-为角色分配应用权限)） | 替换角色权限、合并多角色授权 | [PermissionAssignments](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PermissionAssignments.java) 检查候选权限及可授子集。服务保存整组选择，读取时合并多条授权路径。 |
 | 角色继承（[R24](requirements.md#r24-通过父角色继承权限)） | 替换父角色、计算继承权限 | [RoleInheritance](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleInheritance.java) 对父边快照去重遍历并检查环。配置关系保留停用角色，计算有效权限时在不适用的节点停止。 |
-| 授权约束（[R25](requirements.md#r25-设置角色和权限的组合约束)） | 查询、新建、修改和删除约束 | 服务[注册规则](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintTypes.java)并读取两类授权关系。[ConstraintRules](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ConstraintRules.java) 检查基数、互斥和共现，返回首个冲突，服务将其转为 409。 |
+| 授权约束（[R25](requirements.md#r25-设置角色和权限的组合约束)） | 查询、新建、修改和删除约束 | 服务[注册规则](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintTypes.java)并按规则涉及的关系读取配置。[ConstraintRules](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ConstraintRules.java) 检查基数、互斥和共现，返回首个冲突，服务将其转为 409。 |
 | 员工授权与维护者保护（[R26–R27](requirements.md#r26-为员工分配或撤销角色)） | 分配、撤销角色，复核维护资格 | [RoleAssignments](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleAssignments.java) 计算实际增删，任一项无权操作就拒绝整组变更。服务再核实至少一名根直属员工仍具备完整维护资格。 |
 | 外部身份与目录（[R28–R30](requirements.md#r28-查询当前应用中的本人身份)） | 查询本人、核验操作权限、查询员工与部门 | [ApplicationPermissions](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationPermissions.java) 生成本人身份和有效短码。服务验证当前应用及目录路由，缓存失效时从同一数据库快照读取。 |
 | 课程接入（[R31–R32](requirements.md#r31-首次建立课程身份)） | 首次建立档案、进入教师端或学生端 | 独立工程只提供统一身份协议。首次接入脚本建立档案，课程端自行检查教师或学生身份及业务对象权限。 |
@@ -236,15 +248,19 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 [![三个业务入口的编译依赖与人员授角决策](design/package-functional.png)](design/package-functional.svg)
 
-图中列出应用接入、角色选权和人员授角的编译依赖。事务服务实现共享用例接口，直接读写 JPA 仓储。人员服务把角色编号与资格值传给 `RoleAssignments`，实体写回仍由服务执行。
+图中列出应用接入、角色选权和人员授角的编译依赖。事务服务实现共享用例接口，直接读写 JPA 仓储。人员服务把角色、部门、应用目录和权限事实传给 `RoleAssignments`，实体写回仍由服务执行。
 
 ### 9.2 决策模型
 
 跨应用、组织和授权的业务概念见[全局概念模型](../../docs/backend-design.md#9221-全局概念模型)。下图展示独立工程如何用 [RoleAssignments](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleAssignments.java) 表达一次变更。
 
-[![授角提案、资格与不可变计划](design/assignment-model.png)](design/assignment-model.svg)
+[![授角事实、委派范围与不可变计划](design/assignment-model.png)](design/assignment-model.svg)
 
-`Proposal` 对当前角色、目标角色和资格映射做防御性复制。`Eligibility` 分别记录能否授予、能否撤回。`decide` 先检查输入是否齐全，再对两个差集组合 `Predicate`。`Plan` 冻结结果，保留项不会被重新授权。
+`Proposal` 冻结当前和目标角色、委派上下文、角色明细、操作者权限及登记应用。`Delegation` 保存管理者级别、管理资格、目标部门、可管理范围、目标祖先链、可委派权限及应用目录。每个 `Role` 提供级别、类别、启停、部门规则和计划权限。角色 7 原样保留，核心无需它的授撤依据。
+
+[纯函数测试](../backend/src/test/java/com/municipal/rbaccore/r26/R26FunctionalGrantPlanTest.java)给出一名三级管理者，能管理部门 10，持有权限 51。角色 9 和 12 均向部门 10 开放，所需权限在管理者的权限范围内。角色 7 为二级，但包含管理者没有的权限 52，因此不能撤回。修改调用方的集合后，再次计算仍得到相同结果。另一组输入中，管理者不再持有权限 51，只有角色 9 需要它。结果为 `Rejection(9, REVOKE, PERMISSION_LIMIT)`，即使新增项单独合法也不执行。
+
+[HTTP 测试](../backend/src/test/java/com/municipal/rbaccore/r26/R26FunctionalPersonnelRolesTest.java)使用专库生成的实际编号。先尝试撤掉受保护项并新增角色，收到 403 后查询原有两条关系。再保留受保护项并替换另一项，收到 200 后核对新集合。重放旧快照得到 409，数据库仍是成功后的集合。另一个请求在等待根锁时被撤销写权限，锁后返回 403 和 `PERMISSION_DENIED`，目标员工的角色保持原样。
 
 | 当前 → 目标 | 资格与前提 | 可观察结果 |
 | --- | --- | --- |
@@ -272,7 +288,7 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 `PUT /api/users/{id}/roles` · R26 · [FunctionalUserManagementService](../backend/src/main/java/com/municipal/rbaccore/service/functional/user/FunctionalUserManagementService.java) · [主工程三种实现](../../docs/backend-design.md#931-人员角色整体替换)
 
-对照第 9.2 节的例子，服务先检查提交的原集合，再把授权范围和父链资格转成值。未知角色在仓储查询后返回 400。已有角色被其他人修改时返回 409。资格不足返回 403，只有通过的计划才会触发实体增删。
+`replaceRoles` 先复核目标保护，再调 `RoleAssignments.stale`。旧快照优先返回 409，之后才查询目标角色，缺失返回 400。对实际变化项，`needsScope` 和 `delegationFailure` 决定是否需要读取部门挂载与父链。越权证据足以拒绝时停止读取后续权限，允许时须覆盖完整计划权限。`decide` 独立复核这些事实。无权增授或撤回均返回 403。通过后才调用 `removeRole`、`assignRole` 和 `users.save`。
 
 ##### 类图
 
@@ -286,7 +302,9 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 `PUT /api/roles/{id}/parents` · R24 · [FunctionalRoleHierarchyService](../backend/src/main/java/com/municipal/rbaccore/service/functional/role/FunctionalRoleHierarchyService.java) · [主工程三种实现](../../docs/backend-design.md#932-整体替换父角色并防环)
 
-父角色必须存在。服务将父边读成快照，计算候选父角色能到达的所有上级。若 A 已继承 B，再让 B 继承 A，闭包会包含 B，返回 409。防环检查使用全部配置边，停用角色也参与。
+`replaceParents` 先用 [RoleInheritance.resolve](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/RoleInheritance.java) 核对父编号，缺失返回 404。再读取配置边，用 `wouldCycle` 防环。若 A 已继承 B，再让 B 继承 A，配置闭包会包含 B，即使 A 停用也返回 409。通过才调用 `replaceParents` 和 `saveAndFlush`。
+
+`configured` 含停用边，供防环和约束检查。`planned` 保留可撤回的停用直接角色及启用父链，避免授权时遗漏将来可能生效的权限。`effective` 仅沿启用且适用的路径取权。每条直接来源单独追溯，菱形继承去重，级别和部门范围不随继承提高。
 
 ##### 类图
 
@@ -300,7 +318,7 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 `PUT /api/roles/{id}/permissions` · R22、R23 · [FunctionalRoleService](../backend/src/main/java/com/municipal/rbaccore/service/functional/role/FunctionalRoleService.java) · [主工程三种实现](../../docs/backend-design.md#933-角色权限整体替换)
 
-先检查原授权所属应用，再把候选权限投影成编号、应用和启用事实。只要选中一项已停用权限，整组替换就返回 400。该操作只修改直接选权，父角色仍由上一接口维护。
+`replacePermissions` 先调用 [PermissionAssignments.registered](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PermissionAssignments.java) 核实原授权，再查候选权限。`replacement` 校验具体编号、应用登记和启停。可跨应用选权，允许为停用的外部应用预配置。选中已停用权限返回 400。只有合法结果才执行 `role.replacePermissions` 和 `saveAndFlush`，其中空集合表示清空直接权限。另在 R18 中，`mapping` 要求每个接口与权限属于同一应用，跨应用映射整组拒绝。
 
 ##### 类图
 
@@ -314,7 +332,9 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 `POST /api/systems/{id}/onboarding/complete` · R19 · [FunctionalOnboardingService](../backend/src/main/java/com/municipal/rbaccore/service/functional/onboarding/FunctionalOnboardingService.java) · [主工程三种实现](../../docs/backend-design.md#934-应用接入配置)
 
-`save` 接收配置计划并核对当前指纹。`problems` 返回配置问题，`changesGrants` 判断是否修改角色授权。变更角色授权时追加选权权限检查，无权则返回 403。地址和登录资格由应用登记信息决定，不能通过草稿改动。保存不改变应用启停。
+`save` 通过 `load` 和 `project` 从同一批托管实体生成当前值。[OnboardingDecision.decide](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/OnboardingDecision.java) 先比指纹，过期返回 `Stale`（409），再校验权限树、接口映射和角色，错误返回 `Invalid`（400）。即使过期草稿同时有错误，仍先报告过期。
+
+`Changes` 包含本应用的接口、权限和实际变化的角色授权。只有授权发生变化时才检查选权写权限，缺权返回 403。省略的角色保持原样。`persist` 复用已读实体，保存定义、父边、映射与本应用角色授权，刷新后由 `current` 回读。应用状态、入口地址、固定登录资格和其他应用授权不变。
 
 ##### 类图
 
@@ -328,9 +348,9 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 `POST /api/role-constraints` · R25 · [FunctionalConstraintValidator](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintValidator.java) · [主工程三种实现](../../docs/backend-design.md#935-rbac2-授权约束)
 
-新增和修改规则都先验证定义及成员。修改走 `PUT /api/role-constraints/{id}`。图中从维护者保护调用 `validateCurrent` 开始。每条规则绑定自己的判定函数，只有涉及的关系才会被查询。对去重父链中的配置检查基数、互斥和共现。若约定 A 要求 B，只持有 A 时冲突，只持有 B 时合法。首个违规主体触发 409，本次写入整体回滚。
+[FunctionalConstraintService.save](../backend/src/main/java/com/municipal/rbaccore/service/functional/constraint/FunctionalConstraintService.java) 先校验规则定义，再按 [ConstraintRules.members](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ConstraintRules.java) 的成员表核对对应目录。确认成员存在才执行 `row.replace` 和 `rules.save`。修改走 `PUT /api/role-constraints/{id}`。图中从维护者保护调用 `validateCurrent` 开始。每条规则绑定自己的判定函数，只有涉及的关系才会被查询。对去重父链中的配置检查基数、互斥和共现。若约定 A 要求 B，只持有 A 时冲突，只持有 B 时合法。首个违规主体触发 409，本次写入整体回滚。
 
-判定函数返回违规主体及成员来源。事务服务补齐成员名称并抛出 `ConstraintConflict`。共享接口层从失败时的事实生成中文原因、调整建议和应高亮的编号，详见[授权约束的响应](../../docs/api-contract.md#rbac2-授权约束)。
+`firstViolation` 按规则顺序和主体编号返回第一个冲突，冻结违规主体和每组直接、继承来源。事务服务补齐成员名称并抛出 `ConstraintConflict`。共享接口层从失败时的事实生成中文原因、调整建议和应高亮的编号，详见[授权约束的响应](../../docs/api-contract.md#rbac2-授权约束)。
 
 ##### 类图
 
@@ -344,15 +364,24 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 | 原则 | 在本工程中的体现与限制 |
 | --- | --- |
-| 单一职责 | `RoleAssignments` 计算差量，服务负责鉴权与持久化。资格值的装配仍需单独验证。 |
+| 单一职责 | `RoleAssignments` 从事实判断资格并生成差量。服务负责实时鉴权和持久化。 |
 | 开闭 | 新约束可注册规则类型、参数判定和成员判定函数。若需要新的主体关系，还须扩展事实查询和契约。 |
 | 里氏替换 | 用例实现应向共享 Controller 提供相同响应与错误。公共 HTTP 套件验证这一点，专属响应式传输单独验收。 |
 | 依赖倒置 | Controller 依赖用例接口，核心函数接收值。事务服务直接依赖 JPA，持久化替换成本集中在这一层。 |
 | 接口隔离 | 登录、角色继承、约束和接入分别定义端口。计算函数只获取所需字段。 |
 | 迪米特法则 | `PermissionAssignments` 读取权限事实，避免在函数内遍历持久化关联或触发延迟加载。 |
-| 合成复用 | 授予和撤回使用两个谓词组合，约束用判定函数组合。新增规则无需继承事务服务。 |
+| 合成复用 | 授予和撤回复用委派及权限子集判断，约束复用配置闭包。新增规则无需继承事务服务。 |
 
-### 9.5 复核与图件维护
+### 9.5 如何验证函数式边界
+
+**讲解示例**　用员工换角色演示。先在普通 Java 测试里给出部门、级别、权限和两组角色，直接运行 `decide`。能撤 9 且能授 12 时返回两项差量。只要无权撤 9，两个差量都为空。接着用 HTTP 提交相同场景，查看数据库中的角色关系。这个过程分别验证决策和执行。
+
+- **为什么还需要 Service？** 当前账号是否有权、父边是否已变、其他管理员是否仍有完整维护能力，都依赖数据库中的最新状态。服务在一个事务里读取、执行并复核这些事实。
+- **怎样证明决策可以独立运行？** 用同一份不可变提案重复调用，修改外部集合、改变单项事实，分别断言结果稳定和拒绝原因。依赖检查只能限制可见类型。规则注册时还要审查传入函数，当前三种规则绑定到 `ConstraintRules` 的纯方法，取锁和延迟鉴权的回调只在事务层执行。
+- **保存后才发现冲突怎么办？** 写入仍在事务中。维护者或约束校验失败会抛出业务异常，人员关系与授权版本一起回滚。成功时下一次请求读取新版本。
+- **还有哪些限制？** 核心不验证数据库快照是否真实，也无法单独验证并发与缓存一致性。候选分页过滤、入口准入、目标保护和跨表维护者检查仍与读取时机紧密相关，需用集成测试验证。覆盖率不能替代这些断言。
+
+### 9.6 复核与图件维护
 
 [R38 依赖边界](../backend/src/test/java/com/municipal/rbaccore/r38/R38FunctionalBoundaryTest.java)检查核心依赖，[路由测试](../backend/src/test/java/com/municipal/rbaccore/r38/R38FunctionalRoutesTest.java)核对共享契约。[独立套件](../README.md#独立验证)另行运行和统计覆盖率。
 
