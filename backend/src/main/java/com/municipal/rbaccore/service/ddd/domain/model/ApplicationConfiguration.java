@@ -6,11 +6,19 @@ import java.util.*;
 /** 应用配置按应用标识装配，校验权限树、接口映射与本应用的角色授权。 */
 public record ApplicationConfiguration(
     ApplicationSystem application, Configuration configuration, List<RoleOption> roles) {
+  /** 登记和编辑共用的入口地址，显式空白表示不提供跳转。 */
+  public record Entry(String url) {
+    /** 消除地址首尾空白，保持未设置地址的空值语义。 */
+    public Entry {
+      url = url == null || url.isBlank() ? null : url.trim();
+    }
+  }
+
   /** 登记时只创建固定的登录权限，不向任何已有角色分配它。 */
-  public static ApplicationConfiguration register(ApplicationSystem application, String entryUrl) {
+  public static ApplicationConfiguration register(ApplicationSystem application, Entry entry) {
     Permission login = new Permission("LOGIN", "登录应用", Type.MENU, null, true, List.of());
     Configuration initial = new Configuration(
-        entryUrl, login.code(), List.of(), List.of(login), List.of());
+        entry.url(), login.code(), List.of(), List.of(login), List.of());
     return new ApplicationConfiguration(application, initial, List.of());
   }
 
@@ -59,7 +67,7 @@ public record ApplicationConfiguration(
       List<Api> apis,
       List<Permission> permissions,
       List<Grant> roleGrants) {
-    /** 子配置均为不可变值，聚合持有输入集合的独立快照。 */
+    /** 子配置均为不可变值，配置持有输入集合的独立快照。 */
     public Configuration {
       apis = List.copyOf(apis);
       permissions = List.copyOf(permissions);

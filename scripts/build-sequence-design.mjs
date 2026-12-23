@@ -227,7 +227,7 @@ async function configuration(strategy) {
           call(1, 1, 'current = select(id)')
           call(1, 1, 'match(current, plan)')
           if (full) {
-            call(1, 3, 'configure(desired, check)', () => {
+            call(1, 3, 'updated = configure(desired, check)', () => {
               call(3, 3, 'requireValid(desired)', () => call(3, 3, 'errors = problems(desired)'))
               call(3, 3, 'changed = changesGrants(desired)')
               fragment('opt', 'changed', 0, 5, () => {
@@ -238,7 +238,7 @@ async function configuration(strategy) {
                 })
               })
             })
-            call(1, 6, 'save(current)')
+            call(1, 6, 'save(updated)')
           } else {
             call(1, 3, 'updated = configure(desired)', () =>
               call(3, 3, 'requireValid(desired)', () => call(3, 3, 'errors = problems(desired)')))

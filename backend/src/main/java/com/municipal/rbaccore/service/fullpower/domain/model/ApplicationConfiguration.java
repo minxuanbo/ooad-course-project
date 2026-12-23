@@ -12,13 +12,21 @@ import lombok.experimental.Accessors;
 @Accessors(fluent = true)
 public final class ApplicationConfiguration {
   private final ApplicationSystem application;
-  private Configuration configuration;
+  private final Configuration configuration;
   private final List<RoleOption> roles;
+  /** 登记和编辑共用的入口地址，显式空白表示不提供跳转。 */
+  public record Entry(String url) {
+    /** 消除地址首尾空白，保持未设置地址的空值语义。 */
+    public Entry {
+      url = url == null || url.isBlank() ? null : url.trim();
+    }
+  }
+
   /** 登记时只创建固定的登录权限，不向任何已有角色分配它。 */
-  public static ApplicationConfiguration register(ApplicationSystem application, String entryUrl) {
+  public static ApplicationConfiguration register(ApplicationSystem application, Entry entry) {
     Permission login = new Permission("LOGIN", "登录应用", Type.MENU, null, true, List.of());
     Configuration initial = new Configuration(
-        entryUrl, login.code(), List.of(), List.of(login), List.of());
+        entry.url(), login.code(), List.of(), List.of(login), List.of());
     return new ApplicationConfiguration(application, initial, List.of());
   }
 
@@ -70,7 +78,7 @@ public final class ApplicationConfiguration {
       List<Api> apis,
       List<Permission> permissions,
       List<Grant> roleGrants) {
-    /** 子配置均为不可变值，聚合持有输入集合的独立快照。 */
+    /** 子配置均为不可变值，配置持有输入集合的独立快照。 */
     public Configuration {
       apis = List.copyOf(apis);
       permissions = List.copyOf(permissions);
@@ -169,15 +177,15 @@ public final class ApplicationConfiguration {
     }
   }
 
-  /** 完成配置和角色授权检查后，才替换自身状态。 */
-  public void configure(
+  /** 完成配置和角色授权检查后返回新配置，保留锁内读取的原快照。 */
+  public ApplicationConfiguration configure(
       Configuration desired, BooleanSupplier roleGrantAuthority) {
     requireValid(desired);
     if (changesGrants(desired) && !roleGrantAuthority.getAsBoolean()) {
       throw new DomainRuleViolation(
           DomainRuleViolation.Rule.ROLE_GRANTS_WRITE_DENIED, "修改角色选权还需要角色授权权限");
     }
-    configuration = desired;
+    return new ApplicationConfiguration(application, desired, roles);
   }
 
   /** 忽略顺序比较本应用真正将写入的角色权限子集。 */

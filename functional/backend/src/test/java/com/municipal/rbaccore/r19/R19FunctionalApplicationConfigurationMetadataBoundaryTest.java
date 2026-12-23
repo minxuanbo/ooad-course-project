@@ -111,6 +111,10 @@ class R19FunctionalApplicationConfigurationMetadataBoundaryTest {
     ApplicationConfigurationDecision.Changes changes = assertInstanceOf(ApplicationConfigurationDecision.Changes.class,
         ApplicationConfigurationDecision.decide(current, desired, roles));
     codes.clear();
+    assertEquals(changes, ApplicationConfigurationDecision.decide(current, desired, roles));
+    assertEquals(List.of("LOGIN"), desired.roleGrants().getFirst().permissionCodes());
+    assertThrows(UnsupportedOperationException.class, () -> desired.permissions().clear());
+    assertThrows(UnsupportedOperationException.class, () -> desired.roleGrants().clear());
     assertEquals(List.of(new Grant(1L, List.of("LOGIN"))), changes.grants());
     assertThrows(UnsupportedOperationException.class, () -> changes.grants().getFirst().permissionCodes().clear());
   }

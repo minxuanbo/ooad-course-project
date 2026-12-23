@@ -332,8 +332,7 @@ public class FunctionalResourceService implements ResourceUseCase {
     Long system = target.getSystem().getId();
     PermissionTree.Parent proposed = parent == null ? null
         : new PermissionTree.Parent(parent.getSystem().getId(), parent.getType());
-    boolean children = type != null && type != PermissionType.MENU
-        && (proposed == null || system.equals(proposed.system())) && !target.getChildren().isEmpty();
+    boolean children = PermissionTree.needsChildren(system, type, proposed) && !target.getChildren().isEmpty();
     PermissionTree.validate(system, type, children, proposed).ifPresent(problem -> {
       throw BusinessException.bad("INVALID_ARGUMENT", problem == PermissionTree.Problem.SYSTEM
           ? "父子权限必须属于同一系统" : "权限父级或类型违反树约束");

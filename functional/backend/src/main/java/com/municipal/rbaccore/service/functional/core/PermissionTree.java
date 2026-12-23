@@ -17,11 +17,17 @@ public final class PermissionTree {
     TYPE
   }
 
+  /** 跨应用父级优先拒绝。只在改成非菜单时才需要装载子节点。 */
+  public static boolean needsChildren(Long system, PermissionType requested, Parent parent) {
+    return requested != null && requested != PermissionType.MENU
+        && (parent == null || system.equals(parent.system()));
+  }
+
   /** 未指定类型表示保留当前类型。未挂父级时仍需保护已有子节点。 */
   public static Optional<Problem> validate(Long system, PermissionType requested,
                                            boolean hasChildren, Parent parent) {
     if (parent != null && !system.equals(parent.system())) return Optional.of(Problem.SYSTEM);
-    if (requested != null && requested != PermissionType.MENU && hasChildren) return Optional.of(Problem.TYPE);
+    if (hasChildren && needsChildren(system, requested, parent)) return Optional.of(Problem.TYPE);
     if (parent != null && parent.type() != PermissionType.MENU) return Optional.of(Problem.TYPE);
     return Optional.empty();
   }

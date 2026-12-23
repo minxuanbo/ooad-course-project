@@ -20,6 +20,11 @@ class R18FunctionalPermissionTreeTest {
     Parent other = new Parent(2L, PermissionType.BUTTON);
     Parent button = new Parent(1L, PermissionType.BUTTON);
     Parent menu = new Parent(1L, PermissionType.MENU);
+    assertThat(PermissionTree.needsChildren(1L, null, menu)).isFalse();
+    assertThat(PermissionTree.needsChildren(1L, PermissionType.MENU, null)).isFalse();
+    assertThat(PermissionTree.needsChildren(1L, PermissionType.BUTTON, other)).isFalse();
+    assertThat(PermissionTree.needsChildren(1L, PermissionType.BUTTON, null)).isTrue();
+    assertThat(PermissionTree.needsChildren(1L, PermissionType.BUTTON, menu)).isTrue();
     assertThat(PermissionTree.validate(1L, PermissionType.BUTTON, true, other)).contains(Problem.SYSTEM);
     assertThat(PermissionTree.validate(1L, PermissionType.BUTTON, true, menu)).contains(Problem.TYPE);
     assertThat(PermissionTree.validate(1L, null, false, button)).contains(Problem.TYPE);

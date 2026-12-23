@@ -66,9 +66,9 @@ public class FullPowerApplicationConfigurationService implements ApplicationConf
           ApplicationConfiguration current = select(id);
           match(current, plan);
           ApplicationConfiguration.Configuration desired = configuration(plan);
-          current.configure(desired,
+          ApplicationConfiguration updated = current.configure(desired,
               () -> authorization.allows(actor.id(), "PUT", "/api/roles/{id}/permissions"));
-          repository.save(current);
+          repository.save(updated);
           return view(select(id));
         });
   }

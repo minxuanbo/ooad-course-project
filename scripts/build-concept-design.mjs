@@ -142,7 +142,7 @@ await detail('ApplicationConfiguration', '登记时创建固定登录资格。�
     ['ApplicationSystem', system, '+ isRbac()', root, 'application'],
     ['Configuration', '- entryUrl : String|- loginPermissionCode : String', '', value, 'configuration'],
     ['RoleOption', '- code : String|- name : String|- enabled : Boolean', '', view, 'roles', '0..*'],
-  ], 'Domain Object')
+  ], value)
 await detail('ConstraintRule', '规则根据配置快照判定冲突，记录违规主体和角色来源。直接授予与继承来源按成员编号去重计数。',
   rule, '+ accepts()|+ rejects()|+ requireSatisfiedBy()', [
     ['ConstraintRuleType', '', '+ accepts()|+ permits()', policy],

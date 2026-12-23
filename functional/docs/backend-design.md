@@ -339,7 +339,7 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 `POST /api/systems/{id}/configuration/save` · R19 · [FunctionalApplicationConfigurationService](../backend/src/main/java/com/municipal/rbaccore/service/functional/configuration/FunctionalApplicationConfigurationService.java) · [主工程三种实现](../../docs/backend-design.md#934-应用配置)
 
-`save` 通过 `load` 和 `project` 从同一批托管实体生成当前值。[ApplicationConfigurationDecision.decide](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationConfigurationDecision.java) 先比指纹，过期返回 `Stale`（409），再校验权限树、接口映射和角色，错误返回 `Invalid`（400）。即使过期草稿同时有错误，仍先报告过期。
+`save` 通过 `load` 和 `project` 从同一批托管实体生成当前值。[配置草稿](../../backend/src/main/java/com/municipal/rbaccore/service/port/configuration/ApplicationConfigurationPlan.java)在构造时复制接口、权限和授权集合，也复制每项的映射键与权限码。调用方随后清空原列表，不会改变校验输入或重算结果。[ApplicationConfigurationDecision.decide](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/ApplicationConfigurationDecision.java) 先比指纹，过期返回 `Stale`（409），再校验权限树、接口映射和角色，错误返回 `Invalid`（400）。即使过期草稿同时有错误，仍先报告过期。
 
 `Changes` 包含本应用的接口、权限和实际变化的角色授权。只有授权发生变化时才检查选权写权限，缺权返回 403。省略的角色保持原样。`persist` 复用已读实体，保存定义、父边、映射与本应用角色授权，刷新后由 `current` 回读。应用状态、入口地址、固定登录资格和其他应用授权不变。
 

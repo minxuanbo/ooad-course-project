@@ -174,7 +174,7 @@ async function comparison(strategy, topic) {
     if (domain) {
       member('ApplicationConfigurationRepository', -1, 0, 'repository', '+ find()|+ save(ApplicationConfiguration)')
       member(prefix + 'Write', -1, 1, 'writes', '+ globalAsActor()', '')
-      place('ApplicationConfiguration', 0, 1, '', '+ configure()|+ problems()' + (full ? '|- requireValid()|- changesGrants()' : '|- requireValid()|+ changesGrants()'), full ? 'Domain Object' : value, cls)
+      place('ApplicationConfiguration', 0, 1, '', '+ configure()|+ problems()' + (full ? '|- requireValid()|- changesGrants()' : '|- requireValid()|+ changesGrants()'), value, cls)
       place(full ? 'BooleanSupplier' : 'ApplicationConfiguration.Configuration', 1, 1,
         full ? '' : '- entryUrl : String', full ? '+ getAsBoolean()' : '', full ? port : value,
         'ApplicationConfiguration', full ? undefined : 'configuration')

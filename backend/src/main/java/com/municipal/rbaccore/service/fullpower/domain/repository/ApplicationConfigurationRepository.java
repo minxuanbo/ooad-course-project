@@ -16,5 +16,5 @@ public interface ApplicationConfigurationRepository {
   void save(ApplicationConfiguration value);
 
   /** 只变更现有应用的入口，保持登录定义和授权不变。 */
-  void changeEntry(ApplicationSystem.Key key, String entryUrl);
+  void changeEntry(ApplicationSystem.Key key, ApplicationConfiguration.Entry entry);
 }

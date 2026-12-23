@@ -188,9 +188,9 @@ public class JpaApplicationConfigurationRepositoryAdapter implements Application
 
   /** 只写入口列，避免覆盖并发配置或重新分配角色。 */
   @Override
-  public void changeEntry(ApplicationSystem.Key key, String entryUrl) {
+  public void changeEntry(ApplicationSystem.Key key, ApplicationConfiguration.Entry entry) {
     ApplicationProfileEntity profile = profiles.findById(key.systemId()).orElseThrow(
         () -> BusinessException.bad("APPLICATION_CONFIGURATION_INVALID", "应用缺少登录资格，无法设置入口。"));
-    profile.changeEntry(entryUrl);
+    profile.changeEntry(entry.url());
   }
 }

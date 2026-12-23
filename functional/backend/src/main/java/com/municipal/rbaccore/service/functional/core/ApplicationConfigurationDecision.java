@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-/** 用接入草稿和当前登记事实计算校验结果，不修改应用或执行协议探测。 */
+/** 用配置草稿和当前登记事实计算校验结果，不修改应用或执行协议探测。 */
 public final class ApplicationConfigurationDecision {
   private ApplicationConfigurationDecision() {}
 
@@ -36,13 +36,11 @@ public final class ApplicationConfigurationDecision {
   /** 接口和权限按本应用完整替换，角色授权只包含实际变化的本应用子集。 */
   public record Changes(List<Api> apis, List<Permission> permissions, List<Grant> grants)
       implements Decision {
-    /** 共享协议值中的内层列表也可能来自可变的请求对象。 */
+    /** 关联项已由协议值冻结，此处只需隔离计划集合。 */
     public Changes {
       apis = List.copyOf(apis);
-      permissions = permissions.stream().map(item -> new Permission(item.code(), item.name(),
-          item.type(), item.parentCode(), item.enabled(), List.copyOf(item.apiKeys()))).toList();
-      grants = grants.stream().map(grant ->
-          new Grant(grant.roleId(), List.copyOf(grant.permissionCodes()))).toList();
+      permissions = List.copyOf(permissions);
+      grants = List.copyOf(grants);
     }
   }
 

@@ -21,6 +21,8 @@ class R36FunctionalInitialGrantsTest {
     assertThat(InitialGrants.codes(InitialRole.EMPLOYEE, menus, permissions)).isEmpty();
     assertThat(InitialGrants.codes(InitialRole.PROJECT_MANAGER, menus, permissions))
         .containsExactlyInAnyOrder("rbac.workspace", RbacCatalog.LOGIN_CODE, "rbac.users.read");
+    assertThat(InitialGrants.codes(InitialRole.PROJECT_MANAGER, Set.of(), Set.of("rbac.users.read")))
+        .containsExactly("rbac.users.read");
     assertThat(InitialGrants.codes(InitialRole.SYSTEM_ADMIN, menus, permissions))
         .containsExactlyInAnyOrder("rbac.workspace", "rbac.logs.menu", RbacCatalog.LOGIN_CODE,
             "rbac.users.read", "rbac.logs.read");

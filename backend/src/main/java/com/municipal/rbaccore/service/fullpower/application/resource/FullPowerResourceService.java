@@ -61,7 +61,8 @@ public class FullPowerResourceService implements ResourceUseCase {
             throw BusinessException.forbidden();
           ApplicationSystem application = systems.save(
               new ApplicationSystem(null, command.getCode(), command.getName().trim(), true));
-          configurations.save(ApplicationConfiguration.register(application, address(command.getEntryUrl())));
+          ApplicationConfiguration.Entry entry = new ApplicationConfiguration.Entry(command.getEntryUrl());
+          configurations.save(ApplicationConfiguration.register(application, entry));
           return withEntries(List.of(systemResult(application))).getFirst();
         });
   }
@@ -71,11 +72,6 @@ public class FullPowerResourceService implements ResourceUseCase {
     User user = users.find(new User.Key(id)).filter(User::enabled)
         .orElseThrow(BusinessException::unauthorized);
     if (user.level() != Role.ADMIN_LEVEL) throw BusinessException.scopeDenied();
-  }
-
-  /** 省略地址保留原值，显式空白清除入口。 */
-  private String address(String value) {
-    return value == null || value.isBlank() ? null : value.trim();
   }
 
   /** 在根锁内保存资料，启用时复核已登记的独立登录资格。 */
@@ -94,7 +90,7 @@ public class FullPowerResourceService implements ResourceUseCase {
           }
           if (command.getEntryUrl() != null) {
             if (system.isRbac()) throw BusinessException.bad("INVALID_ARGUMENT", "本系统无需配置外部入口");
-            configurations.changeEntry(key, address(command.getEntryUrl()));
+            configurations.changeEntry(key, new ApplicationConfiguration.Entry(command.getEntryUrl()));
           }
           ApplicationSystem updated = system.revise(command.getName(), command.getEnabled());
           return withEntries(List.of(systemResult(systems.save(updated)))).getFirst();

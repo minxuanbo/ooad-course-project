@@ -132,7 +132,7 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     JsonNode missing =
         call(
             HttpMethod.POST,
-            "/api/systems/999999/configuration/save",
+            MISSING_SYSTEM_SETUP + "/save",
             admin,
             Map.of("plan", desired),
             403);
