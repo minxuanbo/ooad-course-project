@@ -25,6 +25,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 public abstract class ApplicationConfigurationContractFixture {
   protected static final String LOGIN = "/api/auth/login";
   protected static final String CONFIGURATION_ROOT = "/api/systems/2/configuration";
+  protected static final String SAVE_CONFIGURATION = CONFIGURATION_ROOT + "/save";
+  protected static final String IMPORT_OPENAPI = CONFIGURATION_ROOT + "/import";
   protected static final String EXTERNAL_LOGIN = "/auth/login";
   @Autowired
   protected PersonnelProtection fixtureProtection;

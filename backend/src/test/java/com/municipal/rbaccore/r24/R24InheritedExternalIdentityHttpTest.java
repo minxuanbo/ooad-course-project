@@ -28,6 +28,9 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-resource-test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R24InheritedExternalIdentityHttpTest extends ExternalIdentityContractFixture {
+  private static final String ROLE_LIST = "/api/roles";
+  private static final String ROLE_PARENTS = "/api/roles/%d/parents";
+  private static final String ROLE_GRANTS = "/api/roles/%d/permissions";
   private static final String AUTHORITIES = "/auth/api-permissions";
   /** 命令只在 RBAC 配置权限层次，课程身份号和业务档案接口仍由应用使用。 */
   @Test
@@ -36,7 +39,7 @@ class R24InheritedExternalIdentityHttpTest extends ExternalIdentityContractFixtu
     String admin = adminLogin();
     long alias =
         request(
-                "/api/roles",
+                ROLE_LIST,
                 HttpMethod.POST,
                 admin,
                 Map.of("code", "course-inheritor", "name", "应用权限继承"),
@@ -44,7 +47,7 @@ class R24InheritedExternalIdentityHttpTest extends ExternalIdentityContractFixtu
             .path("data")
             .path("id")
             .asLong();
-    String parents = "/api/roles/" + alias + "/parents";
+    String parents = ROLE_PARENTS.formatted(alias);
     request(parents, HttpMethod.PUT, admin, Map.of("ids", List.of(2L)), 200);
     request(USER_ROLES, HttpMethod.PUT, admin, Map.of("ids", List.of(alias)), 200);
     String token = courseLogin();
@@ -62,14 +65,14 @@ class R24InheritedExternalIdentityHttpTest extends ExternalIdentityContractFixtu
         request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
     assertTrue(
         request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
-    request("/api/roles/2/permissions", HttpMethod.PUT, admin, Map.of("ids", List.of(100L)), 200);
+    request(ROLE_PERMISSIONS, HttpMethod.PUT, admin, Map.of("ids", List.of(100L)), 200);
     assertFalse(
         request(API_AUTHORITY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
     assertFalse(
         request(PERMISSION_QUERY, HttpMethod.GET, token, null, 200).path("allowed").asBoolean());
     long rbacOnly =
         request(
-                "/api/roles",
+                ROLE_LIST,
                 HttpMethod.POST,
                 admin,
                 Map.of("code", "r35-rbac-only", "name", "仅权限管理系统角色"),
@@ -81,7 +84,7 @@ class R24InheritedExternalIdentityHttpTest extends ExternalIdentityContractFixtu
         jdbc.queryForObject(
             "SELECT id FROM permissions WHERE system_id=1 AND code='rbac.users.read'", Long.class);
     request(
-        "/api/roles/" + rbacOnly + "/permissions",
+        ROLE_GRANTS.formatted(rbacOnly),
         HttpMethod.PUT,
         admin,
         Map.of("ids", List.of(rbacPermission)),

@@ -47,7 +47,7 @@ class R20ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     Map<String, Object> desired = plan(admin);
     call(
         HttpMethod.POST,
-        CONFIGURATION_ROOT + "/save",
+        SAVE_CONFIGURATION,
         admin,
         Map.of("plan", desired),
         200);
@@ -68,7 +68,7 @@ class R20ApplicationConfigurationContractTest extends ApplicationConfigurationCo
             + " WHERE rp.role_id=3 AND p.system_id=1 ORDER BY rp.permission_id", Long.class);
     call(
         HttpMethod.POST,
-        CONFIGURATION_ROOT + "/save",
+        SAVE_CONFIGURATION,
         admin,
         Map.of("plan", desired),
         200);

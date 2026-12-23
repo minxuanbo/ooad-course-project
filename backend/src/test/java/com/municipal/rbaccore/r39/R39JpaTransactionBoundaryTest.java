@@ -138,7 +138,7 @@ class R39JpaTransactionBoundaryTest extends ModelDatabaseFixture {
     read.moveTo(other);
     menu.changeType(BUTTON);
     assertThrows(IllegalArgumentException.class, () -> other.changeType(BUTTON));
-    permissions.flush();
+    permissions.saveAndFlush(read);
     em.clear();
     assertNull(departments.findById(root.getId()).orElseThrow().getParent());
     assertEquals(
@@ -184,7 +184,7 @@ class R39JpaTransactionBoundaryTest extends ModelDatabaseFixture {
     sample.api().setEnabled(false);
     sample.user().setEnabled(false);
     sample.user().moveTo(sample.root());
-    em.flush();
+    users.saveAndFlush(sample.user());
     em.clear();
     assertFalse(systems.findById(sample.system().getId()).orElseThrow().isEnabled());
     assertFalse(roles.findById(sample.firstRole().getId()).orElseThrow().isEnabled());

@@ -270,8 +270,7 @@ public class FunctionalRoleService implements RoleUseCase {
           refs.getRuleCount())).ifPresent(reason -> {
             throw new BusinessException(409, reason.code(), reason.message());
           });
-      roles.delete(target);
-      roles.flush();
+      roles.deleteUnreferenced(target.getId());
       return null;
     });
   }

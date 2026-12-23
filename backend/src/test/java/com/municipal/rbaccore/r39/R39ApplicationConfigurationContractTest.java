@@ -36,7 +36,7 @@ class R39ApplicationConfigurationContractTest extends ApplicationConfigurationCo
       JsonNode result =
           call(
               HttpMethod.POST,
-              CONFIGURATION_ROOT + "/save",
+              SAVE_CONFIGURATION,
               admin,
               Map.of("plan", plan(admin)),
               409);

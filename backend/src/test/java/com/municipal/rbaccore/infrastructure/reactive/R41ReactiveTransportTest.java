@@ -21,6 +21,9 @@ import reactor.core.publisher.Mono;
 
 /** 从 Servlet 交接、缓存回源与取消信号检查响应式入口。 */
 class R41ReactiveTransportTest {
+  private static final String ROLE_LIST = "/api/roles";
+  private static final String EXTERNAL_ME = "/auth/me";
+
   private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
   private final ReactiveIdentityUseCase identities = mock(ReactiveIdentityUseCase.class);
   private final R2dbcIdentitySource source = mock(R2dbcIdentitySource.class);
@@ -53,7 +56,7 @@ class R41ReactiveTransportTest {
       assertFalse(config.getInitParameterNames().hasMoreElements());
       MockFilterChain chain = new MockFilterChain();
       MockHttpServletRequest request =
-          new MockHttpServletRequest("GET", enabled ? "/api/roles" : "/auth/me");
+          new MockHttpServletRequest("GET", enabled ? ROLE_LIST : EXTERNAL_ME);
       routing.doFilter(request, new MockHttpServletResponse(), chain);
       assertSame(request, chain.getRequest());
       assertNull(request.getAttribute("auditRecorded"));
@@ -69,7 +72,7 @@ class R41ReactiveTransportTest {
         mock(
             org.springframework.web.reactive.function.server.ServerRequest.class,
             RETURNS_DEEP_STUBS);
-    when(request.path()).thenReturn("/auth/me");
+    when(request.path()).thenReturn(EXTERNAL_ME);
     when(request.headers().firstHeader("Origin")).thenReturn("https://unit.example");
     org.springframework.mock.http.server.reactive.MockServerHttpRequest http =
         org.springframework.mock.http.server.reactive.MockServerHttpRequest.get(

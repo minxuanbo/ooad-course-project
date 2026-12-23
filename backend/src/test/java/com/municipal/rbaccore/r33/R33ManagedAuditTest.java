@@ -38,6 +38,7 @@ import org.springframework.web.servlet.HandlerMapping;
 
 /** 区分访问控制结果与业务执行结果，验证切面及入口衔接。 */
 class R33ManagedAuditTest {
+  private static final String DEPARTMENTS = "/api/departments";
   private static final String ROLES = "/api/roles";
 
   /** 切面复用本次入口的主体和实际路由结论，只产生一条真实结果。 */
@@ -113,7 +114,7 @@ class R33ManagedAuditTest {
           .preHandle(request, new MockHttpServletResponse(), handler));
       if (input.equals("method")) request.setMethod("POST");
       if (input.equals("template")) {
-        request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/api/departments");
+        request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, DEPARTMENTS);
       }
       if (input.equals("dispatch")) request.setDispatcherType(DispatcherType.ERROR);
       assertEquals(

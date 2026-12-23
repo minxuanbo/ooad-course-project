@@ -11,6 +11,11 @@ import org.junit.jupiter.api.Test;
 
 /** 首次目录必须允许同一页面的各操作独立授予，仅批量导入的三个步骤共享一个按钮。 */
 class R36CatalogGranularityTest {
+  private static final String CONSTRAINTS = "/api/role-constraints";
+  private static final String IMPORT_TEMPLATE = "/api/users/import/template";
+  private static final String IMPORT_PREVIEW = "/api/users/import/preview";
+  private static final String IMPORT_CONFIRM = "/api/users/import/confirm";
+  private static final String USER_LIST = "/api/users";
   private static final String PROFILE = "/api/users/{id}/profile";
 
   /** 新增菜单时，发布计划与回执复算必须都能找到对应的读取接口。 */
@@ -20,7 +25,7 @@ class R36CatalogGranularityTest {
     assertEquals(RbacCatalog.menus().keySet(), RbacCatalog.receiptMenuRoutes().keySet());
     assertEquals(RbacCatalog.menus().keySet(), RbacCatalog.menuRoutes().keySet());
     assertEquals(
-        List.of(new RbacCatalog.Route("GET", "/api/role-constraints")),
+        List.of(new RbacCatalog.Route("GET", CONSTRAINTS)),
         RbacCatalog.menuRoutes().get("rbac.roles.constraints.menu"));
   }
 
@@ -37,9 +42,9 @@ class R36CatalogGranularityTest {
             });
     assertEquals(47, unique.size());
     assertEquals(
-        List.of(new RbacCatalog.Route("GET", "/api/users/import/template"),
-            new RbacCatalog.Route("POST", "/api/users/import/preview"),
-            new RbacCatalog.Route("POST", "/api/users/import/confirm")),
+        List.of(new RbacCatalog.Route("GET", IMPORT_TEMPLATE),
+            new RbacCatalog.Route("POST", IMPORT_PREVIEW),
+            new RbacCatalog.Route("POST", IMPORT_CONFIRM)),
         RbacCatalog.definitions().get("rbac.users.import"));
     assertEquals(17, RbacCatalog.maintenanceRoutes().size());
     RbacCatalog.Route edit = new RbacCatalog.Route("PUT", PROFILE);
@@ -47,7 +52,7 @@ class R36CatalogGranularityTest {
     assertFalse(RbacCatalog.maintenanceRoutes().contains(edit));
     assertFalse(RbacCatalog.PERSONNEL.contains("rbac.users.profile.write"));
     assertEquals(
-        Set.of(new RbacCatalog.Route("GET", "/api/users")),
+        Set.of(new RbacCatalog.Route("GET", USER_LIST)),
         Set.copyOf(RbacCatalog.definitions().get("rbac.users.read")));
   }
 }

@@ -504,6 +504,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | TC-R16-A 空登记 | 分别在启用和停用状态删除仅有默认登录资格的应用，核对登记、资料和登录资格一起移除。同编码重建不复用旧会话。 |
 | TC-R16-B 引用保护 | 对 RBAC、自有业务接口、非登录权限及已被引用的登记尝试删除。返回 409，重新查询时原有配置仍在。 |
 | TC-R16-C 权限与确认 | 缺少独立删除权限、级别不足或不在可信根时拒绝。界面取消不发出删除请求，操作失败保留原行。 |
+| TC-R16-D 删除回滚 | 在隔离库让应用主记录删除触发引用冲突。接口返回 409 `DATA_CONFLICT`，回读应用、入口资料和登录资格，三者均保留。 |
 
 [HTTP 契约](../backend/src/test/java/com/municipal/rbaccore/r16/R16ApplicationDeletionContractTest.java) · [真实浏览器](../frontend/e2e/r16-application-delete.spec.mjs) · [页面交互](../frontend/render-tests/r16-application-delete.spec.mjs) · [函数式决策](../functional/backend/src/test/java/com/municipal/rbaccore/r16/R16FunctionalRegistrationDeletionTest.java)
 
@@ -666,6 +667,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | TC-R21-E 无引用角色 | 新建空自定义角色并删除。核对 204、角色列表和候选，重复删除返回 404。 |
 | TC-R21-F 逐类引用 | 分别为角色设置授权、员工、部门可用关系、父角色、子角色或约束引用，每次只改变一项。删除失败不解除任何关系。 |
 | TC-R21-G 受保护对象 | 对系统内置、应用预置角色执行删除，或用仅有角色编辑权的账号操作。保护与拒绝结果可在列表回读。 |
+| TC-R21-H 删除回滚 | 在隔离库让空角色删除触发引用冲突。接口返回 409 `DATA_CONFLICT`，原角色仍在。 |
 
 [HTTP 契约](../backend/src/test/java/com/municipal/rbaccore/r21/R21RoleDeletionContractTest.java) · [真实浏览器](../frontend/e2e/r21-role-delete.spec.mjs) · [页面交互](../frontend/render-tests/r21-role-delete.spec.mjs) · [函数式决策](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalRoleDeletionTest.java)
 

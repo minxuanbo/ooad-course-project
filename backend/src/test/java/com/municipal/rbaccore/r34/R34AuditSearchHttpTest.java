@@ -54,6 +54,8 @@ import org.springframework.test.context.ActiveProfiles;
 @Import(ManagementHttpFixture.Fixtures.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class R34AuditSearchHttpTest extends ManagementHttpFixture {
+  private static final String USER_LIST = "/api/users";
+
   @Autowired
   private MongoAuditStore auditStore;
   @Autowired
@@ -135,7 +137,7 @@ class R34AuditSearchHttpTest extends ManagementHttpFixture {
   private void seedAudit(String time, Long userId, String username, String app, boolean allowed,
       String requestId, String event) {
     auditStore.append(new AuditEvent(userId, username, event, allowed, requestId,
-        allowed ? "OK" : "PERMISSION_DENIED", "GET", "/api/users", allowed ? 200 : 403, app),
+        allowed ? "OK" : "PERMISSION_DENIED", "GET", USER_LIST, allowed ? 200 : 403, app),
         Instant.parse(time.replace(' ', 'T') + "Z"));
   }
 

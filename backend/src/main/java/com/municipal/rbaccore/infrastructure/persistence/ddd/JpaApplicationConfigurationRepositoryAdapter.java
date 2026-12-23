@@ -146,12 +146,12 @@ public class JpaApplicationConfigurationRepositoryAdapter implements Application
         row =
             new PermissionEntity(
                 system, value.code(), value.name(), PermissionType.valueOf(value.type().name()));
-        permissionRows.put(value.code(), row);
       }
       row.rename(value.name());
       row.changeType(PermissionType.valueOf(value.type().name()));
       row.setEnabled(value.enabled());
-      permissions.save(row);
+      // 新权限先取得主键，后续角色授权签名依赖持久化编号。
+      if (row.getId() == null) permissionRows.put(value.code(), permissions.save(row));
     }
     for (ApplicationConfiguration.Permission value : desired.permissions()) {
       PermissionEntity row = permissionRows.get(value.code());
@@ -165,7 +165,6 @@ public class JpaApplicationConfigurationRepositoryAdapter implements Application
         if (!desiredApis.contains(old)) row.unmapApi(old);
       for (ApiResourceEntity selected : desiredApis)
         if (!row.getApis().contains(selected)) row.mapApi(selected);
-      permissions.save(row);
     }
     for (ApplicationConfiguration.Grant grant : desired.roleGrants()) {
       RoleEntity row = roles.findById(grant.roleId()).orElseThrow();
@@ -183,7 +182,8 @@ public class JpaApplicationConfigurationRepositoryAdapter implements Application
     if (!profiles.existsById(system.getId())) {
       profiles.save(new ApplicationProfileEntity(system, desired.entryUrl(), desired.loginPermissionCode()));
     }
-    permissions.flush();
+    // 在当前保存边界检查映射唯一约束，失败时目录和角色授权一起回滚。
+    permissions.saveAllAndFlush(permissionRows.values());
   }
 
   /** 只写入口列，避免覆盖并发配置或重新分配角色。 */

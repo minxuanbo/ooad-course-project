@@ -165,12 +165,11 @@ public class FullPowerJpaRoleRepositoryAdapter implements RoleRepository {
     return new Role.References(row.getHolderCount(), row.getInheritanceCount(), row.getRuleCount());
   }
 
-  /** 逐实体删除，以保留持久化监听器的授权签名校验。 */
+  /** 装配领域角色时已验证权限签名，核实无引用后在当前事务执行删除。 */
   @Override
   public void delete(Role role) {
     JpaWriteErrors.persist("角色", false, () -> {
-      rows.deleteById(role.id());
-      rows.flush();
+      rows.deleteUnreferenced(role.id());
       return null;
     });
   }

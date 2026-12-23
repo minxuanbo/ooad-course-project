@@ -68,7 +68,7 @@ class R37FactIntegrityTest {
     RoleEntity role = roles.save(new RoleEntity("r38-role", "虚构角色"));
     UserEntity user = createUser();
     user.assignRole(role);
-    users.flush();
+    users.saveAndFlush(user);
     assertEquals(1, jdbc.update("DELETE FROM user_roles WHERE user_id=? AND role_id=?",
         user.getId(), role.getId()));
     entities.clear();
@@ -89,7 +89,7 @@ class R37FactIntegrityTest {
     entities.persist(permission);
     RoleEntity role = roles.save(new RoleEntity("r38-role", "虚构角色"));
     role.grantPermission(permission);
-    roles.flush();
+    roles.saveAndFlush(role);
     assertEquals(1, jdbc.update("DELETE FROM role_permissions WHERE role_id=? AND permission_id=?",
         role.getId(), permission.getId()));
     entities.clear();

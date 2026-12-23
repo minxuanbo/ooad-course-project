@@ -26,6 +26,11 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-resource-test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R28ExternalIdentityContractTest extends ExternalIdentityContractFixture {
+  private static final String ROLE_LIST = "/api/roles";
+  private static final String ROOT_DEPARTMENT = "/api/departments/1";
+  private static final String COURSE_PERMISSION = "/api/permissions/103";
+  private static final String ROLE_GRANTS = "/api/roles/%d/permissions";
+
   /** 部门角色可贡献本应用的有效权限。 */
   @Test
   @DisplayName("TC-R28 部门角色选权后原会话获得对应短码")
@@ -33,7 +38,7 @@ class R28ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     String admin = adminLogin();
     long role =
         request(
-                "/api/roles",
+                ROLE_LIST,
                 HttpMethod.POST,
                 admin,
                 Map.of("code", "shared-term-reviewer", "name", "学期审核", "type", "DEPARTMENT_CUSTOM"),
@@ -41,10 +46,10 @@ class R28ExternalIdentityContractTest extends ExternalIdentityContractFixture {
             .path("data")
             .path("id")
             .asLong();
-    String selected = "/api/roles/" + role + "/permissions";
+    String selected = ROLE_GRANTS.formatted(role);
     request(selected, HttpMethod.PUT, admin, Map.of("ids", List.of(101L)), 200);
     request(
-        "/api/departments/1",
+        ROOT_DEPARTMENT,
         HttpMethod.PATCH,
         admin,
         Map.of("roleId", role, "roleAllowed", true),
@@ -89,7 +94,7 @@ class R28ExternalIdentityContractTest extends ExternalIdentityContractFixture {
             .path("ids")
             .toString());
 
-    request("/api/permissions/103", HttpMethod.PATCH, admin, Map.of("enabled", true), 200);
+    request(COURSE_PERMISSION, HttpMethod.PATCH, admin, Map.of("enabled", true), 200);
     assertEquals(
         List.of(100L, 109L),
         jdbc.queryForList(

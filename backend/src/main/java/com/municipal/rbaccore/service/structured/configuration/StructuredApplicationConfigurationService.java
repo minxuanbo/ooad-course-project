@@ -310,12 +310,12 @@ public class StructuredApplicationConfigurationService implements ApplicationCon
         row =
             new PermissionEntity(
                 system, value.code(), value.name(), PermissionType.valueOf(value.type()));
-        permissionRows.put(value.code(), row);
       }
       row.rename(value.name());
       row.changeType(PermissionType.valueOf(value.type()));
       row.setEnabled(value.enabled());
-      permissions.save(row);
+      // 新权限先取得主键，后续角色授权签名依赖持久化编号。
+      if (row.getId() == null) permissionRows.put(value.code(), permissions.save(row));
     }
     for (ApplicationConfigurationPlan.Permission value : desired.permissions()) {
       PermissionEntity row = permissionRows.get(value.code());
@@ -329,7 +329,6 @@ public class StructuredApplicationConfigurationService implements ApplicationCon
         if (!desiredApis.contains(old)) row.unmapApi(old);
       for (ApiResourceEntity selected : desiredApis)
         if (!row.getApis().contains(selected)) row.mapApi(selected);
-      permissions.save(row);
     }
     for (ApplicationConfigurationPlan.Grant grant : desired.roleGrants()) {
       RoleEntity row = roles.findById(grant.roleId()).orElseThrow();
@@ -344,6 +343,7 @@ public class StructuredApplicationConfigurationService implements ApplicationCon
         if (!row.getPermissions().contains(permission)) row.grantPermission(permission);
       roles.save(row);
     }
-    permissions.flush();
+    // 在当前保存边界检查映射唯一约束，失败时目录和角色授权一起回滚。
+    permissions.saveAllAndFlush(permissionRows.values());
   }
 }

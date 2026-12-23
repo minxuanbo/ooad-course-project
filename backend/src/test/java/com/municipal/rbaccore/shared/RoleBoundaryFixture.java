@@ -28,6 +28,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /** Structured 与 DDD 角色边界测试共用的实体、领域对象及端口夹具。 */
 public abstract class RoleBoundaryFixture {
+  private static final String ROLE_LIST = "/api/roles";
+
   protected static final String HEADER = "Bearer department-boundary";
   protected final Department root = department(1L, null, false);
   protected final Department child = department(2L, 1L, false);
@@ -127,7 +129,7 @@ public abstract class RoleBoundaryFixture {
       when(authority.canManage(any(StructuredPersonnelAuthority.AuthoritySnapshot.class), any()))
           .thenReturn(true);
       when(effective.allows(any(), any(), any())).thenReturn(true);
-      when(requests.operation()).thenReturn(new RequestContext.Operation("GET", "/api/roles"));
+      when(requests.operation()).thenReturn(new RequestContext.Operation("GET", ROLE_LIST));
       when(departments.findById(2L)).thenReturn(Optional.of(owner));
       when(departments.findById(1L)).thenReturn(Optional.of(targetDepartment));
       when(departments.ancestorIds(1L)).thenReturn(Set.of(1L, 2L));

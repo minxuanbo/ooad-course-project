@@ -30,6 +30,8 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("core-resource-test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class R30ExternalIdentityContractTest extends ExternalIdentityContractFixture {
+  private static final String MISSING_ACCOUNT = "/auth/users/sso-missing";
+  private static final String MEMBER_TEMPLATE = "/auth/departments/{departmentId}/users";
   private static final String ROOT_CHILDREN = DIRECTORY + "?parentId=1";
 
   /** 身份最小投影有独立UL门禁，不允许普通教师枚举全体员工。 */
@@ -314,7 +316,7 @@ class R30ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     String token = courseLogin();
     assertEquals(
         "IDENTITY_USER_NOT_FOUND",
-        request("/auth/users/sso-missing", HttpMethod.GET, token, null, 404).path("code").asText());
+        request(MISSING_ACCOUNT, HttpMethod.GET, token, null, 404).path("code").asText());
     request(MISSING_USER_LOOKUP, HttpMethod.GET, token, null, 404);
   }
 
@@ -357,7 +359,7 @@ class R30ExternalIdentityContractTest extends ExternalIdentityContractFixture {
           "INSERT INTO api_resources(id,system_id,http_method,path_template,enabled)"
               + " VALUES(?,2,'GET',?,1)",
           id,
-          id == 110 ? DIRECTORY : "/auth/departments/{departmentId}/users");
+          id == 110 ? DIRECTORY : MEMBER_TEMPLATE);
       jdbc.update("INSERT INTO permission_apis VALUES(?,?)", id, id);
       jdbc.update("INSERT INTO role_permissions VALUES(1,?),(2,?)", id, id);
       fixtureData().rolePermissions(1, 2);

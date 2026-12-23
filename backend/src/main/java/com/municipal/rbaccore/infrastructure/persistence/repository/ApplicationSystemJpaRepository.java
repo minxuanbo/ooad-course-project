@@ -91,11 +91,15 @@ public interface ApplicationSystemJpaRepository
   @Query("delete from PermissionEntity p where p.system.id=:id and p.code='LOGIN'")
   void deleteLogin(Long id);
 
+  /** 直接执行已核准的单条删除，外键冲突在当前仓储调用内报告。 */
+  @Modifying
+  @Query("delete from ApplicationSystemEntity a where a.id=:id")
+  void deleteSystem(Long id);
+
   /** 按外键依赖顺序删除已核准的应用及附属行，在当前事务中检查约束。 */
   default void deleteRegistration(Long id) {
     deleteProfile(id);
     deleteLogin(id);
-    deleteById(id);
-    flush();
+    deleteSystem(id);
   }
 }

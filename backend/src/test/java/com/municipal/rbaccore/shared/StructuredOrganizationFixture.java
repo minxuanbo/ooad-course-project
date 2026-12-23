@@ -93,7 +93,7 @@ public abstract class StructuredOrganizationFixture {
       when(permissions.routes(1L)).thenReturn(Set.of(CREATE, EDIT, DELETE));
       when(permissions.allows(any(), any(), any())).thenReturn(true);
       when(requests.operation())
-          .thenReturn(new RequestContext.Operation("PATCH", "/api/departments/{id}"));
+          .thenReturn(new RequestContext.Operation(EDIT.method(), EDIT.path()));
       when(departments.findAllById(List.of(1L, 2L, 3L))).thenReturn(List.of(root, child, project));
       when(departments.findById(2L)).thenReturn(Optional.of(child));
       ReflectionTestUtils.setField(target, "id", 2L);

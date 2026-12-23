@@ -45,7 +45,7 @@ class R02ExternalIdentityContractTest extends ExternalIdentityContractFixture {
     assertTrue(identity.path("permissions").toString().contains("\"TC\""));
     assertEquals(
         "course-project-management",
-        auditCollection().find(and(eq("request_path", "/auth/login"), eq("event_type", "LOGIN_SUCCESS"))).sort(descending("_id")).first().getString("app_code"));
+        auditCollection().find(and(eq("request_path", LOGIN), eq("event_type", "LOGIN_SUCCESS"))).sort(descending("_id")).first().getString("app_code"));
     request(
         RBAC_LOGIN,
         HttpMethod.POST,

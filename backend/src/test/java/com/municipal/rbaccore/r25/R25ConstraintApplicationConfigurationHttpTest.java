@@ -24,7 +24,6 @@ import org.springframework.test.context.ActiveProfiles;
     })
 @ActiveProfiles("core-user-test")
 class R25ConstraintApplicationConfigurationHttpTest extends ApplicationConfigurationContractFixture {
-  private static final String CONFIGURATION = CONFIGURATION_ROOT + "/save";
   private static final String CONSTRAINTS = "/api/role-constraints";
 
   /** 外部配置元数据和授权子集在同一事务中回滚，撤销规则后可重试。 */
@@ -34,7 +33,7 @@ class R25ConstraintApplicationConfigurationHttpTest extends ApplicationConfigura
     String admin = token();
     Map<String, Object> original = mutable(plan(admin));
     original.put("roleGrants", List.of(Map.of("roleId", 3, "permissionCodes", List.of("sensitive"))));
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", original), 200);
+    call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", original), 200);
     Long document = jdbc.queryForObject(
         "SELECT id FROM permissions WHERE system_id=2 AND code='DOC_READ'", Long.class);
     long ruleId = call(HttpMethod.POST, CONSTRAINTS, admin, Map.of(
@@ -46,11 +45,11 @@ class R25ConstraintApplicationConfigurationHttpTest extends ApplicationConfigura
     JsonNode before = call(HttpMethod.GET, CONFIGURATION_ROOT, admin, null, 200).path("data").path("plan");
     Map<String, Object> conflicting = mutable(plan(admin));
     rows(conflicting, "permissions").get(2).put("name", "不应保留的新名称");
-    assertEquals("RBAC_CONSTRAINT_VIOLATION", call(HttpMethod.POST, CONFIGURATION, admin,
+    assertEquals("RBAC_CONSTRAINT_VIOLATION", call(HttpMethod.POST, SAVE_CONFIGURATION, admin,
         Map.of("plan", conflicting), 409).path("code").asText());
     assertEquals(before, call(HttpMethod.GET, CONFIGURATION_ROOT, admin, null, 200).path("data").path("plan"));
     call(HttpMethod.DELETE, CONSTRAINTS + "/" + ruleId, admin, null, 204);
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", conflicting), 200);
+    call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", conflicting), 200);
     assertEquals(1, jdbc.queryForObject(
         "SELECT COUNT(*) FROM role_permissions WHERE role_id=3 AND permission_id=?",
         Integer.class, document));

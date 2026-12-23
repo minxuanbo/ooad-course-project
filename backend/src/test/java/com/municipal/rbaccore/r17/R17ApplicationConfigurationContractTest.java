@@ -24,7 +24,6 @@ import org.springframework.test.context.ActiveProfiles;
     })
 @ActiveProfiles("core-user-test")
 class R17ApplicationConfigurationContractTest extends ApplicationConfigurationContractFixture {
-  private static final String CONFIGURATION = CONFIGURATION_ROOT + "/save";
 
   /** 方法和路径固定引用旧接口，替代接口由显式登记和重新映射生效。 */
   @Test
@@ -33,7 +32,7 @@ class R17ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     String admin = token();
     Map<String, Object> desired = mutable(plan(admin));
     desired.put("roleGrants", List.of());
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired), 200);
+    call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", desired), 200);
     long originalId = jdbc.queryForObject(
         "SELECT id FROM api_resources WHERE system_id=2 AND http_method='GET' AND path_template='/documents'",
         Long.class);
@@ -50,10 +49,10 @@ class R17ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     Map<String, Object> removed = mutable(desired);
     rows(removed, "apis").removeFirst();
     assertEquals("APPLICATION_CONFIGURATION_INVALID",
-        call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", removed), 400)
+        call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", removed), 400)
             .path("code").asText());
     assertTrue(jdbc.queryForObject("SELECT enabled FROM api_resources WHERE id=?", Boolean.class, originalId));
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", desired), 200);
+    call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", desired), 200);
     assertFalse(jdbc.queryForObject("SELECT enabled FROM api_resources WHERE id=?", Boolean.class, originalId));
     assertEquals("/documents",
         jdbc.queryForObject("SELECT path_template FROM api_resources WHERE id=?", String.class, originalId));
@@ -80,7 +79,7 @@ class R17ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     JsonNode preview =
         call(
                 HttpMethod.POST,
-                CONFIGURATION_ROOT + "/import",
+                IMPORT_OPENAPI,
                 admin,
                 Map.of(
                     "document",
@@ -100,7 +99,7 @@ class R17ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     String admin = token();
     call(
         HttpMethod.POST,
-        CONFIGURATION_ROOT + "/save",
+        SAVE_CONFIGURATION,
         admin,
         Map.of("plan", plan(admin)),
         200);
@@ -111,7 +110,7 @@ class R17ApplicationConfigurationContractTest extends ApplicationConfigurationCo
                 Map.class));
     Map<String, Object> removed = mutable(desired);
     removed.put("apis", List.of());
-    call(HttpMethod.POST, CONFIGURATION, admin, Map.of("plan", removed), 400);
+    call(HttpMethod.POST, SAVE_CONFIGURATION, admin, Map.of("plan", removed), 400);
     for (Map<String, Object> permission : rows(desired, "permissions")) {
       if (permission.get("code").equals("DOC_READ")) {
         permission.put("type", "BUTTON");
@@ -127,7 +126,7 @@ class R17ApplicationConfigurationContractTest extends ApplicationConfigurationCo
         .put("permissionCodes", List.of("LOGIN", "sensitive"));
     call(
         HttpMethod.POST,
-        CONFIGURATION_ROOT + "/save",
+        SAVE_CONFIGURATION,
         admin,
         Map.of("plan", desired),
         200);

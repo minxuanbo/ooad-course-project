@@ -20,6 +20,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /** 核对 JDBC 与响应式连接配置的一致性，不连接外部数据库。 */
 class R41ReactiveConnectionTest {
+  private static final String MANAGEMENT_ME = "/api/me";
+
   private final FullPowerReactiveConfiguration config = new FullPowerReactiveConfiguration();
 
   /** 读取实际传给驱动的连接选项。 */
@@ -58,7 +60,7 @@ class R41ReactiveConnectionTest {
     try (FullPowerReactiveConfiguration.Databases databases =
         config.reactiveIdentityDatabases(env, mock(PersonnelProtection.class), meters)) {
       assertEquals(
-          Set.of("/api/me"),
+          Set.of(MANAGEMENT_ME),
           config
               .fullPowerReactiveIdentityRouting(
                   databases,

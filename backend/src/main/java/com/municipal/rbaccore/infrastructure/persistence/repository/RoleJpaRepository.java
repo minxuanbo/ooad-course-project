@@ -45,6 +45,11 @@ public interface RoleJpaRepository
   /** 使用和唯一索引相同的列比较语义，避免Java大小写规则与MySQL分歧。 */
   boolean existsByCode(String code);
 
+  /** 根锁内已核验直接权限签名和全部引用。仅删除角色本身，由外键拒绝残留引用。 */
+  @org.springframework.data.jpa.repository.Modifying
+  @org.springframework.data.jpa.repository.Query(value = "DELETE FROM roles WHERE id=:id", nativeQuery = true)
+  void deleteUnreferenced(Long id);
+
   /** 查询完整角色引用，不因人员、角色停用而忽略持有或继承。 */
   @org.springframework.data.jpa.repository.Query(value = """
       SELECT (SELECT COUNT(*) FROM user_roles WHERE role_id=:id) AS holderCount,
