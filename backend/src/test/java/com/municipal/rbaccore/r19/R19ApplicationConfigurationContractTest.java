@@ -139,9 +139,9 @@ class R19ApplicationConfigurationContractTest extends ApplicationConfigurationCo
     assertEquals("MANAGEMENT_SCOPE_DENIED", missing.path("code").asText());
   }
 
-  /** 完成接入真正写入运行期目录，原JWT下一次查询读取当前数据库。 */
+  /** 保存应用配置后，使用原令牌再次查询即可读到新权限。 */
   @Test
-  @DisplayName("TC-R19 完成接入后新权限短码生效，原授权和人员角色保留")
+  @DisplayName("TC-R19 保存应用配置后新权限短码生效，原授权和人员角色保留")
   void R19_PublishAndUseDynamicCatalog() {
     String admin = token();
     long usersBefore = jdbc.queryForObject("SELECT COUNT(*) FROM user_roles", Long.class);

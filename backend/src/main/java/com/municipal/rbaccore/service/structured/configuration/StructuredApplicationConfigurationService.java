@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.*;
 
-/** 结构化接入事务脚本，直接JPA读写并独立执行完整关联校验。 */
+/** 结构化应用配置服务直接读写 JPA 实体，校验权限树、接口映射及角色授权。 */
 @Service
 @RequiredArgsConstructor
 @Transactional(isolation = Isolation.REPEATABLE_READ)
@@ -83,7 +83,7 @@ public class StructuredApplicationConfigurationService implements ApplicationCon
     }
   }
 
-  /** 接入维护要求当前有效五级，使用最近一次门禁校验得到的账号。 */
+  /** 使用本次鉴权得到的账号，确认其有效管理级别为五级。 */
   private void requireAdministrator(CurrentIdentity actor) {
     if (authority.level(actor) != 5) throw BusinessException.scopeDenied();
   }
@@ -112,7 +112,7 @@ public class StructuredApplicationConfigurationService implements ApplicationCon
         .anyMatch(grant -> !Set.copyOf(grant.permissionCodes()).equals(grants.get(grant.roleId())));
   }
 
-  /** 支持目录启用在根锁内复用已有检查，检查对象以已保存配置为准。 */
+  /** 启用应用前在根锁内复核已保存的配置。 */
   @Transactional(propagation = Propagation.MANDATORY)
   public void requireReady(ApplicationSystemEntity system) {
     ApplicationConfigurationSnapshot saved = current(system);

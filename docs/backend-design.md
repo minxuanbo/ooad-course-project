@@ -4,7 +4,21 @@
 
 主工程提供 Structured、DDD 和 FullPower 三套实现，共用 HTTP 契约、Vue 和 MySQL。[函数式工程](../functional/docs/backend-design.md)独立构建和启动，对照相同的三个授权场景说明设计差异。实际验证范围见[测试与验收](backend-test-cases.md#验证记录)。
 
-[实现选择](#3-三种实现选择方式) · [共享用例契约](#4-共享用例契约) · [关键模块与用例](#5-关键模块与用例) · [三套包图](#91-包图) · [全局概念模型](#9221-全局概念模型) · [满血模型七个聚合与应用配置](#9233-聚合根领域类图) · [同一接口对照](#93-三种模型差异最大的-api-设计) · [七项设计原则](#94-七项设计原则) · [接口索引](#95-接口索引)
+## 目录
+
+| 章节 | 主要内容 |
+| --- | --- |
+| [1. 设计目标](#1-设计目标) | 授权规则、实现边界和设计取舍 |
+| [2. 总体结构](#2-总体结构) | [分层职责](#21-分层职责) · [依赖方向](#22-依赖方向) · [一个请求的包路径](#23-一个请求的包路径) |
+| [3. 三种实现选择方式](#3-三种实现选择方式) | [三种实现的边界](#31-三种实现的边界) · [FullPower 的聚合与领域协作](#32-fullpower-的聚合与领域协作) · [FullPower 高频身份读取](#33-fullpower-高频身份读取) |
+| [4. 共享用例契约](#4-共享用例契约) | 控制器调用的用例接口与输入输出 |
+| [5. 关键模块与用例](#5-关键模块与用例) | 按业务模块对照三套实现及用例职责 |
+| [6. MySQL 物理设计约定](#6-mysql-物理设计约定) | [表分组](#63-表分组) · [从业务操作到表和索引](#64-从业务操作到表和索引) · [撤权、事务与缓存版本（R39、R40）](#65-撤权事务与缓存版本r39r40) |
+| [7. 事务与一致性](#7-事务与一致性) | [事务边界](#71-事务边界) · [根锁、即时生效与完整维护者](#72-根锁即时生效与完整维护者) · [数据库错误与回滚](#73-数据库错误与回滚) · [审计日志](#74-审计日志) · [缓存与授权版本](#75-缓存与授权版本) |
+| [8. API、安全与错误](#8-api安全与错误) | [认证与错误翻译](#81-认证与错误翻译) · [对象级权限与课程接入](#83-对象级权限与课程接入) · [错误映射](#85-错误映射) |
+| [9. 三套实现的设计与差异](#9-三套实现的设计与差异) | [包图](#91-包图) · [领域模型](#92-领域模型) · [三种模型差异最大的 API 设计](#93-三种模型差异最大的-api-设计) · [七项设计原则](#94-七项设计原则) · [接口索引](#95-接口索引) · [图件维护](#96-图件维护) |
+
+**9.3 类图与顺序图**　[人员角色整体替换](#931-人员角色整体替换) · [整体替换父角色并防环](#932-整体替换父角色并防环) · [角色权限整体替换](#933-角色权限整体替换)
 
 ## 1. 设计目标
 
@@ -85,7 +99,7 @@ UserManagementUseCase
 
 `APP_BACKEND_STRATEGY=fullpower` 在产品 HTTP、数据导入及首次授权三个入口选择满血实现。use case 的事务和根锁位于 `service.fullpower.application`。其领域对象掌握类型、身份、关联及变更规则，通过窄接口取得业务所需的实时事实。人员可授角色通过查询网关先过滤再分页，实际写入仍由人员聚合复核。MySQL 读写由 `infrastructure.persistence.fullpower` 实现，使用公共 JPA 技术模型。
 
-参考老师课程实现的 `TeachingClass.replaceTeachers`。教学班实例通过 `TeachingClassDependencies` 读取任职与里程碑事实，校验操作者和已完成活动，再更新自己的教师集合；由领域仓储端口保存。RBAC 采用相同的对象职责，其申请入口保留共同根锁和锁后重鉴权，写回执行在应用事务内。 [老师课程参考提交](https://gitee.com/mingqcn/course-project-mgt/commit/abbdf3544e549c81d1ccfb4e6c93b3192d87f402)
+参考老师课程实现的 `TeachingClass.replaceTeachers`。教学班实例通过 `TeachingClassDependencies` 读取任职与里程碑事实，校验操作者和已完成活动，再更新自己的教师集合；由领域仓储端口保存。RBAC 采用相同的对象职责，写入入口保留共同根锁和锁后重鉴权，写回执行在应用事务内。 [老师课程参考提交](https://gitee.com/mingqcn/course-project-mgt/commit/abbdf3544e549c81d1ccfb4e6c93b3192d87f402)
 
 | 领域对象 | 在真实用例中的职责 |
 | --- | --- |
@@ -265,19 +279,20 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 管理端和外部应用在读取登录凭据前，通过 `IdentityTokenStore.beginLogin` 记录当前版本。改密事务提交后，进程内的令牌索引更新该账号的密码版本并撤销已有令牌。签发前在同一把锁内比较该账号的版本并登记令牌，防止旧密码通过校验后跨过改密提交继续签发。其他账号不受影响，回滚不更新版本。该机制与会话索引同属单进程，不提供多副本同步。
 
-三套实现的阻塞式事务按下表核对。DDD 和 FullPower 在应用服务的事务内调用领域仓储。FullPower 的两个响应式身份查询另见[响应式读取](#33-fullpower-高频身份读取)，不使用 Hikari 连接。
+下表按共享用例接口列出三套实现的阻塞式事务。事务注解位于各自的服务实现中。DDD 和 FullPower 在应用服务的事务内调用领域仓储。FullPower 的两个响应式身份查询另见[响应式读取](#33-fullpower-高频身份读取)，不使用 Hikari 连接。
 
 | 场景与事务入口 | 新建事务 | 一致性要求 |
 | --- | --- | --- |
-| `UserQueryService.list/tree`、`UserManagementService.assignableRoles`、`RoleService.list`、`ResourceService.searchSystems/apis` | `REQUIRED`，`REPEATABLE_READ` | 同一次查询中的范围、筛选、总数、条目及已装配的角色信息使用同一快照。 |
-| `DepartmentService.list` | `REQUIRED`，`REPEATABLE_READ` | 组织范围、部门树和人数来自同一快照。 |
+| `UserQueryUseCase` 的 `list`、`tree`、`effectivePermissions`，`DepartmentUseCase.list` | `REQUIRED`，`REPEATABLE_READ` | 全组织目录、筛选结果、分页总数和授权信息使用同一快照。可写标记另按目标范围计算。 |
+| `UserManagementUseCase.assignableRoles`，`RoleUseCase` 的 `list` 和 `selected`，`RoleConstraintUseCase.list` | `REQUIRED`，`REPEATABLE_READ` | 可授候选、角色和约束查询各自在同一快照中完成，保存时重新校验。 |
+| `ResourceUseCase` 的 `searchSystems`、`tree`、`apis` | `REQUIRED`，`REPEATABLE_READ` | 应用与接口分页的条目和总数保持一致。权限树在同一快照中读取映射。 |
 | `AuthenticationUseCase.changePassword` | `REQUIRED`，`READ_COMMITTED` | 检查管理令牌，取得共同根锁后重验本人、账号状态和有效登录资格。核验旧密码后更新 BCrypt 哈希和资料签名，提交后撤销本人各受众的会话。 |
-| `ApplicationIdentityService` 的登录、本人、权限与操作鉴权、用户查询和目录 | `REQUIRED`，`REPEATABLE_READ` | 应用状态、账号、角色、权限及其接口映射共同参与判定，使用同一请求的数据库快照。目录计数与条目保持一致。退出只撤销进程内会话。 |
-| `ApplicationConfigurationService` 的快照与导入预览 | `REQUIRED`，`REPEATABLE_READ` | 配置、引用和指纹读取保持一致，导入预览不写库。 |
-| `InitialAuthorizationService.preview` | `REQUIRED`，`REPEATABLE_READ` | 核对来源、目录和回执；预检路径只生成清单。随后单独调用的 `initialAdminUsername` 使用池默认隔离。 |
-| 管理登录与 MVC 入口预检 | `REQUIRED`，`REPEATABLE_READ` | 同一快照校验人员资料、成员和签名；写事务仍在根锁后重新鉴权。 |
-| 常规详情、权限与范围守卫、日志查询 | `REQUIRED`，`READ_COMMITTED` | 加入现有事务时沿用该边界。审计分页由 MongoDB 提交序号确定，应用筛选目录读 MySQL。 |
-| 人员、角色、部门、资源及应用管理写，首次角色发布 | `REQUIRED`，`READ_COMMITTED` | 取共同根锁后重读身份、API、范围和目标，写后在原事务中检查 K。根锁与维护者保护的 `MANDATORY` 加入该事务。 |
+| `ApplicationIdentityUseCase` 的登录、本人、权限与操作鉴权、用户查询和目录 | `REQUIRED`，`REPEATABLE_READ` | 应用状态、账号、角色、权限及其接口映射共同参与判定，使用同一请求的数据库快照。目录计数与条目保持一致。退出只撤销进程内会话。 |
+| `ApplicationConfigurationUseCase` 的快照与导入预览 | `REQUIRED`，`REPEATABLE_READ` | 配置、引用和指纹读取保持一致，导入预览不写库。 |
+| `AuthorizationBootstrapUseCase.preview` | `REQUIRED`，`REPEATABLE_READ` | 核对来源、目录和回执；预检路径只生成清单。随后单独调用的 `initialAdminUsername` 使用池默认隔离。 |
+| `AuthenticationUseCase` 的 `login`、`me`、`workbench` 和 `myPermissions`，以及 MVC 入口预检 | `REQUIRED`，`REPEATABLE_READ` | 同一快照校验人员资料、成员和签名；写事务仍在根锁后重新鉴权。 |
+| 接口映射详情、权限与范围校验、日志查询 | `REQUIRED`，`READ_COMMITTED` | 加入现有事务时沿用该边界。审计分页由 MongoDB 提交序号确定，应用筛选目录读 MySQL。 |
+| 人员、角色、部门、资源、应用配置及授权约束写入，首次授权 | `REQUIRED`，`READ_COMMITTED` | 取共同根锁后重读身份、API、范围和目标，写后在原事务中检查 K。根锁与维护者保护的 `MANDATORY` 加入该事务。 |
 | 首次资料导入 | `REQUIRED`，`READ_COMMITTED` | 来源、组织与账号在同一个导入事务中保存。 |
 | `MongoAuditWriter.record` | 独立 MongoDB 会话事务，多数派写入 | 序号和事件一起提交，故障按异常类型报告。 |
 
@@ -291,7 +306,7 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 #### 首次导入与授权
 
-三套实现共用 `ExcelXmlReader` 和 `WorkbookImportPlanner` 读取、预检原件，各自执行导入和首次授权。以 DDD 为例，`DddImportService` 将 `ImportPlan` 转成领域模型 `ImportManifest`。领域层决定组织合并和账号归属。应用层为每个账号单独加盐并编码密码，领域层只接收含密码摘要的 `AccountInitialization`。适配器在一个事务中先保存组织，再按稳定的来源部门编码查找新 ID，写入员工所属部门。
+三套实现共用 `ExcelXmlReader` 和 `WorkbookImportPlanner` 读取、预检原件，各自执行导入和首次授权。以 DDD 为例，`DddImportService` 将 `ImportPlan` 转成领域模型 `ImportManifest`。领域层决定组织合并和账号归属。应用层为每个账号单独加盐并编码密码，领域层只接收含密码摘要的 `ImportBatch.AccountSeed`。适配器在一个事务中先保存组织，再按稳定的来源部门编码查找新 ID，写入员工所属部门。
 
 `DddInitialAuthorizationService` 预览时只生成清单。执行时先取得根锁，再按 `BootstrapPlan` 一次提交五个角色、授予关系与回执，任何一步失败都会回滚。重跑时核对来源摘要、稳定键、原父节点和删除标记，保留已修改的部门、账号状态、密码及角色。原件转换和恢复规则见[首次初始化设计](initialization.md)，运行命令见[后端说明](../backend/README.md)。
 
@@ -313,7 +328,9 @@ Spring 事务通过代理应用。方法注解覆盖类注解，`REQUIRED` 加�
 
 应用创建、地址维护、启用、自定义角色和部门可用关系均使用锁后确认的操作人。创建应用时一并检查新增和修改权限，在同一事务中写入应用、固定登录资格及配置。修改外部应用地址会改变受信任的浏览器来源，只允许可信根直属有效五级管理员操作。启用应用须核实登录资格，无需事先登记业务 API 或授予角色。角色定义与节点配置分别校验有效级别、目标部门和持有关系。部门查询面向全组织，写入仍受操作者管理范围约束。
 
-K校验必须看见本事务的待提交变更。适配器保存时同步完整关联；只有确实需要在写边界捕获约束或让后续K查询看见写入，才使用saveAndFlush，不额外裸flush。不能在未同步的JPA旧实体图上或独立事务中检查K。检索候选维护者可按页批量取事实，一人完整成立即可；不缓存“曾经有管理员”。最后保留者必须启用、直属可信根、有效基础级别5，且其一个人的有效API覆盖原17项K。
+K17 校验必须在同一事务中读取待提交的变更。适配器保存完整关联后，按页读取候选维护者的最新授权。找到一名启用、直属可信根、有效基础级别为 5、具有登录资格且覆盖全部 17 项维护权限的员工即可通过。不能拼接多人的权限，也不能使用历史校验结果。
+
+普通写入由事务提交时统一刷新。需要在保存处识别数据库约束错误时，优先使用 `saveAndFlush`。现有的角色删除、应用删除、应用配置保存和满血模型的接口启停仍显式调用 `flush()`。刷新只把待处理的写入发送给数据库，后续校验失败时整个事务仍会回滚。
 
 读/写不把授权存入Bearer；R40只缓存准入后的只读投影，读取同一数据库快照中的授权版本以隔离已提交变更；撤权提交后的新请求用最新事实，已有另一有效链则按OR保留。等待根锁的旧写在锁后失权必须拒绝。在途已执行操作不追溯取消。日志独立提交到 MongoDB，并执行脱敏和去重，业务日志写失败不能改变授权结论。
 
@@ -352,7 +369,7 @@ MongoDB 不可用时，写入失败经统一日志切面记录异常类型，请
 
 Bearer JWT 标识账号和目标应用，不保存权限快照。令牌索引保存在进程内，重启后失效。本人查询每次复核会话、账号状态和登录资格。退出只撤销当前令牌，重复退出遵循幂等契约。
 
-DDD 的 `DomainViolation` 只包含领域原因和可公开提示。`DddFailureTranslator` 将其转成 `BusinessException`，再由共享异常处理器生成响应。应用准入失败使用 `APPLICATION_ACCESS_DENIED`。数据库冲突在保存处识别，离线命令沿用自身的退出语义。
+DDD 写操作在 [DddWrite.execute](../backend/src/main/java/com/municipal/rbaccore/service/ddd/application/support/DddWrite.java) 中捕获 `DomainRuleViolation`，按违反的规则转换为 `BusinessException`。共享异常处理器据此生成 HTTP 响应。应用准入失败使用 `APPLICATION_ACCESS_DENIED`。数据库冲突在保存处识别，离线命令沿用自身的退出语义。
 
 ### 8.2 请求入口、业务复核与审计
 

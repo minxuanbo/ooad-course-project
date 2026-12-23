@@ -67,13 +67,23 @@ class R34LogTimeTest {
 
   /** 存储故障必须与查无记录区分。 */
   @Test
-  @DisplayName("TC-R34 审计存储不可用时详情查询返回 503")
+  @DisplayName("TC-R34 审计存储不可用时列表和详情均返回 503 及相同业务错误码")
   void R34_unavailable() {
     MongoAuditStore store = mock(MongoAuditStore.class);
     when(store.ready()).thenThrow(new DataRetrievalFailureException("审计服务异常"));
-    MongoAuditQueryGateway gateway = new MongoAuditQueryGateway(store, null, null, null);
-    AuditStorageUnavailableException error =
-        assertThrows(AuditStorageUnavailableException.class, () -> gateway.detail(1L));
+    MongoAuditQueryGateway gateway =
+        new MongoAuditQueryGateway(store, null, new ObjectMapper(), null);
+    LogQuery query = new LogQuery();
+    query.setLimit(10);
+
+    assertUnavailable(assertThrows(AuditStorageUnavailableException.class, () -> gateway.list(query)));
+    assertUnavailable(assertThrows(AuditStorageUnavailableException.class, () -> gateway.detail(1L)));
+  }
+
+  /** 详情与分页读取遵守同一故障契约，不暴露存储异常。 */
+  private void assertUnavailable(AuditStorageUnavailableException error) {
     assertEquals(503, error.getStatus());
+    assertEquals("AUDIT_STORAGE_UNAVAILABLE", error.getCode());
+    assertEquals("审计日志暂不可用，请稍后重试", error.getMessage());
   }
 }

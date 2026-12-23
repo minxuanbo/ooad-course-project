@@ -11,7 +11,8 @@ import org.springframework.util.Assert;
     uniqueConstraints =
         @UniqueConstraint(
             name = "uk_api_system_method_path",
-            columnNames = {"system_id", "http_method", "path_template"}))
+            columnNames = {"system_id", "http_method", "path_template"})
+)
 @cn.edu.xmu.clonefactory.CopyTo({com.municipal.rbaccore.service.port.resource.ApiResult.class})
 @lombok.Getter
 @lombok.NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
@@ -27,7 +28,8 @@ public class ApiResourceEntity {
       name = "system_id",
       nullable = false,
       foreignKey =
-          @ForeignKey(name = "fk_api_system"))
+          @ForeignKey(name = "fk_api_system")
+  )
   private ApplicationSystemEntity system;
 
   @Column(name = "http_method", nullable = false, length = 16)

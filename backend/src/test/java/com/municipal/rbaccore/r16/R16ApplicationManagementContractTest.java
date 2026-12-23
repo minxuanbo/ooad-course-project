@@ -111,11 +111,10 @@ class R16ApplicationManagementContractTest extends ApplicationManagementContract
   @DisplayName("TC-R16 应用编码冲突及字段边界不会留下部分目录")
   void R16_RejectConflictAndInvalidFields() {
     String admin = token(1);
-    assertEquals(
-        409,
-        call(HttpMethod.POST, SYSTEMS, admin, Map.of("code", "rbac", "name", "重复"))
-            .getStatusCode()
-            .value());
+    ResponseEntity<JsonNode> duplicate =
+        call(HttpMethod.POST, SYSTEMS, admin, Map.of("code", "rbac", "name", "重复"));
+    assertEquals(409, duplicate.getStatusCode().value());
+    assertEquals("APPLICATION_CODE_CONFLICT", duplicate.getBody().path("code").asText());
     for (Map<String, String> body :
         List.of(
             Map.of("code", " ", "name", "空白"),

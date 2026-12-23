@@ -75,7 +75,7 @@ function empty(): Definition {
   return { name: '', relation: 'USER_ROLE', type: '', memberIds: [], requiredIds: [] }
 }
 
-/** 按稳定编号分页，关闭对话框后取消读取结果。 */
+/** 按规则编号分页，忽略新请求发出后或组件卸载后才返回的旧结果。 */
 async function load(next = 0) {
   if (!canRead.value) return
   const request = reading.next()

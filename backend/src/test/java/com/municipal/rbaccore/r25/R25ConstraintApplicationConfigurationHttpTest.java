@@ -29,7 +29,7 @@ class R25ConstraintApplicationConfigurationHttpTest extends ApplicationConfigura
 
   /** 外部配置元数据和授权子集在同一事务中回滚，撤销规则后可重试。 */
   @Test
-  @DisplayName("TC-R25-N 接入保存冲突时保留应用元数据与权限")
+  @DisplayName("TC-R25-N 应用配置保存冲突时保留应用元数据与权限")
   void R25_RejectsConflictingApplicationConfigurationSnapshot() {
     String admin = token();
     Map<String, Object> original = mutable(plan(admin));

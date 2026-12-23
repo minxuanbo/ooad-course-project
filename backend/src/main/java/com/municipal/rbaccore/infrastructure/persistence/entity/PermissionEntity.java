@@ -17,7 +17,8 @@ import org.springframework.util.Assert;
     uniqueConstraints =
         @UniqueConstraint(
             name = "uk_permission_system_code",
-            columnNames = {"system_id", "code"}))
+            columnNames = {"system_id", "code"})
+)
 @cn.edu.xmu.clonefactory.CopyTo({EffectivePermissionResult.class, ResourcePermissionResult.class})
 @lombok.Getter
 @lombok.NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
@@ -31,12 +32,16 @@ public class PermissionEntity {
       name = "system_id",
       nullable = false,
       foreignKey =
-          @ForeignKey(name = "fk_permission_system"))
+          @ForeignKey(name = "fk_permission_system")
+  )
   private ApplicationSystemEntity system;
 
   @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "parent_id", foreignKey =
-      @ForeignKey(name = "fk_permission_parent"))
+  @JoinColumn(
+      name = "parent_id",
+      foreignKey =
+          @ForeignKey(name = "fk_permission_parent")
+  )
   private PermissionEntity parent;
 
   @OneToMany(mappedBy = "parent")
@@ -70,10 +75,15 @@ public class PermissionEntity {
           @JoinColumn(
               name = "permission_id",
               foreignKey =
-                      @ForeignKey(name = "fk_permission_api_permission")),
+                  @ForeignKey(name = "fk_permission_api_permission")
+          ),
       inverseJoinColumns =
-          @JoinColumn(name = "api_id", foreignKey =
-                  @ForeignKey(name = "fk_permission_api_api")))
+          @JoinColumn(
+              name = "api_id",
+              foreignKey =
+                  @ForeignKey(name = "fk_permission_api_api")
+          )
+  )
   private Set<ApiResourceEntity> apis = new LinkedHashSet<>();
 
   /** 创建带必要归属和稳定编码的持久化记录，输入缺失时拒绝。 */

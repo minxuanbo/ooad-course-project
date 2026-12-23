@@ -25,7 +25,7 @@ import org.springframework.test.context.ActiveProfiles;
 class R39ApplicationConfigurationContractTest extends ApplicationConfigurationContractFixture {
   /** 故障发生在已写部分目录之后，整事务仍须回滚并翻译稳定冲突。 */
   @Test
-  @DisplayName("TC-R39 真实MySQL接入映射写故障回滚目录与全部关系")
+  @DisplayName("TC-R39 真实 MySQL 写入权限映射失败时回滚目录与全部关系")
   void R39_DatabaseFailureRollsBack() {
     String admin = token();
     long before = jdbc.queryForObject("SELECT COUNT(*) FROM permissions", Long.class);

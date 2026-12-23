@@ -253,7 +253,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 **边界**　登录资格固定在顶层，不可替换或停用，也不能设置上级、包含下级或关联业务接口。版本过期时先返回 409，即使草稿还包含映射错误。重新读取后，配置无效返回 400。实际修改角色授权但没有选权写权限时返回 403。
 
-[测试用例](backend-test-cases.md) · [应用配置保存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r19/R19ApplicationConfigurationContractTest.java) · [配置指纹边界](../backend/src/test/java/com/municipal/rbaccore/r19/R19ApplicationConfigurationMetadataBoundaryTest.java) · [应用内新增角色与保存界面](../frontend/render-tests/r19-application-configuration.spec.mjs) · [应用内新增角色真实浏览器验证](../frontend/e2e/r19-application-configuration.spec.mjs) · **函数式验证**　[配置指纹与授权差量](../functional/backend/src/test/java/com/municipal/rbaccore/r19/R19FunctionalApplicationConfigurationMetadataBoundaryTest.java)
+[测试用例](backend-test-cases.md) · [配置指纹契约](../backend/src/test/java/com/municipal/rbaccore/r19/R19ConfigurationFingerprintContractTest.java) · [应用配置保存 HTTP](../backend/src/test/java/com/municipal/rbaccore/r19/R19ApplicationConfigurationContractTest.java) · [登录资格与配置集合边界](../backend/src/test/java/com/municipal/rbaccore/r19/R19ApplicationConfigurationMetadataBoundaryTest.java) · [应用内新增角色与保存界面](../frontend/render-tests/r19-application-configuration.spec.mjs) · [应用内新增角色真实浏览器验证](../frontend/e2e/r19-application-configuration.spec.mjs) · **函数式验证**　[配置指纹与授权差量](../functional/backend/src/test/java/com/municipal/rbaccore/r19/R19FunctionalApplicationConfigurationMetadataBoundaryTest.java)
 
 ### R20 隔离不同应用的授权和浏览器来源
 
@@ -308,7 +308,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 | 场景 | 公共测试与页面验证 | 独立函数式测试 |
 | --- | --- | --- |
-| 菜单、按钮与接口授权 | [目录、登录和菜单 HTTP](../backend/src/test/java/com/municipal/rbaccore/r22/R22PermissionNavigationHttpTest.java) · [角色已选名称 HTTP](../backend/src/test/java/com/municipal/rbaccore/r22/R22RolePermissionLabelsHttpTest.java) · [权限树渲染](../frontend/render-tests/r22-permission-tree.spec.mjs) · [导航渲染](../frontend/render-tests/r22-navigation.spec.mjs) · [树单元](../frontend/tests/r22-permission-tree.test.mjs) · [导航单元](../frontend/tests/r22-navigation.test.mjs) · [首次目录与演示数据](../scripts/tests/test_r22_course_permission_tree.py) · [真实菜单与读取映射](../frontend/e2e/r22-menu-grants.spec.mjs) | [菜单映射与选权校验](../functional/backend/src/test/java/com/municipal/rbaccore/r22/R22FunctionalMenuRoutesTest.java) |
+| 菜单、按钮与接口授权 | [目录、登录和菜单 HTTP](../backend/src/test/java/com/municipal/rbaccore/r22/R22PermissionNavigationHttpTest.java) · [角色权限整组校验 HTTP](../backend/src/test/java/com/municipal/rbaccore/r22/R22RolePermissionSetHttpTest.java) · [角色已选名称 HTTP](../backend/src/test/java/com/municipal/rbaccore/r22/R22RolePermissionLabelsHttpTest.java) · [权限树渲染](../frontend/render-tests/r22-permission-tree.spec.mjs) · [导航渲染](../frontend/render-tests/r22-navigation.spec.mjs) · [树单元](../frontend/tests/r22-permission-tree.test.mjs) · [导航单元](../frontend/tests/r22-navigation.test.mjs) · [首次目录与演示数据](../scripts/tests/test_r22_course_permission_tree.py) · [真实菜单与读取映射](../frontend/e2e/r22-menu-grants.spec.mjs) | [菜单映射与选权校验](../functional/backend/src/test/java/com/municipal/rbaccore/r22/R22FunctionalMenuRoutesTest.java) |
 | 跨应用选择并保存权限 | [跨应用选权草稿](../frontend/render-tests/r22-permission-summary.spec.mjs) | 由前端验证 |
 
 ### R23 合并多个角色授予的权限
@@ -461,7 +461,7 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 | 场景 | 公共测试与页面验证 | 独立函数式测试 |
 | --- | --- | --- |
-| 启动检查与原件保护 | [运行配置与专库守卫](../backend/src/test/java/com/municipal/rbaccore/r35/R35RuntimeDatabaseBoundaryTest.java) · [导入库守卫](../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportDatabaseBoundaryTest.java) · [验收环境](../backend/scripts/tests/test_r35_accept_runtime.py) · [前端单元](../frontend/tests/r35-prototype.test.mjs) | [初始化命令](../functional/backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalRuntimeCommandBoundaryTest.java) |
+| 启动检查与原件保护 | [离线导入命令](../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportCommandContractTest.java) · [主工程服务启动](../backend/src/test/java/com/municipal/rbaccore/r35/R35RuntimeCommandBoundaryTest.java) · [运行配置与专库守卫](../backend/src/test/java/com/municipal/rbaccore/r35/R35RuntimeDatabaseBoundaryTest.java) · [导入库守卫](../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportDatabaseBoundaryTest.java) · [验收环境](../backend/scripts/tests/test_r35_accept_runtime.py) · [前端单元](../frontend/tests/r35-prototype.test.mjs) | [函数式服务启动](../functional/backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalRuntimeCommandBoundaryTest.java) |
 | 首次导入组织和员工 | [真实 MySQL 导入](../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportJpaContractTest.java) · [来源数据规划](../backend/src/test/java/com/municipal/rbaccore/r35/R35WorkbookImportPlannerTest.java) | [导入前检查](../functional/backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalImportReadBoundaryTest.java) · [组织依赖与合并](../functional/backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalDirectoryPlanTest.java) |
 
 ### R36 执行首次授权并保留后续变更

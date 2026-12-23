@@ -3,7 +3,7 @@ package com.municipal.rbaccore.service.port.department;
 import com.municipal.rbaccore.service.port.user.DepartmentResult;
 import java.util.List;
 
-/** 组织树与部门维护的共享契约，两套实现复用同一HTTP边界。 */
+/** 组织树与部门维护的共享契约，各实现共用同一 HTTP 契约。 */
 public interface DepartmentUseCase {
   /** MVC解析输入前检查实际API、人员级别和合法目标范围，写事务锁后仍复核。 */
   void checkTarget(String header, Long id, boolean write);

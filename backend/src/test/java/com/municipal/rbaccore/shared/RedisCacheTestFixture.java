@@ -37,6 +37,7 @@ public final class RedisCacheTestFixture {
         @Value("${r40.redis.port:1}")
         int port) {
       return new RedisConnectionDetails() {
+        /** 测试客户端只连接本机为本次测试指定的 Redis 端口。 */
         @Override
         public Standalone getStandalone() {
           return Standalone.of(HOST, port);

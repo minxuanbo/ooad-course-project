@@ -87,8 +87,16 @@ def main():
     if not re.fullmatch(r'[a-z][a-z0-9-]{0,61}[a-z0-9]', settings.get('MONGO_MEMBER_HOST', '')):
         raise ValueError('INVALID_MONGO_MEMBER_HOST')
     for key in ('COURSE_PUBLIC_ORIGIN', 'RBAC_PUBLIC_ORIGIN'):
-        parsed = urlsplit(settings[key])
-        if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.path or parsed.query or parsed.fragment or parsed.username:
+        value = settings[key]
+        try:
+            parsed = urlsplit(value)
+            # urlsplit 只在读取 port 属性时检查数字格式和端口上限。
+            port = parsed.port
+        except ValueError:
+            raise ValueError('PUBLIC_ORIGIN_REQUIRED:' + key) from None
+        if (parsed.scheme not in ('http', 'https') or not parsed.hostname
+                or parsed.username is not None or parsed.path or '?' in value or '#' in value
+                or port == 0 or parsed.netloc.endswith(':') or any(c.isspace() for c in value)):
             raise ValueError('PUBLIC_ORIGIN_REQUIRED:' + key)
     text = (root / 'deploy/stack.yml').read_text(encoding='utf-8')
     def substitute(match):

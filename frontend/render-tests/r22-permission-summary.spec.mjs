@@ -27,7 +27,15 @@ async function setup(page, { selected = [10, 21, 22] } = {}) {
     else if (path === '/api/me') data = { user }
     else if (path === '/api/roles') data = { items: [{ id: 7, code: 'summary-role', name: '测试跨系统角色', enabled: true, type: 'GLOBAL_CUSTOM' }], total: 1 }
     else if (path === '/api/roles/7/permissions') {
-      if (request.method() === 'PUT') { state.ids = request.postDataJSON().ids; state.writes.push([...state.ids]) }
+      if (request.method() === 'PUT') {
+        const ids = request.postDataJSON().ids
+        state.writes.push([...ids])
+        if (ids.includes(22)) {
+          await route.fulfill({ status: 400, json: { code: 'INVALID_ARGUMENT', message: '不能授予已停用的权限。' } })
+          return
+        }
+        state.ids = ids
+      }
       data = { roleId: 7, ids: state.ids }
     } else if (path === '/api/systems') data = systems
     else if (path === '/api/permissions/tree') {
@@ -50,8 +58,8 @@ async function setup(page, { selected = [10, 21, 22] } = {}) {
   return state
 }
 
-/** 摘要按系统投影，搜索仅筛候选；跨系统增删后仍提交完整草稿并保留停用项。 */
-test('TC-R22 已选权限只显示当前系统，搜索不隐藏已选，保存保留其他系统草稿', async ({ page }) => {
+/** 停用项仍在原授权中，整组提交被拒后可在原草稿中移除该项再保存。 */
+test('TC-R22 切换系统和搜索保留草稿，含停用项时整组拒绝，移除后可保存', async ({ page }) => {
   const state = await setup(page), dialog = page.getByRole('dialog'), summary = dialog.locator('.selected-summary')
   await expect(summary).toContainText('当前系统已选 1 项')
   await expect(summary).toContainText('RBAC菜单')
@@ -74,9 +82,19 @@ test('TC-R22 已选权限只显示当前系统，搜索不隐藏已选，保存�
   await dialog.getByRole('button', { name: '保存完整集合', exact: true }).click()
   await expect(dialog).toContainText('将保存完整的 3 项关联')
   await dialog.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
-  await expect(dialog).toHaveCount(0)
+  await expect(dialog).toContainText('权限分配失败')
   expect(state.writes).toHaveLength(1)
-  expect(state.writes[0].sort((a, b) => a - b)).toEqual([10, 22, 23])
+  expect(state.writes[0].toSorted((a, b) => a - b)).toEqual([10, 22, 23])
+  expect(state.ids).toEqual([10, 21, 22])
+  await dialog.getByRole('combobox', { name: '所属系统', exact: true }).selectOption('2')
+  await expect(summary).toContainText('编辑课程')
+  await dialog.getByRole('button', { name: '移除ID 22', exact: true }).click()
+  await expect(summary).toContainText('当前系统已选 1 项')
+  await dialog.getByRole('button', { name: '保存完整集合', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(state.writes).toHaveLength(2)
+  expect(state.ids.toSorted((a, b) => a - b)).toEqual([10, 23])
   expect(state.errors).toEqual([])
 })
 
@@ -109,7 +127,7 @@ test('TC-R22 同码菜单按应用区分，空搜索保留草稿，撤销确认�
 
 /** 未加载或失败不能把旧系统的标签算给新系统，也不能伪装成已选零项。 */
 test('TC-R22 当前系统摘要区分读取中、失败与真实空选，重试不丢授权', async ({ page }) => {
-  const state = await setup(page, { selected: [21, 22] }), dialog = page.getByRole('dialog'), summary = dialog.locator('.selected-summary')
+  const state = await setup(page, { selected: [21, 23] }), dialog = page.getByRole('dialog'), summary = dialog.locator('.selected-summary')
   await expect(summary).toContainText('当前系统已选 0 项')
   await expect(summary).not.toContainText('ID 21')
   state.holdCourse = true; state.failCourse = true
@@ -126,13 +144,14 @@ test('TC-R22 当前系统摘要区分读取中、失败与真实空选，重试�
   await dialog.getByRole('button', { name: '保存完整集合', exact: true }).click()
   await dialog.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  expect(state.writes).toEqual([[21, 22]])
+  expect(state.writes).toEqual([[21, 23]])
   expect(state.errors).toEqual([])
 })
 
 /** 快速来回切换时，晚到的前一个系统响应不能覆盖当前摘要和勾选集合。 */
 test('TC-R22 系统晚响应不能把其他系统权限回填当前摘要', async ({ page }) => {
-  const state = await setup(page), dialog = page.getByRole('dialog'), summary = dialog.locator('.selected-summary')
+  const state = await setup(page, { selected: [10, 21] })
+  const dialog = page.getByRole('dialog'), summary = dialog.locator('.selected-summary')
   await expect(summary).toContainText('当前系统已选 1 项')
   state.holdCourse = true
   await dialog.getByRole('combobox', { name: '所属系统', exact: true }).selectOption('2')
@@ -146,6 +165,6 @@ test('TC-R22 系统晚响应不能把其他系统权限回填当前摘要', asyn
   await dialog.getByRole('button', { name: '保存完整集合', exact: true }).click()
   await dialog.getByRole('button', { name: '确认保存完整集合', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  expect(state.writes).toEqual([[10, 21, 22]])
+  expect(state.writes).toEqual([[10, 21]])
   expect(state.errors).toEqual([])
 })

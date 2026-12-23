@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 先应用人员组织范围，再分页返回职位、状态和当前角色。 */
+/** 按筛选条件分页查询全组织人员，按管理范围和级别标记可写对象。 */
 @Service
 @RequiredArgsConstructor
 @Transactional(isolation = Isolation.REPEATABLE_READ)

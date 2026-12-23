@@ -37,7 +37,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
     excludeFilters =
         @ComponentScan.Filter(
             type = FilterType.REGEX,
-            pattern = "com\\.municipal\\.rbaccore\\.infrastructure\\.persistence\\.(ddd|fullpower)\\..*"))
+            pattern = "com\\.municipal\\.rbaccore\\.infrastructure\\.persistence\\.(ddd|fullpower)\\..*")
+)
 public class RuntimeConfiguration {
   private static final Map<String, String> TEST_DATABASES =
       Map.of(

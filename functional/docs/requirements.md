@@ -6,7 +6,7 @@
 
 ## 验收范围
 
-使用独立 JAR 和隔离数据运行。以 R26 为例，先给管理者授予可委派的权限，再撤掉其中一项并重复原操作。第二次保存应被拒绝，重新查询员工，已授角色应保持不变。每次只改变一个条件，分别记录响应、持久化结果和下一次请求能看到的权限。
+使用独立 JAR 和隔离数据运行。以 R26 为例，先让部门管理者给员工分配一个可委派的自定义角色。撤回管理者委派该角色所需的一项权限后，再由该管理者尝试移除员工的这个角色。系统应拒绝移除，重新查询时员工仍持有该角色。保留原角色且不改变其他授权时，可以保存。每次只改变一个条件，分别记录响应、持久化结果和下一次请求能看到的权限。
 
 - **业务要求**沿用全项目的编号和验收条件。个人工作台只读本人，人员与组织目录获权后可查全公司。写入需复核管理范围、级别和目标保护。
 - **验证入口**分为独立源码与公共验证。前者验证函数式计算、事务处理和构建隔离。后者列出本工程复用的契约测试或单独运行的页面与脚本用例。各项实际运行记录见[验收记录](../../docs/backend-test-cases.md#验证记录)。
@@ -249,7 +249,7 @@
 
 **边界**　登录资格固定在顶层，不可替换或停用，也不能设置上级、包含下级或关联业务接口。版本过期时先返回 409，即使草稿还包含映射错误。重新读取后，配置无效返回 400。实际修改角色授权但没有选权写权限时返回 403。
 
-[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[配置指纹与授权差量](../backend/src/test/java/com/municipal/rbaccore/r19/R19FunctionalApplicationConfigurationMetadataBoundaryTest.java) · **公共验证**　[应用配置保存 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r19/R19ApplicationConfigurationContractTest.java)
+[测试用例](../../docs/backend-test-cases.md) · **独立源码**　[配置指纹与授权差量](../backend/src/test/java/com/municipal/rbaccore/r19/R19FunctionalApplicationConfigurationMetadataBoundaryTest.java) · **公共验证**　[配置指纹契约](../../backend/src/test/java/com/municipal/rbaccore/r19/R19ConfigurationFingerprintContractTest.java) · [应用配置保存 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r19/R19ApplicationConfigurationContractTest.java)
 
 ### R20 隔离不同应用的授权和浏览器来源
 
@@ -304,7 +304,7 @@
 
 | 场景 | 公共测试与页面验证 | 独立函数式测试 |
 | --- | --- | --- |
-| 菜单、按钮与接口授权 | [目录、登录和菜单 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r22/R22PermissionNavigationHttpTest.java) · [角色已选名称 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r22/R22RolePermissionLabelsHttpTest.java) | [菜单映射与选权校验](../backend/src/test/java/com/municipal/rbaccore/r22/R22FunctionalMenuRoutesTest.java) |
+| 菜单、按钮与接口授权 | [目录、登录和菜单 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r22/R22PermissionNavigationHttpTest.java) · [角色权限整组校验 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r22/R22RolePermissionSetHttpTest.java) · [角色已选名称 HTTP](../../backend/src/test/java/com/municipal/rbaccore/r22/R22RolePermissionLabelsHttpTest.java) | [菜单映射与选权校验](../backend/src/test/java/com/municipal/rbaccore/r22/R22FunctionalMenuRoutesTest.java) |
 | 跨应用选择并保存权限 | [跨应用选权草稿](../../frontend/render-tests/r22-permission-summary.spec.mjs) | 由前端验证 |
 
 ### R23 合并多个角色授予的权限
@@ -457,7 +457,7 @@
 
 | 场景 | 公共测试与页面验证 | 独立函数式测试 |
 | --- | --- | --- |
-| 启动检查与原件保护 | [运行配置与专库守卫](../../backend/src/test/java/com/municipal/rbaccore/r35/R35RuntimeDatabaseBoundaryTest.java) · [导入库守卫](../../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportDatabaseBoundaryTest.java) | [初始化命令](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalRuntimeCommandBoundaryTest.java) |
+| 启动检查与原件保护 | [离线导入命令](../../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportCommandContractTest.java) · [运行配置与专库守卫](../../backend/src/test/java/com/municipal/rbaccore/r35/R35RuntimeDatabaseBoundaryTest.java) · [导入库守卫](../../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportDatabaseBoundaryTest.java) | [函数式服务启动](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalRuntimeCommandBoundaryTest.java) |
 | 首次导入组织和员工 | [真实 MySQL 导入](../../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportJpaContractTest.java) · [来源数据规划](../../backend/src/test/java/com/municipal/rbaccore/r35/R35WorkbookImportPlannerTest.java) | [导入前检查](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalImportReadBoundaryTest.java) · [组织依赖与合并](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalDirectoryPlanTest.java) |
 
 ### R36 执行首次授权并保留后续变更

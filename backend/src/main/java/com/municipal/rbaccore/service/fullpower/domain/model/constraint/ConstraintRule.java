@@ -50,6 +50,7 @@ public record ConstraintRule(
     private final Long subject;
     private final Map<Long, Set<Long>> sources;
 
+    /** 记录发生冲突的主体及其各项授权的来源。 */
     private Conflict(Long subject, Map<Long, Set<Long>> sources) {
       super(Rule.RBAC_CONSTRAINT_VIOLATION, "授权配置与规则冲突");
       this.subject = subject;
