@@ -34,17 +34,12 @@ public final class PermissionAssignments {
   public static Optional<Set<Long>> replacement(
       List<Long> requested, List<Permission> selected, Set<String> applications) {
     Set<Long> ids = selected.stream().map(Permission::id).collect(Collectors.toUnmodifiableSet());
-    if (!validReplacement(requested.size(), selected, applications)
-        || !ids.equals(Set.copyOf(requested))) {
+    if (selected.size() != requested.size() || ids.size() != requested.size()
+        || !ids.equals(Set.copyOf(requested))
+        || !selected.stream().allMatch(permission -> isGrantable(permission, applications))) {
       return Optional.empty();
     }
     return Optional.of(ids);
-  }
-
-  /** 只能整体保存全部已知、启用且属于登记应用的权限。 */
-  public static boolean validReplacement(int requested, Collection<Permission> selected, Set<String> applications) {
-    return selected.size() == requested
-        && selected.stream().allMatch(permission -> isGrantable(permission, applications));
   }
 
   /** 委派只比较当前已登记且实际需要覆盖的计划授权。 */

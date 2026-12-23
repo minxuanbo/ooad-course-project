@@ -2,8 +2,8 @@ package com.municipal.rbaccore.r22;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.municipal.rbaccore.service.functional.core.PermissionAssignments.Permission;
 import com.municipal.rbaccore.service.functional.core.PermissionAssignments;
+import com.municipal.rbaccore.service.functional.core.PermissionAssignments.Permission;
 import com.municipal.rbaccore.service.port.security.RbacCatalog;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +48,11 @@ class R22FunctionalMenuRoutesTest {
         PermissionAssignments.replacement(List.of(2L, 1L), facts, apps).orElseThrow());
     assertTrue(PermissionAssignments.replacement(List.of(1L, 3L), facts, apps).isEmpty());
     assertTrue(PermissionAssignments.replacement(List.of(1L, 1L), facts, apps).isEmpty());
+    assertTrue(PermissionAssignments.replacement(
+        List.of(1L, 1L), List.of(facts.getFirst(), facts.getFirst()), apps).isEmpty());
+    assertTrue(PermissionAssignments.replacement(List.of(1L), facts, apps).isEmpty());
+    assertTrue(PermissionAssignments.replacement(
+        List.of(1L), List.of(new Permission(1L, "rbac", false, true)), apps).isEmpty());
     assertTrue(PermissionAssignments.replacement(List.of(), List.of(), apps).orElseThrow().isEmpty());
   }
 }

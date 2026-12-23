@@ -1,9 +1,9 @@
 package com.municipal.rbaccore.service.functional.core;
 
+import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Api;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Grant;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan.Permission;
-import com.municipal.rbaccore.service.port.onboarding.OnboardingPlan;
 import com.municipal.rbaccore.service.port.onboarding.OnboardingSnapshot.RoleOption;
 import java.util.HashSet;
 import java.util.List;

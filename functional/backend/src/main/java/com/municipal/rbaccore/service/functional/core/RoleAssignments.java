@@ -3,6 +3,7 @@ package com.municipal.rbaccore.service.functional.core;
 import com.municipal.rbaccore.service.functional.core.PermissionAssignments.Permission;
 import com.municipal.rbaccore.service.port.role.RoleType;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -20,11 +21,14 @@ public final class RoleAssignments {
 
   /** 锁后读取的操作人级别、权限范围及目标部门事实。 */
   public record Delegation(int actorLevel, boolean administrator, Long department,
-                           Set<Long> manageable, Set<Long> ancestors) {
+                           Set<Long> manageable, Set<Long> ancestors,
+                           Set<Long> ownPermissions, Set<String> applications) {
     /** 事务里的可管理部门和祖先集合只用于本次决策。 */
     public Delegation {
       manageable = Set.copyOf(manageable);
       ancestors = Set.copyOf(ancestors);
+      ownPermissions = Set.copyOf(ownPermissions);
+      applications = Set.copyOf(applications);
     }
   }
 
@@ -47,16 +51,26 @@ public final class RoleAssignments {
             && context.manageable().contains(scope.legacyOwner());
   }
 
-  /** 业务拒绝由外壳翻译为已有错误契约。 */
-  public enum Status {
-    ACCEPTED,
-    UNKNOWN_ROLE,
-    CANNOT_ASSIGN,
-    CANNOT_REVOKE
+  /** 区分操作方向，撤回无需角色处于启用状态。 */
+  public enum Action {
+    ASSIGN,
+    REVOKE
   }
 
+  /** 拒绝原因用于内部判定，外层仍按原有协议返回错误。 */
+  public enum Reason {
+    UNKNOWN_ROLE,
+    DISABLED,
+    NOT_APPLICABLE,
+    DELEGATION_DENIED,
+    PERMISSION_LIMIT
+  }
+
+  /** 保留触发拒绝的角色、操作方向和具体规则。 */
+  public record Rejection(Long roleId, Action action, Reason reason) {}
+
   /** 保存前的不可变实际差量。 */
-  public record Plan(Set<Long> added, Set<Long> removed, Status status) {
+  public record Plan(Set<Long> added, Set<Long> removed, Optional<Rejection> rejection) {
     /** 返回的集合不能由事务外壳改写。 */
     public Plan {
       added = Set.copyOf(added);
@@ -70,64 +84,69 @@ public final class RoleAssignments {
   }
 
   /** 保留项由当前集合证明存在，只有变化项需要角色明细。 */
-  public record Proposal(Set<Long> current, Set<Long> proposed, Delegation delegation,
-                         Map<Long, Role> roles, Set<Long> ownPermissions, Set<String> applications) {
+  public record Proposal(Set<Long> current, Set<Long> proposed, Delegation delegation, Map<Long, Role> roles) {
     /** 冻结操作人、关联和应用目录，计划不能随输入变化。 */
     public Proposal {
       current = Set.copyOf(current);
       proposed = Set.copyOf(proposed);
       roles = Map.copyOf(roles);
-      ownPermissions = Set.copyOf(ownPermissions);
-      applications = Set.copyOf(applications);
     }
   }
 
   /** 停用项不能新授。其余角色仅在检查旧归属或非管理员的委派范围时读取部门配置。 */
   public static boolean needsScope(
-      Delegation actor, Integer level, RoleType type, boolean enabled, boolean adding) {
-    if (adding && !enabled) {
+      Delegation actor, Integer level, RoleType type, boolean enabled, Action action) {
+    if (action == Action.ASSIGN && !enabled) {
       return false;
     }
-    return adding && type == RoleType.DEPARTMENT_CUSTOM || level == null && !actor.administrator();
+    return (action == Action.ASSIGN && type == RoleType.DEPARTMENT_CUSTOM)
+        || (level == null && !actor.administrator());
   }
 
-  /** 新授需启用且适用，撤回允许处理已停用角色。外层据此延迟读取父链。 */
-  public static boolean mayDelegate(Delegation actor, Integer level, boolean custom,
-                                    RoleAccess.Scope scope, boolean adding) {
-    return (!adding || scope.enabled() && RoleAccess.applicable(scope, actor.department(), actor.ancestors()))
-        && permitsDelegation(actor, level, custom, scope);
+  /** 先判断是否可委派，外层据此决定是否读取父链。 */
+  public static Optional<Reason> delegationFailure(
+      Delegation actor, Integer level, boolean custom, RoleAccess.Scope scope, Action action) {
+    if (action == Action.ASSIGN) {
+      if (!scope.enabled()) {
+        return Optional.of(Reason.DISABLED);
+      }
+      if (!RoleAccess.applicable(scope, actor.department(), actor.ancestors())) {
+        return Optional.of(Reason.NOT_APPLICABLE);
+      }
+    }
+    return permitsDelegation(actor, level, custom, scope)
+        ? Optional.empty() : Optional.of(Reason.DELEGATION_DENIED);
   }
 
-  /** 计划权限对新增和撤回同样生效，比较权限编号而非接口路径。 */
-  public static boolean permits(Delegation actor, Role role, boolean adding,
-                                Set<Long> ownPermissions, Set<String> applications) {
-    return mayDelegate(actor, role.level(), role.custom(), role.scope(), adding)
-        && PermissionAssignments.withinSubset(role.permissions(), ownPermissions, applications);
+  /** 新增、撤回和列表锁定提示共用同一套资格与计划权限检查。 */
+  public static Optional<Reason> failure(Delegation actor, Role role, Action action) {
+    if (role == null) {
+      return Optional.of(Reason.UNKNOWN_ROLE);
+    }
+    return delegationFailure(actor, role.level(), role.custom(), role.scope(), action)
+        .or(() -> PermissionAssignments.withinSubset(
+            role.permissions(), actor.ownPermissions(), actor.applications())
+                ? Optional.empty() : Optional.of(Reason.PERMISSION_LIMIT));
   }
 
-  /** 先查未知角色，再查新增和撤回资格。任一失败都不返回可写入的局部差量。 */
+  /** 未知新增角色优先，其次是新增和撤回资格。同组按编号返回第一个拒绝。 */
   public static Plan decide(Proposal proposal) {
     Set<Long> added = difference(proposal.proposed(), proposal.current());
     Set<Long> removed = difference(proposal.current(), proposal.proposed());
-    if (!proposal.roles().keySet().containsAll(added)) {
-      return new Plan(Set.of(), Set.of(), Status.UNKNOWN_ROLE);
-    }
-    if (!allowed(proposal, added, true)) {
-      return new Plan(Set.of(), Set.of(), Status.CANNOT_ASSIGN);
-    }
-    if (!allowed(proposal, removed, false)) {
-      return new Plan(Set.of(), Set.of(), Status.CANNOT_REVOKE);
-    }
-    return new Plan(added, removed, Status.ACCEPTED);
+    Optional<Rejection> rejection = added.stream().filter(id -> !proposal.roles().containsKey(id))
+        .min(Long::compareTo).map(id -> new Rejection(id, Action.ASSIGN, Reason.UNKNOWN_ROLE))
+        .or(() -> firstFailure(proposal, added, Action.ASSIGN))
+        .or(() -> firstFailure(proposal, removed, Action.REVOKE));
+    return rejection.isPresent()
+        ? new Plan(Set.of(), Set.of(), rejection)
+        : new Plan(added, removed, Optional.empty());
   }
 
-  /** 缺少原角色事实时拒绝撤回，不把它视为没有权限的空角色。 */
-  private static boolean allowed(Proposal proposal, Set<Long> ids, boolean adding) {
-    return ids.stream().allMatch(id -> {
-      Role role = proposal.roles().get(id);
-      return role != null && permits(proposal.delegation(), role, adding,
-          proposal.ownPermissions(), proposal.applications());
-    });
+  /** 扫描到拒绝项即停止，不生成可部分执行的差量。 */
+  private static Optional<Rejection> firstFailure(Proposal proposal, Set<Long> ids, Action action) {
+    return ids.stream().sorted().flatMap(id ->
+        failure(proposal.delegation(), proposal.roles().get(id), action)
+            .map(reason -> new Rejection(id, action, reason)).stream()).findFirst();
   }
 
   /** 返回首次集合中独有的编号。 */

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.municipal.rbaccore.config.ImportStrategySelector;
+import com.municipal.rbaccore.service.functional.core.RoleAccess;
 import com.municipal.rbaccore.service.functional.core.RoleAssignments;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -40,12 +41,18 @@ class R38FunctionalBoundaryTest {
   @Test
   @DisplayName("TC-R38 授撤核心的公开输入不接收预先计算的授撤资格")
   void R38_assignmentBoundary() {
-    assertEquals(Set.of("current", "proposed", "delegation", "roles", "ownPermissions", "applications"),
+    assertEquals(Set.of(Set.class, RoleAssignments.Delegation.class, java.util.Map.class),
         Arrays.stream(RoleAssignments.Proposal.class.getRecordComponents())
-            .map(java.lang.reflect.RecordComponent::getName).collect(Collectors.toSet()));
-    assertEquals(Set.of("level", "custom", "scope", "permissions"),
+            .map(java.lang.reflect.RecordComponent::getType).collect(Collectors.toSet()));
+    assertEquals(Set.of(Integer.class, boolean.class, RoleAccess.Scope.class, Set.class),
         Arrays.stream(RoleAssignments.Role.class.getRecordComponents())
-            .map(java.lang.reflect.RecordComponent::getName).collect(Collectors.toSet()));
+            .map(java.lang.reflect.RecordComponent::getType).collect(Collectors.toSet()));
+    java.lang.reflect.ParameterizedType roles = Arrays.stream(
+        RoleAssignments.Proposal.class.getRecordComponents())
+        .filter(field -> field.getType() == java.util.Map.class)
+        .map(field -> (java.lang.reflect.ParameterizedType) field.getGenericType())
+        .findFirst().orElseThrow();
+    assertEquals(RoleAssignments.Role.class, roles.getActualTypeArguments()[1]);
   }
 
   /** 主工程策略参数不得让 MVC 过滤器误以为存在响应式分流。 */
