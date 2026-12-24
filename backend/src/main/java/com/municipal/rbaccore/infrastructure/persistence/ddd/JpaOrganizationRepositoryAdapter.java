@@ -42,7 +42,7 @@ public class JpaOrganizationRepositoryAdapter implements OrganizationRepository 
             .filter(row -> !row.isDeleted())
             .map(JpaDomainMapper::department)
             .toList();
-    return new OrganizationFacts(root, departments, roles.ownerDepartmentIds());
+    return new OrganizationFacts(root, departments, roles.deletionBlockedDepartmentIds());
   }
 
   /** 根据稳定ID返回存储事实。 */

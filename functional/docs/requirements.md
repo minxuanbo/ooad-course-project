@@ -166,11 +166,11 @@
 
 ### R12 新增、改名和删除部门
 
-**操作**　管理者在可管理的节点下新增部门，为下级部门改名，再删除没有员工和下级的部门。
+**操作**　管理者在可管理的节点下新增部门，为下级部门改名，再删除没有员工、下级或约束范围引用的部门。
 
 **验收**　保存后重新打开部门树，可以看到对应变更。删除空部门时同步移除它的可用角色关系。部门名称去除首尾空白后为 1 至 100 个字符，同一上级下不能重名。
 
-**边界**　名称为空或过长、同级重名、层级类型不合法或部门非空时，操作失败，原树不变。部门管理者不能改名或删除自己的任职部门。
+**边界**　名称为空或过长、同级重名、层级类型不合法、部门非空或部门被选为约束范围时，操作失败，原树不变。部门管理者不能改名或删除自己的任职部门。
 
 | 验证场景（[测试用例](../../docs/backend-test-cases.md)） | 主工程与共用测试 | 独立函数式测试 |
 | --- | --- | --- |
@@ -214,7 +214,7 @@
 
 **验收**　停用后，原会话的下一次请求被拒绝。调动员工时，只保留在原部门和新部门都适用的部门角色。调回原部门不会自动恢复已撤销的角色。
 
-**边界**　原部门或目标部门超出管理范围时，调动失败，任职部门和已授角色不变。人员管理只提供停用操作，不删除员工。
+**边界**　原部门或目标部门超出管理范围，或调动后保留的角色违反新部门适用的约束时，调动失败，任职部门和已授角色不变。人员管理只提供停用操作，不删除员工。
 
 | 验证场景（[测试用例](../../docs/backend-test-cases.md)） | 主工程与共用测试 | 独立函数式测试 |
 | --- | --- | --- |
@@ -295,7 +295,7 @@
 
 **边界**　无对应权限或管理资格时拒绝写入。删除需单独授权和确认，只有公司根节点直属的有效五级管理员能删除无引用的自定义角色。成功返回 204，角色从目录和分配候选中消失。
 
-**删除条件**　系统内置和应用预置角色不可删除。角色仍关联员工、权限、所属部门、可用部门、父子角色或授权约束时返回 409，原角色及关联保持不变。
+**删除条件**　系统内置和应用预置角色不可删除。角色仍关联员工、权限、所属部门、可用部门、父子角色或授权约束（含规则成员、指定角色和排除角色）时返回 409，原角色及关联保持不变。
 
 | 验证场景（[测试用例](../../docs/backend-test-cases.md)） | 主工程与共用测试 | 独立函数式测试 |
 | --- | --- | --- |
@@ -353,15 +353,22 @@
 
 ### R25 设置角色和权限的组合约束
 
-**操作**　在“授权约束”中分别为员工与角色、角色与权限两类关系设置基数、互斥和共现规则。按名称、约束对象和类型筛选，翻页并核对规则说明和实际授权结果。
+**操作**　在“授权约束”中选择约束对象、适用范围和规则成员，再设置基数、互斥或共现。保存后按名称、对象和类型筛选并翻页，核对范围和规则说明。分别对范围内外的对象尝试相同授权。
 
-**验收**　直接配置和继承项合并去重，停用项也计入。基数上下限均为 2 时，选 0 或 2 项可保存，选 1 或 3 项被拒绝。互斥组最多选 1 项。设置“有 A 必须有 B”后，不选、仅选 B、同时选 A 和 B 均可保存。仅选 A 或保留 A 却撤销 B 时被拒绝。若有多个触发项，选中任一项就必须同时具备全部配套项。
+| 约束对象 | 适用范围 |
+| --- | --- |
+| 员工与角色（成员为角色） | 全部员工、指定员工、排除指定员工，或所选部门及其全部下级的员工 |
+| 角色与权限（成员为权限） | 全部角色、指定角色，或排除指定角色 |
 
-**边界**　无读取权限时隐藏入口。新增、修改和删除分别鉴权。存量授权与新规则冲突、提交的授权违反规则或并发写入发生冲突时返回 409，原数据不变。页面保留选择，指出冲突项和处理方法，涉及继承时说明来源。
+**验收**　每条规则默认适用于全部主体。指定范围只检查选中对象，排除范围检查其余对象，含后续新增对象。部门范围按当前任职部门判断。只对范围内的每名员工或每个角色分别合并直接配置和继承项，去重后计数，停用项也计入。基数上下限均为 2 时，选 0 或 2 项可保存，选 1 或 3 项被拒绝。互斥组最多选 1 项。设置“有 A 必须有 B”后，不选、仅选 B、同时选 A 和 B 均可保存。仅选 A 或保留 A 却撤销 B 时被拒绝。若有多个触发项，选中任一项就必须同时具备全部配套项。
+
+**示例**　系统管理员角色同时有权限 A 和 B。设置 A 与 B 互斥并排除该角色，其他角色仍须遵守互斥。若另一个被排除的父角色只持有 A，范围内的子角色继承 A 后仍不能再获授 B。
+
+**边界**　无读取权限时隐藏入口。新增、修改和删除分别鉴权。非全局范围须选择 1 至 64 个不同且存在的对象。范围无效或更新限定范围时省略范围类型，返回 400。已有授权与新增或修改后的规则冲突，或授权、继承、调动后违反适用规则，返回 409 并保留原数据。页面保留选择，指出冲突项和处理方法，涉及继承时说明来源。
 
 | 验证场景（[测试用例](../../docs/backend-test-cases.md)） | 主工程与共用测试 | 独立函数式测试 |
 | --- | --- | --- |
-| 基数、互斥与共现 | [HTTP 回归与扩展证明](../../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java) · [接入事务](../../backend/src/test/java/com/municipal/rbaccore/r25/R25ConstraintApplicationConfigurationHttpTest.java) | [规则方向与冲突来源](../backend/src/test/java/com/municipal/rbaccore/r25/R25FunctionalConstraintRulesTest.java) |
+| 适用范围、基数、互斥与共现 | [HTTP 回归与扩展证明](../../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java) · [接入事务](../../backend/src/test/java/com/municipal/rbaccore/r25/R25ConstraintApplicationConfigurationHttpTest.java) | [规则方向与冲突来源](../backend/src/test/java/com/municipal/rbaccore/r25/R25FunctionalConstraintRulesTest.java) |
 
 ### R26 为员工分配或撤销角色
 
@@ -483,16 +490,16 @@
 
 ### R35 安全初始化组织和员工
 
-**操作**　在已建表的空库中显式导入三份原始工作簿。对照正常启动、缺表启动、缺少凭据、目标库未隔离和开启自动建表的配置。
+**操作**　在已建表的空库中显式导入部门和员工工作簿。权限清单单独用于核对来源。对照正常启动、缺表启动、缺少凭据、目标库未隔离和开启自动建表的配置。
 
-**验收**　服务启动只校验结构。导入后 111 条组织来源对应 110 个有效节点，10,000 名员工和一名独立管理员均已启用。相同密码使用独立的 BCrypt 盐，摘要不同。三份来源可追溯，原始文件摘要和课程工程提交保持不变。
+**验收**　服务启动只校验结构。导入后 111 条组织来源对应 110 个有效节点，10,000 名员工和一名独立管理员均已启用。相同密码使用独立的 BCrypt 盐，摘要不同。使用原件回归时，三份来源可追溯，原始文件摘要和上游工程提交保持不变。
 
 **边界**　缺表时启动失败。配置不安全时在写入前终止，输出不含密码。来源数据不合法或中途写入失败时整批回滚。
 
 | 验证场景（[测试用例](../../docs/backend-test-cases.md)） | 主工程与共用测试 | 独立函数式测试 |
 | --- | --- | --- |
 | 启动检查与原件保护 | [离线导入命令](../../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportCommandContractTest.java) · [运行配置与专库守卫](../../backend/src/test/java/com/municipal/rbaccore/r35/R35RuntimeDatabaseBoundaryTest.java) · [导入库守卫](../../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportDatabaseBoundaryTest.java) | [函数式服务启动](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalRuntimeCommandBoundaryTest.java) |
-| 首次导入组织和员工 | [真实 MySQL 导入](../../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportJpaContractTest.java) · [来源数据规划](../../backend/src/test/java/com/municipal/rbaccore/r35/R35WorkbookImportPlannerTest.java) | [导入前检查](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalImportReadBoundaryTest.java) · [组织依赖与合并](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalDirectoryPlanTest.java) |
+| 首次导入组织和员工 | [合成数据校验](../../backend/src/test/java/com/municipal/rbaccore/r35/R35DemoWorkbookTest.java) · [真实 MySQL 导入](../../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportJpaContractTest.java) · [来源数据规划](../../backend/src/test/java/com/municipal/rbaccore/r35/R35WorkbookImportPlannerTest.java) | [导入前检查](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalImportReadBoundaryTest.java) · [组织依赖与合并](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalDirectoryPlanTest.java) |
 
 ### R36 执行首次授权并保留后续变更
 

@@ -82,7 +82,7 @@ python deploy/check-config.py --env .local/swarm.env
 
 生成的十份秘密包括 MySQL root 密码、四个业务或只读账号的密码、JWT 密钥、两项初始密码和两个各自随机生成的 32 字节 Base64 保护密钥。初始员工及管理员密码可通过 `RBAC_CORE_EMPLOYEE_PASSWORD` 和 `RBAC_CORE_ADMIN_PASSWORD` 提供。生成脚本只在私有忽略目录写入文件。安全传输后在 C 将文件导入 Docker Secrets。秘密文件须避开 VITE 变量、镜像层、Git 和普通 env 文件。
 
-A先归档旧实验数据和压测结果，再清理已核对的旧镜像缓存和轮转日志；不使用volume prune，不把/opt/javaee-exp4/data当缓存。原数据库、历史日志保留。拷贝源码发布材料及已生成的课程副本到A，不携带凭据。导入所需三份原Excel另外只读放到E的/opt/ooad/sources；两目录归UID/GID10001、权限700，原Excel文件600。/opt/ooad/private-preview由UID10001写入，预检CSV不得提交。
+A先归档旧实验数据和压测结果，再清理已核对的旧镜像缓存和轮转日志；不使用volume prune，不把/opt/javaee-exp4/data当缓存。原数据库、历史日志保留。拷贝源码发布材料及已生成的课程副本到A，不携带凭据。将[部门和员工工作簿](../docs/initialization.md#source-files)从受控目录单独只读放到 E 的 /opt/ooad/sources；两目录归UID/GID10001、权限700，原Excel文件600。/opt/ooad/private-preview由UID10001写入，预检CSV不得提交。
 
 ## 4. 构建及发布前检查（A）
 

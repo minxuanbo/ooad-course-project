@@ -6,11 +6,13 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
-SUITES = (
-    "functional/backend/src/test/java", "functional/tests",
+FUNCTIONAL_JAVA = "functional/backend/src/test/java"
+FUNCTIONAL_SUITES = (FUNCTIONAL_JAVA, "functional/tests")
+MAIN_SUITES = (
     "backend/src/test/java", "frontend/tests", "frontend/render-tests",
     "frontend/e2e", "backend/scripts/tests", "scripts/tests",
 )
+SUITES = FUNCTIONAL_SUITES + MAIN_SUITES
 LAST_REQUIREMENT = 41
 TEST_NAME = re.compile(r"(?:test_)?[rR](\d{2})(?!\d)")
 LINK = re.compile(r"\]\(([^)]+)\)")
@@ -75,7 +77,9 @@ def verify_case_ids(key, notes, errors):
 
 
 def verify_functional(rows, errors):
-    """独立工程只定制构建与响应式边界，共用验收条件和对应的测试文件。"""
+    """核对共用验收和复用测试，按独立需求收集函数式专项测试。"""
+    primary = set()
+    roots = [ROOT / suite for suite in FUNCTIONAL_SUITES]
     directory = ROOT / "functional/docs"
     local = sections(directory / "requirements.md", r"^### R(\d{2}) ")
     if list(local) != list(rows):
@@ -97,19 +101,32 @@ def verify_functional(rows, errors):
         cases = "../../docs/backend-test-cases.md"
         if links.count(cases) != 1 or len(links) != len(set(links)):
             errors.append(f"{key} 应引用整份用例，且不能重复链接")
-        sources = {(DOCS / item).resolve() for item in LINK.findall(main)}
-        expected = {file for file in sources if file.is_relative_to(ROOT / "functional")}
-        actual = set()
+        shared = {(DOCS / item).resolve() for item in LINK.findall(main)}
+        dedicated = set()
+        reused = set()
         for link in links:
             if link == cases:
                 continue
             file = (directory / link).resolve()
             match = TEST_NAME.match(file.name)
-            if not match or match[1] != number or file not in sources or not file.is_file():
+            if not match or match[1] != number or not file.is_file() or "#" in link:
                 errors.append(f"{key} 测试源码归属有误 {link}")
-            actual.add(file)
-        if not actual or not expected.issubset(actual):
-            errors.append(f"{key} 缺少对应的测试入口")
+            elif any(file.is_relative_to(root) for root in roots):
+                dedicated.add(file)
+            elif file in shared:
+                reused.add(file)
+            else:
+                errors.append(f"{key} 共用测试源码归属有误 {link}")
+        # 课程首次建档仅复用接入脚本，其余需求保留独立工程的同编号 Java 测试。
+        if number == "31" and not reused:
+            errors.append(f"{key} 缺少共用的课程接入测试")
+        if number != "31" and not any(
+                file.is_relative_to(ROOT / FUNCTIONAL_JAVA) and file.parent.name == f"r{number}"
+                and re.fullmatch(rf"R{number}[A-Za-z0-9_]*Test\.java", file.name)
+                for file in dedicated):
+            errors.append(f"{key} 缺少同编号专项测试")
+        primary.update((number, file) for file in dedicated)
+    return primary
 
 
 def verify():
@@ -124,7 +141,7 @@ def verify():
         errors.append(f"覆盖说明编号差异 {sorted(rows.keys() ^ coverage.keys())}")
     elif list(rows) != list(coverage):
         errors.append("需求与测试用例的排列顺序不一致")
-    verify_functional(rows, errors)
+    functional = verify_functional(rows, errors)
     linked = set()
     primary = set()
     for number, row in rows.items():
@@ -142,22 +159,19 @@ def verify():
         if len(direct) != len(set(direct)):
             errors.append(f"{key} 需求行重复引用同一源码")
         if not any(TEST_NAME.match(Path(link).name) and
-                   any(link.startswith(f"../{suite}/") for suite in SUITES) for link in direct):
+                   any(link.startswith(f"../{suite}/") for suite in MAIN_SUITES) for link in direct):
             errors.append(f"{key} 缺少编号测试入口")
         for link in direct:
             match = TEST_NAME.match(Path(link).name)
             if "#" in link or (match and match[1] != number):
                 errors.append(f"{key} 应指向同编号的完整文件 {link}")
-            if not (DOCS / link).is_file():
+            path = (DOCS / link).resolve()
+            if path.is_relative_to(ROOT / "functional"):
+                errors.append(f"{key} 函数式测试应列在独立工程的需求文档中 {link}")
+            elif not path.is_file():
                 errors.append(f"{key} 文件不存在 {link}")
-            primary.add((number, (DOCS / link).resolve()))
-        # 课程首次建档通过接入脚本验证。
-        if number not in {"31"} and not any(
-                link.startswith("../functional/backend/src/test/java/")
-                and Path(link).parent.name == key.lower()
-                and re.fullmatch(rf"{key}[A-Za-z0-9_]*Test\.java", Path(link).name)
-                for link in direct):
-            errors.append(f"{key} 缺少函数式工程的同编号测试")
+            else:
+                primary.add((number, path))
         notes = coverage.get(number, "").split("\n## ", 1)[0]
         verify_case_ids(key, notes, errors)
         if f"TC-{key}" not in notes:
@@ -187,9 +201,10 @@ def verify():
                     errors.append(f"测试文件缺少需求编号 {path.relative_to(ROOT)}")
                 continue
             count += 1
-            if suite.startswith("functional/") and (match[1], path) not in primary:
-                errors.append(f"需求未直接引用函数式测试 {path.relative_to(ROOT)}")
-            if (match[1], path) not in linked and (match[1], path) not in primary:
+            if suite in FUNCTIONAL_SUITES:
+                if (match[1], path) not in functional:
+                    errors.append(f"独立需求未直接引用函数式测试 {path.relative_to(ROOT)}")
+            elif (match[1], path) not in linked and (match[1], path) not in primary:
                 errors.append(f"没有同编号引用 {path.relative_to(ROOT)}")
             text = path.read_text(encoding="utf-8")
             verify_attribution(path, text, "R" + match[1], errors)

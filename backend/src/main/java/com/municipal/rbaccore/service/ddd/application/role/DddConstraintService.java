@@ -56,13 +56,17 @@ class DddConstraintService implements RoleConstraintUseCase {
   public Saved save(String header, Long id, Definition definition) {
     return writes.globalAsActor(header, actor -> {
       requireAdministrator(actor);
-      if (id != null) {
-        existing(id);
+      if (id != null && existing(id).scope() != ConstraintRule.Scope.ALL && !definition.scopeSpecified()) {
+        throw BusinessException.bad("INVALID_ARGUMENT", "该规则限定了适用范围，请刷新后重新选择范围");
+      }
+      if (!directory.scopeTargetsExist(definition)) {
+        throw BusinessException.bad("INVALID_ARGUMENT", "适用范围包含不存在的对象，请刷新后重新选择");
       }
       ConstraintRule rule = new ConstraintRule(
           id, definition.name(), ConstraintRule.Relation.valueOf(definition.relation().name()),
           definition.type(), definition.memberIds(), definition.requiredIds(),
-          definition.minimum(), definition.maximum());
+          definition.minimum(), definition.maximum(),
+          ConstraintRule.Scope.valueOf(definition.scope().name()), definition.scopeIds());
       validator.validateDefinition(rule);
       if (!rules.membersExist(rule)) {
         throw BusinessException.bad("INVALID_ARGUMENT", "约束成员不存在或关系类型不匹配");

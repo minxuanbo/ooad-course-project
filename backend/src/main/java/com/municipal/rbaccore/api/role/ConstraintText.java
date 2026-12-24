@@ -48,6 +48,15 @@ public record ConstraintText(Definition rule, Names names) {
         .collect(Collectors.toUnmodifiableMap(Function.identity(), this::memberName));
   }
 
+  /** 角色在规则目录内回显。员工和部门名称由有相应读取权限的目录提供。 */
+  public Map<Long, String> scopeLabels() {
+    if (rule.relation() == Relation.USER_ROLE) {
+      return Map.of();
+    }
+    return rule.scopeIds().stream()
+        .collect(Collectors.toUnmodifiableMap(Function.identity(), names.roles()::get));
+  }
+
   /** 列表展示真实规则内容，不依赖管理员自拟的规则名称。 */
   public String description() {
     return WORDING.getOrDefault(rule.type(), GENERIC).description().apply(this);

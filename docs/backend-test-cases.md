@@ -1,4 +1,4 @@
-# 统一权限管理系统 · 测试用例
+# 统一权限管理平台 · 测试用例
 
 [需求规格说明书](requirements.md) · [执行方法](#执行方法) · [现场检查与实测边界](#现场检查与实测边界)
 
@@ -648,13 +648,13 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 - 页面渲染补充用例　[r21-permission-actions](../frontend/render-tests/r21-permission-actions.spec.mjs)
 - 浏览器补充用例　[r21-prototype-alignment](../frontend/e2e/r21-prototype-alignment.spec.mjs)
 
-- **TC-R21 边界**。验证角色类型、同号冲突、目录缺项和已有部门配置下的修改保护。　[R21RoleInputTest](../backend/src/test/java/com/municipal/rbaccore/api/role/dto/R21RoleInputTest.java) · [R21DddPermissionSelectionTest](../backend/src/test/java/com/municipal/rbaccore/r21/R21DddPermissionSelectionTest.java) · [R21DelegatedRoleHttpTest](../backend/src/test/java/com/municipal/rbaccore/r21/R21DelegatedRoleHttpTest.java) · [R21FullPowerRoleIdentityTest](../backend/src/test/java/com/municipal/rbaccore/r21/R21FullPowerRoleIdentityTest.java)
+- **TC-R21 边界**。验证角色类型、同号冲突、候选权限的应用归属和已有部门配置下的修改保护。　[R21RoleInputTest](../backend/src/test/java/com/municipal/rbaccore/api/role/dto/R21RoleInputTest.java) · [R21DddPermissionSelectionTest](../backend/src/test/java/com/municipal/rbaccore/r21/R21DddPermissionSelectionTest.java) · [R21DelegatedRoleHttpTest](../backend/src/test/java/com/municipal/rbaccore/r21/R21DelegatedRoleHttpTest.java) · [R21FullPowerRoleIdentityTest](../backend/src/test/java/com/municipal/rbaccore/r21/R21FullPowerRoleIdentityTest.java)
 
 **函数式工程**
 
 - [挂载变更与占用](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalAvailabilityTest.java)　挂载变更仅在影响任职资格时核对占用，撤销时区分覆盖与移除。
 - [自定义角色](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalCustomRoleTest.java)　取消固定级别后角色可自定义且更名保留编码。
-- [角色目录](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalRoleCatalogTest.java)　函数式读取要求实际路由，应用目录缺项时禁止覆盖原授权。
+- [角色目录](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalRoleCatalogTest.java)　函数式读取要求实际路由，替换时只校验本次所选权限的应用归属。未登记应用的权限不能选入，可以从原授权中移除。
 - [部门可用配置](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalDepartmentAvailabilityTest.java)　缺少管理员资格或部门已删除时，不能把角色设为该部门可用。
 - 补充验证　[DDD 预置角色往返](../backend/src/test/java/com/municipal/rbaccore/r21/R21DddPresetJpaTest.java)
 
@@ -793,6 +793,12 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | TC-R25-Q | 对角色配置权限 A 依赖权限 B，两个权限映射相同 API，重复上述五次变更 | 只按权限编号判定。仅 A 及单独撤回 B 返回 409，原集合不变。仅 B、两者和空集均成功 |
 | TC-R25-R | 将早班和晚班设为两个触发角色，值班员为配套角色。分别只增加早班或晚班。 | 规则说明明确选中任一项即可触发。两次均返回 409，提示缺少值班员，原角色不变。 |
 | TC-R25-S | 同一员工产生约束冲突时，分别在无请求上下文、规则管理和新增人员的上下文查询提示信息。 | 前两种情况下不返回姓名，人员操作的提示能定位到该员工。 |
+| TC-R25-T | 系统管理员角色同时持有权限 A、B，其他角色各持有其中一项。新建全局互斥，改为排除管理员后再保存，最后将范围改回全部。 | 首次返回 409，排除后返回 201 并回显范围和角色名。改回全部仍返回 409，保留排除范围及原授权。 |
+| TC-R25-U | 仅指定子角色。给范围外的父角色配置两项互斥权限，再让子角色继承它。另用排除父角色的规则重复。 | 父角色不受该规则约束。子角色合并继承项后发生冲突，父边写入回滚。即使父角色被排除，子角色仍计算来自它的权限。 |
+| TC-R25-V | 对持有相同角色组合的两名员工分别设置指定、排除范围。另选多个含重叠子树的部门，将持有冲突角色的员工调入其下级。 | 指定只检查入选员工，排除只检查其余员工。部门按当前任职关系取并集。若任职部门与资料签名不符，返回 500 `PERSONNEL_DATA_INVALID`，不写入规则。调入后违规返回 409，原部门和原角色均保留。 |
+| TC-R25-W | 依次提交显式为空值的范围或编号列表、全局且带编号、非全局且为空、重复编号、对象不存在、65 个编号、在角色规则中指定部门，以及替换限定规则时省略范围。用 1 个或 64 个有效编号复测。 | 前述非法输入返回 400 且不改变规则。边界数量合法，若既有配置符合规则则保存。已有全局规则仍可省略范围。 |
+| TC-R25-X | 删除被范围直接引用的空角色或空部门，解除范围引用后重试。 | 引用期间删除角色返回 409 `ROLE_IN_USE`，删除部门返回 409 `CONSTRAINT_SCOPE_IN_USE`，不自动移除规则。解除引用后，若满足其余删除条件则成功。 |
+| TC-R25-UI | 编辑角色范围，在员工与部门之间切换，并以无人员读取权的管理员查看已有指定员工规则。 | 范围内的角色显示名称和编号，权限按自己的编号回显，切换对象清空旧选择。无目录读取权时不请求员工列表，保留已选编号。 |
 | TC-R25 冲突提示 | 将教师与学生设为互斥。分别直接授予两者、通过父角色获得其中之一后再授另一项。另检查基数越界及缺少共现成员。 | 请求返回 409 `RBAC_CONSTRAINT_VIOLATION`，原授权不变。提示列出冲突项及调整建议，涉及继承时说明来源。表单保留已选项，标出冲突成员，共现时不误标已满足的依赖。技术详情可用于定位请求。 |
 
 [约束 HTTP 与白盒扩展](../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r25/R25ConstraintApplicationConfigurationHttpTest.java) · [前端渲染](../frontend/render-tests/r25-role-constraints.spec.mjs) · [真实浏览器](../frontend/e2e/r25-role-constraints.spec.mjs)
@@ -800,16 +806,16 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 <details>
 <summary>TC-R25 对应源码与断言</summary>
 
-- **FullPower 领域测试。** 规则实例从当前闭包判定冲突并保留违规主体标识。 [满血规则判定](../backend/src/test/java/com/municipal/rbaccore/r25/R25FullPowerConstraintAggregateTest.java)
+- **TC-R25-T 至 X，范围与继承。** [DDD 范围判定](../backend/src/test/java/com/municipal/rbaccore/r25/R25DddConstraintScopeTest.java)核对指定、排除、父链贡献、部门并集与空节点引用。满血规则核对调动前后的适用对象，保留冲突主体和继承来源。 [满血规则判定](../backend/src/test/java/com/municipal/rbaccore/r25/R25FullPowerConstraintAggregateTest.java)
 
 - **TC-R25-A–G、K–N、P–Q。** 两类关系各三种规则，覆盖配置与读回、阈值边界、既有冲突、父链、批量原子性、锁内并发、拒绝后重试和新类型注册。 [HTTP 回归](../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r25/R25ConstraintApplicationConfigurationHttpTest.java)
-- **TC-R25-H–J、O。** 渲染核对局部范围、缺少读取权、390 像素窄屏、草稿和跨应用候选，真实浏览器核对人员授予失败、规则移除后重试和服务器回读。 [渲染](../frontend/render-tests/r25-role-constraints.spec.mjs) · [浏览器](../frontend/e2e/r25-role-constraints.spec.mjs)
+- **TC-R25-H–J、O、UI。** 渲染核对适用范围、缺少读取权、390 像素窄屏、草稿和跨应用候选，真实浏览器核对人员授予失败、规则移除后重试和服务器回读。 [渲染](../frontend/render-tests/r25-role-constraints.spec.mjs) · [浏览器](../frontend/e2e/r25-role-constraints.spec.mjs)
 
 - **TC-R25 边界**。[授权 HTTP](../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java) 核对基数、互斥及共现冲突的提示与高亮编号。[员工授角渲染](../frontend/render-tests/r25-role-constraints.spec.mjs) 核对“教师”和“学生”冲突时保留选择及展开技术详情。
 
 **函数式工程**
 
-- [规则方向与冲突来源](../functional/backend/src/test/java/com/municipal/rbaccore/r25/R25FunctionalConstraintRulesTest.java)　函数式规则按组内计数和触发集处理边界。共现保留方向。修改原始集合后，首个冲突仍保留当时的直接和继承来源。
+- [规则方向与冲突来源](../functional/backend/src/test/java/com/municipal/rbaccore/r25/R25FunctionalConstraintRulesTest.java)　函数式规则先筛选适用主体，再按组内计数和触发集处理边界。共现保留方向。修改原始集合后，首个冲突仍保留当时的直接和继承来源。
 
 </details>
 
@@ -1165,6 +1171,8 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 #### 首次导入组织和员工
 
+[TC-R35 合成数据校验](../backend/src/test/java/com/municipal/rbaccore/r35/R35DemoWorkbookTest.java) 在临时目录生成两份虚构工作簿，用正式导入规划器核对 110 个目标部门、10,000 名员工和根节点归属。该测试不连接数据库。以下涉及原件的用例需[另行配置私有目录](initialization.md#source-files)。
+
 | 用例 | 输入与操作 | 可核对结果 |
 | --- | --- | --- |
 | TC-R35-D | 向已建结构的空库显式导入已核对的原始资料和必填口令。 | 111 条组织来源只通过合并原“公司领导”映射至 110 个部门。10000 员工和独立管理员均启用，工号、组织归属、源行和文件摘要可追溯。 |
@@ -1470,9 +1478,17 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ## 验证记录
 
+### 2026-12-24 R25 约束适用范围专项回归
+
+在本机隔离的 MySQL、MongoDB 和 Redis 上，结构化、DDD、满血模型、独立函数式分别通过 81、87、81、63 项相关测试。覆盖范围上限、排除父角色、显式空值、任职资料验签和失败回滚。使用旧版核心表和运行表演练升级，已有规则仍适用于全部主体。
+
+合入角色权限替换改动后，[联合验证版本 127d6e80](https://github.com/minxuanbo/rbac-platform/commit/127d6e807acb4e6b952ae7052db501efcb0f4cc6) 复跑授权约束及角色权限相关测试，三种主工程策略各通过 36 项，独立函数式通过 29 项。复跑与前述结果部分重叠，不累加。
+
+前端通过 73 项单元测试和 123 项渲染测试。Chrome 连接 DDD 后端验证了指定员工触发互斥、范围外员工可以获授、删除规则后可以重新授权。本次仅验证受影响路径，未重新统计全量覆盖率。
+
 ### 2026-12-23 应用配置与独立函数式全量复核
 
-[受测版本 5f781ed1](https://github.com/minxuanbo/ooad-course-project/commit/5f781ed138aa54b022d6f8560642560d4507f124) 在 JDK 21 和本机隔离的 MySQL、MongoDB 副本集、Redis 上验证。三种主工程策略分别运行，编译后的生产类逐文件校验一致，再合并执行数据。结构化和 DDD 的测试副本与该版主工程 Java 源码仅差满血模型的一行注释。独立工程单独运行 `clean verify`，单独计算覆盖率。
+[受测版本 5f781ed1](https://github.com/minxuanbo/rbac-platform/commit/5f781ed138aa54b022d6f8560642560d4507f124) 在 JDK 21 和本机隔离的 MySQL、MongoDB 副本集、Redis 上验证。三种主工程策略分别运行，编译后的生产类逐文件校验一致，再合并执行数据。结构化和 DDD 的测试副本与该版主工程 Java 源码仅差满血模型的一行注释。独立工程单独运行 `clean verify`，单独计算覆盖率。
 
 | 验证项 | 通过 | 失败 | 错误 | 跳过 |
 | --- | ---: | ---: | ---: | ---: |
@@ -1495,7 +1511,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 表内为覆盖数量，两份报告的六项遗漏均为 0，覆盖率均为 100%。没有调整统计范围或检查门槛。首次回归漏掉 6 个分支，复跑仍有 1 个分支未执行。最后增加 R18 的 HTTP 用例，先验证菜单有子项时转换失败且库中类型不变，再移走最后一个子项，验证可以改为按钮并回读。R19 复现了清空调用方列表后同一草稿重算得到不同授权的问题，修正后对原输入重算并核对完整计划。
 
-**查询开销抽样。** [9988c52c](https://github.com/minxuanbo/ooad-course-project/commit/9988c52c607b4a86f82d9c99fb613dc283a39025) 与 [173e65c2](https://github.com/minxuanbo/ooad-course-project/commit/173e65c27b686267c7585ee5f8110e2b12df369a) 在新专库各跑同样的 42 项 HTTP 测试，均通过。后一个提交与上方受测版本的生产 Java 代码相同。按测试类统计 Hibernate 日志中的 SELECT、WITH 和写语句，包含夹具、初始化和回读。首组包含万人初始化，不能将其计数当作单次登录成本。
+**查询开销抽样。** [9988c52c](https://github.com/minxuanbo/rbac-platform/commit/9988c52c607b4a86f82d9c99fb613dc283a39025) 与 [173e65c2](https://github.com/minxuanbo/rbac-platform/commit/173e65c27b686267c7585ee5f8110e2b12df369a) 在新专库各跑同样的 42 项 HTTP 测试，均通过。后一个提交与上方受测版本的生产 Java 代码相同。按测试类统计 Hibernate 日志中的 SELECT、WITH 和写语句，包含夹具、初始化和回读。首组包含万人初始化，不能将其计数当作单次登录成本。
 
 | 样本 | 原查询数 | 本次查询数 | 两版各自写语句数 |
 | --- | ---: | ---: | ---: |
@@ -1512,7 +1528,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### 2026-12-23 独立函数式后端决策与写回
 
-[受测源码 b849ead2](https://github.com/minxuanbo/ooad-course-project/commit/b849ead260d01d79ee83f020ddacec35d6d013b1) 使用 JDK 21、本机隔离 MySQL 专库、MongoDB 副本集和回环 Redis。完整验证与查询复测的源码、测试、构建及契约文件均与受测版本一致。
+[受测源码 b849ead2](https://github.com/minxuanbo/rbac-platform/commit/b849ead260d01d79ee83f020ddacec35d6d013b1) 使用 JDK 21、本机隔离 MySQL 专库、MongoDB 副本集和回环 Redis。完整验证与查询复测的源码、测试、构建及契约文件均与受测版本一致。
 
 | 检查 | 通过 | 失败 | 错误 | 跳过 |
 | --- | ---: | ---: | ---: | ---: |
@@ -1523,7 +1539,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 独立工程执行全部 63 个专用测试类，共 91 项，另有 515 项共享测试。JaCoCo 指令 28,518、分支 2,350、行 5,337、圈复杂度 2,533、方法 1,353、类 330，六项遗漏均为 0，覆盖率均为 100%。门槛与统计范围保持原样。41 条需求、438 份编号测试文件、725 个 Java 测试方法，引用问题 0 项。
 
 - 先用失败断言复现授权约束来源随输入变化、授撤依赖预计算结论及重复权限明细被接受。修正后重新执行完整套件。锁后撤权、旧快照、拒绝无部分写入见 R26。双包检查首次的临时副本缺少根目录构建文件，补入同版 Dockerfile 和 .dockerignore 后原样复跑通过。
-- 对照 [720f133f](https://github.com/minxuanbo/ooad-course-project/commit/720f133f37dd7eb635bb1719b6319d48b3903c9b) 的业务实现，分别在新专库中执行相同 5 项 HTTP 测试。基线已加入两份未参与抽样的 R25、R38 测试修改。按 Hibernate SQL 日志的测试类分段计数，含夹具和回读，排除 JVM 参数行。
+- 对照 [720f133f](https://github.com/minxuanbo/rbac-platform/commit/720f133f37dd7eb635bb1719b6319d48b3903c9b) 的业务实现，分别在新专库中执行相同 5 项 HTTP 测试。基线已加入两份未参与抽样的 R25、R38 测试修改。按 Hibernate SQL 日志的测试类分段计数，含夹具和回读，排除 JVM 参数行。
 
 | 样本 | 原查询数 | 本次查询数 | 两版各自的写语句数 |
 | --- | ---: | ---: | ---: |
@@ -1534,7 +1550,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 ### 2026-12-23 后端覆盖率复核
 
-[受测提交 1eec76cd](https://github.com/minxuanbo/ooad-course-project/commit/1eec76cd570c30dc4bcb94b899f42e510f18d67f) 在本机隔离的 MySQL、MongoDB 和 Redis 上执行。与 [ebc04c03](https://github.com/minxuanbo/ooad-course-project/commit/ebc04c03f2f32df6184fb8fa5bdc8ac3e1bf2ce4) 的测试清单逐项比对，主工程每种策略新增 18 项，独立函数式工程新增 16 项。原有用例全部保留。41 条需求对应 438 份编号测试文件、714 个 Java 测试方法，源码引用检查通过。
+[受测提交 1eec76cd](https://github.com/minxuanbo/rbac-platform/commit/1eec76cd570c30dc4bcb94b899f42e510f18d67f) 在本机隔离的 MySQL、MongoDB 和 Redis 上执行。与 [ebc04c03](https://github.com/minxuanbo/rbac-platform/commit/ebc04c03f2f32df6184fb8fa5bdc8ac3e1bf2ce4) 的测试清单逐项比对，主工程每种策略新增 18 项，独立函数式工程新增 16 项。原有用例全部保留。41 条需求对应 438 份编号测试文件、714 个 Java 测试方法，源码引用检查通过。
 
 | 实现 | 通过 | 失败或错误 | 条件跳过 |
 | --- | ---: | ---: | ---: |
@@ -1554,7 +1570,7 @@ R41 的 7 项响应式接口用例只在 FullPower 执行。三种主工程策�
 
 ### 2026-12-23 按业务目标重组需求与测试
 
-将 [1e5da64 的 50 条需求](https://github.com/minxuanbo/ooad-course-project/blob/1e5da641df29144e97e5a9c05e4720db0e6c13c6/docs/requirements.md)整理为 R01 至 R41。原有测试场景全部保留。两份需求与本文的测试源码链接已逐项核对，435 份编号测试文件和 695 个 Java 测试方法均可追溯。
+将 [1e5da64 的 50 条需求](https://github.com/minxuanbo/rbac-platform/blob/1e5da641df29144e97e5a9c05e4720db0e6c13c6/docs/requirements.md)整理为 R01 至 R41。原有测试场景全部保留。两份需求与本文的测试源码链接已逐项核对，435 份编号测试文件和 695 个 Java 测试方法均可追溯。
 
 - 在本机隔离 MySQL、MongoDB 和 Redis 上执行四套后端回归。Structured 和 DDD 各通过 651 项，各跳过 7 项仅适用于 FullPower 的响应式 HTTP 测试。FullPower 通过 658 项，独立函数式通过 579 项。按新旧编号和类名对应关系比对测试报告，四套实现均无漏跑、新增或变更跳过状态的测试。
 - 首轮函数式回归发现测试顺序会影响人员数据准备。修正共享夹具后，函数式完整复跑通过，DDD 另复测 97 项，均通过。复测数量不重复计入上面的结果。
@@ -1579,7 +1595,7 @@ Structured 和 DDD 跳过的 7 项是 R50 的响应式 HTTP 测试，已在 Full
 
 ### 2026-12-23 统一 SWR 与 Swarm 服务
 
-沿用[原发布版本 36ad9b2](https://github.com/minxuanbo/ooad-course-project/commit/36ad9b2d5112cf8ce53cdcba15af95e9a30cb673)的业务镜像，两个后端继续运行 DDD。按[保留数据的版本切换](../deploy/README.md#13-保留数据的版本切换)迁移，未重新初始化，未部署独立函数式工程。
+沿用[原发布版本 36ad9b2](https://github.com/minxuanbo/rbac-platform/commit/36ad9b2d5112cf8ce53cdcba15af95e9a30cb673)的业务镜像，两个后端继续运行 DDD。按[保留数据的版本切换](../deploy/README.md#13-保留数据的版本切换)迁移，未重新初始化，未部署独立函数式工程。
 
 | 检查点 | 实际结果 |
 | --- | --- |
@@ -1591,7 +1607,7 @@ Structured 和 DDD 跳过的 7 项是 R50 的响应式 HTTP 测试，已在 Full
 
 ### 连续编号与四套后端回归
 
-[源码与测试 b1271ef](https://github.com/minxuanbo/ooad-course-project/commit/b1271ef831ed219c26b233e773844c025af29434) 使用 JDK 21、本机隔离 MySQL 专库、MongoDB 副本集和 Redis。分别构建并执行四套后端。R47 的响应式 HTTP 用例只在 FullPower 运行，函数式后端仅对共享日志切面执行 R47 检查。
+[源码与测试 b1271ef](https://github.com/minxuanbo/rbac-platform/commit/b1271ef831ed219c26b233e773844c025af29434) 使用 JDK 21、本机隔离 MySQL 专库、MongoDB 副本集和 Redis。分别构建并执行四套后端。R47 的响应式 HTTP 用例只在 FullPower 运行，函数式后端仅对共享日志切面执行 R47 检查。
 
 | 实现 | 通过 | 失败或错误 | 跳过 |
 | --- | ---: | ---: | ---: |
@@ -1610,7 +1626,7 @@ Structured 和 DDD 跳过的 7 项是 R50 的响应式 HTTP 测试，已在 Full
 
 ### 函数式独立构建
 
-[源码与测试 23505aa](https://github.com/minxuanbo/ooad-course-project/commit/23505aaffb1e1875910391271274fb2f8008a9d1) 在本机使用 JDK 21、隔离 MySQL 专库、MongoDB 副本集和 Redis。清空独立工程的构建目录后执行完整验证，568 项 Java 测试全部通过，失败、错误和跳过均为 0。对照 Surefire 报告，45 个需求目录下的 61 个函数式专用测试类全部执行，共 76 项。其余 492 项来自同一仓库的共享测试，也在函数式工程中运行。
+[源码与测试 23505aa](https://github.com/minxuanbo/rbac-platform/commit/23505aaffb1e1875910391271274fb2f8008a9d1) 在本机使用 JDK 21、隔离 MySQL 专库、MongoDB 副本集和 Redis。清空独立工程的构建目录后执行完整验证，568 项 Java 测试全部通过，失败、错误和跳过均为 0。对照 Surefire 报告，45 个需求目录下的 61 个函数式专用测试类全部执行，共 76 项。其余 492 项来自同一仓库的共享测试，也在函数式工程中运行。
 
 - 主工程按改动范围复跑。Structured 通过 11 项，DDD 通过 9 项，FullPower 通过 16 项。三套都包含 R39 新增员工边界，Structured 另测 R34 导入，FullPower 另测 R45 的 7 项响应式 HTTP 请求场景。
 - 双包与 Stack 检查 5 项、R26 离线接入测试 18 项、R31 浏览器渲染测试 4 项均通过。浏览器使用可控 HTTP 响应。
@@ -1626,7 +1642,7 @@ JaCoCo 0.8.14 对独立包的六项检查均为 100%，没有合并其他策略�
 
 ### 三套实现与 RBAC2 共现
 
-[源码与测试 36ad9b2](https://github.com/minxuanbo/ooad-course-project/commit/36ad9b2d5112cf8ce53cdcba15af95e9a30cb673) 使用 JDK 21、真实 CloneFactory 0.0.2、MySQL 8.4 隔离实例、本机 MongoDB 副本集和 Redis。三套构建分别执行同一批 649 项用例。R45 的 7 项响应式 HTTP 用例仅在 FullPower 执行，跳过不计为通过。
+[源码与测试 36ad9b2](https://github.com/minxuanbo/rbac-platform/commit/36ad9b2d5112cf8ce53cdcba15af95e9a30cb673) 使用 JDK 21、真实 CloneFactory 0.0.2、MySQL 8.4 隔离实例、本机 MongoDB 副本集和 Redis。三套构建分别执行同一批 649 项用例。R45 的 7 项响应式 HTTP 用例仅在 FullPower 执行，跳过不计为通过。
 
 | 实现 | 后端通过 | 失败或错误 | 条件跳过 | Chrome 真实后端通过 |
 | --- | ---: | ---: | ---: | ---: |
@@ -1658,4 +1674,4 @@ JaCoCo 0.8.14 对独立包的六项检查均为 100%，没有合并其他策略�
 
 [覆盖率复现](../backend/README.md#7-jacoco-跨策略复现) · [部署检查](../deploy/README.md)
 
-[员工资料编辑的历史实测](https://github.com/minxuanbo/ooad-course-project/blob/1d89bb2042d470e9c3a179ae99717e4d25685ce6/docs/backend-test-cases.md#验证记录)仅对应当时的提交。
+[员工资料编辑的历史实测](https://github.com/minxuanbo/rbac-platform/blob/1d89bb2042d470e9c3a179ae99717e4d25685ce6/docs/backend-test-cases.md#验证记录)仅对应当时的提交。

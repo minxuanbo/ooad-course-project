@@ -25,7 +25,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 真实角色关联与独立登记目录返回不一致时，函数式角色服务必须保留旧授权。 */
+/** 用空目录验证函数式角色服务只对候选权限检查应用登记。 */
 @SpringBootTest(
     classes = RuntimeConfiguration.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -33,10 +33,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("core-role-test")
 @Import(RoleManagementHttpFixture.LockFixtures.class)
 class R21FunctionalRoleCatalogTest extends RoleManagementHttpFixture {
-  /** 请求缺少路由时不准读详情，写入时遇到未知应用也不允许清空已有权限。 */
+  /** 缺少路由时不准读详情，目录缺项时拒绝重新选入该权限，允许清空。 */
   @Test
-  @DisplayName("TC-R21 函数式读取要求实际路由，应用目录缺项时禁止覆盖原授权")
-  void R21_RequiresRouteAndCompleteCatalog() {
+  @DisplayName("TC-R21 函数式读取要求实际路由，替换时只检查候选权限所属应用")
+  void R21_requiresRouteAndChecksOnlySelectedApplications() {
     long target = account("r12-existing", rootId, List.of(permissionIds.get("rbac.users.read")));
     List<Long> original = savedIds(target);
     assertTrue(original.contains(permissionIds.get("rbac.users.read")));
@@ -65,16 +65,21 @@ class R21FunctionalRoleCatalogTest extends RoleManagementHttpFixture {
         assertThrows(BusinessException.class, () -> service.selected("header", target));
     assertEquals("SESSION_INVALID", missingRoute.getCode());
 
-    ReplaceRolePermissionsCommand clear = new ReplaceRolePermissionsCommand();
-    clear.setIds(List.of());
+    ReplaceRolePermissionsCommand reselect = new ReplaceRolePermissionsCommand();
+    reselect.setIds(original);
     TransactionTemplate transaction = new TransactionTemplate(transactions);
     BusinessException failure =
         assertThrows(
             BusinessException.class,
             () ->
-                transaction.execute(status -> service.replacePermissions("header", target, clear)));
+                transaction.execute(status -> service.replacePermissions("header", target, reselect)));
     assertEquals(400, failure.getStatus());
     assertEquals("INVALID_ARGUMENT", failure.getCode());
     assertEquals(original, savedIds(target));
+
+    ReplaceRolePermissionsCommand clear = new ReplaceRolePermissionsCommand();
+    clear.setIds(List.of());
+    transaction.executeWithoutResult(status -> service.replacePermissions("header", target, clear));
+    assertTrue(savedIds(target).isEmpty());
   }
 }

@@ -2,6 +2,7 @@ package com.municipal.rbaccore.service.ddd.domain.model.constraint;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** 授权规则聚合，判定针对一个主体去重后的配置集合。 */
 public record ConstraintRule(
@@ -12,7 +13,17 @@ public record ConstraintRule(
     List<Long> memberIds,
     List<Long> requiredIds,
     Integer minimum,
-    Integer maximum) {
+    Integer maximum,
+    Scope scope,
+    List<Long> scopeIds) {
+  /** 只筛选承担约束的员工或角色，与参与规则计算的成员区分。 */
+  public enum Scope {
+    ALL,
+    INCLUDE,
+    EXCLUDE,
+    DEPARTMENT
+  }
+
   /** 规则应用于员工持有角色或角色持有权限。 */
   public enum Relation {
     USER_ROLE,
@@ -24,6 +35,17 @@ public record ConstraintRule(
     name = name.strip();
     memberIds = List.copyOf(memberIds);
     requiredIds = List.copyOf(requiredIds);
+    scopeIds = List.copyOf(scopeIds);
+  }
+
+  /** 对完整配置中的主体筛选一次，避免将被排除的角色从其他角色的继承链中删去。 */
+  Predicate<Long> subjects(ConstraintMemberships configuration) {
+    return switch (scope) {
+      case ALL -> subject -> true;
+      case INCLUDE -> scopeIds::contains;
+      case EXCLUDE -> Predicate.not(scopeIds::contains);
+      case DEPARTMENT -> configuration.employeesUnder(scopeIds);
+    };
   }
 
   /** 由注册处理器检查定义的规模和参数。 */

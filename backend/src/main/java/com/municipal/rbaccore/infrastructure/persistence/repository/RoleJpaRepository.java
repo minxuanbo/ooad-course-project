@@ -18,10 +18,14 @@ public interface RoleJpaRepository
   /** 软删除部门也必须检查所属角色，包含停用定义。 */
   boolean existsByOwnerDepartmentId(Long departmentId);
 
-  /** 一次读取角色归属占用事实，包含停用定义，不装配人员或授权集合。 */
-  @org.springframework.data.jpa.repository.Query(
-      "select distinct r.ownerDepartment.id from RoleEntity r where r.ownerDepartment is not null")
-  java.util.Set<Long> ownerDepartmentIds();
+  /** 部门删除能力还须检查被指定为约束范围的节点，避免留下失效规则。 */
+  @org.springframework.data.jpa.repository.Query(value = """
+      SELECT owner_department_id FROM roles WHERE owner_department_id IS NOT NULL
+      UNION
+      SELECT s.subject_id FROM role_constraint_scopes s
+      JOIN role_constraints c ON c.id=s.constraint_id WHERE c.scope_kind='DEPARTMENT'
+      """, nativeQuery = true)
+  java.util.Set<Long> deletionBlockedDepartmentIds();
 
   /** 仅读取父关系编号，授权按当前员工有可能到达的编号装载相应角色。 */
   @org.springframework.data.jpa.repository.Query(
@@ -55,7 +59,10 @@ public interface RoleJpaRepository
       SELECT (SELECT COUNT(*) FROM user_roles WHERE role_id=:id) AS holderCount,
              (SELECT COUNT(*) FROM role_inheritance
               WHERE role_id=:id OR parent_role_id=:id) AS inheritanceCount,
-             (SELECT COUNT(*) FROM role_constraint_roles WHERE role_id=:id) AS ruleCount
+             (SELECT COUNT(*) FROM role_constraint_roles WHERE role_id=:id)
+             + (SELECT COUNT(*) FROM role_constraint_scopes s
+                JOIN role_constraints c ON c.id=s.constraint_id
+                WHERE c.relation_kind='ROLE_PERMISSION' AND s.subject_id=:id) AS ruleCount
       """, nativeQuery = true)
   References references(Long id);
 

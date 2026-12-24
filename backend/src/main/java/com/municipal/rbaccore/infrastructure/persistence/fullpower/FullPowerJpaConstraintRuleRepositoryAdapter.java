@@ -69,7 +69,8 @@ class FullPowerJpaConstraintRuleRepositoryAdapter implements ConstraintRuleRepos
     Map<Long, Boolean> members = members(rule);
     boolean roleRelation = rule.relation() == Relation.USER_ROLE;
     entity.replace(rule.name(), rule.relation().name(), rule.type(), rule.minimum(), rule.maximum(),
-        roleRelation ? members : Map.of(), roleRelation ? Map.of() : members);
+        roleRelation ? members : Map.of(), roleRelation ? Map.of() : members,
+        rule.scope().name(), rule.scopeIds());
     return domain(rules.save(entity));
   }
 
@@ -85,7 +86,8 @@ class FullPowerJpaConstraintRuleRepositoryAdapter implements ConstraintRuleRepos
     Map<Long, Boolean> members = relation == Relation.USER_ROLE
         ? entity.getRoleMembers() : entity.getPermissionMembers();
     return new ConstraintRule(entity.getId(), entity.getName(), relation, entity.getType(),
-        ids(members, false), ids(members, true), entity.getMinimum(), entity.getMaximum());
+        ids(members, false), ids(members, true), entity.getMinimum(), entity.getMaximum(),
+        ConstraintRule.Scope.valueOf(entity.getScope()), entity.getScopeIds().stream().sorted().toList());
   }
 
   /** 映射指定集合的全部编号。 */

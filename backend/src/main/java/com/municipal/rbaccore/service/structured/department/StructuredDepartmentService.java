@@ -236,7 +236,7 @@ public class StructuredDepartmentService implements DepartmentUseCase {
         routes.contains(new RbacCatalog.Route("PATCH", "/api/departments/{id}")),
         routes.contains(new RbacCatalog.Route("DELETE", "/api/departments/{id}")),
         scope.trustedRootId(),
-        roles.ownerDepartmentIds(),
+        roles.deletionBlockedDepartmentIds(),
         Set.copyOf(managedIds));
   }
 

@@ -128,14 +128,9 @@ public record Role(
         departmentRules);
   }
 
-  /** 只用完整的已登记目录选权，保留对未知应用旧授权的整体保护。 */
+  /** 核对本次所选权限的编号和可选性，返回替换直接权限后的角色快照。 */
   public Role replacePermissions(
       Set<Permission> selected, Permission.Selection requested, Set<String> registeredSystems) {
-    if (permissions.stream()
-        .anyMatch(permission -> !registeredSystems.contains(permission.system().code()))) {
-      throw new DomainRuleViolation(
-          DomainRuleViolation.Rule.INVALID_PERMISSION, "角色包含当前范围之外的授权，请先复核所属系统");
-    }
     Set<Long> resolvedIds = selected.stream().map(Permission::id).collect(Collectors.toSet());
     if (resolvedIds.size() != selected.size()
         || resolvedIds.size() != requested.ids().size()

@@ -1,4 +1,4 @@
-# 市政公司统一权限管理系统 · 后端设计方案
+# 统一权限管理平台 · 后端设计方案
 
 业务依据为[需求说明](requirements.md)，领域语义见[领域模型](#92-领域模型)，存储见[数据库设计](database-design.md)，HTTP契约见[OpenAPI](../api/openapi.yaml)。本文按模块职责、依赖方向、业务不变量和交互差异说明现行后端设计。
 
@@ -97,7 +97,7 @@ UserManagementUseCase
 
 `APP_BACKEND_STRATEGY=fullpower` 在产品 HTTP、数据导入及首次授权三个入口选择满血实现。use case 的事务和根锁位于 `service.fullpower.application`。其领域对象掌握类型、身份、关联及变更规则，通过窄接口取得业务所需的实时事实。人员可授角色通过查询网关先过滤再分页，实际写入仍由人员聚合复核。MySQL 读写由 `infrastructure.persistence.fullpower` 实现，使用公共 JPA 技术模型。
 
-参考老师课程实现的 `TeachingClass.replaceTeachers`。教学班实例通过 `TeachingClassDependencies` 读取任职与里程碑事实，校验操作者和已完成活动，再更新自己的教师集合；由领域仓储端口保存。RBAC 采用相同的对象职责，写入入口保留共同根锁和锁后重鉴权，写回执行在应用事务内。 [老师课程参考提交](https://gitee.com/mingqcn/course-project-mgt/commit/abbdf3544e549c81d1ccfb4e6c93b3192d87f402)
+参考上游课程系统的 `TeachingClass.replaceTeachers`。教学班实例通过 `TeachingClassDependencies` 读取任职与里程碑事实，校验操作者和已完成活动，再更新自己的教师集合；由领域仓储端口保存。RBAC 采用相同的对象职责，写入入口保留共同根锁和锁后重鉴权，写回执行在应用事务内。 [老师课程参考提交](https://gitee.com/mingqcn/course-project-mgt/commit/abbdf3544e549c81d1ccfb4e6c93b3192d87f402)
 
 | 领域对象 | 在真实用例中的职责 |
 | --- | --- |
@@ -112,7 +112,7 @@ UserManagementUseCase
 
 ### 3.3 FullPower 高频身份读取
 
-选路时的工作流抽样在 44 次 RBAC 成功读取中调用 `GET /auth/me` 25 次、`GET /api/me` 8 次。FullPower 将这两个 GET 交给 Spring WebFlux 路由，其余 FullPower HTTP、启动与离线入口继续用原 MVC/JPA。Structured、DDD 继续各自的运行路径。外部入口仍由 `APP_IDENTITY_ENABLED` 控制，两个 GET 均沿用原 URL 和响应模型。 [选路证据](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/cache-policy.md#%E4%B8%9A%E5%8A%A1%E8%B0%83%E7%94%A8%E9%87%8F%E6%8A%BD%E6%A0%B7)
+选路时的工作流抽样在 44 次 RBAC 成功读取中调用 `GET /auth/me` 25 次、`GET /api/me` 8 次。FullPower 将这两个 GET 交给 Spring WebFlux 路由，其余 FullPower HTTP、启动与离线入口继续用原 MVC/JPA。Structured、DDD 继续各自的运行路径。外部入口仍由 `APP_IDENTITY_ENABLED` 控制，两个 GET 均沿用原 URL 和响应模型。 [选路证据](https://github.com/minxuanbo/rbac-platform/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/cache-policy.md#%E4%B8%9A%E5%8A%A1%E8%B0%83%E7%94%A8%E9%87%8F%E6%8A%BD%E6%A0%B7)
 
 [![FullPower 身份读取、缓存与两条数据库路径](design/fullpower-routing.png)](design/fullpower-routing.svg)
 
@@ -169,7 +169,7 @@ AuthorizationBootstrapUseCase
 | 角色与部门可用范围（[R21](requirements.md#r21-维护角色及部门可用范围)） | 维护角色、设置部门可用角色、删除空角色 | 各部门引用同一角色定义。设置可用范围不会给员工授角，也不自动向下级开放。仅可删除无引用的自定义角色。 |
 | 角色选权（[R22–R23](requirements.md#r22-为角色分配应用权限)） | 替换角色权限、合并多角色授权 | 按完整目标集合检查可授权限。多条授权路径取并集，撤销一条路径后仍保留其他路径贡献的权限。 |
 | 角色继承（[R24](requirements.md#r24-通过父角色继承权限)） | 替换父角色、计算继承权限 | 拒绝自指和间接环。只有启用且适用的父链贡献权限，继承不提高基础管理级别。 |
-| 授权约束（[R25](requirements.md#r25-设置角色和权限的组合约束)） | 查询、新建、修改和删除约束 | 员工与角色、角色与权限均支持基数、互斥和共现。检查直接配置和去重后的父链，停用关系仍计入。共现 A → B 允许单独持有 B。 |
+| 授权约束（[R25](requirements.md#r25-设置角色和权限的组合约束)） | 查询、新建、修改和删除约束 | 先按规则范围筛选员工或角色，再按完整直接配置和去重后的父链检查基数、互斥和共现。停用关系仍计入。共现 A → B 允许单独持有 B。 |
 | 员工授权与维护者保护（[R26–R27](requirements.md#r26-为员工分配或撤销角色)） | 分配、撤销角色，复核维护资格 | 核对原角色快照和实际增删。变更后至少一名启用的根直属员工须同时具备有效五级、RBAC 登录资格和全部 17 项维护能力。 |
 | 外部身份与目录（[R28–R30](requirements.md#r28-查询当前应用中的本人身份)） | 查询本人、核验操作权限、查询员工与部门 | 登录资格只允许进入应用。操作短码和目录 API 各按当前应用的有效授权判断，不得跨应用取权。 |
 | 课程接入（[R31–R32](requirements.md#r31-首次建立课程身份)） | 首次建立档案、进入教师端或学生端 | 接入脚本按组织归属建立课程档案。RBAC 校验凭据和课程登录资格，课程系统按所选入口和本地档案决定能否进入。 |
@@ -183,10 +183,10 @@ AuthorizationBootstrapUseCase
 
 ### 6.1 基础规则
 
-- MySQL 8.4 使用 InnoDB，表和列采用 `snake_case`。18 张表统一使用 `utf8mb4` 与 `utf8mb4_0900_bin`，登录标识按字符串精确匹配，保留前导零。
+- MySQL 8.4 使用 InnoDB，表和列采用 `snake_case`。19 张表统一使用 `utf8mb4` 与 `utf8mb4_0900_bin`，登录标识按字符串精确匹配，保留前导零。
 - 六个核心实体使用 `BIGINT AUTO_INCREMENT` 主键。多对多关系以双方 ID 构成联合主键，应用配置沿用应用 ID，缓存版本表只允许 `id = 1`。
 - 员工密码保存 BCrypt 摘要，姓名、手机号保存 AES 密文。手机号精确检索使用 `phone_lookup`。用户资料、用户角色和角色权限分别用 `info_signature`、`roles_signature` 和 `permissions_signature` 校验。
-- 新库依次执行[核心与授权 SQL](../deploy/rbac-core-schema.sql)和[运行支撑 SQL](../deploy/rbac-core-runtime.sql)，共 16 张和 2 张表。启动配置为 `sql.init.mode=never`、`hibernate.ddl-auto=validate`，不会自动建表或重做首次授权。
+- 新库依次执行[核心与授权 SQL](../deploy/rbac-core-schema.sql)和[运行支撑 SQL](../deploy/rbac-core-runtime.sql)，分别创建 17 张和 2 张表。启动配置为 `sql.init.mode=never`、`hibernate.ddl-auto=validate`，不会自动建表或重做首次授权。
 
 ### 6.2 MySQL 唯一规则与完整性
 
@@ -198,6 +198,7 @@ AuthorizationBootstrapUseCase
 | 权限码及 API 路由按应用区分 | `permissions(system_id, code)`、`api_resources(system_id, http_method, path_template)` 各自唯一 | 校验权限树、同应用映射和资格有效性 |
 | 直接关系不重复 | `user_roles`、`role_permissions`、`permission_apis` 和 `role_department_rules` 以两端 ID 作联合主键 | 验证实际增删、目标部门和权限子集 |
 | 同一父边只存一次 | `role_inheritance(role_id, parent_role_id)` 联合主键，`CHECK` 禁止自身为父 | 拒绝多级环，沿可用父链合并有效权限 |
+| 适用范围不重复 | 范围表按规则 ID 与主体 ID 组成主键，规则表限制范围类型。删除规则时清理其范围 | 在根锁内核对引用和任职关系，按适用范围筛选员工或角色，再应用对应的规则类型 |
 | 约束成员不重复 | 两张成员表分别按规则 ID 与成员 ID 组成主键，`required_member` 标明必需项，删除规则时级联删除成员 | 区分关系类型，按含停用配置的父链复核基数、互斥和共现 |
 | 同一来源与首次授权回执不重复 | `import_sources(source_type, source_key)` 唯一，`user_id` 另设唯一索引。`bootstrap_receipts.seed_key` 为主键 | 核对来源摘要，重跑时保留人工维护结果 |
 | 每个外部应用至多一份应用配置 | `application_profiles.system_id` 既是主键又引用应用 | 同一应用的登录资格必须启用，且不能映射业务接口 |
@@ -211,12 +212,12 @@ AuthorizationBootstrapUseCase
 | 核心实体 | `departments`、`users`、`roles`、`systems`、`permissions`、`api_resources` | 6 |
 | 核心授权关系 | `user_roles`、`role_permissions`、`permission_apis` | 3 |
 | 部门可用角色与继承 | `role_department_rules`、`role_inheritance` | 2 |
-| RBAC2 规则及成员 | `role_constraints`、`role_constraint_roles`、`role_constraint_permissions` | 3 |
+| RBAC2 规则、范围与成员 | `role_constraints`、`role_constraint_scopes`、`role_constraint_roles`、`role_constraint_permissions` | 4 |
 | 导入与授权回执 | `import_sources`、`bootstrap_receipts` | 2 |
 | 应用配置 | `application_profiles` | 1 |
 | 授权版本 | `authorization_cache_state` | 1 |
 
-前两组是九张核心表，后五组是九张支撑表。RBAC 审计事件及序号保存在 MongoDB，课程档案和课程业务审计使用各自的 MySQL 库。
+前两组是九张核心表，后五组是十张支撑表。RBAC 审计事件及序号保存在 MongoDB，课程档案和课程业务审计使用各自的 MySQL 库。
 
 ### 6.4 从业务操作到表和索引
 
@@ -243,6 +244,10 @@ CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
 
 从员工查权限，先用 `user_roles(user_id, role_id)` 找到直接角色，沿 `role_inheritance(role_id, parent_role_id)` 取得父链，再由 `role_permissions` 和 `permission_apis` 找到可访问的接口。联合主键的首列支持沿这条路径查找。反向查某个父角色影响哪些子角色时，使用单列索引 `ix_role_inheritance_parent(parent_role_id)`。不同来源可以授予同一项权限，最终按权限去重并保留可解释的来源。
 
+先确定规则检查的员工或角色。规则表的 `scope_kind` 取 `ALL` 时不需要范围行。`INCLUDE` 和 `EXCLUDE` 通过 `role_constraint_scopes` 保存指定或排除的员工、角色编号。`DEPARTMENT` 只适用于员工，保存部门编号，校验时从当前组织树展开所选节点及其全部下级。多个子树重叠只检查一次。员工调动后，按新部门与保留的角色重新判断。
+
+适用范围与规则成员分别存储。存在部门规则时，先核验员工资料签名，再按事务内的任职部门判断范围。排除系统管理员角色后，它持有的两项互斥权限可以共存。若范围内的子角色继承这两项权限，仍会触发冲突。权限互斥按单个角色判断，不会将员工所有角色的权限合并后再判定。
+
 以“持有 A 时必须同时持有 B”为例，`role_constraints` 保存关系类型与 `COREQUISITE`。若 A、B 是角色，成员写入 `role_constraint_roles`。若它们是权限，成员写入 `role_constraint_permissions`。两种关系均把 A 标为触发项（`required_member=0`），B 标为必需项（`required_member=1`）。
 
 | 去重后的配置集合 | 执行共现校验 | 运行时仍需判断 |
@@ -255,7 +260,7 @@ CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
 
 ### 6.5 撤权、事务与缓存版本（R39、R40）
 
-18 张表中，`bootstrap_receipts` 只记录首次授权结果，`authorization_cache_state` 保存当前版本。其余 16 张表各自定义 `AFTER INSERT`、`AFTER UPDATE` 和 `AFTER DELETE` 三类行级触发器，共 48 个。版本是 UUID，不代表变更次数。以下以撤销直接角色为例。
+19 张表中，`bootstrap_receipts` 只记录首次授权结果，`authorization_cache_state` 保存当前版本。其余 17 张表各自定义 `AFTER INSERT`、`AFTER UPDATE` 和 `AFTER DELETE` 三类行级触发器，共 51 个。版本是 UUID，不代表变更次数。以下以撤销直接角色为例。
 
 ```sql
 CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
@@ -482,7 +487,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 [![DDD 部门维护与约束规则](design/domain-ddd-governance.png)](design/domain-ddd-governance.svg)
 
-`DepartmentMaintenance` 根据组织事实校验可管理范围和节点占用。`ConstraintRuleType` 是规则策略接口，负责解释基数、互斥、共现。`ConstraintMemberships` 按主体提供去重后的直接与继承配置，保留停用配置。运行时仍要核对启用状态与部门适用性。详见[授权约束](api-contract.md#rbac2-授权约束)。 列表按名称、约束对象和规则类型筛选，返回可直接阅读的规则说明。冲突提示给出违反规则的选择、继承来源及调整建议，前端无需依赖规则名称猜测原因。
+`DepartmentMaintenance` 根据组织事实校验可管理范围和节点占用。`ConstraintRuleType` 是规则策略接口，负责解释基数、互斥、共现。`ConstraintRule` 选择适用主体，类型处理器只判断该主体的成员集合。新增约束类型时沿用相同的范围选择逻辑。`ConstraintMemberships` 按主体提供去重后的直接与继承配置，保留停用配置。运行时仍要核对启用状态与部门适用性。详见[授权约束](api-contract.md#rbac2-授权约束)。 列表按名称、约束对象和规则类型筛选，返回可直接阅读的规则说明。冲突提示给出违反规则的选择、继承来源及调整建议，前端无需依赖规则名称猜测原因。
 
 ##### 9.2.2.6 命令、并发与状态
 
@@ -562,7 +567,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 ###### 9.2.3.3.9 ConstraintRule 聚合
 
-[ConstraintRule](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/constraint/ConstraintRule.java) · 规则将具体判断交给规则类型，再核对配置快照。已有配置冲突时拒绝变更，不能先提交再补救。
+[ConstraintRule](../backend/src/main/java/com/municipal/rbaccore/service/fullpower/domain/model/constraint/ConstraintRule.java) · 规则从配置快照选出适用主体，由注册类型检查每个主体的成员组合。部门范围取自事务内的任职关系与部门树，冲突时保留主体及继承来源。已有配置冲突时拒绝变更，不能先提交再补救。
 
 [![FullPower ConstraintRule 聚合根及直接协作对象](design/aggregate-constraintrule.png)](design/aggregate-constraintrule.svg)
 
@@ -682,7 +687,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 #### 9.3.3 角色权限整体替换
 
-`PUT /api/roles/{id}/permissions` 替换角色的直接权限。假设所选权限中有一项已停用，整个请求应返回 400，原有关系保持不变。选权不改变继承边。
+`PUT /api/roles/{id}/permissions` 替换角色的直接权限。假设所选权限中有一项已停用，整个请求应返回 400，原有关系保持不变。提交空集合可清空直接权限，继承边保持不变。权限通过非空外键 `permissions.system_id` 关联应用，三套实现只对本次选中的权限校验应用归属。
 
 ##### 9.3.3.1 Structured
 
@@ -694,7 +699,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 ###### 9.3.3.1.2 顺序图
 
-服务先查已有授权的应用归属，再检查候选数量、启用状态和应用范围。全部通过后修改托管实体。
+服务按提交的编号查询候选权限，核对数量、启用状态和所属应用。全部通过后，服务用候选集合替换托管实体的直接权限。
 
 [![Structured 角色权限整体替换顺序图](design/sequence-permissions-structured.png)](design/sequence-permissions-structured.svg)
 
@@ -803,7 +808,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 | `POST /api/systems/{id}/configuration/import` | `ApplicationConfigurationUseCase.preview` | 共用 OpenAPI 解析器 |
 | `POST /api/systems/{id}/configuration/save` | `ApplicationConfigurationUseCase.save` | 先核对配置指纹和草稿，只有角色授权发生变化时才追加鉴权，见[应用启停与配置边界](#应用启停与配置边界) |
 | `GET /api/role-constraints` | `RoleConstraintUseCase.list` | 按名称、关系与类型筛选，返回分页结果、类型目录与规则说明 |
-| `POST /api/role-constraints` | `RoleConstraintUseCase.save` | 新增规则后按当前授权关系复核，见[组织维护与静态约束](#9225-组织维护与静态约束) |
+| `POST /api/role-constraints` | `RoleConstraintUseCase.save` | 新增规则后按适用范围复核当前授权关系，见[组织维护与静态约束](#9225-组织维护与静态约束) |
 | `PUT /api/role-constraints/{id}` | `RoleConstraintUseCase.save` | 修改规则后重新检查受影响的授权，冲突时[回滚](#73-数据库错误与回滚) |
 | `DELETE /api/role-constraints/{id}` | `RoleConstraintUseCase.remove` | 删除规则不执行新增或替换时的约束重验 |
 

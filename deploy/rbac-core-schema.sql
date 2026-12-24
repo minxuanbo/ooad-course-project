@@ -132,6 +132,10 @@ CREATE TABLE IF NOT EXISTS role_constraints (
   name VARCHAR(100) NOT NULL,
   relation_kind VARCHAR(24) NOT NULL,
   rule_type VARCHAR(40) NOT NULL,
+  scope_kind VARCHAR(16) NOT NULL DEFAULT 'ALL',
+  CONSTRAINT ck_role_constraint_scope CHECK (
+    scope_kind IN ('ALL','INCLUDE','EXCLUDE') OR (scope_kind='DEPARTMENT' AND relation_kind='USER_ROLE')
+  ),
   lower_limit INT,
   upper_limit INT,
   PRIMARY KEY (id),
@@ -141,6 +145,14 @@ CREATE TABLE IF NOT EXISTS role_constraints (
     AND (upper_limit IS NULL OR upper_limit BETWEEN 1 AND 64)
     AND (lower_limit IS NULL OR upper_limit IS NULL OR lower_limit <= upper_limit)
   )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+
+CREATE TABLE IF NOT EXISTS role_constraint_scopes (
+  constraint_id BIGINT NOT NULL,
+  subject_id BIGINT NOT NULL,
+  PRIMARY KEY (constraint_id, subject_id),
+  KEY idx_scope_subject (subject_id, constraint_id),
+  CONSTRAINT fk_constraint_scopes_rule FOREIGN KEY (constraint_id) REFERENCES role_constraints(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
 CREATE TABLE IF NOT EXISTS role_constraint_roles (
@@ -328,6 +340,18 @@ CREATE TRIGGER IF NOT EXISTS cache_role_constraints_update
 
 CREATE TRIGGER IF NOT EXISTS cache_role_constraints_delete
  AFTER DELETE ON role_constraints FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_constraint_scopes_insert
+ AFTER INSERT ON role_constraint_scopes FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_constraint_scopes_update
+ AFTER UPDATE ON role_constraint_scopes FOR EACH ROW
+ UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
+
+CREATE TRIGGER IF NOT EXISTS cache_role_constraint_scopes_delete
+ AFTER DELETE ON role_constraint_scopes FOR EACH ROW
  UPDATE authorization_cache_state SET version=UUID() WHERE id=1;
 
 CREATE TRIGGER IF NOT EXISTS cache_role_constraint_roles_insert

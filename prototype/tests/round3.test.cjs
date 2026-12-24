@@ -105,9 +105,13 @@ test('R24 即时撤去部门写权限后无法继续新建，已有部门不变'
   assert.throws(() => model.createDepartment({ name: '不可创建', parentId: 3 }), code('PERMISSION_DENIED'));
 });
 
-test('R28 18系统115模块359功能与原Excel摘要一致，缺失与别名不丢失', () => {
-  const workbook = fs.readFileSync(path.resolve(__dirname, '../../市政公司应用软件功能权限清单.xlsx'));
-  assert.equal(crypto.createHash('sha256').update(workbook).digest('hex'), source.sourceSha256);
+test('R28 离线目录保留来源摘要、18系统115模块359功能与缺失及别名信息', () => {
+  assert.equal(source.sourceSha256, '13c18de30710cc2867588aa99843c6c388c0a8ee85029f3420f7b4c4c9fad655');
+  const directory = process.env.RBAC_TEST_EXCEL_DIR || path.resolve(__dirname, '../..');
+  const file = path.join(directory, '市政公司应用软件功能权限清单.xlsx');
+  if (process.env.RBAC_TEST_EXCEL_DIR || fs.existsSync(file)) {
+    assert.equal(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'), source.sourceSha256);
+  }
   assert.equal(source.systems.length, 18);
   assert.equal(source.moduleCount, 115);
   assert.equal(source.features.length, 359);

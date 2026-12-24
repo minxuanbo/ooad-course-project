@@ -697,7 +697,7 @@ export interface paths {
         post?: never;
         /**
          * 删除空部门
-         * @description 根节点409 DEPARTMENT_ROOT_REQUIRED；有人员（含停用）、有效子节点或做为历史角色归属时返回409 DEPARTMENT_NOT_EMPTY。空节点删除清理当前节点的角色配置，保留全局角色与其他节点配置。
+         * @description 根节点409 DEPARTMENT_ROOT_REQUIRED；有人员（含停用）、有效子节点或作为历史角色归属时返回 409 DEPARTMENT_NOT_EMPTY。被授权约束直接指定为适用范围的部门返回 409 CONSTRAINT_SCOPE_IN_USE。空节点删除清理当前节点的角色配置，保留全局角色与其他节点配置。
          */
         delete: operations["deleteDepartment"];
         options?: never;
@@ -1409,6 +1409,13 @@ export interface components {
             relation: "USER_ROLE" | "ROLE_PERMISSION";
             /** @description 当前内置 CARDINALITY、MUTEX 和 COREQUISITE，类型可注册扩展。 */
             type: string;
+            /**
+             * @description 新增时省略表示全部主体。指定或排除按员工或角色编号匹配，部门仅用于员工，含全部下级。编辑已限定范围的规则必须显式提交。
+             * @enum {string}
+             */
+            scope?: "ALL" | "INCLUDE" | "EXCLUDE" | "DEPARTMENT";
+            /** @description 全部主体时省略或传空数组，其他范围传 1 至 64 个主体编号。独立于规则成员和必需成员。 */
+            scopeIds?: number[];
             memberIds: number[];
             requiredIds?: number[];
             minimum?: number | null;
@@ -1422,6 +1429,10 @@ export interface components {
             description: string;
             /** @description 从规则成员编号到名称的映射，包含共现所需成员。 */
             memberLabels: {
+                [key: string]: string;
+            };
+            /** @description 适用角色的编号到名称映射。员工和部门名称按各自的目录权限查询。 */
+            scopeLabels?: {
                 [key: string]: string;
             };
         };
@@ -1454,7 +1465,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "RBAC_CONSTRAINT_VIOLATION" | "USER_ROLES_CHANGED" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "APPLICATION_PROTECTED" | "APPLICATION_IN_USE" | "ROLE_PROTECTED" | "ROLE_IN_USE" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "PERSONNEL_DATA_INVALID" | "AUDIT_LOG_NOT_FOUND" | "AUDIT_STORAGE_UNAVAILABLE" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "APPLICATION_CONFIGURATION_RBAC_RESERVED" | "APPLICATION_CONFIGURATION_STALE" | "APPLICATION_CONFIGURATION_INVALID";
+            code: "INVALID_ARGUMENT" | "INVALID_CURSOR" | "LOGIN_FAILED" | "AUTHENTICATION_REQUIRED" | "SESSION_INVALID" | "MANAGEMENT_ACCESS_DENIED" | "PERMISSION_DENIED" | "MANAGEMENT_SCOPE_DENIED" | "RESOURCE_NOT_FOUND" | "ENDPOINT_NOT_FOUND" | "METHOD_NOT_ALLOWED" | "DEPARTMENT_TYPE_INVALID" | "DEPARTMENT_ROOT_REQUIRED" | "DEPARTMENT_NOT_EMPTY" | "CONSTRAINT_SCOPE_IN_USE" | "ROLE_AVAILABILITY_IN_USE" | "ROLE_INHERITANCE_CYCLE" | "RBAC_CONSTRAINT_VIOLATION" | "USER_ROLES_CHANGED" | "DEPARTMENT_NAME_CONFLICT" | "APPLICATION_CODE_CONFLICT" | "APPLICATION_PROTECTED" | "APPLICATION_IN_USE" | "ROLE_PROTECTED" | "ROLE_IN_USE" | "DATA_CONFLICT" | "LAST_ADMIN_REQUIRED" | "INTERNAL_ERROR" | "PERSONNEL_DATA_INVALID" | "AUDIT_LOG_NOT_FOUND" | "AUDIT_STORAGE_UNAVAILABLE" | "APPLICATION_ACCESS_DENIED" | "IDENTITY_USER_NOT_FOUND" | "IDENTITY_DEPARTMENT_NOT_FOUND" | "API_OPERATION_NOT_FOUND" | "OPENAPI_INVALID" | "APPLICATION_CONFIGURATION_RBAC_RESERVED" | "APPLICATION_CONFIGURATION_STALE" | "APPLICATION_CONFIGURATION_INVALID";
             /** @description 安全的中文业务提示，不回显内部异常或秘密 */
             message: string;
             /** @description 授权约束冲突时返回冲突关系和相关成员编号，其他错误为 null。 */
@@ -1716,7 +1727,7 @@ export interface components {
             roleAllowed: boolean;
         };
         ApplicationLoginDTO: {
-            /** @description 老师课程入口使用工号；RBAC兼容入口可解析工号或手机号 */
+            /** @description 课程系统通过工号登录，RBAC 兼容入口支持工号或手机号 */
             username: string;
             password: string;
             /** @description 单个已登记应用编码，不允许客户端自报角色。 */
@@ -1735,7 +1746,7 @@ export interface components {
         };
         /** @description 实时应用身份。API类型权限必须具有至少一个映射且全部同系统启用；菜单、按钮可无API独立控制展示或资格。 */
         ApplicationIdentityVO: {
-            /** @description 本项目主键按老师协议投影为字符串 */
+            /** @description 按上游协议将用户主键转换为字符串 */
             subject: string;
             /** @description 已配置并实际授予的启用角色编码，不固定teacher或student。 */
             roles: string[];
@@ -5096,7 +5107,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 老师既有协议原始响应，不包裹data */
+            /** @description 按上游协议直接返回响应体，不嵌套 data 字段 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5161,7 +5172,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 老师既有协议原始响应，不包裹data */
+            /** @description 按上游协议直接返回响应体，不嵌套 data 字段 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5228,7 +5239,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 老师既有协议原始响应，不包裹data */
+            /** @description 按上游协议直接返回响应体，不嵌套 data 字段 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5296,7 +5307,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 老师既有协议原始响应，不包裹data */
+            /** @description 按上游协议直接返回响应体，不嵌套 data 字段 */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -28,7 +28,7 @@ class R11FunctionalDepartmentAccessTest extends FunctionalOrganizationFixture {
       assertEquals(route.equals(DELETE), tree.getLast().getCanDelete());
       assertFalse(tree.getFirst().getCanDelete());
     }
-    when(roles.ownerDepartmentIds()).thenReturn(Set.of(2L));
+    when(roles.deletionBlockedDepartmentIds()).thenReturn(Set.of(2L));
     assertFalse(organization.list(HEADER).getLast().getCanDelete());
   }
 

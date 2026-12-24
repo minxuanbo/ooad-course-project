@@ -2,9 +2,9 @@
 
 [总体结构图](backend-design.md#2-总体结构)展示 RBAC 内部三种实现。课程原版的三种策略独立选择。
 
-RBAC与老师课程工程是两个独立业务系统。RBAC提供通用授权目录和身份协议；课程系统保留教师/学生业务身份、user_id绑定、课程对象规则及生产Vue。本文说明接入职责与执行边界；实测版本和成绩见[测试与验收](backend-test-cases.md#验证记录)。
+RBAC与上游课程工程是两个独立业务系统。RBAC提供通用授权目录和身份协议；课程系统保留教师/学生业务身份、user_id绑定、课程对象规则及生产Vue。本文说明接入职责与执行边界；实测版本和成绩见[测试与验收](backend-test-cases.md#验证记录)。
 
-课程来源固定为老师提交 `64ef8e8176729e7110f42c532095c1172f90e4ff`。准备脚本校验提交和干净工作树后导出原版。课程 Java、Vue、构建文件和迁移脚本均保持原样。适配在 RBAC 与独立接入层完成。
+课程来源固定为上游提交 `64ef8e8176729e7110f42c532095c1172f90e4ff`。准备脚本校验提交和干净工作树后导出原版。课程 Java、Vue、构建文件和迁移脚本均保持原样。适配在 RBAC 与独立接入层完成。
 
 RBAC 员工编辑保留工号，不同步改写课程系统已有的教师或学生档案。课程入口继续按照本地工号或学号定位档案。
 
@@ -30,7 +30,7 @@ RBAC实现9项统一身份鉴权，清单和字段见[OpenAPI](../api/openapi.ya
 
 每次请求按当前User→Role→Permission→ApiResource及应用状态重算，JWT不缓存角色权限。原JWT在授撤权提交后的下一请求立即体现变化；退出只撤当前会话，RBAC重启须重新登录。课程角色不自动提供RBAC登录资格。管理端另要求有效RBAC登录权限，只授登录进入个人工作台，业务读取与操作仍分别授权。
 
-`/auth/me`返回subject、roles、permissions、system、permissionApis。API类型权限必须有非空且全部同应用启用的映射才导出短码；菜单/按钮可表达无API的展示资格。接入层再按catalog核查老师同一粗粒度短码所需的路由全集，任一必要映射缺失即关闭整个短码，防止部分撤权后借其他路由继续放行。
+`/auth/me`返回subject、roles、permissions、system、permissionApis。API类型权限必须有非空且全部同应用启用的映射才导出短码；菜单/按钮可表达无API的展示资格。接入层再按catalog核查上游同一粗粒度短码所需的路由全集，任一必要映射缺失即关闭整个短码，防止部分撤权后借其他路由继续放行。
 
 目录接口遵循page从1、pageSize默认20最多100。拥有当前应用相应的实际API权限时，可从可信组织根展开各分支、按指定有效部门查询直属人员。协议参数 operationId 表示当前应用的 API 权限短码，未知短码返回 404。全局门禁通过后，课程Service仍检查授课、选课、分组、课程状态等对象条件。
 
@@ -49,13 +49,13 @@ RBAC实现9项统一身份鉴权，清单和字段见[OpenAPI](../api/openapi.ya
 | GET /auth/departments、GET /auth/departments/{departmentId}/users、GET /auth/users/{userId} | 分别核对目录、直属员工和最小身份的实际路由。分页从 1 开始。无权 403，授权后目标不存在 404。 |
 | POST /auth/audit-logs、GET /auth/audit-logs | 由独立网关按已认证主体写入和按 AV 查询课程审计，课程对象过滤归课程系统。 |
 
-教师登录通过 `SpringSecurityLoginContextGateway.authenticate` 写入本次安全上下文。学生入口不调用集合接口。后续请求由原版 `BearerAuthenticationFilter` 重新取得身份，`ApiPermissionInterceptor` 和业务授权按需再单查。JWT 不存权限。CRS 对应退回申请状态，课程状态是否允许退回仍由课程服务判断。详见[用例](backend-test-cases.md)和[老师契约](https://s.apifox.cn/775094d6-9f5f-4b75-9600-2332c43948d3)。
+教师登录通过 `SpringSecurityLoginContextGateway.authenticate` 写入本次安全上下文。学生入口不调用集合接口。后续请求由原版 `BearerAuthenticationFilter` 重新取得身份，`ApiPermissionInterceptor` 和业务授权按需再单查。JWT 不存权限。CRS 对应退回申请状态，课程状态是否允许退回仍由课程服务判断。详见[用例](backend-test-cases.md)和[上游契约](https://s.apifox.cn/775094d6-9f5f-4b75-9600-2332c43948d3)。
 
 ### 身份日志与课程业务日志
 
 RBAC 的 `/auth/login` 记录凭据校验和应用准入的结果，日志归属 `course-project-management`。“鉴权日志”选择课程系统和身份认证事件后重新查询。查看课程 `/login` 或 `/me` 的本地档案 ID，可确认会话能进入哪些工作区。
 
-老师后端主要通过/auth/me读取当前短码后自行执行课程对象规则，并不为每次功能调用都请求/auth/api-permissions。RBAC能记录实际收到的权限查询和门禁，无法从一次身份投影推断未上报的业务操作或最终结果。PERMISSION_CHECK为查询真假结果，课程业务审计仍由独立支撑持久化，课程日志页展示；不把两类日志混入同一数据表。
+上游后端主要通过/auth/me读取当前短码后自行执行课程对象规则，并不为每次功能调用都请求/auth/api-permissions。RBAC能记录实际收到的权限查询和门禁，无法从一次身份投影推断未上报的业务操作或最终结果。PERMISSION_CHECK为查询真假结果，课程业务审计仍由独立支撑持久化，课程日志页展示；不把两类日志混入同一数据表。
 
 ## 3. 为什么需要course-integration服务
 
@@ -82,14 +82,14 @@ Swarm中的`ooad_course-integration`运行[deployment_gateway.py](../integration
 
 每人首次只分配其中一个角色。此后可独立授撤，也可使用其他自定义角色授予登录资格。课程管理员无须叠加普通角色。首次只为课程管理员建立教师档案，因此管理员从教师端登录，选择学生端会因缺少学生档案被拒绝。管理权限不会自动建立任课或课程组长关系。
 
-当前原件首次核对为191教师（190员工+admin）、9810学生、1名同账号课程管理员。老师dump另有1教师和1学生演示对象，保留但不自动授RBAC角色，物理表可为192/9811。人数是首次核对值，不能作为运行期强制恢复目标。
+当前原件首次核对为191教师（190员工+admin）、9810学生、1名同账号课程管理员。上游dump另有1教师和1学生演示对象，保留但不自动授RBAC角色，物理表可为192/9811。人数是首次核对值，不能作为运行期强制恢复目标。
 
 先完成RBAC导入与五角色授权，再显式预览/执行：
 
 | 场景 | 工具与限制 |
 | --- | --- |
 | 独立全新本机库 | [initialize_course_integration.py](../scripts/initialize_course_integration.py)，客户端必须显式指向loopback及端口；默认预览，--apply才写入 |
-| 新服务器首发 | [initialize_deployment.py](../deploy/initialize_deployment.py)，离线维护窗口执行；新空库导入老师dump后首次校正工号user_id为数字subject，保留课程业务主键 |
+| 新服务器首发 | [initialize_deployment.py](../deploy/initialize_deployment.py)，离线维护窗口执行；新空库导入上游dump后首次校正工号user_id为数字subject，保留课程业务主键 |
 
 本机示例（凭据ini与新报告放.local）：
 

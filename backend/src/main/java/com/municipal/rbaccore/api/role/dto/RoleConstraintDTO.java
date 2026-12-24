@@ -2,6 +2,8 @@ package com.municipal.rbaccore.api.role.dto;
 
 import cn.edu.xmu.clonefactory.CopyTo;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.municipal.rbaccore.api.shared.ApiLimits;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase;
 import jakarta.validation.constraints.AssertTrue;
@@ -56,6 +58,30 @@ public class RoleConstraintDTO {
   @Min(1)
   @Max(64)
   private Integer maximum;
+
+  @JsonSetter(nulls = Nulls.FAIL)
+  private RoleConstraintUseCase.Scope scope;
+
+  @JsonSetter(nulls = Nulls.FAIL)
+  @Size(max = 64)
+  private List<
+      @NotNull
+      @Positive
+      @Max(ApiLimits.MAX_ID)
+      Long> scopeIds;
+
+  /** 全部主体不带编号，其他范围至少指定一个对象。 */
+  @JsonIgnore
+  @AssertTrue(message = "适用范围与约束对象不匹配，请检查所选范围及编号")
+  public boolean isValidScope() {
+    boolean empty = scopeIds == null || scopeIds.isEmpty();
+    if (scope == null || scope == RoleConstraintUseCase.Scope.ALL) {
+      return empty;
+    }
+    return !empty && new HashSet<>(scopeIds).size() == scopeIds.size()
+        && (scope != RoleConstraintUseCase.Scope.DEPARTMENT
+            || relation == RoleConstraintUseCase.Relation.USER_ROLE);
+  }
 
   /** 区分触发成员和必需成员，并拒绝重复编号。 */
   @JsonIgnore

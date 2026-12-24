@@ -1,6 +1,8 @@
-# 统一权限管理系统 · 项目文档
+# 统一权限管理平台 · 项目文档
 
-从[需求](requirements.md)选择一个编号，按[测试用例](backend-test-cases.md)复查输入和结果。设计答辩可从[三套实现的边界](backend-design.md#31-三种实现的边界)开始，再对照[全局概念模型](backend-design.md#9221-全局概念模型) · [满血模型七个聚合与应用配置](backend-design.md#9233-聚合根领域类图)和[三组 API 的三种实现](backend-design.md#93-三种模型差异最大的-api-设计)。
+[离线演示](../prototype/README.md) · [本地启动](initialization.md#reproduction) · [应用接入](api-contract.md) · [部署与运维](../deploy/README.md)
+
+从[需求](requirements.md)选择一个编号，按[测试用例](backend-test-cases.md)复查输入和结果。了解架构可从[三套实现的边界](backend-design.md#31-三种实现的边界)开始，再对照[全局概念模型](backend-design.md#9221-全局概念模型) · [满血模型七个聚合与应用配置](backend-design.md#9233-聚合根领域类图)和[三组 API 的三种实现](backend-design.md#93-三种模型差异最大的-api-设计)。
 
 | 主题 | 在哪里查 |
 | --- | --- |
@@ -11,7 +13,7 @@
 | 前端 | [页面与交互](frontend-design.md)说明个人工作台、应用地址、授权约束菜单、选权和失权处理 |
 | 存储 | [数据库设计](database-design.md)含概念关系、物理字典和持久化约束 |
 | 接口 | [接口语义及页面映射](api-contract.md)与 [OpenAPI](../api/openapi.yaml) 对照使用 |
-| 课程系统 | [接入说明](course-integration.md)说明两个独立工程的身份边界和两库恢复 |
+| 外部应用示例 | [接入说明](course-integration.md)说明两个独立工程的身份边界和两库恢复 |
 | 运行 | [初始化](initialization.md)说明空库、首次授权和重复执行。正式环境见[部署说明](../deploy/README.md) |
 
 [现场检查](backend-test-cases.md#现场检查与实测边界) · [图件维护](backend-design.md#96-图件维护) · [最新验证与覆盖率](backend-test-cases.md#验证记录)
