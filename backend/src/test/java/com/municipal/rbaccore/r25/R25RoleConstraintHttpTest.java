@@ -51,6 +51,158 @@ class R25RoleConstraintHttpTest extends RoleManagementHttpFixture {
   @PersistenceContext
   private EntityManager entityManager;
 
+  /** 管理员保留两项权限，排除仅针对主体，受限角色仍需合并父链。 */
+  @Test
+  @DisplayName("TC-R25 排除管理员后互斥只约束其他角色，扩大范围冲突须回滚")
+  void R25_excludesAdminAndChecksInheritedPermissions() throws Exception {
+    String admin = token("t09-admin");
+    long a = permissionIds.get("rbac.roles.constraints.create");
+    long b = permissionIds.get("rbac.users.read");
+    long child = create(admin, "limited", "受限角色");
+    long parent = create(admin, "provider", "父角色");
+    grant(admin, parent, List.of(a));
+    grant(admin, child, List.of(b));
+    Map<String, Object> input = new LinkedHashMap<>(Map.of(
+        "name", "职责分离", "type", "MUTEX", "relation", "ROLE_PERMISSION",
+        "memberIds", List.of(a, b)));
+    assertError(request("POST", CONSTRAINTS, admin, input), 409, "RBAC_CONSTRAINT_VIOLATION");
+    input.put("scope", "EXCLUDE");
+    input.put("scopeIds", List.of(adminRoleId));
+    JsonNode saved = success(request("POST", CONSTRAINTS, admin, input), 201);
+    assertEquals("EXCLUDE", saved.at("/definition/scope").asText());
+    assertEquals(adminRoleId, saved.at("/definition/scopeIds/0").asLong());
+    assertThat(saved.path("scopeLabels").path(String.valueOf(adminRoleId)).asText()).isNotBlank();
+    String path = CONSTRAINTS + "/" + saved.path("id").asLong();
+    assertError(request("PUT", PARENTS.formatted(child), admin, Map.of("ids", List.of(parent))),
+        409, "RBAC_CONSTRAINT_VIOLATION");
+    input.put("scope", "ALL");
+    input.put("scopeIds", List.of());
+    assertError(request("PUT", path, admin, input), 409, "RBAC_CONSTRAINT_VIOLATION");
+    assertEquals("EXCLUDE", success(request("GET", CONSTRAINTS, admin, null), 200)
+        .at("/items/0/definition/scope").asText());
+    input.put("scope", "INCLUDE");
+    input.put("scopeIds", List.of(child));
+    success(request("PUT", path, admin, input), 200);
+    grant(admin, parent, List.of(a, b));
+    assertError(request("PUT", PARENTS.formatted(child), admin, Map.of("ids", List.of(parent))),
+        409, "RBAC_CONSTRAINT_VIOLATION");
+    input.put("scope", "EXCLUDE");
+    input.put("scopeIds", List.of(adminRoleId, parent));
+    success(request("PUT", path, admin, input), 200);
+    assertError(request("PUT", PARENTS.formatted(child), admin, Map.of("ids", List.of(parent))),
+        409, "RBAC_CONSTRAINT_VIOLATION");
+    assertError(request("PUT", selected(child), admin, Map.of("ids", List.of(a, b))),
+        409, "RBAC_CONSTRAINT_VIOLATION");
+    assertEquals(List.of(b), savedIds(child));
+  }
+
+  /** 按主体选择员工，验证指定与排除互为对照，不能用角色编号代替员工编号。 */
+  @Test
+  @DisplayName("TC-R25 员工范围下共现只约束指定或未排除的员工")
+  void R25_employeeSelectionAndExclusion() throws Exception {
+    String admin = token("t09-admin");
+    long trigger = create(admin, "shift", "排班");
+    long required = create(admin, "qualified", "资格");
+    long base = account("inside", childId, List.of());
+    long otherBase = account("outside", childId, List.of());
+    long inside = user("inside");
+    long outside = user("outside");
+    Map<String, Object> input = new LinkedHashMap<>(Map.of(
+        "name", "排班资格", "type", "COREQUISITE", "relation", "USER_ROLE",
+        "memberIds", List.of(trigger), "requiredIds", List.of(required),
+        "scope", "INCLUDE", "scopeIds", List.of(inside)));
+    JsonNode item = success(request("POST", CONSTRAINTS, admin, input), 201);
+    String path = CONSTRAINTS + "/" + item.path("id").asLong();
+    assertTrue(item.path("scopeLabels").isEmpty());
+    assignments(admin, outside, List.of(otherBase, trigger));
+    rejectedAssignments(admin, inside, List.of(base, trigger));
+    input.put("scope", "EXCLUDE");
+    assertError(request("PUT", path, admin, input), 409, "RBAC_CONSTRAINT_VIOLATION");
+    assignments(admin, outside, List.of(otherBase));
+    success(request("PUT", path, admin, input), 200);
+    assignments(admin, inside, List.of(base, trigger));
+    rejectedAssignments(admin, outside, List.of(otherBase, trigger));
+    input.remove("scopeIds");
+    input.remove("scope");
+    assertError(request("PUT", path, admin, input), 400, "INVALID_ARGUMENT");
+    assertEquals("EXCLUDE", success(request("GET", CONSTRAINTS, admin, null), 200)
+        .at("/items/0/definition/scope").asText());
+    input.put("scope", "ALL");
+    assignments(admin, inside, List.of(base, trigger, required));
+    success(request("PUT", path, admin, input), 200);
+    input.remove("scope");
+    success(request("PUT", path, admin, input), 200);
+  }
+
+  /** 迁入时按写后部门计算，不能借调动规避部门下级的角色限制。 */
+  @Test
+  @DisplayName("TC-R25 部门及下级基数限制、调动回滚和空部门引用保护")
+  void R25_departmentSubtreeFollowsTransfers() throws Exception {
+    String admin = token("t09-admin");
+    long a = create(admin, "first", "首岗");
+    long b = create(admin, "second", "次岗");
+    long base = account("transfer", rootId, List.of());
+    jdbc.update("UPDATE roles SET management_level=1 WHERE id=?", base);
+    long uid = user("transfer");
+    assignments(admin, uid, List.of(a, b));
+    Map<String, Object> input = new LinkedHashMap<>(Map.of(
+        "name", "部门兼岗", "type", "CARDINALITY", "relation", "USER_ROLE",
+        "memberIds", List.of(a, b), "maximum", 1, "scope", "DEPARTMENT",
+        "scopeIds", List.of(childId)));
+    JsonNode item = success(request("POST", CONSTRAINTS, admin, input), 201);
+    String path = CONSTRAINTS + "/" + item.path("id").asLong();
+    assertError(request("DELETE", "/api/departments/" + childId, admin, null),
+        409, "CONSTRAINT_SCOPE_IN_USE");
+    assertError(request("PUT", USERS + "/" + uid + "/department", admin, Map.of("departmentId", childId)),
+        409, "RBAC_CONSTRAINT_VIOLATION");
+    assertEquals(rootId, jdbc.queryForObject("SELECT department_id FROM users WHERE id=?", Long.class, uid));
+    assignments(admin, uid, List.of(a));
+    success(request("PUT", USERS + "/" + uid + "/department", admin, Map.of("departmentId", childId)), 200);
+    for (List<Long> targets : List.of(List.of(rootId), List.of(rootId, childId))) {
+      input.put("scopeIds", targets);
+      success(request("PUT", path, admin, input), 200);
+      rejectedAssignments(admin, uid, List.of(a, b));
+    }
+    removeRules(admin);
+    assignments(admin, uid, List.of(a, b));
+  }
+
+  /** 非法组合不得静默扩大为全局，未使用的范围角色在解除引用后才可删除。 */
+  @Test
+  @DisplayName("TC-R25 拒绝错误范围、重复及失效编号并保护适用角色")
+  void R25_scopeInputAndRoleDeletion() throws Exception {
+    String admin = token("t09-admin");
+    long role = create(admin, "reserved", "范围引用");
+    Map<String, Object> input = new LinkedHashMap<>(Map.of(
+        "name", "误选保护", "type", "MUTEX", "relation", "ROLE_PERMISSION",
+        "memberIds", List.of(permissionIds.get("rbac.users.read"), permissionIds.get("rbac.login"))));
+    input.put("scopeIds", List.of(role));
+    for (String scope : List.of("DEPARTMENT", "ALL", "UNKNOWN")) {
+      input.put("scope", scope);
+      assertError(request("POST", CONSTRAINTS, admin, input), 400, "INVALID_ARGUMENT");
+    }
+    input.put("scope", "INCLUDE");
+    for (List<?> ids : List.of(List.of(), List.of(0), List.of(role, role), List.of(999999999L),
+        java.util.stream.LongStream.rangeClosed(1, 65).boxed().toList())) {
+      input.put("scopeIds", ids);
+      assertError(request("POST", CONSTRAINTS, admin, input), 400, "INVALID_ARGUMENT");
+    }
+    input.remove("scopeIds");
+    assertError(request("POST", CONSTRAINTS, admin, input), 400, "INVALID_ARGUMENT");
+    assertEquals(0, count(admin));
+    List<Long> targets = new ArrayList<>(List.of(role));
+    for (int index = 1; index < 64; index++) {
+      targets.add(legacyDepartmentRole("scope-" + index, "测试岗位" + index, childId));
+    }
+    input.put("scopeIds", targets);
+    JsonNode saved = success(request("POST", CONSTRAINTS, admin, input), 201);
+    assertEquals(64, saved.at("/definition/scopeIds").size());
+    assertEquals(64, saved.path("scopeLabels").size());
+    assertError(request("DELETE", ROLES + "/" + role, admin, null), 409, "ROLE_IN_USE");
+    removeRules(admin);
+    assertEquals(204, request("DELETE", ROLES + "/" + role, admin, null).getStatusCode().value());
+  }
+
   /** 管理规则时只描述冲突成员，只有人员操作可以在提示中定位到具体员工。 */
   @Test
   @DisplayName("TC-R25 约束冲突在无请求上下文和规则管理入口均不披露员工姓名")

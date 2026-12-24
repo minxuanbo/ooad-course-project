@@ -188,7 +188,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON rbac_core.* TO 'rbac_local'@'localhost';
 SHOW TABLES;
 ```
 
-在空库依次执行上述两份 SQL 后应有 18 张 MySQL 表，RBAC 审计集合另在 MongoDB 中核对。MySQL 表包含部门可用角色、角色继承、RBAC2 约束和授权缓存版本表。建表阶段没有继承边，五个基础角色的初始授权由后续首次授权步骤写入。应用使用 `ddl-auto=validate` 和 `sql.init.mode=never`；启动只校验结构。其他操作系统可使用等价的环境变量和 MySQL 客户端命令。
+在空库依次执行上述两份 SQL 后应有 19 张 MySQL 表，RBAC 审计集合另在 MongoDB 中核对。MySQL 表包含部门可用角色、角色继承、RBAC2 规则、适用范围、成员和授权缓存版本表。建表阶段没有继承边，五个基础角色的初始授权由后续首次授权步骤写入。应用使用 `ddl-auto=validate` 和 `sql.init.mode=never`；启动只校验结构。其他操作系统可使用等价的环境变量和 MySQL 客户端命令。
 
 <a id="reproduction-3-配置、导入及首次授权"></a>
 

@@ -6,14 +6,19 @@ const person = '- id : Long|- username : String|- enabled : boolean'
 const role = '- code : String|- managementLevel : Integer|- enabled : boolean'
 const permission = '- code : String|- type : Type|- enabled : boolean'
 const system = '- code : String|- enabled : boolean'
-const rule = '- name : String|- relation : Relation|- type : String|- memberIds : List<Long>|- requiredIds : List<Long>|- minimum : Integer|- maximum : Integer'
+const ruleMembers = '- relation : Relation|- type : String|- memberIds : List<Long>|- requiredIds : List<Long>'
+const ruleScope = '- scope : Scope|- scopeIds : List<Long>'
+const rule = '- name : String|' + ruleMembers + '|- minimum : Integer|- maximum : Integer|' + ruleScope
+const departmentFacts = '- userDepartments : Map<Long, Long>|- departmentIds : Set<Long>|- children : Map<Long, Set<Long>>'
+const membershipFacts = '- users : Map<Long, Set<Long>>|- roles : Map<Long, Set<Long>>|' + departmentFacts
+const membershipMethods = '~ employeesUnder()|+ violation()|+ contributions()'
 const route = '- method : String|- path : String'
 const link = (a, b, name, count = '1') => [a, b, 'open', name, count]
 const board = (w, h) => rect(26, 106, w - 52, h - 132, '#f5f6f8', '#e1e5ea', 22)
 
 // 总图只给出共享概念。配置规则以编号集合校验，不持有人员、角色实例。
-await diagram('domain-concepts', 2050, 1030, 'RBAC 领域模型  /  授权关系与应用边界',
-  '蓝色是独立的聚合根。沿第一行读出直接授权，沿第二行读出应用归属。底部规则对配置快照做判断。', [
+await diagram('domain-concepts', 2050, 1120, 'RBAC 领域模型  /  授权关系与应用边界',
+  '第一行展示直接授权，第二行展示应用归属。约束先按范围选出员工或角色，再检查其直接配置和继承得到的成员。', [
     node('User', 255, 260, person, '+ level()', root),
     node('Role', 770, 260, role, '+ applicable()', root),
     node('Permission', 1280, 260, permission, '+ replaceApis()', root),
@@ -22,18 +27,18 @@ await diagram('domain-concepts', 2050, 1030, 'RBAC 领域模型  /  授权关系
     node('ApplicationConfiguration', 770, 575, '', '+ problems()|+ configure()', value),
     node('ApplicationSystem', 1280, 575, system, '+ isRbac()', root),
     node('ApiResource.Route', 1795, 575, route, '', value),
-    node('ConstraintMemberships', 770, 865, '', '+ violation()|+ contributions()', view),
-    node('ConstraintRule', 1280, 865, '- relation : Relation|- type : String|- memberIds : List<Long>|- requiredIds : List<Long>', '+ rejects()', root),
+    node('ConstraintMemberships', 770, 900, membershipFacts, membershipMethods, view),
+    node('ConstraintRule', 1280, 900, ruleMembers + '|' + ruleScope, '~ subjects()|+ rejects()', root),
   ], [
     link('User', 'Department', 'department'), link('User', 'Role', 'roles', '0..*'),
     link('Role', 'Permission', 'permissions', '0..*'), link('Permission', 'ApiResource', 'apis', '0..*'),
     link('Permission', 'ApplicationSystem', 'system'), link('ApiResource', 'ApplicationSystem', 'system'),
     link('ApplicationConfiguration', 'ApplicationSystem', 'application'), link('ApiResource', 'ApiResource.Route', 'route'),
-    ['ConstraintMemberships', 'ConstraintRule'],
-  ], board(2050, 1030))
+    ['ConstraintRule', 'ConstraintMemberships'],
+  ], board(2050, 1120))
 
-async function focus(key, title, summary, boxes, edges) {
-  await diagram('domain-ddd-' + key, 1630, 765, 'DDD  /  ' + title, summary, boxes, edges, board(1630, 765))
+async function focus(key, title, summary, boxes, edges, height = 765) {
+  await diagram('domain-ddd-' + key, 1630, height, 'DDD  /  ' + title, summary, boxes, edges, board(1630, height))
 }
 
 await focus('delegation', '人员委派与角色来源', '授权事实记录人员和继承图。委派对象持有目标事实，按实际变化调用策略。', [
@@ -63,17 +68,17 @@ await focus('resources', '权限目录与路由', '登记应用时生成固定�
   link('ApiResource', 'ApplicationSystem', 'system'), link('ApplicationConfiguration', 'ApplicationSystem', 'application'),
 ])
 
-await focus('governance', '组织维护与授权约束', '上排核实部门的组织位置和已有引用。下排按主体集合与指定规则类型检查静态配置。', [
+await focus('governance', '组织维护与授权约束', '上排核对组织位置和部门占用。下排由规则选出适用主体，部门范围包含选中节点及其下级，规则类型只判断成员组合。', [
   node('DepartmentMaintenance', 270, 272, '- manager : boolean', '+ createChild()|+ rename()|+ remove()', service),
   node('OrganizationFacts', 815, 272, '', '', view),
   node('Department', 1360, 272, '- code : String|- type : Type|- deleted : boolean', '', root),
-  node('ConstraintMemberships', 270, 560, '', '+ violation()|+ contributions()', view),
-  node('ConstraintRule', 815, 560, rule, '+ rejects()', root),
-  node('ConstraintRuleType', 1360, 560, '', '+ accepts()|+ permits()', policy),
+  node('ConstraintMemberships', 270, 640, membershipFacts, membershipMethods, view),
+  node('ConstraintRule', 815, 640, rule, '~ subjects()|+ accepts()|+ rejects()', root),
+  node('ConstraintRuleType', 1360, 640, '', '+ accepts()|+ permits()', policy),
 ], [
   link('DepartmentMaintenance', 'OrganizationFacts', 'facts'), link('OrganizationFacts', 'Department', 'departments', '0..*'),
-  ['ConstraintMemberships', 'ConstraintRule'], ['ConstraintRule', 'ConstraintRuleType'],
-])
+  ['ConstraintRule', 'ConstraintMemberships'], ['ConstraintRule', 'ConstraintRuleType'],
+], 910)
 
 // 每张 FullPower 图聚焦一个领域对象。左右只放它直接使用的值、规则或共享对象。
 async function detail(name, caption, fields, operations, neighbors, kind = root) {
@@ -143,8 +148,8 @@ await detail('ApplicationConfiguration', '登记时创建固定登录资格。�
     ['Configuration', '- entryUrl : String|- loginPermissionCode : String', '', value, 'configuration'],
     ['RoleOption', '- code : String|- name : String|- enabled : Boolean', '', view, 'roles', '0..*'],
   ], value)
-await detail('ConstraintRule', '规则根据配置快照判定冲突，记录违规主体和角色来源。直接授予与继承来源按成员编号去重计数。',
-  rule, '+ accepts()|+ rejects()|+ requireSatisfiedBy()', [
+await detail('ConstraintRule', '规则按适用范围检查每个主体的配置。排除某个角色时，其他角色从它继承的权限仍计入约束。冲突时保留主体和授权来源。',
+  rule, '~ subjects()|+ accepts()|+ rejects()|+ requireSatisfiedBy()', [
     ['ConstraintRuleType', '', '+ accepts()|+ permits()', policy],
-    ['ConstraintMemberships', '', '+ violation()|+ contributions()', view],
+    ['ConstraintMemberships', membershipFacts, membershipMethods, view],
   ])

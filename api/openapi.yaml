@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 市政公司统一权限管理系统 API
-  version: 1.21.0
+  version: 1.22.0
   description: 三策略共用52项RBAC管理操作及9项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部9项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
 servers:
 - url: /
@@ -2360,7 +2360,7 @@ paths:
       tags:
       - 部门与人员
       summary: 删除空部门
-      description: 根节点409 DEPARTMENT_ROOT_REQUIRED；有人员（含停用）、有效子节点或做为历史角色归属时返回409 DEPARTMENT_NOT_EMPTY。空节点删除清理当前节点的角色配置，保留全局角色与其他节点配置。
+      description: 根节点409 DEPARTMENT_ROOT_REQUIRED；有人员（含停用）、有效子节点或作为历史角色归属时返回 409 DEPARTMENT_NOT_EMPTY。被授权约束直接指定为适用范围的部门返回 409 CONSTRAINT_SCOPE_IN_USE。空节点删除清理当前节点的角色配置，保留全局角色与其他节点配置。
       responses:
         '200':
           description: 成功
@@ -4665,6 +4665,20 @@ components:
           type: string
           pattern: ^[A-Z][A-Z0-9_]{0,39}$
           description: 当前内置 CARDINALITY、MUTEX 和 COREQUISITE，类型可注册扩展。
+        scope:
+          type: string
+          enum: [ALL, INCLUDE, EXCLUDE, DEPARTMENT]
+          description: 新增时省略表示全部主体。指定或排除按员工或角色编号匹配，部门仅用于员工，含全部下级。编辑已限定范围的规则必须显式提交。
+        scopeIds:
+          type: array
+          uniqueItems: true
+          maxItems: 64
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+          description: 全部主体时省略或传空数组，其他范围传 1 至 64 个主体编号。独立于规则成员和必需成员。
         memberIds:
           type: array
           items:
@@ -4720,6 +4734,11 @@ components:
           additionalProperties:
             type: string
           description: 从规则成员编号到名称的映射，包含共现所需成员。
+        scopeLabels:
+          type: object
+          additionalProperties:
+            type: string
+          description: 适用角色的编号到名称映射。员工和部门名称按各自的目录权限查询。
       required: [id, definition, description, memberLabels]
     RoleConstraintTypeVO:
       type: object
@@ -4817,6 +4836,7 @@ components:
           - DEPARTMENT_TYPE_INVALID
           - DEPARTMENT_ROOT_REQUIRED
           - DEPARTMENT_NOT_EMPTY
+          - CONSTRAINT_SCOPE_IN_USE
           - ROLE_AVAILABILITY_IN_USE
           - ROLE_INHERITANCE_CYCLE
           - RBAC_CONSTRAINT_VIOLATION

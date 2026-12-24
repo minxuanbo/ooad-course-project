@@ -793,6 +793,12 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | TC-R25-Q | 对角色配置权限 A 依赖权限 B，两个权限映射相同 API，重复上述五次变更 | 只按权限编号判定。仅 A 及单独撤回 B 返回 409，原集合不变。仅 B、两者和空集均成功 |
 | TC-R25-R | 将早班和晚班设为两个触发角色，值班员为配套角色。分别只增加早班或晚班。 | 规则说明明确选中任一项即可触发。两次均返回 409，提示缺少值班员，原角色不变。 |
 | TC-R25-S | 同一员工产生约束冲突时，分别在无请求上下文、规则管理和新增人员的上下文查询提示信息。 | 前两种情况下不返回姓名，人员操作的提示能定位到该员工。 |
+| TC-R25-T | 系统管理员角色同时持有权限 A、B，其他角色各持有其中一项。新建全局互斥，改为排除管理员后再保存，最后将范围改回全部。 | 首次返回 409，排除后返回 201 并回显范围和角色名。改回全部仍返回 409，保留排除范围及原授权。 |
+| TC-R25-U | 仅指定子角色。给范围外的父角色配置两项互斥权限，再让子角色继承它。另用排除父角色的规则重复。 | 父角色不受该规则约束。子角色合并继承项后发生冲突，父边写入回滚。即使父角色被排除，子角色仍计算来自它的权限。 |
+| TC-R25-V | 对持有相同角色组合的两名员工分别设置指定、排除范围。另选多个含重叠子树的部门，将持有冲突角色的员工调入其下级。 | 指定只检查入选员工，排除只检查其余员工。部门按当前任职关系取并集。调入后违规返回 409，原部门和原角色均保留。 |
+| TC-R25-W | 依次提交全局且带编号、非全局且为空、重复编号、对象不存在、65 个编号、在角色规则中指定部门，以及替换限定规则时省略范围。用 1 个或 64 个有效编号复测。 | 前述非法输入返回 400 且不改变规则。边界数量合法，若既有配置符合规则则保存。已有全局规则仍可省略范围。 |
+| TC-R25-X | 删除被范围直接引用的空角色或空部门，解除范围引用后重试。 | 引用期间删除角色返回 409 `ROLE_IN_USE`，删除部门返回 409 `CONSTRAINT_SCOPE_IN_USE`，不自动移除规则。解除引用后，若满足其余删除条件则成功。 |
+| TC-R25-UI | 编辑角色范围，在员工与部门之间切换，并以无人员读取权的管理员查看已有指定员工规则。 | 角色名与权限名按各自编号回显，切换对象清空旧选择。无目录读取权时不请求员工列表，保留已选编号。 |
 | TC-R25 冲突提示 | 将教师与学生设为互斥。分别直接授予两者、通过父角色获得其中之一后再授另一项。另检查基数越界及缺少共现成员。 | 请求返回 409 `RBAC_CONSTRAINT_VIOLATION`，原授权不变。提示列出冲突项及调整建议，涉及继承时说明来源。表单保留已选项，标出冲突成员，共现时不误标已满足的依赖。技术详情可用于定位请求。 |
 
 [约束 HTTP 与白盒扩展](../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r25/R25ConstraintApplicationConfigurationHttpTest.java) · [前端渲染](../frontend/render-tests/r25-role-constraints.spec.mjs) · [真实浏览器](../frontend/e2e/r25-role-constraints.spec.mjs)
@@ -800,16 +806,16 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 <details>
 <summary>TC-R25 对应源码与断言</summary>
 
-- **FullPower 领域测试。** 规则实例从当前闭包判定冲突并保留违规主体标识。 [满血规则判定](../backend/src/test/java/com/municipal/rbaccore/r25/R25FullPowerConstraintAggregateTest.java)
+- **TC-R25-T 至 X，范围与继承。** [DDD 范围判定](../backend/src/test/java/com/municipal/rbaccore/r25/R25DddConstraintScopeTest.java)核对指定、排除、父链贡献、部门并集与空节点引用。满血规则核对调动前后的适用对象，保留冲突主体和继承来源。 [满血规则判定](../backend/src/test/java/com/municipal/rbaccore/r25/R25FullPowerConstraintAggregateTest.java)
 
 - **TC-R25-A–G、K–N、P–Q。** 两类关系各三种规则，覆盖配置与读回、阈值边界、既有冲突、父链、批量原子性、锁内并发、拒绝后重试和新类型注册。 [HTTP 回归](../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java) · [接入事务](../backend/src/test/java/com/municipal/rbaccore/r25/R25ConstraintApplicationConfigurationHttpTest.java)
-- **TC-R25-H–J、O。** 渲染核对局部范围、缺少读取权、390 像素窄屏、草稿和跨应用候选，真实浏览器核对人员授予失败、规则移除后重试和服务器回读。 [渲染](../frontend/render-tests/r25-role-constraints.spec.mjs) · [浏览器](../frontend/e2e/r25-role-constraints.spec.mjs)
+- **TC-R25-H–J、O、UI。** 渲染核对适用范围、缺少读取权、390 像素窄屏、草稿和跨应用候选，真实浏览器核对人员授予失败、规则移除后重试和服务器回读。 [渲染](../frontend/render-tests/r25-role-constraints.spec.mjs) · [浏览器](../frontend/e2e/r25-role-constraints.spec.mjs)
 
 - **TC-R25 边界**。[授权 HTTP](../backend/src/test/java/com/municipal/rbaccore/r25/R25RoleConstraintHttpTest.java) 核对基数、互斥及共现冲突的提示与高亮编号。[员工授角渲染](../frontend/render-tests/r25-role-constraints.spec.mjs) 核对“教师”和“学生”冲突时保留选择及展开技术详情。
 
 **函数式工程**
 
-- [规则方向与冲突来源](../functional/backend/src/test/java/com/municipal/rbaccore/r25/R25FunctionalConstraintRulesTest.java)　函数式规则按组内计数和触发集处理边界。共现保留方向。修改原始集合后，首个冲突仍保留当时的直接和继承来源。
+- [规则方向与冲突来源](../functional/backend/src/test/java/com/municipal/rbaccore/r25/R25FunctionalConstraintRulesTest.java)　函数式规则先筛选适用主体，再按组内计数和触发集处理边界。共现保留方向。修改原始集合后，首个冲突仍保留当时的直接和继承来源。
 
 </details>
 
@@ -1469,6 +1475,12 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 - **Swarm 重启后会怎样？** 两端后端单副本，stop-first 期间可能短时不可用。RBAC 进程内会话随重启失效。先查任务与依赖再重新登录。不得将重启描述为高可用切换。
 
 ## 验证记录
+
+### 2026-12-24 R25 约束适用范围专项回归
+
+在本机隔离的 MySQL、MongoDB 和 Redis 上，结构化、DDD、满血模型、独立函数式分别通过 71、77、71、58 项相关测试。补强 64 个范围对象和排除父角色的断言后，四套实现各复跑 20 项 R25 HTTP 测试，均通过。复跑数量不重复计入前述结果。
+
+前端通过 73 项单元测试和 123 项渲染测试。Chrome 连接 DDD 后端验证了指定员工触发互斥、范围外员工可以获授、删除规则后可以重新授权。本次仅验证受影响路径，未重新统计全量覆盖率。
 
 ### 2026-12-23 应用配置与独立函数式全量复核
 

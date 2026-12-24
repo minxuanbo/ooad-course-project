@@ -59,6 +59,7 @@ class FunctionalConstraintService implements RoleConstraintUseCase {
       requireLevel(authority.level(actor));
       RoleConstraintEntity row = id == null ? new RoleConstraintEntity() : existing(id);
       validator.validateDefinition(definition);
+      directory.requireScopeTargets(definition, id == null ? null : row.getScope());
       Map<Long, Boolean> members = ConstraintRules.members(definition);
       boolean roleMembers = definition.relation() == Relation.USER_ROLE;
       int found = roleMembers
@@ -68,7 +69,7 @@ class FunctionalConstraintService implements RoleConstraintUseCase {
       }
       row.replace(definition.name().strip(), definition.relation().name(), definition.type(),
           definition.minimum(), definition.maximum(), roleMembers ? members : Map.of(),
-          roleMembers ? Map.of() : members);
+          roleMembers ? Map.of() : members, definition.scope().name(), definition.scopeIds());
       Rule saved = view(rules.save(row));
       return new Saved(saved, directory.names(List.of(saved.definition())));
     });

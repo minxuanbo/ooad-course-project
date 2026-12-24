@@ -16,6 +16,15 @@ public interface ConstraintMembershipGateway {
   /** 两类编号空间相互独立，人员姓名仅用于已授权的人员操作。 */
   record Names(Map<Long, String> roles, Map<Long, String> permissions, String employee) {}
 
+  /** 在写锁内检查适用对象存在，旧表单不得覆盖已有的限定范围。 */
+  void requireScopeTargets(Definition rule, String previousScope);
+
+  /** 当前任职部门，包含停用账号。 */
+  Map<Long, Long> userDepartments();
+
+  /** 未删除部门的直接父节点，根部门对应 0。 */
+  Map<Long, Long> departmentParents();
+
   /** 员工编号到直接授予角色编号的映射。 */
   Map<Long, Set<Long>> userRoles();
 

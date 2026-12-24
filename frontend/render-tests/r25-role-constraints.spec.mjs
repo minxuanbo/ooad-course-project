@@ -77,7 +77,7 @@ test('TC-R25-I 共现选择、失败回显、保存回读和权限控制', async
   await hidden(row.getByRole('button', { name: '删除', exact: true }))
   expect(submissions).toEqual(Array.from({ length: 2 }, () => ({
     name: '审核必须配套录入', relation: 'USER_ROLE', type: 'COREQUISITE',
-    memberIds: [7], requiredIds: [8],
+    memberIds: [7], requiredIds: [8], scope: 'ALL', scopeIds: [],
   })))
   expect(state.denied).toEqual([])
   expect(state.errors).toEqual([])
@@ -232,7 +232,7 @@ test('TC-R25-J 编辑与删除约束均按原规则编号提交', async ({ page 
     requests.push(method)
     if (method === 'PUT') {
       const update = route.request().postDataJSON()
-      expect(update).toEqual({ ...definition, name: '师生身份互斥', requiredIds: [] })
+      expect(update).toEqual({ ...definition, name: '师生身份互斥', requiredIds: [], scope: 'ALL', scopeIds: [] })
       items[0].definition = update
     } else items = []
     return route.fulfill({ json: { code: 'OK', data: items[0] ?? null } })
@@ -256,4 +256,170 @@ test('TC-R25-J 编辑与删除约束均按原规则编号提交', async ({ page 
   await dialog.getByRole('button', { name: '确认删除' }).click()
   await expect(page.getByText('还没有授权约束。')).toBeVisible()
   expect(requests).toEqual(['PUT', 'DELETE'])
+})
+
+/** 覆盖选择范围、提交和回读，保留页面既有的候选接口与会话权限检查。 */
+async function scopedRules(page, grants, initial = []) {
+  const state = await fixture(page, [
+    'GET ' + base, 'POST ' + base, 'PUT ' + base + '/{id}', 'GET /api/roles', ...grants,
+  ], { roleCatalog: [{ id: 7, name: '系统管理员', code: 'admin' }, roles[1], { id: 2, name: '复核员', code: 'review' }] })
+  const updates = []
+  let items = initial
+  await page.route('**/api/role-constraints?*', route => route.fulfill({
+    json: { code: 'OK', data: { items, types, total: items.length } },
+  }))
+  async function write(route) {
+    const definition = route.request().postDataJSON()
+    updates.push(definition)
+    items = [{ id: 12, definition, description: '最多只能有一项。',
+      memberLabels: { 7: '新增人员', 8: '导入人员' }, scopeLabels: { 7: '系统管理员', 8: '录入员' } }]
+    await route.fulfill({ json: { code: 'OK', data: items[0] } })
+  }
+  await page.route('**/api/role-constraints', write)
+  await page.route('**/api/role-constraints/12', write)
+  return { updates, state }
+}
+
+/** 角色编号与权限编号可以相同，排除角色不会影响权限互斥组。 */
+test('TC-R25-UI 排除管理员后保存互斥权限，编辑时可改为仅指定角色', async ({ page }, testInfo) => {
+  const { updates, state } = await scopedRules(page, ['GET /api/permissions/tree'])
+  await page.route('**/api/permissions/tree*', route => route.fulfill({
+    json: { code: 'OK', data: [
+      { id: 7, name: '新增人员', code: 'user.add', type: 'BUTTON', enabled: true, children: [] },
+      { id: 8, name: '导入人员', code: 'user.import', type: 'BUTTON', enabled: true, children: [] },
+    ] },
+  }))
+  const form = await createRule(page)
+  await form.getByLabel('规则名称').fill('人员录入互斥')
+  await form.getByLabel('规则类型').selectOption('MUTEX')
+  await form.getByLabel('约束关系').selectOption('ROLE_PERMISSION')
+  const mode = form.getByRole('combobox', { name: '适用范围', exact: true })
+  await expect(mode).toHaveValue('ALL')
+  await expect(mode.locator('option')).toHaveCount(3)
+  await mode.selectOption('EXCLUDE')
+  const choices = form.getByRole('button', { name: '选为成员', exact: true })
+  await choices.first().click()
+  await choices.first().click()
+  await form.getByRole('button', { name: '保存约束' }).click()
+  await expect(form.getByRole('alert')).toContainText('请选择要排除的角色')
+  expect(updates).toHaveLength(0)
+  await form.getByRole('checkbox', { name: /系统管理员/ }).check()
+  await expect(form.getByLabel('已选范围')).toContainText('系统管理员')
+  await expect(form.getByLabel('已选成员')).toContainText('新增人员')
+  await page.screenshot({ path: testInfo.outputPath('exclude-role.png') })
+  await form.getByRole('button', { name: '保存约束' }).click()
+  const row = page.getByRole('row').filter({ hasText: '人员录入互斥' })
+  await expect(row).toContainText('排除')
+  await expect(row).toContainText('系统管理员')
+  expect(updates[0]).toMatchObject({ scope: 'EXCLUDE', scopeIds: [7], memberIds: [7, 8] })
+  await row.getByRole('button', { name: '编辑' }).click()
+  const edit = page.getByRole('dialog')
+  await expect(edit.getByRole('checkbox', { name: /系统管理员/ })).toBeChecked()
+  await edit.getByRole('combobox', { name: '适用范围', exact: true }).selectOption('INCLUDE')
+  await expect(edit.getByRole('checkbox', { name: /系统管理员/ })).not.toBeChecked()
+  await edit.getByRole('checkbox', { name: /录入员/ }).check()
+  await edit.getByRole('button', { name: '保存约束' }).click()
+  await expect(row).toContainText('录入员')
+  expect(updates[1]).toMatchObject({ scope: 'INCLUDE', scopeIds: [8], memberIds: [7, 8] })
+  expect(state.denied).toEqual([])
+  expect(state.errors).toEqual([])
+})
+
+/** 部门选择展示路径，切换关系时不会提交此前选中的人员或部门。 */
+test('TC-R25-UI 选择员工或部门及下级，切换关系清空范围', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { updates, state } = await scopedRules(page, [
+    'GET /api/users', 'GET /api/departments/tree', 'GET /api/permissions/tree',
+  ])
+  await page.route('**/api/departments/tree', route => route.fulfill({
+    json: { code: 'OK', data: [
+      { id: 1, parentId: null, name: '总公司' },
+      { id: 2, parentId: 1, name: '技术部' },
+      { id: 3, parentId: 2, name: '接入组' },
+    ] },
+  }))
+  const dialog = await createRule(page)
+  const mode = dialog.getByRole('combobox', { name: '适用范围', exact: true })
+  await mode.selectOption('INCLUDE')
+  await dialog.getByRole('checkbox', { name: /测试下级/ }).check()
+  await expect(dialog.getByLabel('已选范围')).toContainText('fixture-member')
+  await dialog.getByLabel('约束关系').selectOption('ROLE_PERMISSION')
+  await expect(mode).toHaveValue('ALL')
+  // 同一个 2 号分别对应员工、角色和部门，不能复用上一个目录的名称或选择。
+  await mode.selectOption('INCLUDE')
+  await dialog.getByRole('checkbox', { name: /复核员/ }).check()
+  await expect(dialog.getByLabel('已选范围')).toContainText('复核员')
+  await expect(dialog.getByLabel('已选范围')).not.toContainText('测试下级')
+  await dialog.getByLabel('约束关系').selectOption('USER_ROLE')
+  await dialog.getByLabel('规则名称').fill('部门角色限制')
+  await dialog.getByLabel('规则类型').selectOption('MUTEX')
+  await mode.selectOption('DEPARTMENT')
+  await dialog.getByRole('checkbox', { name: /技术部/ }).first().check()
+  await expect(dialog.getByLabel('已选范围')).toContainText('总公司 / 技术部')
+  await expect(dialog.getByLabel('已选范围')).not.toContainText('复核员')
+  await expect(dialog.getByLabel('已选范围')).not.toContainText('测试下级')
+  await expect(dialog.getByText(/包含.*下级/).first()).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('department-mobile.png') })
+  expect(await dialog.evaluate(node => node.querySelector('.modal-body').scrollWidth <=
+    node.querySelector('.modal-body').clientWidth)).toBe(true)
+  const choices = dialog.getByRole('button', { name: '选为成员', exact: true })
+  await choices.first().click()
+  await choices.first().click()
+  await dialog.getByRole('button', { name: '保存约束' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(updates[0]).toMatchObject({ scope: 'DEPARTMENT', scopeIds: [2], memberIds: [7, 8] })
+  expect(state.denied).toEqual([])
+  expect(state.errors).toEqual([])
+})
+
+/** 目录不可见时可保留已有范围，编辑其他字段不能把限定规则改为全局规则。 */
+test('TC-R25-UI 无人员读取权时不请求人员目录，保留员工范围编号', async ({ page }) => {
+  const definition = { name: '指定员工互斥', relation: 'USER_ROLE', type: 'MUTEX',
+    memberIds: [7, 8], scope: 'INCLUDE', scopeIds: [311] }
+  const rule = { id: 12, definition, description: '最多只能选一个角色。', memberLabels: { 7: '审核员', 8: '录入员' } }
+  const { updates, state } = await scopedRules(page, [], [rule])
+  await entry(page).click()
+  const row = page.getByRole('row').filter({ hasText: '指定员工互斥' })
+  await expect(row).toContainText('员工 #311')
+  await row.getByRole('button', { name: '编辑' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel('已选范围')).toContainText('员工 #311')
+  await dialog.getByLabel('规则名称').fill('保留已选员工')
+  await dialog.getByRole('button', { name: '保存约束' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(updates[0]).toMatchObject({ scope: 'INCLUDE', scopeIds: [311] })
+  expect(state.denied).toEqual([])
+})
+
+/** 人员选择只按页访问授权目录，排除项不会因搜索或翻页消失。 */
+test('TC-R25-UI 跨页排除员工后回显姓名并在 64 人上限处阻止继续选择', async ({ page }) => {
+  const definition = { name: '排除范围', relation: 'USER_ROLE', type: 'MUTEX',
+    memberIds: [7, 8], scope: 'EXCLUDE', scopeIds: Array.from({ length: 62 }, (_, index) => index + 11) }
+  const { updates } = await scopedRules(page, ['GET /api/users'], [{ id: 12, definition }])
+  const pages = []
+  await page.route('**/api/users?*', route => {
+    const params = new URL(route.request().url()).searchParams
+    pages.push(Object.fromEntries(params))
+    const offset = Number(params.get('page')) * Number(params.get('size'))
+    const items = Array.from({ length: 5 }, (_, index) => {
+      const id = index + offset + 1
+      return { id, name: '验收员工' + id, username: 'scope-' + id }
+    })
+    return route.fulfill({ json: { code: 'OK', data: { items, total: 10 } } })
+  })
+  await entry(page).click()
+  await page.getByRole('button', { name: '编辑', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  const picker = dialog.getByRole('region', { name: '适用对象' })
+  await picker.getByRole('checkbox', { name: /scope-1$/ }).check()
+  await picker.getByRole('button', { name: '下一页' }).click()
+  await picker.getByRole('checkbox', { name: /scope-6$/ }).check()
+  await expect(picker.getByRole('checkbox', { name: /scope-7$/ })).toBeDisabled()
+  await expect(picker.getByLabel('已选范围')).toContainText('验收员工1')
+  expect(pages.map(p => p.page)).toEqual(['0', '1'])
+  await dialog.getByRole('button', { name: '保存约束' }).click()
+  const row = page.getByRole('row').filter({ hasText: '排除范围' })
+  await row.locator('summary').click()
+  await expect(row).toContainText('验收员工6')
+  expect(updates[0].scopeIds).toEqual([...definition.scopeIds, 1, 6])
 })

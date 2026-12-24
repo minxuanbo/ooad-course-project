@@ -11,9 +11,11 @@ import Pagination from '../components/Pagination.vue'
 import PageActions from '../components/PageActions.vue'
 import AppIcon from '../components/AppIcon.vue'
 import ActionError from '../components/ActionError.vue'
+import ConstraintScope from '../components/ConstraintScope.vue'
 
 type Rule = Schema<'RoleConstraintVO'>
 type Definition = Schema<'RoleConstraintDTO'>
+type Draft = Definition & Required<Pick<Definition, 'scope' | 'scopeIds'>>
 type RuleType = Schema<'RoleConstraintTypeVO'>
 type Candidate = { id: number; code: string; name: string }
 const filters = ref({ keyword: '', type: '', relation: '' as Definition['relation'] | '' })
@@ -35,11 +37,57 @@ const loadError = ref('')
 const editError = ref<unknown>('')
 const editing = ref<Rule | 'new' | null>(null)
 const removal = ref<Rule | null>(null)
-const form = ref<Definition>(empty())
+const form = ref<Draft>(empty())
 const canRead = computed(() => may('GET'))
 const kind = computed(() => types.value.find(option => option.code === form.value.type))
 const relationLabel = { USER_ROLE: '员工与角色', ROLE_PERMISSION: '角色与权限' }
 const canChange = computed(() => may('PUT') || may('DELETE'))
+const subjectName = computed(() => form.value.relation === 'USER_ROLE' ? '员工' : '角色')
+const employeeNames = ref<Record<number, string>>({})
+const departmentNames = ref<Record<number, string>>({})
+watch(() => session.me, () => {
+  employeeNames.value = {}
+  departmentNames.value = {}
+})
+
+/** 人员和部门名称只在当前页面会话复用，目录读取权撤销后退回编号。 */
+function rememberScope(departments: boolean, id: number, label: string) {
+  const directory = departments ? departmentNames : employeeNames
+  directory.value[id] = label
+}
+
+function directoryNames(definition: Definition) {
+  if (definition.scope === 'DEPARTMENT') {
+    return canRoute('GET', '/departments/tree') ? departmentNames.value : undefined
+  }
+  return canRoute('GET', '/users') ? employeeNames.value : undefined
+}
+
+const scopeLabels = computed(() => {
+  if (form.value.relation === 'USER_ROLE') return directoryNames(form.value)
+  const rule = editing.value
+  if (!rule || rule === 'new' || rule.definition.relation !== form.value.relation ||
+      rule.definition.scope !== form.value.scope) return
+  return rule.scopeLabels
+})
+
+/** 将范围与规则成员分开显示，同编号的员工、角色、权限互不影响。 */
+function rangeTitle(definition: Definition) {
+  const subject = definition.relation === 'USER_ROLE' ? '员工' : '角色'
+  switch (definition.scope) {
+    case 'DEPARTMENT': return '指定部门及下级'
+    case 'INCLUDE': return '仅指定' + subject
+    case 'EXCLUDE': return '排除指定' + subject
+    default: return '全部' + subject
+  }
+}
+
+function rangeNames(rule: Rule) {
+  const { relation, scope, scopeIds } = rule.definition
+  const subject = scope === 'DEPARTMENT' ? '部门' : relation === 'USER_ROLE' ? '员工' : '角色'
+  const names = relation === 'ROLE_PERMISSION' ? rule.scopeLabels : directoryNames(rule.definition)
+  return scopeIds?.map(id => names?.[id] || subject + ' #' + id).join('、')
+}
 
 const candidates = ref<Candidate[]>([])
 const permissions = ref<Candidate[]>([])
@@ -71,8 +119,8 @@ const filteredPermissions = computed(() => {
 })
 
 /** 新规则没有隐式成员，类型由服务端注册。 */
-function empty(): Definition {
-  return { name: '', relation: 'USER_ROLE', type: '', memberIds: [], requiredIds: [] }
+function empty(): Draft {
+  return { name: '', relation: 'USER_ROLE', type: '', scope: 'ALL', scopeIds: [], memberIds: [], requiredIds: [] }
 }
 
 /** 按规则编号分页，忽略新请求发出后或组件卸载后才返回的旧结果。 */
@@ -124,13 +172,16 @@ function edit(rule: Rule | 'new') {
     .map(([id, label]) => [Number(id), String(label)]))
   form.value = rule === 'new'
     ? { ...empty(), relation: filters.value.relation || 'USER_ROLE', type: filters.value.type || types.value[0]?.code || '' }
-    : { ...rule.definition, memberIds: [...rule.definition.memberIds],
+    : { ...rule.definition, scope: rule.definition.scope ?? 'ALL', scopeIds: [...(rule.definition.scopeIds ?? [])],
+        memberIds: [...rule.definition.memberIds],
         requiredIds: [...(rule.definition.requiredIds ?? [])] }
   resetCandidates()
 }
 
 /** 只有关系方向变化才清空不再适用的成员编号。 */
 function changeRelation() {
+  form.value.scope = 'ALL'
+  form.value.scopeIds = []
   form.value.memberIds = []
   form.value.requiredIds = []
   labels.value.clear()
@@ -226,9 +277,9 @@ watch(form, () => { editError.value = '' }, { deep: true })
 
 /** 预览只负责解释规则，允许服务端扩展新的约束类型。 */
 const preview = computed(() => {
-  const { relation, memberIds, requiredIds, minimum, maximum, type } = form.value
+  const { scope, memberIds, requiredIds, minimum, maximum, type } = form.value
   if (!memberIds.length) return '请从候选列表中选择规则成员。'
-  const who = relation === 'USER_ROLE' ? '同一员工' : '同一角色'
+  const who = (scope === 'ALL' ? '同一' : '适用范围内的每个') + subjectName.value
   const names = (ids: number[]) => ids.map(id => '「' + (labels.value.get(id)?.split(' · ')[0] ?? id) + '」').join('、')
   const chosen = names(memberIds)
   if (kind.value?.prerequisites) {
@@ -249,6 +300,12 @@ const preview = computed(() => {
 async function save() {
   const target = editing.value
   if (target === null || !writable.value || !kind.value || saving.value) return
+  const { scope, scopeIds } = form.value
+  if (scope !== 'ALL' && !scopeIds.length) {
+    const subject = scope === 'DEPARTMENT' ? '部门' : subjectName.value
+    editError.value = (scope === 'EXCLUDE' ? '请选择要排除的' : '请选择适用的') + subject + '。'
+    return
+  }
   const payload: Definition = {
     ...form.value,
     name: form.value.name.trim(),
@@ -338,7 +395,12 @@ onUnmounted(() => {
     <template v-else>
       <div class="table-scroll">
         <table aria-label="授权约束列表">
-          <thead><tr><th>约束名称</th><th>约束对象</th><th>类型</th><th>规则内容</th><th v-if="canChange">操作</th></tr></thead>
+          <thead>
+            <tr>
+              <th>约束名称</th><th>约束对象</th><th>类型</th><th>适用范围</th><th>规则内容</th>
+              <th v-if="canChange">操作</th>
+            </tr>
+          </thead>
           <tbody>
             <tr v-for="rule in rows" :key="rule.id">
               <th scope="row">{{ rule.definition.name }}</th>
@@ -347,6 +409,16 @@ onUnmounted(() => {
                 <span class="badge" :class="rule.definition.type">
                   {{ types.find(option => option.code === rule.definition.type)?.name ?? rule.definition.type }}
                 </span>
+              </td>
+              <td class="scope-summary">
+                <details v-if="(rule.definition.scopeIds?.length ?? 0) > 2">
+                  <summary>{{ rangeTitle(rule.definition) }}（{{ rule.definition.scopeIds?.length }}）</summary>
+                  {{ rangeNames(rule) }}
+                </details>
+                <template v-else>
+                  {{ rangeTitle(rule.definition) }}
+                  <small v-if="rule.definition.scopeIds?.length">{{ rangeNames(rule) }}</small>
+                </template>
               </td>
               <td class="description">{{ rule.description }}</td>
               <td v-if="canChange" class="rule-actions">
@@ -364,12 +436,12 @@ onUnmounted(() => {
       <Pagination :page="page" :size="rulePageSize" :total="total" :busy="loading" @change="load" />
     </template>
   </section>
-  <Modal v-if="editing !== null" :title="editing === 'new' ? '新增约束' : '编辑约束'" :busy="saving" @close="cancelEdit">
+  <Modal v-if="editing !== null" :title="editing === 'new' ? '新增约束' : '编辑约束'" wide :busy="saving" @close="cancelEdit">
     <form id="rule-form" class="constraint-form" @submit.prevent="save">
       <ActionError :error="editError" title="约束未保存" />
       <fieldset :disabled="saving || !writable">
-        <label>规则名称<input v-model="form.name" required maxlength="100" /></label>
-        <div class="constraint-row">
+        <div class="constraint-heading">
+          <label>规则名称<input v-model="form.name" required maxlength="100" /></label>
           <label>约束关系
             <select v-model="form.relation" @change="changeRelation">
               <option v-for="(label, relation) in relationLabel" :key="relation" :value="relation">
@@ -383,60 +455,68 @@ onUnmounted(() => {
             </select>
           </label>
         </div>
-        <div v-if="kind?.bounds" class="constraint-row">
-          <label>最少成员<input v-model.number="form.minimum" type="number" min="0" max="64" /></label>
-          <label>最多成员<input v-model.number="form.maximum" type="number" min="1" max="64" required /></label>
-        </div>
-        <p v-if="kind?.prerequisites" class="muted">
-          选中任一规则成员时，必须同时选中全部必需成员。只选必需成员时，不要求同时选择规则成员。
-        </p>
-        <div class="rule-preview" role="status"><strong>规则预览</strong>{{ preview }}</div>
-        <section aria-label="已选成员" class="constraint-selection">
-          <strong>规则成员</strong>
-          <span v-if="!form.memberIds.length">尚未选择</span>
-          <button v-for="id in form.memberIds" :key="id" class="text-button" type="button"
-            :class="{ 'conflict-item': isConflict(editError, form.relation, id) }"
-            :aria-label="`移除成员 ${labels.get(id) ?? id}`" @click="choose(id, false)">
-            {{ labels.get(id) ?? `#${id}` }} ×
-          </button>
-        </section>
-        <section v-if="kind?.prerequisites" aria-label="已选必需成员" class="constraint-selection">
-          <strong>必需成员</strong>
-          <span v-if="!form.requiredIds?.length">尚未选择</span>
-          <button v-for="id in form.requiredIds" :key="id" class="text-button" type="button"
-            :class="{ 'conflict-item': isConflict(editError, form.relation, id) }"
-            :aria-label="`移除必需成员 ${labels.get(id) ?? id}`" @click="choose(id, true)">
-            {{ labels.get(id) ?? `#${id}` }} ×
-          </button>
-        </section>
+        <div class="constraint-body" :class="{ 'all-subjects': form.scope === 'ALL' }">
+          <ConstraintScope :key="form.relation" v-model:scope="form.scope" v-model:ids="form.scopeIds"
+            :relation="form.relation" :labels="scopeLabels" @resolved="rememberScope" />
+          <section class="member-editor" aria-label="规则内容">
+            <strong>{{ form.relation === 'USER_ROLE' ? '约束哪些角色' : '约束哪些权限' }}</strong>
+            <div v-if="kind?.bounds" class="constraint-row">
+              <label>最少成员<input v-model.number="form.minimum" type="number" min="0" max="64" /></label>
+              <label>最多成员<input v-model.number="form.maximum" type="number" min="1" max="64" required /></label>
+            </div>
+            <p v-if="kind?.prerequisites" class="muted">
+              选中任一规则成员时，必须同时选中全部必需成员。只选必需成员时，不要求同时选择规则成员。
+            </p>
+            <div class="rule-preview" role="status"><strong>规则预览</strong>{{ preview }}</div>
+            <section aria-label="已选成员" class="constraint-selection">
+              <strong>规则成员</strong>
+              <span v-if="!form.memberIds.length">尚未选择</span>
+              <button v-for="id in form.memberIds" :key="id" class="text-button" type="button"
+                :class="{ 'conflict-item': isConflict(editError, form.relation, id) }"
+                :aria-label="`移除成员 ${labels.get(id) ?? id}`" @click="choose(id, false)">
+                {{ labels.get(id) ?? `#${id}` }} ×
+              </button>
+            </section>
+            <section v-if="kind?.prerequisites" aria-label="已选必需成员" class="constraint-selection">
+              <strong>必需成员</strong>
+              <span v-if="!form.requiredIds?.length">尚未选择</span>
+              <button v-for="id in form.requiredIds" :key="id" class="text-button" type="button"
+                :class="{ 'conflict-item': isConflict(editError, form.relation, id) }"
+                :aria-label="`移除必需成员 ${labels.get(id) ?? id}`" @click="choose(id, true)">
+                {{ labels.get(id) ?? `#${id}` }} ×
+              </button>
+            </section>
 
-        <div class="constraint-row">
-          <label v-if="form.relation === 'ROLE_PERMISSION' && systems.length">应用
-            <select v-model="systemId" @change="permissions = []; browse(0)">
-              <option v-for="system in systems" :key="system.id" :value="system.id">{{ system.name }}</option>
-            </select>
-          </label>
-          <label>搜索成员<input v-model="search" maxlength="100" @keydown.enter.prevent="browse(0)" /></label>
-          <button type="button" class="secondary" :disabled="candidateBusy" @click="browse(0)">搜索</button>
+            <div class="constraint-row">
+              <label v-if="form.relation === 'ROLE_PERMISSION' && systems.length">应用
+                <select v-model="systemId" @change="permissions = []; browse(0)">
+                  <option v-for="system in systems" :key="system.id" :value="system.id">{{ system.name }}</option>
+                </select>
+              </label>
+              <label>搜索成员<input v-model="search" maxlength="100" @keydown.enter.prevent="browse(0)" /></label>
+              <button type="button" class="secondary" :disabled="candidateBusy" @click="browse(0)">搜索</button>
+            </div>
+            <p v-if="candidateBusy" role="status">正在查询成员…</p>
+            <p v-else-if="candidateError" class="error" role="alert">{{ candidateError }}</p>
+            <ul v-else class="constraint-candidates" aria-label="候选成员">
+              <li v-if="!visibleCandidates.length">暂无匹配成员</li>
+              <li v-for="item in visibleCandidates" :key="item.id"
+                :class="{ 'conflict-item': isConflict(editError, form.relation, item.id) }">
+                <span>{{ item.name }} · {{ item.code }}</span>
+                <button type="button" class="text-button" :aria-pressed="form.memberIds.includes(item.id)"
+                  @click="choose(item.id, false)">{{ form.memberIds.includes(item.id) ? '已选为成员' : '选为成员' }}</button>
+                <button v-if="kind?.prerequisites" type="button" class="text-button"
+                  :aria-pressed="!!form.requiredIds?.includes(item.id)" @click="choose(item.id, true)">
+                  {{ form.requiredIds?.includes(item.id) ? '已选为必需' : '选为必需' }}
+                </button>
+              </li>
+            </ul>
+            <Pagination v-if="(form.relation === 'USER_ROLE' ? candidateTotal : filteredPermissions.length) > candidatePageSize"
+              :page="candidatePage" :size="candidatePageSize"
+              :total="form.relation === 'USER_ROLE' ? candidateTotal : filteredPermissions.length"
+              :busy="candidateBusy" @change="browse" />
+          </section>
         </div>
-        <p v-if="candidateBusy" role="status">正在查询成员…</p>
-        <p v-else-if="candidateError" class="error" role="alert">{{ candidateError }}</p>
-        <ul v-else class="constraint-candidates" aria-label="候选成员">
-          <li v-if="!visibleCandidates.length">暂无匹配成员</li>
-          <li v-for="item in visibleCandidates" :key="item.id"
-            :class="{ 'conflict-item': isConflict(editError, form.relation, item.id) }">
-            <span>{{ item.name }} · {{ item.code }}</span>
-            <button type="button" class="text-button" :aria-pressed="form.memberIds.includes(item.id)"
-              @click="choose(item.id, false)">{{ form.memberIds.includes(item.id) ? '已选为成员' : '选为成员' }}</button>
-            <button v-if="kind?.prerequisites" type="button" class="text-button"
-              :aria-pressed="!!form.requiredIds?.includes(item.id)" @click="choose(item.id, true)">
-              {{ form.requiredIds?.includes(item.id) ? '已选为必需' : '选为必需' }}
-            </button>
-          </li>
-        </ul>
-        <Pagination :page="candidatePage" :size="candidatePageSize"
-          :total="form.relation === 'USER_ROLE' ? candidateTotal : filteredPermissions.length"
-          :busy="candidateBusy" @change="browse" />
       </fieldset>
     </form>
     <template #actions>
@@ -485,7 +565,11 @@ onUnmounted(() => {
   max-width: 200px;
 }
 .rules td { vertical-align: middle; white-space: nowrap; }
-.rules .description { width: 40%; line-height: 1.6; white-space: normal; overflow-wrap: anywhere; }
+.rules .description, .rules .scope-summary { line-height: 1.6; white-space: normal; overflow-wrap: anywhere; }
+.rules .description { width: 32%; }
+.rules .scope-summary { min-width: 116px; max-width: 210px; }
+.scope-summary summary { cursor: pointer; color: #2859d9; }
+.scope-summary small { font-size: 12px; color: #53617a; }
 .rule-actions button + button { margin-left: 12px; }
 .badge.MUTEX { background: #fff0ef; color: #ad342d; }
 .badge.COREQUISITE { background: #f3eeff; color: #6740ac; }
@@ -504,7 +588,24 @@ onUnmounted(() => {
 .constraint-selection .text-button { border-radius: 5px; background: #f1f5fe; padding: 4px 8px; overflow-wrap: anywhere; }
 .constraint-candidates li { border-bottom: 1px solid #edf0f5; }
 .constraint-candidates [aria-pressed=true] { font-weight: bold; }
+.constraint-heading, .constraint-body { display: grid; gap: 16px; }
+.constraint-heading { grid-template-columns: 2fr 1fr 1fr; margin-bottom: 18px; }
+.constraint-body { grid-template-columns: 2fr 3fr; border-top: 1px solid #e6ecf5; padding-top: 16px; }
+.constraint-heading label, .member-editor { min-width: 0; }
+.constraint-heading select, .constraint-heading input { height: 44px; }
+.member-editor { padding-left: 16px; border-left: 1px solid #e6ecf5; }
+.member-editor :deep(.pagination) { padding: 12px 0 0; }
+@media (min-width: 761px) {
+  .all-subjects { grid-template-columns: minmax(0, 1fr); }
+  .all-subjects .scope-picker { display: grid; grid-template-columns: 2fr 3fr; gap: 16px; align-items: end; }
+  .all-subjects .member-editor { padding-left: 0; border-left: 0; }
+}
 @media (max-width: 760px) {
+  .constraint-heading { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .constraint-heading label:first-child { grid-column: 1 / -1; }
+  .constraint-body { grid-template-columns: 1fr; }
+  .member-editor { padding: 14px 0 0; border-left: 0; border-top: 1px solid #e6ecf5; }
+  .rules .scope-summary { width: 100%; max-width: none; }
   .relation-tabs { gap: 0; justify-content: space-between; }
   .relation-tabs button { font-size: 13px; padding-inline: 0; }
   .rules table, .rules tbody { display: block; min-width: 0; }

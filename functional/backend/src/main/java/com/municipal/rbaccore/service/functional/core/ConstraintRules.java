@@ -2,6 +2,7 @@ package com.municipal.rbaccore.service.functional.core;
 
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Scope;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -18,6 +20,31 @@ public final class ConstraintRules {
 
   /** 已按存储顺序装入的规则及其纯判定函数。 */
   public record Check(Definition definition, BiPredicate<Definition, Set<Long>> permits) {}
+
+  /** 同一次写操作完成后的员工任职节点和未删除的部门父边。 */
+  public record Departments(Map<Long, Long> assignments, Map<Long, Long> parents) {
+    /** 只保留值快照，不能在判定期间回查可变的组织树。 */
+    public Departments {
+      assignments = Map.copyOf(assignments);
+      parents = Map.copyOf(parents);
+    }
+
+    /** 直接选中的部门即使没有员工，也不允许被删除后静默缩小范围。 */
+    public boolean targetsExist(List<Check> checks) {
+      return checks.stream().map(Check::definition)
+          .filter(rule -> rule.scope() == Scope.DEPARTMENT)
+          .allMatch(rule -> parents.keySet().containsAll(rule.scopeIds()));
+    }
+
+    /** 每条规则只展开一次部门集合，按节点数限制父链遍历，防止异常环路。 */
+    private Predicate<Long> employeesIn(Set<Long> roots) {
+      Set<Long> covered = parents.keySet().stream()
+          .filter(node -> Stream.iterate(node, parents::containsKey, parents::get)
+              .limit(parents.size()).anyMatch(roots::contains))
+          .collect(Collectors.toUnmodifiableSet());
+      return employee -> covered.contains(assignments.getOrDefault(employee, 0L));
+    }
+  }
 
   /** 第一条不满足的规则和第一个受影响的主体。 */
   public record Violation(Definition rule, Long subject, Map<Long, Set<Long>> sources) {
@@ -80,7 +107,8 @@ public final class ConstraintRules {
       List<Check> rules,
       RoleInheritance graph,
       Map<Long, Set<Long>> userRoles,
-      Map<Long, Set<Long>> rolePermissions) {
+      Map<Long, Set<Long>> rolePermissions,
+      Departments departments) {
     Set<Relation> relations = rules.stream().map(check -> check.definition().relation())
         .collect(Collectors.toUnmodifiableSet());
     Map<Long, Set<Long>> roleClosures = Stream.concat(rolePermissions.keySet().stream(),
@@ -91,12 +119,25 @@ public final class ConstraintRules {
           case USER_ROLE -> inheritedRoles(userRoles, roleClosures);
           case ROLE_PERMISSION -> inheritedPermissions(rolePermissions, roleClosures);
         }));
-    return rules.stream().flatMap(check -> memberships.get(check.definition().relation())
-        .entrySet().stream().sorted(Map.Entry.comparingByKey())
-        .filter(subject -> !check.permits().test(check.definition(), subject.getValue()))
-        .map(subject -> violation(check.definition(), subject.getKey(), roleClosures,
-            userRoles, rolePermissions)))
-        .findFirst();
+    return rules.stream().flatMap(check -> {
+      Definition rule = check.definition();
+      Predicate<Long> applies = applicableSubjects(rule, departments);
+      return memberships.get(rule.relation()).entrySet().stream()
+          .filter(subject -> applies.test(subject.getKey())).sorted(Map.Entry.comparingByKey())
+          .filter(subject -> !check.permits().test(rule, subject.getValue()))
+          .map(subject -> violation(rule, subject.getKey(), roleClosures, userRoles, rolePermissions));
+    }).findFirst();
+  }
+
+  /** 范围只筛选本次判定的主体，不能裁剪参与继承的角色或权限。 */
+  private static Predicate<Long> applicableSubjects(Definition rule, Departments departments) {
+    Set<Long> selected = Set.copyOf(rule.scopeIds());
+    return switch (rule.scope()) {
+      case ALL -> subject -> true;
+      case INCLUDE -> selected::contains;
+      case EXCLUDE -> subject -> !selected.contains(subject);
+      case DEPARTMENT -> departments.employeesIn(selected);
+    };
   }
 
   /** 失败时只展开该主体的来源，保留同一成员经不同角色获得的完整解释。 */

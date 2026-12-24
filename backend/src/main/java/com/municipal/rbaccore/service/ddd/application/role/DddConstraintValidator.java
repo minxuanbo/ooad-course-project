@@ -10,6 +10,7 @@ import com.municipal.rbaccore.service.port.error.ConstraintConflict;
 import com.municipal.rbaccore.service.port.role.ConstraintMembershipGateway;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Scope;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -57,10 +58,14 @@ public class DddConstraintValidator {
     }
     Set<ConstraintRule.Relation> relations = configured.stream()
         .map(ConstraintRule::relation).collect(Collectors.toSet());
+    boolean byDepartment = configured.stream()
+        .anyMatch(rule -> rule.scope() == ConstraintRule.Scope.DEPARTMENT);
     ConstraintMemberships memberships = new ConstraintMemberships(
         relations.contains(ConstraintRule.Relation.USER_ROLE) ? queries.userRoles() : Map.of(),
         relations.contains(ConstraintRule.Relation.ROLE_PERMISSION) ? queries.rolePermissions() : Map.of(),
-        queries.roleParents());
+        queries.roleParents(),
+        byDepartment ? queries.userDepartments() : Map.of(),
+        byDepartment ? queries.departmentParents() : Map.of());
     for (ConstraintRule rule : configured) {
       memberships.violation(rule, type(rule.type())).ifPresent(id -> {
         Map<Long, Set<Long>> sources = memberships.contributions(rule, id);
@@ -74,7 +79,8 @@ public class DddConstraintValidator {
   /** 列表与冲突回显需要同一份已保存规则定义。 */
   Definition definition(ConstraintRule rule) {
     return new Definition(rule.name(), Relation.valueOf(rule.relation().name()), rule.type(),
-        rule.memberIds(), rule.requiredIds(), rule.minimum(), rule.maximum());
+        rule.memberIds(), rule.requiredIds(), rule.minimum(), rule.maximum(),
+        Scope.valueOf(rule.scope().name()), rule.scopeIds());
   }
 
   /** 已删除或未知的类型不能静默绕过规则。 */

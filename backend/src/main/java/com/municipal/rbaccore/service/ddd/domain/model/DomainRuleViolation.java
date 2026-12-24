@@ -12,6 +12,7 @@ public final class DomainRuleViolation extends RuntimeException {
     ROLE_IN_USE,
     ROLE_AVAILABILITY_IN_USE,
     DEPARTMENT_SCOPE_DENIED,
+    CONSTRAINT_SCOPE_IN_USE,
     INVALID_PERMISSION,
     INVALID_ROLE_SELECTION,
     USER_ROLES_CHANGED,
