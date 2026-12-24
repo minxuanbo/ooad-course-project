@@ -30,6 +30,7 @@ class R38ManagementErrorSchemaTest {
             "DEPARTMENT_TYPE_INVALID",
             "DEPARTMENT_ROOT_REQUIRED",
             "DEPARTMENT_NOT_EMPTY",
+            "CONSTRAINT_SCOPE_IN_USE",
             "DEPARTMENT_NAME_CONFLICT")) {
       assertTrue(codes.contains(code), "OpenAPI未声明实际HTTP错误码：" + code);
     }

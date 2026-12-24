@@ -54,6 +54,7 @@ public class FullPowerWrite {
             new BusinessException(404, "RESOURCE_NOT_FOUND", violation.getMessage());
         case ROLE_INHERITANCE_CYCLE,
             RBAC_CONSTRAINT_VIOLATION,
+            CONSTRAINT_SCOPE_IN_USE,
             DEPARTMENT_ROOT_REQUIRED,
             DEPARTMENT_NOT_EMPTY,
             DEPARTMENT_NAME_CONFLICT,

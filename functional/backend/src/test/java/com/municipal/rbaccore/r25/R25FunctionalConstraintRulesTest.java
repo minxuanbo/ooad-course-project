@@ -6,6 +6,7 @@ import com.municipal.rbaccore.service.functional.core.ConstraintRules;
 import com.municipal.rbaccore.service.functional.core.RoleInheritance;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Scope;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +16,8 @@ import org.junit.jupiter.api.Test;
 
 /** 直接验证函数式 RBAC2 的两类关系及具体规则。 */
 class R25FunctionalConstraintRulesTest {
+  private static final ConstraintRules.Departments NO_DEPARTMENTS =
+      new ConstraintRules.Departments(Map.of(), Map.of());
 
   /** 成员编号决定目录查询范围，必需端与触发端方向固定。 */
   @Test
@@ -66,12 +69,50 @@ class R25FunctionalConstraintRulesTest {
         new ConstraintRules.Check(permission, ConstraintRules::permitsCorequisite);
 
     assertThat(ConstraintRules.firstViolation(List.of(roleCheck, permissionCheck), graph,
-        Map.of(9L, Set.of(1L), 7L, Set.of(1L)), grants))
+        Map.of(9L, Set.of(1L), 7L, Set.of(1L)), grants, NO_DEPARTMENTS))
         .contains(new ConstraintRules.Violation(role, 7L, Map.of(1L, Set.of(1L, 2L, 3L, 4L))));
     assertThat(ConstraintRules.firstViolation(List.of(permissionCheck), graph,
-        Map.of(), grants)).contains(new ConstraintRules.Violation(permission, 1L, grants));
-    assertThat(ConstraintRules.firstViolation(List.of(roleCheck), graph, Map.of(9L, Set.of(4L)), Map.of()))
-        .isEmpty();
+        Map.of(), grants, NO_DEPARTMENTS)).contains(new ConstraintRules.Violation(permission, 1L, grants));
+    assertThat(ConstraintRules.firstViolation(List.of(roleCheck), graph,
+        Map.of(9L, Set.of(4L)), Map.of(), NO_DEPARTMENTS)).isEmpty();
+  }
+
+  /** 范围过滤前先取完整继承关系，不从权限来源中去除被排除的角色。 */
+  @Test
+  @DisplayName("TC-R25 指定子角色和排除父角色都不能绕过子角色继承的互斥冲突")
+  void R25_roleScopePreservesInheritedPermissions() {
+    RoleInheritance graph = new RoleInheritance(Map.of(2L, Set.of(1L)));
+    Map<Long, Set<Long>> permissions = Map.of(1L, Set.of(41L, 42L), 2L, Set.of());
+    for (Scope scope : List.of(Scope.INCLUDE, Scope.EXCLUDE)) {
+      Definition rule = new Definition("互斥", Relation.ROLE_PERMISSION, "MUTEX",
+          List.of(41L, 42L), List.of(), null, null, scope, List.of(scope == Scope.INCLUDE ? 2L : 1L));
+      ConstraintRules.Check check = new ConstraintRules.Check(rule, ConstraintRules::permitsMutex);
+      assertThat(ConstraintRules.firstViolation(List.of(check), graph,
+          Map.of(), permissions, NO_DEPARTMENTS))
+          .contains(new ConstraintRules.Violation(rule, 2L, permissions));
+    }
+  }
+
+  /** 以任职节点和当前父链确定范围，调入后须重验，调出后不再参与。 */
+  @Test
+  @DisplayName("TC-R25 部门范围包括本部及多级下属，已有规则阻止删除空的指定节点")
+  void R25_departmentScopeFollowsTransfersAndProtectsEmptyTargets() {
+    Definition rule = new Definition("值班配套", Relation.USER_ROLE, "COREQUISITE",
+        List.of(41L), List.of(42L), null, null, Scope.DEPARTMENT, List.of(2L, 6L));
+    List<ConstraintRules.Check> checks = List.of(
+        new ConstraintRules.Check(rule, ConstraintRules::permitsCorequisite));
+    Map<Long, Long> parents = Map.of(1L, 0L, 2L, 1L, 3L, 2L, 4L, 3L, 5L, 1L, 6L, 1L);
+    RoleInheritance graph = new RoleInheritance(Map.of());
+    Map<Long, Set<Long>> assigned = Map.of(7L, Set.of(41L));
+    for (Long department : List.of(2L, 4L, 6L)) {
+      ConstraintRules.Departments inside = new ConstraintRules.Departments(Map.of(7L, department), parents);
+      assertThat(inside.targetsExist(checks)).isTrue();
+      assertThat(ConstraintRules.firstViolation(checks, graph, assigned, Map.of(), inside))
+          .contains(new ConstraintRules.Violation(rule, 7L, Map.of(41L, Set.of(41L))));
+    }
+    ConstraintRules.Departments outside = new ConstraintRules.Departments(Map.of(7L, 5L), parents);
+    assertThat(ConstraintRules.firstViolation(checks, graph, assigned, Map.of(), outside)).isEmpty();
+    assertThat(new ConstraintRules.Departments(Map.of(), Map.of(2L, 0L)).targetsExist(checks)).isFalse();
   }
 
   /** 来源集合可能来自事务查询，返回后不得随查询结果继续变化。 */
@@ -83,7 +124,7 @@ class R25FunctionalConstraintRulesTest {
         List.of(41L, 42L), List.of(), null, null);
     ConstraintRules.Violation conflict = ConstraintRules.firstViolation(
         List.of(new ConstraintRules.Check(rule, ConstraintRules::permitsMutex)),
-        new RoleInheritance(Map.of()), Map.of(), Map.of(7L, direct)).orElseThrow();
+        new RoleInheritance(Map.of()), Map.of(), Map.of(7L, direct), NO_DEPARTMENTS).orElseThrow();
     direct.clear();
     assertThat(conflict.sources()).containsEntry(7L, Set.of(41L, 42L));
   }

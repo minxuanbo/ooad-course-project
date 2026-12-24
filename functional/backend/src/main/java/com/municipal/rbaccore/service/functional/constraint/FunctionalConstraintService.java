@@ -59,6 +59,12 @@ class FunctionalConstraintService implements RoleConstraintUseCase {
       requireLevel(authority.level(actor));
       RoleConstraintEntity row = id == null ? new RoleConstraintEntity() : existing(id);
       validator.validateDefinition(definition);
+      if (id != null && !ConstraintRules.acceptsReplacement(row.getScope(), definition)) {
+        throw BusinessException.bad("INVALID_ARGUMENT", "该规则限定了适用范围，请刷新后重新选择范围");
+      }
+      if (!directory.scopeTargetsExist(definition)) {
+        throw BusinessException.bad("INVALID_ARGUMENT", "适用范围包含不存在的对象，请刷新后重新选择");
+      }
       Map<Long, Boolean> members = ConstraintRules.members(definition);
       boolean roleMembers = definition.relation() == Relation.USER_ROLE;
       int found = roleMembers
@@ -68,7 +74,7 @@ class FunctionalConstraintService implements RoleConstraintUseCase {
       }
       row.replace(definition.name().strip(), definition.relation().name(), definition.type(),
           definition.minimum(), definition.maximum(), roleMembers ? members : Map.of(),
-          roleMembers ? Map.of() : members);
+          roleMembers ? Map.of() : members, definition.scope().name(), definition.scopeIds());
       Rule saved = view(rules.save(row));
       return new Saved(saved, directory.names(List.of(saved.definition())));
     });

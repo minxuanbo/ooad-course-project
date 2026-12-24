@@ -7,8 +7,11 @@ import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.error.ConstraintConflict;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Scope;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Type;
 import com.municipal.rbaccore.service.structured.role.StructuredRoleGraph;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -17,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
@@ -56,6 +60,10 @@ public class StructuredConstraintValidator {
     if (current.isEmpty()) {
       return;
     }
+    boolean checkDepartments = current.stream()
+        .anyMatch(row -> Scope.DEPARTMENT.name().equals(row.getScope()));
+    Map<Long, Long> userDepartments = checkDepartments ? queries.userDepartments() : Map.of();
+    Map<Long, Long> departmentParents = checkDepartments ? queries.departmentParents() : Map.of();
     Map<Long, Set<Long>> parents = queries.roleParents();
     Map<Long, Set<Long>> closures = new HashMap<>();
     Map<Relation, Map<Long, Set<Long>>> direct = new HashMap<>();
@@ -63,11 +71,15 @@ public class StructuredConstraintValidator {
     for (RoleConstraintEntity row : current) {
       Definition rule = definition(row);
       StructuredConstraintType type = handler(rule.type());
+      Predicate<Long> applies = applicableSubjects(rule, userDepartments, departmentParents);
       Map<Long, Set<Long>> assigned = direct.computeIfAbsent(rule.relation(),
           relation -> relation == Relation.USER_ROLE ? queries.userRoles() : queries.rolePermissions());
       Map<Long, Set<Long>> subjects = memberships.computeIfAbsent(
           rule.relation(), relation -> readMemberships(relation, parents, closures, assigned));
       for (Map.Entry<Long, Set<Long>> subject : subjects.entrySet()) {
+        if (!applies.test(subject.getKey())) {
+          continue;
+        }
         if (!type.permits(rule, subject.getValue())) {
           Long id = subject.getKey();
           Map<Long, Set<Long>> sources = new LinkedHashMap<>();
@@ -81,6 +93,40 @@ public class StructuredConstraintValidator {
         }
       }
     }
+  }
+
+  /** 先确定被检查的员工或角色，不改变该主体所继承的角色和权限。 */
+  private Predicate<Long> applicableSubjects(
+      Definition rule, Map<Long, Long> userDepartments, Map<Long, Long> parents) {
+    Set<Long> selected = new HashSet<>(rule.scopeIds());
+    return switch (rule.scope()) {
+      case ALL -> subject -> true;
+      case INCLUDE -> selected::contains;
+      case EXCLUDE -> subject -> !selected.contains(subject);
+      case DEPARTMENT -> {
+        if (!parents.keySet().containsAll(selected)) {
+          throw new BusinessException(409, "CONSTRAINT_SCOPE_IN_USE", "部门仍被授权约束引用，请先调整约束的适用范围");
+        }
+        Set<Long> covered = subtree(selected, parents);
+        yield employee -> covered.contains(userDepartments.get(employee));
+      }
+    };
+  }
+
+  /** 多个选中节点可能位于同一路径，每个下属部门只展开一次。 */
+  private Set<Long> subtree(Set<Long> selected, Map<Long, Long> parents) {
+    Map<Long, List<Long>> children = new HashMap<>();
+    parents.forEach((child, parent) ->
+        children.computeIfAbsent(parent, ignored -> new ArrayList<>()).add(child));
+    Set<Long> covered = new HashSet<>();
+    ArrayDeque<Long> pending = new ArrayDeque<>(selected);
+    while (!pending.isEmpty()) {
+      Long node = pending.removeFirst();
+      if (covered.add(node)) {
+        pending.addAll(children.getOrDefault(node, List.of()));
+      }
+    }
+    return covered;
   }
 
   /** 权限闭包以每个配置角色为主体，用户闭包只使用其直接授予种子。 */
@@ -121,7 +167,8 @@ public class StructuredConstraintValidator {
     Map<Long, Boolean> members =
         relation == Relation.USER_ROLE ? row.getRoleMembers() : row.getPermissionMembers();
     return new Definition(row.getName(), relation, row.getType(),
-        ids(members, false), ids(members, true), row.getMinimum(), row.getMaximum());
+        ids(members, false), ids(members, true), row.getMinimum(), row.getMaximum(),
+        Scope.valueOf(row.getScope()), row.getScopeIds().stream().sorted().toList());
   }
 
   /** 为可重复的回读按编号排序。 */

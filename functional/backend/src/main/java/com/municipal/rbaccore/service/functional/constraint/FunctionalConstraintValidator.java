@@ -7,6 +7,7 @@ import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.error.ConstraintConflict;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Scope;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Type;
 import com.municipal.rbaccore.service.functional.core.ConstraintRules;
 import com.municipal.rbaccore.service.functional.core.RoleInheritance;
@@ -59,10 +60,18 @@ public class FunctionalConstraintValidator {
         .anyMatch(check -> check.definition().relation() == Relation.USER_ROLE);
     boolean checkPermissions = checks.stream()
         .anyMatch(check -> check.definition().relation() == Relation.ROLE_PERMISSION);
+    boolean checkDepartments = checks.stream()
+        .anyMatch(check -> check.definition().scope() == Scope.DEPARTMENT);
+    ConstraintRules.Departments departments = checkDepartments
+        ? new ConstraintRules.Departments(queries.userDepartments(), queries.departmentParents())
+        : new ConstraintRules.Departments(Map.of(), Map.of());
+    if (!departments.targetsExist(checks)) {
+      throw new BusinessException(409, "CONSTRAINT_SCOPE_IN_USE", "部门仍被授权约束引用，请先调整约束的适用范围");
+    }
     RoleInheritance graph = new RoleInheritance(queries.roleParents());
     Map<Long, Set<Long>> userRoles = checkUsers ? queries.userRoles() : Map.of();
     Map<Long, Set<Long>> rolePermissions = checkPermissions ? queries.rolePermissions() : Map.of();
-    ConstraintRules.firstViolation(checks, graph, userRoles, rolePermissions)
+    ConstraintRules.firstViolation(checks, graph, userRoles, rolePermissions, departments)
         .ifPresent(this::reject);
   }
 
@@ -93,7 +102,8 @@ public class FunctionalConstraintValidator {
     Map<Long, Boolean> members =
         relation == Relation.USER_ROLE ? row.getRoleMembers() : row.getPermissionMembers();
     return new Definition(row.getName(), relation, row.getType(),
-        ids(members, false), ids(members, true), row.getMinimum(), row.getMaximum());
+        ids(members, false), ids(members, true), row.getMinimum(), row.getMaximum(),
+        Scope.valueOf(row.getScope()), row.getScopeIds().stream().sorted().toList());
   }
 
   /** 为可重复的回读按编号排序。 */

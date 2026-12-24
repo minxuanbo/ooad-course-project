@@ -45,7 +45,7 @@ class R11StructuredDepartmentWriteFlagsTest extends StructuredOrganizationFixtur
     unusual.child.setType(DepartmentType.HEADQUARTERS);
     assertFalse(unusual.departmentService.list(HEADER).get(1).getCanCreate());
     Fixture owned = new Fixture();
-    when(owned.roles.ownerDepartmentIds()).thenReturn(Set.of(3L));
+    when(owned.roles.deletionBlockedDepartmentIds()).thenReturn(Set.of(3L));
     assertFalse(owned.departmentService.list(HEADER).get(2).getCanDelete());
   }
 

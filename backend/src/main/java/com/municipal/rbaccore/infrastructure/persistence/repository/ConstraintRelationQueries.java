@@ -6,6 +6,7 @@ import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelPro
 import com.municipal.rbaccore.service.port.role.ConstraintMembershipGateway;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
+import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Scope;
 import com.municipal.rbaccore.service.port.security.RequestContext;
 import jakarta.persistence.EntityManager;
 import java.util.LinkedHashMap;
@@ -55,6 +56,9 @@ public class ConstraintRelationQueries implements ConstraintMembershipGateway {
       Set<Long> members = rule.relation() == Relation.USER_ROLE ? roles : permissions;
       members.addAll(rule.memberIds());
       members.addAll(rule.requiredIds());
+      if (rule.relation() == Relation.ROLE_PERMISSION) {
+        roles.addAll(rule.scopeIds());
+      }
     }
     return new Names(
         names("select r.id, r.name from RoleEntity r where r.id in :ids", roles),
@@ -70,6 +74,44 @@ public class ConstraintRelationQueries implements ConstraintMembershipGateway {
     entityManager.createQuery(query, Object[].class).setParameter("ids", ids).getResultList()
         .forEach(row -> result.put((Long) row[0], (String) row[1]));
     return Map.copyOf(result);
+  }
+
+  /** 根据主体类型统计实际存在的对象，已删除部门不计入。 */
+  @Override
+  public boolean scopeTargetsExist(Definition rule) {
+    if (rule.scope() == Scope.ALL) {
+      return true;
+    }
+    String query = rule.scope() == Scope.DEPARTMENT
+        ? "select count(d) from DepartmentEntity d where d.deleted=false and d.id in :ids"
+        : rule.relation() == Relation.USER_ROLE
+            ? "select count(u) from UserEntity u where u.id in :ids"
+            : "select count(r) from RoleEntity r where r.id in :ids";
+    long found = entityManager.createQuery(query, Long.class)
+        .setParameter("ids", rule.scopeIds()).getSingleResult();
+    return found == rule.scopeIds().size();
+  }
+
+  /** 只在存在部门规则时加载人员，通过实体回调核验签名后再取事务内最新任职关系。 */
+  @Override
+  public Map<Long, Long> userDepartments() {
+    Map<Long, Long> result = new LinkedHashMap<>();
+    for (UserEntity user : entityManager.createQuery("select u from UserEntity u", UserEntity.class)
+        .getResultList()) {
+      result.put(user.getId(), user.getDepartment().getId());
+    }
+    return result;
+  }
+
+  /** 只投影实际组织节点，根节点的上级以 0 表示。 */
+  @Override
+  public Map<Long, Long> departmentParents() {
+    String query = "select d.id, coalesce(d.parent.id, 0L) from DepartmentEntity d where d.deleted=false";
+    Map<Long, Long> result = new LinkedHashMap<>();
+    for (Object[] row : entityManager.createQuery(query, Object[].class).getResultList()) {
+      result.put((Long) row[0], (Long) row[1]);
+    }
+    return result;
   }
 
   /** 所有直接授予，包含停用人员及角色的保留关系。 */

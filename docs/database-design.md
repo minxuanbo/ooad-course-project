@@ -345,15 +345,18 @@ role_department_rules 使用联合主键 (role_id, department_id)，两列分别
 
 | 表 | 字段与约束 |
 | --- | --- |
-| `role_constraints` | 自增 BIGINT `id`，名称 `name`，关系方向 `relation_kind`，注册类型编码 `rule_type`，可空整数 `lower_limit` 和 `upper_limit`。CHECK 限制关系方向及可配置范围。 |
+| `role_constraints` | 自增 BIGINT `id`，名称 `name`，关系方向 `relation_kind`，注册类型编码 `rule_type`，范围类型 `scope_kind`（VARCHAR(16)，非空，默认 `ALL`），可空整数 `lower_limit` 和 `upper_limit`。`ck_role_constraint_scope` 仅允许员工规则使用 `DEPARTMENT`。 |
+| `role_constraint_scopes` | `constraint_id` 与 `subject_id` 均为 BIGINT，组成联合主键。`constraint_id` 外键引用规则。`idx_scope_subject(subject_id, constraint_id)` 支持从范围对象反查规则。 |
 | `role_constraint_roles` | `constraint_id` 与 `role_id` 组成联合主键，分别引用规则与角色。`required_member` 标记共现依赖。 |
 | `role_constraint_permissions` | `constraint_id` 与 `permission_id` 组成联合主键，分别引用规则与权限。`required_member` 标记共现依赖。 |
 
-两张成员表在移除规则时级联清理。规则维护与人员角色、角色权限、父角色更新共用根锁。主工程三套实现和独立函数式工程均用同一事务内的保存后关系计算并集，数据库负责外键和基本范围，规则类型拥有具体语义。首次建库创建空规则目录。
+`ALL` 不写范围行。`INCLUDE`、`EXCLUDE` 的 `subject_id` 根据关系方向引用员工或角色编号，`DEPARTMENT` 保存部门编号。范围只存选中的部门节点，不保存展开后的员工名单。`subject_id` 可能来自三张表，不能靠单个外键判定对象类型。四套实现均在根锁内按关系和范围核对真实对象，拒绝删除仍被引用的角色或部门。
+
+移除规则时级联清理其范围行和两张成员表中的关联，不改动实际授权。规则维护、角色授权、角色继承和员工调动共用根锁。服务在同一事务内按保存后的范围与关系检查规则，发生冲突时整体回滚。首次建库创建空规则目录。
 
 ## 接入元数据支撑表
 
-应用接入配置由应用管理页面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。[核心 SQL](../deploy/rbac-core-schema.sql) 与[运行支撑 SQL](../deploy/rbac-core-runtime.sql) 共定义 18 张 MySQL 表，MongoDB 集合单独列出；核心图保留六实体，物理模型包含全部支撑关系。
+应用接入配置由应用管理页面维护，属于通用接入支撑，不改变六核心实体/九核心关系表及Chen ER的业务语义。[核心 SQL](../deploy/rbac-core-schema.sql) 与[运行支撑 SQL](../deploy/rbac-core-runtime.sql) 共定义 19 张 MySQL 表，MongoDB 集合单独列出；核心图保留六实体，物理模型包含全部支撑关系。
 
 ### application_profiles
 

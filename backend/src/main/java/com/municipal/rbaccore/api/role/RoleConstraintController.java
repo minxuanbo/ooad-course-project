@@ -117,6 +117,6 @@ public class RoleConstraintController {
     ConstraintText text = new ConstraintText(source.definition(), names);
     return new RoleConstraintVO.Rule(
         source.id(), CloneFactory.copy((RoleConstraintVO.Definition) null, source.definition()),
-        text.description(), text.memberLabels());
+        text.description(), text.memberLabels(), text.scopeLabels());
   }
 }

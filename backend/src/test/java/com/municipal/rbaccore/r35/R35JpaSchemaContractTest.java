@@ -31,6 +31,7 @@ class R35JpaSchemaContractTest extends ModelDatabaseFixture {
             "permissions",
             "role_constraint_permissions",
             "role_constraint_roles",
+            "role_constraint_scopes",
             "role_constraints",
             "role_department_rules",
             "role_inheritance",
@@ -56,6 +57,8 @@ class R35JpaSchemaContractTest extends ModelDatabaseFixture {
                 List.of("role_id", "parent_role_id"),
                 "role_constraint_roles",
                 List.of("constraint_id", "role_id"),
+                "role_constraint_scopes",
+                List.of("constraint_id", "subject_id"),
                 "role_constraint_permissions",
                 List.of("constraint_id", "permission_id"))
             .entrySet()) {

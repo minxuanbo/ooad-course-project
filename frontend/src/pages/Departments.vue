@@ -371,7 +371,7 @@ onUnmounted(() => generation.cancel())
             ><button v-if="selected.canDelete"
               class="text-button danger"
               :disabled="saving"
-              title="仅允许删除无人且无下级的可维护部门"
+              title="仅可删除无人、无下级、无归属角色且未被授权约束直接指定的可维护部门"
               @click="openDelete(selected)"
             >
               删除当前部门
@@ -436,7 +436,7 @@ onUnmounted(() => generation.cancel())
                   ><button v-if="node.canDelete"
                     class="text-button danger"
                     :disabled="saving"
-                    title="仅允许删除无人且无下级的可维护部门"
+                    title="仅可删除无人、无下级、无归属角色且未被授权约束直接指定的可维护部门"
                     @click="openDelete(node)"
                   >
                     删除
@@ -462,7 +462,8 @@ onUnmounted(() => generation.cancel())
       <div class="department-policy">
         <AppIcon name="info" />
         <p>
-          下级类型由当前部门决定；项目不可新增下级。局部管理者只能改删严格下级；仅能删除无人且无下级的空部门，根部门不可删除。
+          下级类型由当前部门决定，项目不能新增下级。局部管理者只能改删严格下级，根部门不可删除。
+          删除前须移走员工和下级部门。历史角色仍归属该部门，或授权约束直接指定该部门时，也不能删除。
         </p>
       </div>
     </div>
