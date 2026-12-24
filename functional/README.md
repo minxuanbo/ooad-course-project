@@ -23,7 +23,7 @@ java -jar functional/backend/target/rbac-functional-0.1.0.jar
 
 R31 由接入脚本验证。R22 的菜单展示由 Vue 测试验证，独立后端另行验证权限编号、应用登记、启停与整体替换。独立工程的 R41 只检查共用日志切面。响应式接口仅由主工程 FullPower 验证。
 
-1. 按[隔离配置](../backend/README.md#2-本地回归与隔离)准备单独的 MySQL 六个专库、MongoDB 单节点副本集和临时保护密钥。设置 `RBAC_CACHE_REDIS_PORT` 指向本次测试的回环 Redis。三份源工作簿在仓库根或 `RBAC_TEST_EXCEL_DIR`。测试会重建夹具，严禁连接业务实例。
+1. 按[隔离配置](../backend/README.md#2-本地回归与隔离)准备单独的 MySQL 六个专库、MongoDB 单节点副本集和临时保护密钥。设置 `RBAC_CACHE_REDIS_PORT` 指向本次测试的回环 Redis。原件回归需将 `RBAC_TEST_EXCEL_DIR` 指向[私有工作簿目录](../docs/initialization.md#source-files)。测试会重建夹具，严禁连接业务实例。
 2. 执行下列命令。第一个命令运行含数据库和 HTTP 的完整函数式套件，第二个命令仅构建用于核对隔离性的主 JAR。最后一步需要 Python 3 和 PyYAML。
 
 ```sh

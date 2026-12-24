@@ -1,12 +1,23 @@
-# 市政公司统一权限管理系统
+# RBAC Platform · 统一权限管理平台
 
-为一家拥有 **110 个部门、10,000 名员工** 的市政公司管理多个应用的访问权限。员工用工号或手机号登录，管理者决定谁能进入哪个系统、看到哪些菜单、执行哪些操作。接入应用保留自己的业务判断，例如课程系统自行核对教师和学生档案。
+RBAC Platform 集中管理多个应用的账号、角色和访问权限。管理员定义哪些角色可以进入应用、看到菜单或调用接口，部门负责人在授权范围内为员工授撤角色。员工可以在个人工作台打开已获授权的应用，也可以查看每项权限来自哪个角色。
 
-**Java 21 · Spring Boot · Vue 3 · MySQL · Redis · MongoDB**
+**Java 21 · Spring Boot 3.5 · Vue 3 · MySQL 8.4 · Redis · MongoDB**
 
-[功能需求](docs/requirements.md) · [架构与实现对比](docs/backend-design.md) · [独立函数式工程](functional/README.md) · [本地运行](#本地运行) · [文档索引](docs/README.md)
+[快速体验](#快速体验) · [本地运行](#本地运行) · [API 契约](api/README.md) · [架构设计](docs/backend-design.md) · [部署指南](deploy/README.md) · [文档索引](docs/README.md)
 
-## 从一次授权看系统如何工作
+[![个人工作台展示员工可访问的应用、最近使用记录和账号安全信息，截图使用虚构数据](docs/screenshots/workbench.png)](docs/frontend-design.md)
+
+## 快速体验
+
+克隆项目后，用浏览器打开 `prototype/index.html`，使用演示账号 `admin` 和口令 `Demo@2026` 登录。试着给员工分配角色，再切换身份查看可用操作。这个[离线演示](prototype/README.md)使用虚构数据，刷新即可重置。它保留了早期的总览和权限目录，当前功能以 [Vue 管理端](frontend/)和[功能说明](docs/requirements.md)为准。
+
+```bash
+git clone https://github.com/minxuanbo/rbac-platform.git
+cd rbac-platform
+```
+
+## 从授权到撤权
 
 假设项目部新来一位人事专员，需要查询全公司员工，暂时不能编辑人员资料。
 
@@ -27,7 +38,13 @@
 | 资料保护 | BCrypt 保存密码摘要，AES 保护姓名和手机号，HMAC 校验用户资料及两类授权关系。 |
 | 实时鉴权与审计 | Bearer JWT 标识身份和目标应用。每次请求重新判断准入，Redis 可按授权版本复用只读结果，MongoDB 单独记录审计事件。 |
 
-## 同一套业务，四种实现
+## 应用如何接入
+
+1. 在应用管理中登记应用。平台自动创建 `LOGIN` 登录资格，管理员按需登记接口、配置权限并分配角色。
+2. 应用通过[身份接口](docs/api-contract.md)校验登录，使用 Bearer JWT 发起请求。令牌标识身份和目标应用，服务端逐次检查账号、应用和有效权限。
+3. 业务系统继续检查对象归属。例如，[课程系统](docs/course-integration.md)先确认教师或学生档案，再决定当前用户能否操作具体教学班。
+
+## 后端架构
 
 四种实现共用 Vue 管理端、[61 个 HTTP 操作](api/README.md)和[数据库结构](docs/database-design.md)。主工程在启动时通过 `APP_BACKEND_STRATEGY` 三选一，函数式工程独立构建和发布。
 
@@ -42,10 +59,32 @@
 
 ## 本地运行
 
-1. 按[后端构建说明](backend/README.md)准备 JDK 21、Maven 和固定来源的 CloneFactory 0.0.2。按[初始化流程](docs/initialization.md#reproduction)配置隔离数据库、密钥和初始口令。仅在新库执行首次 SQL、资料导入、授权预览和首次授权。
-2. 在仓库根目录选择一个后端启动。主工程按[启动配置](backend/README.md#3-新项目本地初始化与运行)运行，默认端口 `8081`。[函数式后端](functional/README.md)默认端口 `8082`。产品启动只校验结构。
-3. 进入 `frontend` 执行 `npm ci` 和 `npm run dev`，打开 [localhost:5173](http://localhost:5173/)。若选择函数式后端，启动前将 `API_TARGET` 设为 `http://127.0.0.1:8082`。
+**新环境可以直接生成演示数据。** 仓库不分发原始工作簿。下面的命令在本地生成 10,000 名虚构员工和 110 个目标部门，验证导入计划后写入 `.local/demo`。它不会连接数据库或覆盖已有目录。
 
-**共享数据时只让一个后端承接同一入口的流量。** 会话索引保存在签发进程内，切换后需要重新登录。初始化另建独立 admin 账号，课程系统按[接入流程](docs/course-integration.md)单独登记。
+先准备 JDK 21、Maven 和[固定版本的 CloneFactory](deploy/README.md#本机依赖安装)，在仓库根执行以下命令。
 
-[测试与验收记录](docs/backend-test-cases.md#验证记录) · [部署说明](deploy/README.md) · [贡献约定](CONTRIBUTING.md)
+```bash
+mvn -f backend/pom.xml "-Dtest=R35DemoWorkbookTest" "-Drbac.exportDemo=true" test
+```
+
+1. 按[初始化指南](docs/initialization.md#reproduction)准备隔离的新库、密钥和初始口令。将 `RBAC_CORE_SOURCE_DIR` 指向刚生成的目录，依次执行首次 SQL、导入、授权预览和首次授权。已有数据时直接使用原有配置。
+2. 按[启动说明](backend/README.md#3-新项目本地初始化与运行)启动主后端，默认端口 `8081`。也可单独启动[函数式后端](functional/README.md)，并在启动前端前将 `API_TARGET` 设为 `http://127.0.0.1:8082`。
+3. 在另一个终端启动管理端，使用 Node.js 22.12 或以上版本。
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+打开 [localhost:5173](http://localhost:5173/)，使用首次初始化的管理员账号和自行设置的口令登录。离线演示口令仅适用于原型。
+
+**运行限制**　会话索引保存在签发进程内。每个入口由一个后端实例承接流量，切换或重启后需要重新登录。
+
+## 测试与贡献
+
+- `npm --prefix frontend test` 运行前端单元测试，`npm --prefix frontend run test:render` 使用本机 Chrome 验证页面交互。
+- `node --test prototype/tests/*.test.cjs` 验证离线演示，无需数据库。
+- 后端完整回归需准备[隔离测试环境](backend/README.md#2-本地回归与隔离)和[私有工作簿](docs/initialization.md#source-files)。各版本的验证范围见[测试记录](docs/backend-test-cases.md#验证记录)。
+
+提交改动前请阅读[贡献指南](CONTRIBUTING.md)。

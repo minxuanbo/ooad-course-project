@@ -84,8 +84,8 @@ async function logout() {
       <div class="brand">
         <span class="mark app-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <div>
-          市政权限
-          <small>MUNICIPAL ACCESS</small>
+          统一权限
+          <small>RBAC PLATFORM</small>
         </div>
       </div>
       <nav class="sidebar-nav" aria-label="管理工作区">
@@ -142,7 +142,7 @@ async function logout() {
           </template>
         </section>
         <footer class="content-footer">
-          市政公司统一权限管理系统
+          统一权限管理平台
           <span>撤权即时生效 · 未授权访问默认拒绝</span>
         </footer>
       </section>

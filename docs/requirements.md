@@ -1,4 +1,4 @@
-# 统一权限管理系统 · 需求规格说明书
+# 统一权限管理平台 · 需求规格说明书
 
 ## 范围与使用者
 
@@ -494,16 +494,16 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 ### R35 安全初始化组织和员工
 
-**操作**　在已建表的空库中显式导入三份原始工作簿。对照正常启动、缺表启动、缺少凭据、目标库未隔离和开启自动建表的配置。
+**操作**　在已建表的空库中显式导入部门和员工工作簿。权限清单单独用于核对来源。对照正常启动、缺表启动、缺少凭据、目标库未隔离和开启自动建表的配置。
 
-**验收**　服务启动只校验结构。导入后 111 条组织来源对应 110 个有效节点，10,000 名员工和一名独立管理员均已启用。相同密码使用独立的 BCrypt 盐，摘要不同。三份来源可追溯，原始文件摘要和课程工程提交保持不变。
+**验收**　服务启动只校验结构。导入后 111 条组织来源对应 110 个有效节点，10,000 名员工和一名独立管理员均已启用。相同密码使用独立的 BCrypt 盐，摘要不同。使用原件回归时，三份来源可追溯，原始文件摘要和上游工程提交保持不变。
 
 **边界**　缺表时启动失败。配置不安全时在写入前终止，输出不含密码。来源数据不合法或中途写入失败时整批回滚。
 
 | 验证场景（[测试用例](backend-test-cases.md)） | 主工程与共用测试 |
 | --- | --- |
 | 启动检查与原件保护 | [离线导入命令](../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportCommandContractTest.java) · [主工程服务启动](../backend/src/test/java/com/municipal/rbaccore/r35/R35RuntimeCommandBoundaryTest.java) · [运行配置与专库守卫](../backend/src/test/java/com/municipal/rbaccore/r35/R35RuntimeDatabaseBoundaryTest.java) · [导入库守卫](../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportDatabaseBoundaryTest.java) · [验收环境](../backend/scripts/tests/test_r35_accept_runtime.py) · [前端单元](../frontend/tests/r35-prototype.test.mjs) |
-| 首次导入组织和员工 | [真实 MySQL 导入](../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportJpaContractTest.java) · [来源数据规划](../backend/src/test/java/com/municipal/rbaccore/r35/R35WorkbookImportPlannerTest.java) |
+| 首次导入组织和员工 | [合成数据校验](../backend/src/test/java/com/municipal/rbaccore/r35/R35DemoWorkbookTest.java) · [真实 MySQL 导入](../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportJpaContractTest.java) · [来源数据规划](../backend/src/test/java/com/municipal/rbaccore/r35/R35WorkbookImportPlannerTest.java) |
 
 ### R36 执行首次授权并保留后续变更
 
@@ -583,6 +583,6 @@ R01 至 R34 按员工、管理者和接入应用的业务目标编排。R35 至 
 
 总公司可下设分公司、部门或项目。分公司下设部门或项目，部门下设项目。项目没有下级。部门名称去除首尾空白后为 1 至 100 个字符，同一上级下不可重名。
 
-组织与人员导入以原工作簿为准。独立导入与首次授权见[初始化](initialization.md)。课程协议按老师提供的课程工程 `64ef8e8` 及接口文档核对，详见[课程接入](course-integration.md)。字段、错误码与分页上限见[业务契约](api-contract.md)及 [OpenAPI](../api/openapi.yaml)。
+组织与人员导入以原工作簿为准。独立导入与首次授权见[初始化](initialization.md)。课程协议按上游工程 `64ef8e8` 及接口文档核对，详见[课程接入](course-integration.md)。字段、错误码与分页上限见[业务契约](api-contract.md)及 [OpenAPI](../api/openapi.yaml)。
 
-[原始资料与课堂纪要索引](https://github.com/minxuanbo/ooad-course-project/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/requirements/sources.md)
+[历史需求来源索引](https://github.com/minxuanbo/rbac-platform/blob/5734a49abd37d2c4e5aff021749ccdf01629c4af/docs/requirements/sources.md)

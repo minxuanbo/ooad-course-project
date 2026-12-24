@@ -33,10 +33,10 @@ async function login() {
 </script>
 <template>
   <main class="login-page">
-    <section class="login-story" aria-label="市政权限">
+    <section class="login-story" aria-label="统一权限">
       <div class="login-brand">
         <span class="login-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <div><strong>市政权限</strong><small>MUNICIPAL ACCESS</small></div>
+        <div><strong>统一权限</strong><small>RBAC PLATFORM</small></div>
       </div>
       <div class="story-copy">
         <span class="eyebrow">Connected people. Clear access.</span>
@@ -52,9 +52,9 @@ async function login() {
     </section>
     <section class="login-main">
       <form class="login-form" :aria-busy="busy" @submit.prevent="login">
-        <span class="eyebrow">Municipal workspace</span>
+        <span class="eyebrow">RBAC Platform</span>
         <h2>欢迎登录</h2>
-        <p>登录市政公司统一权限管理系统</p>
+        <p>登录统一权限管理平台</p>
         <div class="field">
           <label for="account">工号或手机号</label>
           <div class="input-shell">
@@ -80,9 +80,9 @@ async function login() {
           <template v-if="busy">正在验证身份…</template>
           <template v-else>登 录<LoginIcon name="arrow" /></template>
         </button>
-        <div class="login-note"><LoginIcon name="shield" />仅向已获管理权限的账号开放</div>
+        <div class="login-note"><LoginIcon name="shield" />请使用已获登录授权的账号</div>
       </form>
-      <footer class="login-footer">市政公司 · 统一权限管理系统</footer>
+      <footer class="login-footer">统一权限管理平台</footer>
     </section>
   </main>
 </template>
@@ -133,6 +133,6 @@ async function login() {
   .login-page { grid-template-columns: 1fr; }
   .login-story { display: none; }
   .login-main { min-height: 100dvh; padding: 80px 30px 70px; }
-  .login-form::before { content: '市政权限 · MUNICIPAL ACCESS'; display: block; font-size: 12px; color: #7c93b6; letter-spacing: 1px; margin-bottom: 45px; }
+  .login-form::before { content: '统一权限 · RBAC PLATFORM'; display: block; font-size: 12px; color: #7c93b6; letter-spacing: 1px; margin-bottom: 45px; }
 }
 </style>

@@ -192,20 +192,20 @@ GET /api/departments 返回全组织目录、真实父子关系及人数和操�
 
 九项可选端点为POST /auth/login、POST /auth/logout、GET /auth/me、GET /auth/permissions/{permission}、GET /auth/departments、GET /auth/departments/{departmentId}/users、GET /auth/api-permissions、GET /auth/api-permissions/{operationId}及GET /auth/users/{userId}。以APP_IDENTITY_ENABLED开启，成功响应不包装data，错误保持稳定code/message/requestId。账号本地工号/手机号规则沿用，systems只接收一个已登记外部应用；RBAC管理端仍使用原入口及准入。system响应字段为服务端受众，应用停用、账号停用或授权撤回均在下一请求生效。
 
-`GET /auth/api-permissions` 返回 `{"operationIds":["CR","CV"]}`。按本次受众取 API 类型的有效短码，排除显式登录项、菜单和按钮。多来源去重，升序返回。仅有 LOGIN 时返回空数组。`GET /auth/api-permissions/{operationId}` 的路径参数只接受当前应用的 API 权限编码。响应回显原码和布尔值 allowed，停用或撤销后为 false。未知短码返回 404。课程网关再按老师的 17 个 AuthorityCodes 和必需路由收窄集合，不把 IDR、IDU 发给课程登录上下文。缺字段或依赖断连时拒绝，详见[课程接入](course-integration.md)。
+`GET /auth/api-permissions` 返回 `{"operationIds":["CR","CV"]}`。按本次受众取 API 类型的有效短码，排除显式登录项、菜单和按钮。多来源去重，升序返回。仅有 LOGIN 时返回空数组。`GET /auth/api-permissions/{operationId}` 的路径参数只接受当前应用的 API 权限编码。响应回显原码和布尔值 allowed，停用或撤销后为 false。未知短码返回 404。课程网关再按上游的 17 个 AuthorityCodes 和必需路由收窄集合，不把 IDR、IDU 发给课程登录上下文。缺字段或依赖断连时拒绝，详见[课程接入](course-integration.md)。
 
 角色代码全局唯一，权限可跨应用。历史 DEPARTMENT_CUSTOM 优先使用任职部门显式配置，缺少显式记录时兼容既有有效历史归属子树。默认 GLOBAL_CUSTOM 的节点配置控制部门管理者的授撤资格，已授权限仍按角色和应用实际状态判断。目录包含停用应用供维护。外部登录、短码查询及 API 授权逐请求检查应用是否启用。API类型权限须非空映射且所有路由同系统启用才导出短码。菜单、按钮可以不映射API，独立控制展示和登录资格。不同应用同名短码分别计算，受众隔离。RBAC完整维护者K仍覆盖原17项管理路由。
 
 GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护及撤销资格锁定的已授项。整体替换在根锁后按实际差集校验，原样保留无需重新授予。自定义角色包括课程接入角色，可由可信根有效五级管理员集中授撤，也可由获委派的部门管理者按范围授撤。调动保留在原节点和目标节点均适用的历史部门角色，其余历史部门角色关联同事务撤下。调回或调往允许节点后，需要另行授予已经撤下的角色。
 
-老师课程业务端点及外部业务审计协议不属于RBAC业务OpenAPI；完整本地接入与外部依赖另见[接入说明](course-integration.md)。
+上游课程业务端点及外部业务审计协议不属于RBAC业务OpenAPI；完整本地接入与外部依赖另见[接入说明](course-integration.md)。
 
 
 审计列表沿用 ID 倒序、快照游标和固定 total。鉴权日志菜单同时包含列表和详情。请求任一路由时都要核对该 API 的实际授权和可信根身份。未知事件 ID 返回 `404 AUDIT_LOG_NOT_FOUND`。已获授权的列表或详情遇到审计存储故障时返回 `503 AUDIT_STORAGE_UNAVAILABLE`，两者使用相同字段白名单。
 
 权限展示名称采用完整中文（如“查看授权约束”“分配人员角色”“查询鉴权日志”），稳定编码仍保留供关联、排错和接口使用，不按中文名称鉴权。各策略的首次授权与本地夹具读取同一RBAC中文目录；课程显示名称也来自独立接入配置，不在Vue按英文编码硬翻译。
 
-通用/auth/me还返回permissionApis，即每个有效权限当前实际映射的方法/模板事实。RBAC不内置接入系统的预期路由；本地课程适配器依据catalog.json核实老师同一粗粒度短码的全部必要路由，缺少一条即保守关闭整个短码，菜单检查也采用相同投影。这样删除多路由权限的部分映射不能借另一条映射继续调用已撤路由，映射变更仍即时生效。
+通用/auth/me还返回permissionApis，即每个有效权限当前实际映射的方法/模板事实。RBAC不内置接入系统的预期路由；本地课程适配器依据catalog.json核实上游同一粗粒度短码的全部必要路由，缺少一条即保守关闭整个短码，菜单检查也采用相同投影。这样删除多路由权限的部分映射不能借另一条映射继续调用已撤路由，映射变更仍即时生效。
 
 通用身份查人是实际受控操作，其API映射判定由用例登记到请求上下文，再由统一过滤器记录一次AUTHORIZATION事件；通过门禁后的目标404仍是鉴权允许，HTTP状态独立记录。普通/auth/me和/permissions元数据查询不冒充课程业务执行或把allowed=false的数据值写为查询HTTP被拒。查人路径使用字符串标识；本RBAC签发正安全整数字符串，超界数字400，其他不存在字符串在鉴权后返回404 IDENTITY_USER_NOT_FOUND。
 
@@ -273,9 +273,9 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 鉴权日志 | `GET /api/authorization-logs` | 最小鉴权日志快照查询 | 查询条件见规范 | LogPageVO |
 | 鉴权日志 | `GET /api/authorization-logs/{id}` | 查看单条事件，日志菜单已含对应读取权 | 日志 ID | LogEntryVO |
 
-正式Vue初始展示RBAC和课程。后续可在应用管理登记第三个应用，随后按需维护资源和授权，启停操作在应用列表完成。RBAC本身沿用资源与API页，课程业务界面继续使用老师原始前端。页面、状态和原型边界见[前端设计](frontend-design.md)。
+正式Vue初始展示RBAC和课程。后续可在应用管理登记第三个应用，随后按需维护资源和授权，启停操作在应用列表完成。RBAC本身沿用资源与API页，课程业务界面继续使用上游原始前端。页面、状态和原型边界见[前端设计](frontend-design.md)。
 
-初始化走离线命令，不新增HTTP初始化入口。课程接入见[专门记录](course-integration.md)，RBAC不承载老师的课程业务路径、模拟外系统路径或旧归档接口。
+初始化走离线命令，不新增HTTP初始化入口。课程接入见[专门记录](course-integration.md)，RBAC不承载上游的课程业务路径、模拟外系统路径或旧归档接口。
 
 | 通用应用身份（课程既有客户端使用） | 操作 | 成功原始响应 |
 | --- | --- | --- |
@@ -289,7 +289,7 @@ GET /api/users/{id}/roles 的 lockedRoleIds 表示按当前范围、人员保护
 | 全局API权限集合 | `GET /auth/api-permissions` | ApplicationApiAuthoritiesVO |
 | 全局API门禁查询 | `GET /auth/api-permissions/{operationId}` | ApplicationApiAuthorityVO |
 
-九项仅显式启用时提供，由 RBAC 各策略实现，不属于管理API或K；课程业务处理器仍在老师工程。
+九项仅显式启用时提供，由 RBAC 各策略实现，不属于管理API或K；课程业务处理器仍在上游工程。
 
 
 ## RBAC2 授权约束

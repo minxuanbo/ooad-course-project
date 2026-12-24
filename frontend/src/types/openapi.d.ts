@@ -1727,7 +1727,7 @@ export interface components {
             roleAllowed: boolean;
         };
         ApplicationLoginDTO: {
-            /** @description 老师课程入口使用工号；RBAC兼容入口可解析工号或手机号 */
+            /** @description 课程系统通过工号登录，RBAC 兼容入口支持工号或手机号 */
             username: string;
             password: string;
             /** @description 单个已登记应用编码，不允许客户端自报角色。 */
@@ -1746,7 +1746,7 @@ export interface components {
         };
         /** @description 实时应用身份。API类型权限必须具有至少一个映射且全部同系统启用；菜单、按钮可无API独立控制展示或资格。 */
         ApplicationIdentityVO: {
-            /** @description 本项目主键按老师协议投影为字符串 */
+            /** @description 按上游协议将用户主键转换为字符串 */
             subject: string;
             /** @description 已配置并实际授予的启用角色编码，不固定teacher或student。 */
             roles: string[];
@@ -5107,7 +5107,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 老师既有协议原始响应，不包裹data */
+            /** @description 按上游协议直接返回响应体，不嵌套 data 字段 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5172,7 +5172,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 老师既有协议原始响应，不包裹data */
+            /** @description 按上游协议直接返回响应体，不嵌套 data 字段 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5239,7 +5239,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 老师既有协议原始响应，不包裹data */
+            /** @description 按上游协议直接返回响应体，不嵌套 data 字段 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5307,7 +5307,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 老师既有协议原始响应，不包裹data */
+            /** @description 按上游协议直接返回响应体，不嵌套 data 字段 */
             200: {
                 headers: {
                     [name: string]: unknown;

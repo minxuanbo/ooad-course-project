@@ -3,7 +3,7 @@ package com.municipal.rbaccore.shared;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** 测试只定位当前仓库原件与部署资料，不把数据复制进后端或镜像。 */
+/** 测试定位私有工作簿与仓库部署资料，不把数据复制进后端或镜像。 */
 public final class TestProjectPaths {
   private TestProjectPaths() {}
 
@@ -13,7 +13,7 @@ public final class TestProjectPaths {
     return Files.isDirectory(current.resolve("backend")) ? current : current.getParent();
   }
 
-  /** 允许明确指定原件目录，默认保持仓库根三份Excel。 */
+  /** 优先使用私有原件目录，兼容旧环境中手动放在仓库根的工作簿。 */
   public static Path sources() {
     String configured = System.getenv("RBAC_TEST_EXCEL_DIR");
     return configured == null || configured.isBlank() ? repository() : Path.of(configured);

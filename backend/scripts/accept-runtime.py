@@ -59,6 +59,18 @@ def literal(value):
     return 'CONVERT(0x' + str(value).encode('utf-8').hex() + ' USING utf8mb4)'
 
 
+def source_directory():
+    """从回归配置定位私有原件，兼容手动放在仓库根的工作簿。"""
+    return Path(ENV.get('RBAC_TEST_EXCEL_DIR') or ROOT).resolve()
+
+
+def verify_sources(message):
+    """在执行前后分别核对所有工作簿的固定摘要。"""
+    directory = source_directory()
+    for filename, digest in SOURCES.items():
+        require(hashlib.sha256((directory / filename).read_bytes()).hexdigest() == digest, message)
+
+
 def prepare():
     """确认非默认本机端口、工作区私有datadir及空库后，才允许创建验收数据。"""
     global MYSQL, JAVA, JAVA_ENV
@@ -108,8 +120,7 @@ def prepare():
     actual = Path(sql('SELECT @@datadir;')).resolve()
     require(actual == expected, '连接实例datadir与指定私有实例不符，拒绝写入')
     require(sql('SHOW TABLES;') == '', 'RBAC运行验收要求全新空库，拒绝覆盖或清空已有数据；请另建私有实例')
-    for filename, digest in SOURCES.items():
-        require(hashlib.sha256((ROOT / filename).read_bytes()).hexdigest() == digest, '原始Excel摘要不符')
+    verify_sources('原始Excel摘要不符')
     java_home = ENV.get('JAVA_HOME')
     JAVA = str(Path(java_home) / 'bin' / ('java.exe' if os.name == 'nt' else 'java')) if java_home else shutil.which('java')
     require(JAVA is not None, '未找到Java')
@@ -123,8 +134,8 @@ def prepare():
         'java': version.stderr.splitlines()[0], 'mysql': sql('SELECT VERSION();'),
         'sourceSha256': SOURCES,
     }, ensure_ascii=False, indent=2), encoding='utf-8')
-    ENV['RBAC_CORE_SOURCE_DIR'] = str(ROOT)
-    JAVA_ENV['RBAC_CORE_SOURCE_DIR'] = str(ROOT)
+    ENV['RBAC_CORE_SOURCE_DIR'] = str(source_directory())
+    JAVA_ENV['RBAC_CORE_SOURCE_DIR'] = str(source_directory())
     for filename in ('rbac-core-schema.sql', 'rbac-core-runtime.sql'):
         sql((ROOT / 'deploy' / filename).read_text(encoding='utf-8'))
 
@@ -358,8 +369,7 @@ def main():
         require(sql('SELECT CAST(enabled AS UNSIGNED),department_id FROM users WHERE id=' + str(target)) == '0\t' + str(department), '二次初始化覆盖停用/调动')
         require(sql('SELECT password_hash FROM users WHERE id=' + str(target)) == before, '二次初始化覆盖口令')
         expect('GET', '/api/authorization-logs?limit=1', token=token)
-    for filename, digest in SOURCES.items():
-        require(hashlib.sha256((ROOT / filename).read_bytes()).hexdigest() == digest, '验收修改了原始Excel')
+    verify_sources('验收修改了原始Excel')
     (REPORT / 'summary.json').write_text(json.dumps({'result': 'PASS', 'httpRequests': HTTP_COUNT,
                                                    'strategy': JAVA_ENV['APP_BACKEND_STRATEGY'],
                                                    'scope': 'production BCrypt10 initialization and packaged HTTP'}, indent=2), encoding='utf-8')
