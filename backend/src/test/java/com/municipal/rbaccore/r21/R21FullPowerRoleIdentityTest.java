@@ -36,7 +36,7 @@ class R21FullPowerRoleIdentityTest extends FullPowerDelegationFixture {
 
   /** 以对象身份保留两份同号冲突事实，验证聚合拒绝不一致的目录快照。 */
   @Test
-  @DisplayName("TC-R21 未登记旧授权、错号或重复权限快照均不得覆盖角色权限")
+  @DisplayName("TC-R21 未登记的候选权限、错号或重复权限快照均不得覆盖角色权限")
   void R21_preservesExistingGrantsOnConflict() {
     ApplicationSystem system = new ApplicationSystem(1L, "rbac", "权限", true);
     Permission original =
@@ -51,9 +51,7 @@ class R21FullPowerRoleIdentityTest extends FullPowerDelegationFixture {
     assertThat(
             assertThrows(
                     DomainRuleViolation.class,
-                    () ->
-                        role.replacePermissions(
-                            Set.of(), new Permission.Selection(List.of()), Set.of()))
+                    () -> role.replacePermissions(Set.of(original), request, Set.of()))
                 .rule())
         .isEqualTo(DomainRuleViolation.Rule.INVALID_PERMISSION);
     assertThat(
@@ -73,5 +71,18 @@ class R21FullPowerRoleIdentityTest extends FullPowerDelegationFixture {
                 .rule())
         .isEqualTo(DomainRuleViolation.Rule.INVALID_PERMISSION);
     assertThat(role.permissions()).singleElement().isSameAs(original);
+  }
+
+  /** 空选集可直接清空角色，无需用候选应用目录复核原权限。 */
+  @Test
+  @DisplayName("TC-R21 候选目录不含原授权应用时仍可清空直接权限")
+  void R21_clearsDirectGrantsWithoutCheckingTheirApplications() {
+    ApplicationSystem system = new ApplicationSystem(1L, "rbac", "权限", true);
+    Permission original =
+        new Permission(1L, system, null, "read", "读取", Permission.Type.BUTTON, true, Set.of());
+    Role role = new Role(2L, "READ", "读者", null, true, Set.of(original));
+    Role changed = role.replacePermissions(Set.of(), new Permission.Selection(List.of()), Set.of());
+    assertThat(changed).isSameAs(role);
+    assertThat(role.permissions()).isEmpty();
   }
 }

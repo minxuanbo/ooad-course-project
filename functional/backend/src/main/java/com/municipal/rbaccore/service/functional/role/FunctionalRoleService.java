@@ -172,7 +172,7 @@ public class FunctionalRoleService implements RoleUseCase {
         });
   }
 
-  /** 先校验完整集合及既有系统边界，再整体替换；不静默清理外系统授权。 */
+  /** 校验全部候选权限后整体替换角色的直接权限，空集合表示清空。 */
   public RolePermissionsResult replacePermissions(
       String header, Long id, ReplaceRolePermissionsCommand command) {
     return write(
@@ -181,10 +181,6 @@ public class FunctionalRoleService implements RoleUseCase {
           RoleEntity role = role(id);
           requireDefinition(actor, role);
           Set<String> registeredSystems = applications.codes();
-          if (!PermissionAssignments.registered(role.getPermissions().stream()
-              .map(permission -> permission.getSystem().getCode()).toList(), registeredSystems)) {
-            throw BusinessException.bad("INVALID_ARGUMENT", "角色包含当前范围之外的授权，请先复核所属系统");
-          }
           List<PermissionEntity> selected = permissions.findAllById(command.getIds());
           List<PermissionAssignments.Permission> facts = selected.stream()
               .map(FunctionalEffectivePermissionService::permissionFacts).toList();

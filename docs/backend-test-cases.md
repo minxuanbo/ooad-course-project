@@ -648,13 +648,13 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 - 页面渲染补充用例　[r21-permission-actions](../frontend/render-tests/r21-permission-actions.spec.mjs)
 - 浏览器补充用例　[r21-prototype-alignment](../frontend/e2e/r21-prototype-alignment.spec.mjs)
 
-- **TC-R21 边界**。验证角色类型、同号冲突、目录缺项和已有部门配置下的修改保护。　[R21RoleInputTest](../backend/src/test/java/com/municipal/rbaccore/api/role/dto/R21RoleInputTest.java) · [R21DddPermissionSelectionTest](../backend/src/test/java/com/municipal/rbaccore/r21/R21DddPermissionSelectionTest.java) · [R21DelegatedRoleHttpTest](../backend/src/test/java/com/municipal/rbaccore/r21/R21DelegatedRoleHttpTest.java) · [R21FullPowerRoleIdentityTest](../backend/src/test/java/com/municipal/rbaccore/r21/R21FullPowerRoleIdentityTest.java)
+- **TC-R21 边界**。验证角色类型、同号冲突、候选权限的应用归属和已有部门配置下的修改保护。　[R21RoleInputTest](../backend/src/test/java/com/municipal/rbaccore/api/role/dto/R21RoleInputTest.java) · [R21DddPermissionSelectionTest](../backend/src/test/java/com/municipal/rbaccore/r21/R21DddPermissionSelectionTest.java) · [R21DelegatedRoleHttpTest](../backend/src/test/java/com/municipal/rbaccore/r21/R21DelegatedRoleHttpTest.java) · [R21FullPowerRoleIdentityTest](../backend/src/test/java/com/municipal/rbaccore/r21/R21FullPowerRoleIdentityTest.java)
 
 **函数式工程**
 
 - [挂载变更与占用](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalAvailabilityTest.java)　挂载变更仅在影响任职资格时核对占用，撤销时区分覆盖与移除。
 - [自定义角色](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalCustomRoleTest.java)　取消固定级别后角色可自定义且更名保留编码。
-- [角色目录](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalRoleCatalogTest.java)　函数式读取要求实际路由，应用目录缺项时禁止覆盖原授权。
+- [角色目录](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalRoleCatalogTest.java)　函数式读取要求实际路由，替换时只校验本次所选权限的应用归属。未登记应用的权限不能选入，可以从原授权中移除。
 - [部门可用配置](../functional/backend/src/test/java/com/municipal/rbaccore/r21/R21FunctionalDepartmentAvailabilityTest.java)　缺少管理员资格或部门已删除时，不能把角色设为该部门可用。
 - 补充验证　[DDD 预置角色往返](../backend/src/test/java/com/municipal/rbaccore/r21/R21DddPresetJpaTest.java)
 

@@ -341,7 +341,7 @@ CREATE TRIGGER IF NOT EXISTS cache_user_roles_delete
 
 `PUT /api/roles/{id}/permissions` · R22、R23 · [FunctionalRoleService](../backend/src/main/java/com/municipal/rbaccore/service/functional/role/FunctionalRoleService.java) · [主工程三种实现](../../docs/backend-design.md#933-角色权限整体替换)
 
-`replacePermissions` 先调用 [PermissionAssignments.registered](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PermissionAssignments.java) 核实原授权，再查候选权限。`replacement` 校验具体编号、应用登记和启停。可跨应用选权，允许为停用的外部应用预配置。选中已停用权限返回 400。只有合法结果才执行 `role.replacePermissions` 和 `saveAndFlush`，其中空集合表示清空直接权限。另在 R18 中，`mapping` 要求每个接口与权限属于同一应用，跨应用映射整组拒绝。
+`replacePermissions` 读取应用目录和本次选中的权限。[PermissionAssignments.replacement](../backend/src/main/java/com/municipal/rbaccore/service/functional/core/PermissionAssignments.java) 核对候选权限的编号、所属应用登记和启停状态。可跨应用选权，允许为停用的外部应用预配置。选中已停用权限返回 400，原授权不变。只有合法结果才执行 `role.replacePermissions` 和 `saveAndFlush`，其中空集合表示清空直接权限。另在 R18 中，`mapping` 要求每个接口与权限属于同一应用，跨应用映射整组拒绝。
 
 ##### 类图
 
