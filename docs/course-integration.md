@@ -121,6 +121,8 @@ python scripts/verify_course_integration.py --fixture --r32-only --rbac http://1
 
 课程前端构建并启动后，使用同一套 R32 专用夹具运行 `node scripts/verify_course_browser.mjs --r32-only`，核对选端请求、工作台跳转和缺档案提示。前端或 API 使用其他本机地址时，通过 `COURSE_WEB_URL` 和 `COURSE_API_URL` 指定浏览器实际访问的地址。 [课程浏览器验证](../scripts/verify_course_browser.mjs)
 
+运行完整联调时，日志和人员查询直接访问身份网关。用 `--gateway` 指定与课程后端 `IDENTITY_BASE_URL` 一致的本机地址，默认值为 `http://127.0.0.1:8085`。联调脚本只接受无凭据的本机 HTTP 地址，不经代理或重定向。
+
 ### 本机浏览器入口与跨域配置
 
 `http://localhost:5174`与`http://127.0.0.1:5174`是不同Origin。课程后端CORS_ALLOWED_ORIGINS、RBAC的IDENTITY_ALLOWED_ORIGINS及本机支撑--origin须显式允许实际入口；不要用通配掩盖配置错误。更改后需相应进程重新读取配置，不必重导身份。原19fbd1a/32人夹具只供历史隔离回归，不能混入万人正式初始化，旧库与日志保留。

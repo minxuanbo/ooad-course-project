@@ -75,7 +75,7 @@ class Verification:
         try: yield original
         finally: q('恢复角色完整集合',r,'/api/roles/51/permissions',200,'PUT',admin,{'ids':original})
 
-    def run(self):
+    def run(self, gateway):
         """覆盖三类身份、角色授撤权、目录与映射隔离及主要教学完整链。"""
         q,r,c=self.request,self.rbac,self.course
         admin=q('RBAC管理员登录',r,'/api/auth/login',200,'POST',body={'account':'ui-admin','password':self.password})['data']['token']
@@ -113,7 +113,6 @@ class Verification:
         for path in ('/terms','/teachers','/courses/1','/courses/2','/courses/1/classes','/courses/2/classes'):
             q('管理目录 '+path,c,path,200,token=manager if path in ('/teachers',) else teacher)
         q('课程管理员日志可用',c,'/audit-logs?page=1&pageSize=20',200,token=manager)
-        gateway = 'http://127.0.0.1:8085'
         q('普通教师不能直读全局外部日志',gateway,'/auth/audit-logs',403,token=teacher)
         tree=q('RBAC读取课程登记权限',r,'/api/permissions/tree?systemId=2',200,token=admin)['data']
         ids={}
@@ -257,17 +256,16 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fixture',action='store_true',required=True)
     parser.add_argument('--rbac',default='http://127.0.0.1:8081');parser.add_argument('--course',default='http://127.0.0.1:8080')
+    parser.add_argument('--gateway', default='http://127.0.0.1:8085', help='完整联调使用的本机身份网关地址')
     parser.add_argument('--r32-only', action='store_true', help='只执行 R32 登录和绑定检查，使用新生成的 --r32 夹具')
     parser.add_argument('--report',required=True,type=Path);args=parser.parse_args()
-    origins = [urlparse(value) for value in (args.rbac, args.course)]
+    origins = [urlparse(value) for value in (args.rbac, args.course, args.gateway)]
     if any(origin.hostname not in {'127.0.0.1', 'localhost'} for origin in origins):
         parser.error('只允许本机隔离联调')
-    open_request = urlopen
-    if args.r32_only:
-        if any(origin.scheme != 'http' or origin.username is not None or origin.path not in ('', '/')
-               or origin.params or origin.query or origin.fragment for origin in origins):
-            parser.error('R32 必须使用无凭据的本机 HTTP 源地址')
-        open_request = build_opener(ProxyHandler({}), NoFixtureRedirects()).open
+    if any(origin.scheme != 'http' or origin.username is not None or origin.path not in ('', '/')
+           or origin.params or origin.query or origin.fragment for origin in origins):
+        parser.error('联调必须使用无凭据的本机 HTTP 源地址')
+    open_request = build_opener(ProxyHandler({}), NoFixtureRedirects()).open
     if not args.report.resolve().is_relative_to((Path(__file__).resolve().parents[1]/'.local').resolve()):raise ValueError('报告只允许.local目录')
     args.report.parent.mkdir(parents=True, exist_ok=True)
     verification = Verification(args.rbac.rstrip('/'), args.course.rstrip('/'),
@@ -276,7 +274,7 @@ def main():
         if args.r32_only:
             CourseLoginProbe(verification).run()
         else:
-            verification.run()
+            verification.run(args.gateway.rstrip('/'))
     except Exception as error:
         if args.r32_only:
             verification.evidence.append({'step': 'R32 验证未通过', 'errorType': type(error).__name__, 'pass': False})
