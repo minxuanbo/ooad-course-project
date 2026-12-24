@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: 市政公司统一权限管理系统 API
+  title: 统一权限管理平台 API
   version: 1.22.0
   description: 三策略共用52项RBAC管理操作及9项可选通用应用身份操作，另有独立的统一身份审计接口。完整维护集合K含17项RBAC路由。两类登录使用受众隔离的HS256身份JWT，实时读取权限。应用以数据库登记状态为准，APP_IDENTITY_ENABLED控制外部9项入口。角色可跨应用选权，Permission与API的映射限定同一应用。获准的人员、人员有效权限详情、部门、角色和外部目录读取覆盖全组织。可授候选和管理写入使用管理范围。应用配置支持手工登记和OpenAPI只读预览，配置按应用原子保存，启用后才允许外部应用登录。初始受管范围为RBAC与课程，保留从界面新增第三个应用。
 servers:
@@ -2420,7 +2420,7 @@ paths:
       x-management-scope: application-identity
       responses:
         '200':
-          description: 老师既有协议原始响应，不包裹data
+          description: 按上游协议直接返回响应体，不嵌套 data 字段
           content:
             application/json:
               schema:
@@ -2473,7 +2473,7 @@ paths:
       x-management-scope: application-identity
       responses:
         '200':
-          description: 老师既有协议原始响应，不包裹data
+          description: 按上游协议直接返回响应体，不嵌套 data 字段
           content:
             application/json:
               schema:
@@ -2521,7 +2521,7 @@ paths:
       x-management-scope: application-identity
       responses:
         '200':
-          description: 老师既有协议原始响应，不包裹data
+          description: 按上游协议直接返回响应体，不嵌套 data 字段
           content:
             application/json:
               schema:
@@ -2576,7 +2576,7 @@ paths:
       x-management-scope: application-identity
       responses:
         '200':
-          description: 老师既有协议原始响应，不包裹data
+          description: 按上游协议直接返回响应体，不嵌套 data 字段
           content:
             application/json:
               schema:
@@ -5561,7 +5561,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
-          description: 老师课程入口使用工号；RBAC兼容入口可解析工号或手机号
+          description: 课程系统通过工号登录，RBAC 兼容入口支持工号或手机号
         password:
           type: string
           minLength: 1
@@ -5607,7 +5607,7 @@ components:
         subject:
           type: string
           pattern: ^[1-9][0-9]*$
-          description: 本项目主键按老师协议投影为字符串
+          description: 按上游协议将用户主键转换为字符串
         roles:
           type: array
           items:

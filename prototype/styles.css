@@ -333,7 +333,7 @@ dialog::backdrop { background: #172a4655; backdrop-filter: blur(2px); }
   .login-page { grid-template-columns: 1fr; }
   .login-story { display: none; }
   .login-main { min-height: 100dvh; padding: 90px 30px 70px; }
-  .login-form::before { content: "市政权限 · MUNICIPAL ACCESS"; display: block; font-size: 12px; color: #7c93b6; letter-spacing: 1px; margin-bottom: 45px; }
+  .login-form::before { content: "统一权限 · RBAC PLATFORM"; display: block; font-size: 12px; color: #7c93b6; letter-spacing: 1px; margin-bottom: 45px; }
   .page-heading { align-items: flex-start; }
   .page-heading h1 { font-size: 22px; }
   .page-heading p { line-height: 1.9; max-width: 210px; }

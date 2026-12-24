@@ -1,8 +1,8 @@
 # RBAC后端
 
-Java21、Spring Boot3.5.6、Spring Data JPA、MySQL8.4及老师真实CloneFactory。同一工程内提供 Structured、DDD 和 FullPower。三套实现分别采用事务脚本、领域仓储编排、由领域对象驱动的状态变更。完整[后端设计](../docs/backend-design.md)说明共享API、用例、基础设施边界及代码与测试归类。
+Java21、Spring Boot3.5.6、Spring Data JPA、MySQL8.4及 CloneFactory。同一工程内提供 Structured、DDD 和 FullPower。三套实现分别采用事务脚本、领域仓储编排、由领域对象驱动的状态变更。完整[后端设计](../docs/backend-design.md)说明共享API、用例、基础设施边界及代码与测试归类。
 
-CloneFactory当前固定0.0.2，源码提交40583ff94764d2e758bcb13be17f5c05ea4d6352；按[本机依赖安装](../deploy/README.md#本机依赖安装)构建老师真实源码，依赖及处理器版本由同一个Maven属性维护。
+CloneFactory当前固定0.0.2，源码提交40583ff94764d2e758bcb13be17f5c05ea4d6352；按[本机依赖安装](../deploy/README.md#本机依赖安装)构建固定版本源码，依赖及处理器版本由同一个Maven属性维护。
 
 组员从[完整本地复现](../docs/initialization.md#reproduction)开始，记录实际检出分支及提交。三套实现的依赖方向见[分层包图](../docs/backend-design.md#91-包图)。跟踪一次人员授权时，比较[领域驱动的人员快照](../docs/backend-design.md#9312-ddd)与[满血人员聚合](../docs/backend-design.md#9313-fullpower)。
 
@@ -27,7 +27,7 @@ backend/
 
 DDD 持久化适配器位于 `infrastructure/persistence/ddd`。测试按现行需求编号组织。例如 `r12` 下的部门维护 HTTP 测试使用隔离 MySQL，领域规则测试直接核对可信根保护、空节点删除和同父名称唯一性。各编号的测试入口见[需求](../docs/requirements.md)。部门规则由 `OrganizationPolicy` 执行，五个基础管理级别的领域常量统一定义在 `Role`，应用服务负责事务与错误翻译。
 
-先按[固定依赖安装](../deploy/README.md#本机依赖安装)准备老师CloneFactory。以下命令在仓库根执行：
+先按[固定依赖安装](../deploy/README.md#本机依赖安装)准备 CloneFactory。以下命令在仓库根执行：
 
 ```powershell
 mvn -f backend/pom.xml clean test-compile
@@ -50,7 +50,7 @@ python -B -m unittest discover -s backend/scripts/tests -v
 | RBAC_CORE_ROLE_TEST_DB_URL | rbac_core_t09_test |
 | RBAC_CORE_USER_TEST_DB_URL | rbac_core_t11_test |
 
-另提供共用RBAC_CORE_TEST_DB_USER/PASSWORD。URL只允许127.0.0.1或localhost及明确端口/专库，建议UTC参数；原profile/库名为兼容既有安全守卫而保留，不再决定测试源码目录。原Excel保留仓库根，可用RBAC_TEST_EXCEL_DIR明确指定原件目录。所有数据源安全守卫先于创建连接执行，不应为跑通测试放宽。
+另提供共用RBAC_CORE_TEST_DB_USER/PASSWORD。URL只允许127.0.0.1或localhost及明确端口/专库，建议UTC参数；原profile/库名为兼容既有安全守卫而保留，不再决定测试源码目录。涉及原件的测试需通过 `RBAC_TEST_EXCEL_DIR` 指定[私有工作簿目录](../docs/initialization.md#source-files)。所有数据源安全守卫先于创建连接执行，不应为跑通测试放宽。
 
 在测试进程环境中设置 `RBAC_PROTECTION_VERSION`（例如 `test-v1`）、`RBAC_PROTECTION_AES_KEY` 和 `RBAC_PROTECTION_HMAC_KEY`。两把密钥各自独立随机生成，由 32 字节 Base64 编码，仅供隔离测试使用。运行 Python 部署校验回归需要 PyYAML。
 
@@ -62,7 +62,7 @@ Windows可使用[scripts/test-backend.ps1](scripts/test-backend.ps1)，其只检
 
 RBAC 产品审计独立用 MongoDB 副本集。为实际 JAR 设置 `RBAC_AUDIT_MONGO_URI`，其数据库路径为本次新建的 `rbac_audit`，URI 带 `replicaSet`、多数派读及有限超时。服务在首个审计读写时建立索引和序号。MongoDB 离线时已获授权的审计查询返回 `503 AUDIT_STORAGE_UNAVAILABLE`，RBAC 的 MySQL 业务仍运行；详情、存储与留存见[后端设计](../docs/backend-design.md#74-审计日志)。
 
-先显式准备独立rbac_core及专用账号，依次执行deploy/rbac-core-schema.sql、deploy/rbac-core-runtime.sql；应用启动只validate，不建表。完整来源/五角色/幂等规则见[初始化设计](../docs/initialization.md)。通过秘密环境配置提供RBAC_CORE_DB_URL/USER/PASSWORD、RBAC_CORE_SOURCE_DIR（含三份原Excel的仓库根）、RBAC_CORE_EMPLOYEE_PASSWORD和RBAC_CORE_ADMIN_PASSWORD；可选RBAC_CORE_ADMIN_USERNAME默认admin。不在命令参数、Git或报告填写秘密。
+先显式准备独立rbac_core及专用账号，依次执行deploy/rbac-core-schema.sql、deploy/rbac-core-runtime.sql；应用启动只validate，不建表。完整来源/五角色/幂等规则见[初始化设计](../docs/initialization.md)。通过秘密环境配置提供RBAC_CORE_DB_URL/USER/PASSWORD、RBAC_CORE_SOURCE_DIR（[演示或私有数据目录](../docs/initialization.md#source-files)）、RBAC_CORE_EMPLOYEE_PASSWORD和RBAC_CORE_ADMIN_PASSWORD；可选RBAC_CORE_ADMIN_USERNAME默认admin。不在命令参数、Git或报告填写秘密。
 
 导入、首次授权、课程接入和产品启动须对同一个库使用相同的 `RBAC_PROTECTION_VERSION`、`RBAC_PROTECTION_AES_KEY` 和 `RBAC_PROTECTION_HMAC_KEY`。使用该库专属的两把独立密钥，按[首次部署指南](../deploy/README.md#3-准备发布材料本机)生成并保管。
 
@@ -91,11 +91,11 @@ HTTP默认8081，前端代理/api不变。后端52项管理操作与9项可选�
 
 ## 5. 可选通用应用身份服务
 
-`APP_IDENTITY_ENABLED`默认false；显式开启后提供9项老师要求的完整身份协议，资源目录来自所有已登记应用；teacher/student/课程管理员由配置角色表达，API类型要求非空有效映射。课程业务仍只在老师工程。配置、独立空库夹具及双系统验证脚本见[课程接入](../docs/course-integration.md)，不得向真实员工库导入虚构验收SQL。
+`APP_IDENTITY_ENABLED`默认false；显式开启后提供9 项外部身份接口，资源目录来自所有已登记应用；teacher/student/课程管理员由配置角色表达，API类型要求非空有效映射。课程业务仍只在上游工程。配置、独立空库夹具及双系统验证脚本见[课程接入](../docs/course-integration.md)，不得向真实员工库导入虚构验收SQL。
 
 课程接入需在原万人导入、五角色授权后，使用独立`scripts/initialize_course_integration.py`预览及apply，为本部员工授teacher、其余授student、合格管理员兼course-admin，并建立课程本地绑定。此工具不进入后端业务装配，不由身份开关自动执行；课程角色与RBAC管理准入仍独立。
 
-API 授权查询只识别当前应用登记的接口权限短码，后续在应用配置中维护。JWT秘密/签发者、两种本机Origin及分页差异见[完整身份设计](../docs/backend-design.md#83-对象级权限与课程接入)。身份协议由RBAC实现，课程业务仍在老师工程。
+API 授权查询只识别当前应用登记的接口权限短码，后续在应用配置中维护。JWT秘密/签发者、两种本机Origin及分页差异见[完整身份设计](../docs/backend-design.md#83-对象级权限与课程接入)。身份协议由RBAC实现，课程业务仍在上游工程。
 
 ## 6. 管理与外部应用统一JWT
 

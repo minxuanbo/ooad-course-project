@@ -490,16 +490,16 @@
 
 ### R35 安全初始化组织和员工
 
-**操作**　在已建表的空库中显式导入三份原始工作簿。对照正常启动、缺表启动、缺少凭据、目标库未隔离和开启自动建表的配置。
+**操作**　在已建表的空库中显式导入部门和员工工作簿。权限清单单独用于核对来源。对照正常启动、缺表启动、缺少凭据、目标库未隔离和开启自动建表的配置。
 
-**验收**　服务启动只校验结构。导入后 111 条组织来源对应 110 个有效节点，10,000 名员工和一名独立管理员均已启用。相同密码使用独立的 BCrypt 盐，摘要不同。三份来源可追溯，原始文件摘要和课程工程提交保持不变。
+**验收**　服务启动只校验结构。导入后 111 条组织来源对应 110 个有效节点，10,000 名员工和一名独立管理员均已启用。相同密码使用独立的 BCrypt 盐，摘要不同。使用原件回归时，三份来源可追溯，原始文件摘要和上游工程提交保持不变。
 
 **边界**　缺表时启动失败。配置不安全时在写入前终止，输出不含密码。来源数据不合法或中途写入失败时整批回滚。
 
 | 验证场景（[测试用例](../../docs/backend-test-cases.md)） | 主工程与共用测试 | 独立函数式测试 |
 | --- | --- | --- |
 | 启动检查与原件保护 | [离线导入命令](../../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportCommandContractTest.java) · [运行配置与专库守卫](../../backend/src/test/java/com/municipal/rbaccore/r35/R35RuntimeDatabaseBoundaryTest.java) · [导入库守卫](../../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportDatabaseBoundaryTest.java) | [函数式服务启动](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalRuntimeCommandBoundaryTest.java) |
-| 首次导入组织和员工 | [真实 MySQL 导入](../../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportJpaContractTest.java) · [来源数据规划](../../backend/src/test/java/com/municipal/rbaccore/r35/R35WorkbookImportPlannerTest.java) | [导入前检查](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalImportReadBoundaryTest.java) · [组织依赖与合并](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalDirectoryPlanTest.java) |
+| 首次导入组织和员工 | [合成数据校验](../../backend/src/test/java/com/municipal/rbaccore/r35/R35DemoWorkbookTest.java) · [真实 MySQL 导入](../../backend/src/test/java/com/municipal/rbaccore/r35/R35ImportJpaContractTest.java) · [来源数据规划](../../backend/src/test/java/com/municipal/rbaccore/r35/R35WorkbookImportPlannerTest.java) | [导入前检查](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalImportReadBoundaryTest.java) · [组织依赖与合并](../backend/src/test/java/com/municipal/rbaccore/r35/R35FunctionalDirectoryPlanTest.java) |
 
 ### R36 执行首次授权并保留后续变更
 

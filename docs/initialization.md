@@ -1,8 +1,8 @@
-# 原始资料与首次初始化设计
+# 数据导入与首次授权
 
 > 应用配置使用新版接口、权限码和错误码，前后端须配套发布。新环境按本文初始化后核验三项配置授权。仅替换镜像不会更新已有库中的权限目录、角色关联和初始化回执。保留旧库时应先备份并另行迁移、复核授权，不能直接重跑首次授权覆盖原数据。
 
-本文说明新项目数据如何建立与核对，Structured、DDD、FullPower 分别执行下述规则，使用同一来源、表结构和回执格式。本地命令见[后端说明](../backend/README.md#3-新项目本地初始化与运行)。初始化采用全新库首次SQL，原Excel保留原件；历史执行结果另记于验证记录。
+本文说明新项目数据如何建立与核对，Structured、DDD、FullPower 分别执行下述规则，使用同一来源、表结构和回执格式。本地命令见[后端说明](../backend/README.md#3-新项目本地初始化与运行)。初始化采用全新库首次SQL，工作簿在本地单独管理；历史执行结果另记于验证记录。
 
 ## 1. 输入与来源
 
@@ -14,7 +14,7 @@
 | 部署秘密配置 | 员工统一初始口令、独立admin口令，可选账号名 | 不从旧库复用哈希/状态，不写入Git或日志 |
 | 已确认的首次授权规则 | 将核实工号分到五角色 | 后续运行不再按岗位动态授权 |
 
-原件摘要、真实行数、A1声明范围及合并单元格注意事项见[需求来源](requirements.md#业务边界与来源)。读取必须按实际单元格和合并区域恢复数据，不能依据声明A1截断。姓名不唯一，按工号和核实部门定位人员。
+[来源校验](../backend/scripts/accept-runtime.py)记录三份原件的摘要。读取必须按实际单元格和合并区域恢复数据，不能依据声明A1截断。姓名不唯一，按工号和核实部门定位人员。
 
 ## 2. 来源到目标
 
@@ -62,7 +62,7 @@ users.id只负责新库关联；username来自“用户名”即工号，phone�
 
 完成本章步骤后，总公司本部领导、职能部门/项目员工首次为teacher，分公司及下属为student；合格根直属有效五级管理员兼course-admin并建立课程教师绑定。当前原件核对191教师、9810学生及1名兼任管理员；不按首次人数恢复运行期授权。
 
-本机使用initialize_course_integration.py，新服务器首发使用initialize_deployment.py；两库提交顺序、预览、回执及中断恢复统一见[课程首次接入](course-integration.md#4-首次身份分配与恢复)。旧32人夹具仅用于隔离回归，不覆盖原库；老师Flyway原样使用，不交付升级SQL。
+本机使用initialize_course_integration.py，新服务器首发使用initialize_deployment.py；两库提交顺序、预览、回执及中断恢复统一见[课程首次接入](course-integration.md#4-首次身份分配与恢复)。旧32人夹具仅用于隔离回归，不覆盖原库；上游 Flyway原样使用，不交付升级SQL。
 
 ## 7. 权限中文展示名称
 
@@ -145,8 +145,8 @@ name用于人员理解，code保持稳定，不能按中文名称鉴权。各策
 ### 1. 获取正确版本及工具
 
 ```powershell
-git clone --branch main --single-branch https://github.com/minxuanbo/ooad-course-project.git
-Set-Location ooad-course-project
+git clone --branch main --single-branch https://github.com/minxuanbo/rbac-platform.git
+Set-Location rbac-platform
 git branch --show-current
 git rev-parse HEAD
 java -version
@@ -154,7 +154,7 @@ mvn -version
 node --version
 ```
 
-要求JDK21、Maven、MySQL8.4、Node≥22.12及npm。使用`APP_BACKEND_STRATEGY`在产品、本机导入及首次授权三个入口选择 `structured`（默认）、`ddd` 或 `fullpower`。比较不同实现时为各策略使用单独实例和同名库。Maven实际使用的JDK也必须为21。先按[固定依赖安装](../deploy/README.md#本机依赖安装)从老师固定提交安装真实CloneFactory，不能以同名空包、BeanUtils或ObjectMapper代替。首次联网下载依赖需要访问Gitee、Maven及npm。
+要求JDK21、Maven、MySQL8.4、Node≥22.12及npm。使用`APP_BACKEND_STRATEGY`在产品、本机导入及首次授权三个入口选择 `structured`（默认）、`ddd` 或 `fullpower`。比较不同实现时为各策略使用单独实例和同名库。Maven实际使用的JDK也必须为21。先按[固定依赖安装](../deploy/README.md#本机依赖安装)从上游固定提交安装真实CloneFactory，不能以同名空包、BeanUtils或ObjectMapper代替。首次联网下载依赖需要访问Gitee、Maven及npm。
 
 没有配置六个回归专库时，先只生成运行包：
 
@@ -163,6 +163,30 @@ mvn -f backend/pom.xml -DskipTests clean package
 ```
 
 这条命令不代表测试通过。完整回归必须按[后端测试配置](../backend/README.md#2-本地回归与隔离)准备六个可丢弃 MySQL 专库及独立本机 MongoDB 测试副本集，再执行`mvn -f backend/pom.xml clean package`，不能把测试指向复现库或已有业务库。
+
+<a id="source-files"></a>
+
+#### 选择本地数据源
+
+仓库不附带原始工作簿。下面两种方式任选一种，导入、授权预览和首次授权使用同一个目录。工作簿的文件摘要会写入来源记录，请保留当次使用的文件。
+
+**本地演示。** 在仓库根运行以下命令。它使用主工程已有的 Apache POI 生成虚构组织和员工，通过实际导入规划器校验后才导出，不连接数据库。目标目录已存在时会停止，后续复用已有文件即可。
+
+```powershell
+mvn -f backend/pom.xml "-Dtest=R35DemoWorkbookTest" "-Drbac.exportDemo=true" test
+$env:RBAC_CORE_SOURCE_DIR=(Resolve-Path .local/demo).Path
+```
+
+演示工号为 `DEMO000001` 至 `DEMO010000`，手机号留空。首次授权后用独立管理员账号和自行设置的口令登录。演示数据适合试用 RBAC，组织分布与原件不同，不能用于原件摘要、指定员工或课程档案人数的回归。
+
+**已有私有数据。** 将 `市政公司部门信息表.xlsx` 和 `市政公司员工信息表.xlsx` 放在受控目录，保留兼容文件名。正式导入要求 111 个组织来源节点和 10,000 名员工，表头、根节点和归属规则见[导入规划器](../backend/src/main/java/com/municipal/rbaccore/infrastructure/excel/WorkbookImportPlanner.java)。原件回归还需同目录的 `市政公司应用软件功能权限清单.xlsx`。例如使用忽略目录 `.local/rbac-sources` 时，按需配置以下变量。
+
+```powershell
+$env:RBAC_CORE_SOURCE_DIR=(Resolve-Path .local/rbac-sources).Path
+$env:RBAC_TEST_EXCEL_DIR=$env:RBAC_CORE_SOURCE_DIR
+```
+
+`RBAC_CORE_SOURCE_DIR` 供离线初始化使用，`RBAC_TEST_EXCEL_DIR` 供原件回归使用。已有业务库无需再次导入。原件回归须使用独立测试实例。
 
 <a id="reproduction-2-准备全新数据库"></a>
 
@@ -201,7 +225,8 @@ $env:APP_BACKEND_STRATEGY='structured'
 $env:RBAC_CORE_DB_URL='jdbc:mysql://127.0.0.1:3307/rbac_core?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true'
 $env:RBAC_CORE_DB_USER='rbac_local'
 $env:RBAC_CORE_DB_PASSWORD=[System.Net.NetworkCredential]::new('', (Read-Host '数据库口令' -AsSecureString)).Password
-$env:RBAC_CORE_SOURCE_DIR=(Get-Location).Path
+# 沿用步骤 1 选定的数据目录
+if (-not $env:RBAC_CORE_SOURCE_DIR -or -not (Test-Path -LiteralPath $env:RBAC_CORE_SOURCE_DIR -PathType Container)) { throw "请先选择本地数据源" }
 $env:RBAC_CORE_EMPLOYEE_PASSWORD=[System.Net.NetworkCredential]::new('', (Read-Host '员工统一初始口令' -AsSecureString)).Password
 $env:RBAC_CORE_ADMIN_PASSWORD=[System.Net.NetworkCredential]::new('', (Read-Host '管理员独立初始口令' -AsSecureString)).Password
 $env:RBAC_CORE_ADMIN_USERNAME='admin'
@@ -281,7 +306,7 @@ $env:APP_IDENTITY_ENABLED='true'
 $env:IDENTITY_ALLOWED_ORIGINS='http://127.0.0.1:5174,http://localhost:5174'
 ```
 
-课程后端按老师配置设置IDENTITY_BASE_URL指向8085；本机支撑命令示例：
+课程后端按上游配置设置IDENTITY_BASE_URL指向8085；本机支撑命令示例：
 
 ```powershell
 python integrations/course/local_identity_gateway.py --database .local/your-run/audit.sqlite3 --port 8085 --origin http://127.0.0.1:5174 --origin http://localhost:5174 --mysql-config <课程只读客户端配置绝对路径>

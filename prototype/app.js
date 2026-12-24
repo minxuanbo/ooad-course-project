@@ -37,7 +37,7 @@ const paths = {
 };
 const icon = (name, extra = '') => '<svg class="icon ' + extra + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || paths.info) + '</svg>';
 const h = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
-const logo = () => '<div class="brand"><div class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div><strong>市政权限</strong><small>MUNICIPAL ACCESS</small></div></div>';
+const logo = () => '<div class="brand"><div class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div><strong>统一权限</strong><small>RBAC PLATFORM</small></div></div>';
 const avatar = (person, large = false) => '<span class="avatar ' + ['blue', 'purple', 'teal', 'sand'][person.id % 4] + (large ? ' large' : '') + '" aria-hidden="true">' + h(person.name.slice(-2)) + '</span>';
 const status = person => '<span class="status ' + (person.enabled ? 'on' : 'off') + '">' + (person.enabled ? '启用' : '已停用') + '</span>';
 const busy = () => '<span class="spinner" aria-hidden="true"></span>';
@@ -144,18 +144,18 @@ function loginPage() {
     <section class="login-story">${logo()}<div class="story-copy"><span class="eyebrow">Connected people. Clear access.</span><h1>管理有界，<br>协作有序。</h1><p>让组织、人员与权限各归其位，<br>为每一次协作建立清晰的边界。</p></div>${illustration()}
       <div class="story-chips"><span>${icon('building')}统一组织</span><span>${icon('users')}高效协作</span><span>${icon('shield')}权限可控</span></div>
     </section>
-    <section class="login-main"><span class="prototype-tag">交互原型 · 第六轮</span><form class="login-form" id="login-form" novalidate aria-busy="${ui.loginBusy}">
-      <span class="eyebrow">Municipal workspace</span><h2>欢迎登录</h2><p>登录市政公司统一权限管理系统</p>
+    <section class="login-main"><span class="prototype-tag">离线演示</span><form class="login-form" id="login-form" novalidate aria-busy="${ui.loginBusy}">
+      <span class="eyebrow">RBAC Platform</span><h2>欢迎登录</h2><p>登录统一权限管理平台</p>
       <div class="field"><label for="login-account">工号或手机号</label><div class="input-shell">${icon('user')}<input id="login-account" name="account" type="text" autocomplete="username" maxlength="100" placeholder="请输入工号或手机号" value="${h(ui.account)}" aria-invalid="${!!ui.loginError}" ${ui.loginBusy ? 'disabled' : ''}></div></div>
       <div class="field"><label for="login-password">登录密码</label><div class="input-shell">${icon('lock')}<input id="login-password" name="password" type="${ui.showPassword ? 'text' : 'password'}" autocomplete="current-password" maxlength="200" placeholder="请输入密码" value="${h(ui.password)}" ${ui.loginBusy ? 'disabled' : ''}><button class="icon-button" type="button" data-act="password" aria-label="${ui.showPassword ? '隐藏密码' : '显示密码'}">${icon(ui.showPassword ? 'eyeOff' : 'eye')}</button></div></div>
       ${errorBox(ui.loginError)}
       <button type="submit" class="btn primary login-submit" ${ui.loginBusy ? 'disabled' : ''}>${ui.loginBusy ? busy() + '正在登录' : '登 录' + icon('arrow')}</button>
-      <div class="login-note">${icon('shield')}仅向已获管理权限的账号开放</div>
+      <div class="login-note">${icon('shield')}请使用已获登录授权的账号</div>
       <details class="demo-login" open><summary>试用演示账号 <span>选择身份，自动填入 ${icon('down')}</span></summary>
         <div class="account-grid">${DEMOS.map(demo => '<button class="btn small" type="button" data-act="fill-demo" data-id="' + demo.id + '" ' + (ui.loginBusy ? 'disabled' : '') + '>' + h(demo.label) + '</button>').join('')}</div>
         <p>演示口令：<span class="mono">${DEMO_PASSWORD}</span> · 公司领导也可使用 <span class="mono">13800000001</span> 登录。<br>全部为虚构数据，刷新即可还原；不会访问真实账号。</p>
       </details>
-    </form><div class="login-footer">市政公司 · 统一权限管理系统</div></section>
+    </form><div class="login-footer">统一权限管理平台</div></section>
   </main>`;
 }
 function workspace() {
@@ -172,9 +172,9 @@ function workspace() {
       <div class="scope-card">${icon('shield')}<div class="text-small muted">当前管理范围</div><strong>${h(scopeName())}及下级</strong><p>操作权限与组织范围<br>共同限定可管理的人员。</p></div><div class="sidebar-foot">${icon('lock')}统一管理 · 安全有序</div>
     </aside>
     <div class="workspace-main"><header class="topbar"><div class="breadcrumb"><span>${h(current.group)}</span>${icon('chevron')}<strong>${h(current.title)}</strong></div><select id="mobile-navigation" class="mobile-page-select" aria-label="切换工作区">${navigation.map(item => '<option value="' + item.page + '" ' + (ui.route === item.page ? 'selected' : '') + '>' + item.title + '</option>').join('')}</select>
-      <div class="topbar-right"><button class="review-entry" data-act="review">原型评审</button><div class="identity"><button id="identity-trigger" data-act="identity" aria-haspopup="menu" aria-expanded="${ui.menu === 'identity'}">${avatar(ui.session)}<span><span class="identity-name">${h(ui.session.name)}</span><span class="identity-role">${h(ui.session.username)}</span></span>${icon('down')}</button></div></div>
+      <div class="topbar-right"><button class="review-entry" data-act="review">演示指南</button><div class="identity"><button id="identity-trigger" data-act="identity" aria-haspopup="menu" aria-expanded="${ui.menu === 'identity'}">${avatar(ui.session)}<span><span class="identity-name">${h(ui.session.name)}</span><span class="identity-role">${h(ui.session.username)}</span></span>${icon('down')}</button></div></div>
     </header>
-    <main class="page-content" aria-busy="${ui.route === 'people' ? ui.listBusy : !!ui.views[ui.route]?.busy}">${ui.route === 'people' ? peopleContent() : screens.page(ui.route)}<footer class="page-foot"><span>市政公司统一权限管理系统</span><span>第六轮原型 · 虚构模拟数据 · 可离线运行</span></footer></main></div>
+    <main class="page-content" aria-busy="${ui.route === 'people' ? ui.listBusy : !!ui.views[ui.route]?.busy}">${ui.route === 'people' ? peopleContent() : screens.page(ui.route)}<footer class="page-foot"><span>统一权限管理平台</span><span>离线演示 · 虚构数据</span></footer></main></div>
   </div>`;
 }
 function peopleContent() {
@@ -334,8 +334,8 @@ function confirmation() {
   return `<dialog class="modal" id="confirm-dialog" aria-labelledby="confirm-title"><header class="modal-header"><h2 id="confirm-title">${h(copy[0])}</h2><button class="icon-button" data-act="cancel-confirm" aria-label="取消确认" ${ui.writeBusy ? 'disabled' : ''}>${icon('close')}</button></header><div class="modal-body"><div class="confirm-symbol">${icon(confirm.kind === 'move' ? 'move' : 'warning')}</div>${confirm.person ? targetCard(confirm.person) : ''}<p>${h(copy[1])}</p>${confirm.kind === 'move' ? '<p class="hint"><strong>目标部门：</strong>' + h(visiblePath(Number(ui.modal.destination)).join(' / ')) + '</p>' : ''}${errorBox(confirm.error)}</div><footer class="modal-footer"><button class="btn" id="confirm-cancel" data-act="cancel-confirm" ${ui.writeBusy ? 'disabled' : ''}>${confirm.kind === 'discard' ? '继续编辑' : '取消'}</button><button class="btn ${['disable', 'empty', 'reset'].includes(confirm.kind) ? 'danger' : 'primary'}" data-act="confirm" ${ui.writeBusy ? 'disabled' : ''}>${ui.writeBusy ? busy() + '处理中' : h(copy[2])}</button></footer></dialog>`;
 }
 function reviewDialog() {
-  return `<dialog class="modal review-modal" id="review-dialog" aria-labelledby="review-title"><header class="modal-header"><h2 id="review-title">原型评审工具</h2><button class="icon-button" data-act="close-review" aria-label="关闭评审工具">${icon('close')}</button></header><div class="modal-body">
-    <div class="review-info">${icon('info')}<span>第六轮评审：部门增删改名、同级人员只读、跨系统资源与原表矩阵。168名虚构人员、15个初始部门；SG000001与SG000008为同分公司领导，可核对同级保护。</span></div>
+  return `<dialog class="modal review-modal" id="review-dialog" aria-labelledby="review-title"><header class="modal-header"><h2 id="review-title">演示指南工具</h2><button class="icon-button" data-act="close-review" aria-label="关闭评审工具">${icon('close')}</button></header><div class="modal-body">
+    <div class="review-info">${icon('info')}<span>可尝试调整部门、查看同级人员保护和跨系统授权。168名虚构人员、15个初始部门；SG000001与SG000008为同分公司领导，可核对同级保护。</span></div>
     ${errorBox(ui.reviewError)}<div class="section-title"><h3>切换演示身份</h3><span class="hint">保留本次模拟数据</span></div>
     <div class="review-accounts">${DEMOS.map(demo => '<button class="review-account ' + (demo.id === ui.session.id ? 'current' : '') + '" data-act="switch-demo" data-id="' + demo.id + '"><strong>' + h(demo.label) + (demo.id === ui.session.id ? ' · 当前' : '') + '</strong><span>' + h(demo.note) + '</span></button>').join('')}</div>
     <div class="review-setting"><div><strong>下一次操作反馈</strong><p>失败不写入数据，草稿会保留。</p></div><select id="review-failure" aria-label="下一次模拟请求反馈">${[['', '正常响应'], ['network', '网络故障'], ['forbidden', '403 无权限'], ['missing', '404 不存在'], ['conflict', '409 冲突'], ['server', '500 服务故障'], ['session', '401 身份失效']].map(([value, label]) => '<option value="' + value + '" ' + (ui.nextFailure === value ? 'selected' : '') + '>' + label + '</option>').join('')}</select></div>

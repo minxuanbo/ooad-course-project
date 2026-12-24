@@ -11,6 +11,11 @@ else:
 
 
 class R35AcceptanceEnvironmentTest(AcceptanceEnvironmentFixture, unittest.TestCase):
+    def test_tc_r35_external_sources(self):
+        """私有资料目录由测试环境显式指定，不能依赖当前工作目录。"""
+        with patch.object(PROBE, 'ENV', {'RBAC_TEST_EXCEL_DIR': str(PROBE.LOCAL)}):
+            self.assertEqual(PROBE.source_directory(), PROBE.LOCAL.resolve())
+
     def test_tc_r35_rejects_spring_and_jvm_overrides_before_database_contact(self):
         """覆盖数据源、JSON、配置位置、profile及JVM/loader注入，全部在接库前失败。"""
         for key in ('SPRING_DATASOURCE_URL', 'spring.datasource.url', 'SPRING_APPLICATION_JSON',
