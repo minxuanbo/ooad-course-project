@@ -218,7 +218,9 @@ SHOW TABLES;
 
 ### 3. 配置、导入及首次授权
 
-回到仓库根的PowerShell，配置本机端口及账号。下列输入在内存中转换为进程环境变量，禁止输出环境变量值或把真实口令保存到脚本/聊天/日志。
+首次建库前，在密码管理器中为该库保存两把独立生成的随机密钥，每把取 32 个随机字节再用 Base64 编码。也可使用[部署指南](../deploy/README.md#3-准备发布材料本机)中的密钥生成工具。为密钥指定 1 至 16 位版本号，可使用英文字母、数字、下划线或连字符。**同一库从导入、授权到每次启动及外部应用接入，始终使用相同的版本和两把密钥。** 复用已有库时从安全存储取回原值。
+
+回到仓库根的 PowerShell，配置本机端口及账号。下列输入在内存中转换为进程环境变量，禁止输出环境变量值或把真实口令保存到脚本/聊天/日志。
 
 ```powershell
 $env:APP_BACKEND_STRATEGY='structured'
@@ -230,6 +232,9 @@ if (-not $env:RBAC_CORE_SOURCE_DIR -or -not (Test-Path -LiteralPath $env:RBAC_CO
 $env:RBAC_CORE_EMPLOYEE_PASSWORD=[System.Net.NetworkCredential]::new('', (Read-Host '员工统一初始口令' -AsSecureString)).Password
 $env:RBAC_CORE_ADMIN_PASSWORD=[System.Net.NetworkCredential]::new('', (Read-Host '管理员独立初始口令' -AsSecureString)).Password
 $env:RBAC_CORE_ADMIN_USERNAME='admin'
+$env:RBAC_PROTECTION_VERSION='local-v1'
+$env:RBAC_PROTECTION_AES_KEY=[System.Net.NetworkCredential]::new('', (Read-Host '资料加密密钥（Base64）' -AsSecureString)).Password
+$env:RBAC_PROTECTION_HMAC_KEY=[System.Net.NetworkCredential]::new('', (Read-Host '完整性校验密钥（Base64）' -AsSecureString)).Password
 New-Item -ItemType Directory -Force .local | Out-Null
 java '-Dloader.main=com.municipal.rbaccore.bootstrap.ImportCommand' -cp backend/target/rbac0-0.1.0.jar org.springframework.boot.loader.launch.PropertiesLauncher
 ```
@@ -249,7 +254,7 @@ java '-Dapp.fullpower.reactive.enabled=false' '-Dloader.main=com.municipal.rbacc
 
 ### 4. 分别启动前后端
 
-保留上面已配置环境变量的终端，启动后端：
+保留已配置环境变量的终端。要写入和查询审计记录，先按[审计配置](../backend/README.md#3-新项目本地初始化与运行)设置指向独立 MongoDB 副本集的 `RBAC_AUDIT_MONGO_URI`。执行以下命令启动后端。
 
 ```powershell
 java -jar backend/target/rbac0-0.1.0.jar

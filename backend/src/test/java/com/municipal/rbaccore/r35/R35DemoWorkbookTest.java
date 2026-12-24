@@ -1,12 +1,14 @@
 package com.municipal.rbaccore.r35;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.municipal.rbaccore.infrastructure.excel.WorkbookImportPlanner;
 import com.municipal.rbaccore.service.port.importing.ImportPlan;
 import com.municipal.rbaccore.shared.TestProjectPaths;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -34,14 +36,38 @@ class R35DemoWorkbookTest {
     assertEquals("总公司", plan.employees().getFirst().targetDepartment());
     assertEquals("DEMO010000", plan.employees().getLast().username());
     if (Boolean.getBoolean("rbac.exportDemo")) {
-      Path output = TestProjectPaths.repository().resolve(".local/demo");
-      Files.createDirectories(output.getParent());
-      Files.createDirectory(output);
+      exportDemo(TestProjectPaths.repository().resolve(".local/demo"));
+    }
+  }
+
+  /** 重复导出不能覆盖或拼接上一次导入使用的工作簿。 */
+  @Test
+  @DisplayName("TC-R35 演示目录已存在时保留原始内容")
+  void R35_keepsExistingDemo() throws IOException {
+    Path existing = Files.createDirectory(directory.resolve("demo"));
+    Path original = Files.writeString(existing.resolve(WorkbookImportPlanner.EMPLOYEE_FILE), "原始数据");
+    assertThrows(FileAlreadyExistsException.class, () -> exportDemo(existing));
+    assertEquals("原始数据", Files.readString(original));
+  }
+
+  /** 两个文件都复制完成后才发布演示目录，已有输入一律保留。 */
+  private void exportDemo(Path output) throws IOException {
+    if (Files.exists(output)) {
+      throw new FileAlreadyExistsException(output.toString());
+    }
+    Files.createDirectories(output.getParent());
+    Path staging = Files.createTempDirectory(output.getParent(), "demo-");
+    try {
       for (String file : new String[] {
         WorkbookImportPlanner.ORGANIZATION_FILE, WorkbookImportPlanner.EMPLOYEE_FILE
       }) {
-        Files.copy(directory.resolve(file), output.resolve(file));
+        Files.copy(directory.resolve(file), staging.resolve(file));
       }
+      Files.move(staging, output);
+    } finally {
+      Files.deleteIfExists(staging.resolve(WorkbookImportPlanner.ORGANIZATION_FILE));
+      Files.deleteIfExists(staging.resolve(WorkbookImportPlanner.EMPLOYEE_FILE));
+      Files.deleteIfExists(staging);
     }
   }
 
