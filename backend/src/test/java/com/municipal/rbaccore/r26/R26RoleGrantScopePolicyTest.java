@@ -12,19 +12,23 @@ import org.junit.jupiter.api.Test;
 
 /** 核对可授角色、权限子集及目标归属。 */
 class R26RoleGrantScopePolicyTest extends AuthorizationFactsFixture {
-  /** 共享角色不能静默丢弃未知应用项，兼容入口也须执行同一子集检查。 */
+  /** 整体替换只核对候选权限的应用，授予角色时仍须检查完整权限子集。 */
   @Test
-  @DisplayName("TC-R26 默认RBAC选权拒绝未知系统的既有权限与待分配角色")
-  void R26_roleSelectionRejectsUnknownApplications() {
+  @DisplayName("TC-R26 可替换目录外的原授权，但不能选入目录外权限或授予含该权限的角色")
+  void R26_replacesOldGrantsButRejectsUnknownCandidatesAndAssignments() {
     Permission local = permission(1L, rbac, Set.of());
     Permission foreign = permission(2L, other, Set.of());
     Role role = new Role(1L, "custom", "自定义", null, true, Set.of(foreign));
+    Role changed =
+        role.replacePermissions(
+            Set.of(local), new Permission.Selection(List.of(1L)), Set.of("rbac"));
+    assertEquals(Set.of(local), changed.permissions());
+    assertEquals(Set.of(foreign), role.permissions());
     assertThrows(
         DomainRuleViolation.class,
         () ->
-            role.replacePermissions(
-                Set.of(local), new Permission.Selection(List.of(1L)), Set.of("rbac")));
-    assertEquals(Set.of(foreign), role.permissions());
+            changed.replacePermissions(
+                Set.of(foreign), new Permission.Selection(List.of(2L)), Set.of("rbac")));
     assertFalse(RoleAssignmentPolicy.canAssign(role, 5, true, Set.of(1L, 2L)));
     Role empty = Role.custom(" custom ", " 角色 ", false);
     assertFalse(empty.enabled());

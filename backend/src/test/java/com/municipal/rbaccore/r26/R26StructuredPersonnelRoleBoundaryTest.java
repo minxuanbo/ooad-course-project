@@ -41,9 +41,9 @@ class R26StructuredPersonnelRoleBoundaryTest extends StructuredOrganizationFixtu
     assertCode("SESSION_INVALID", () -> access.require(HEADER));
   }
 
-  /** 保存真值不可静默清掉外目录授权，停用系统权限不可新授。 */
+  /** 替换只校验本次所选权限，人员授撤仍按完整角色判断锁定项。 */
   @Test
-  @DisplayName("TC-R26 角色写入和锁定项保留未知应用及停用系统的边界")
+  @DisplayName("TC-R26 可清空旧权限，未知应用和停用管理端的权限不可选入")
   void R26_roleApplicationBoundariesAreExplicit() {
     Fixture f = new Fixture();
     StructuredGlobalManagementAccess access = mock(StructuredGlobalManagementAccess.class);
@@ -69,21 +69,24 @@ class R26StructuredPersonnelRoleBoundaryTest extends StructuredOrganizationFixtu
     role.grantPermission(outside);
     when(f.roles.findById(1L)).thenReturn(Optional.of(role));
     ReplaceRolePermissionsCommand command = new ReplaceRolePermissionsCommand();
+    ReflectionTestUtils.setField(role, "id", 1L);
+    command.setIds(List.of());
+    service.replacePermissions(HEADER, 1L, command);
+    assertTrue(role.getPermissions().isEmpty());
+
     command.setIds(List.of(9L));
-    assertCode("INVALID_ARGUMENT", () -> service.replacePermissions(HEADER, 1L, command));
-    role.revokePermission(outside);
     when(permissions.findAllById(command.getIds())).thenReturn(List.of(outside));
     assertCode("INVALID_ARGUMENT", () -> service.replacePermissions(HEADER, 1L, command));
     PermissionEntity inactiveSystem = permission(10L, application(10L, "rbac", false));
+    command.setIds(List.of(10L));
     when(permissions.findAllById(command.getIds())).thenReturn(List.of(inactiveSystem));
     assertCode("INVALID_ARGUMENT", () -> service.replacePermissions(HEADER, 1L, command));
-    verify(f.roles, never()).saveAndFlush(any());
+    verify(f.roles).saveAndFlush(role);
 
     when(f.authority.canManage(any(StructuredPersonnelAuthority.AuthoritySnapshot.class), any()))
         .thenReturn(true);
     when(f.authority.snapshot(f.actor))
         .thenReturn(new StructuredPersonnelAuthority.AuthoritySnapshot(1L, 5, true));
-    ReflectionTestUtils.setField(role, "id", 1L);
     f.target.assignRole(role);
     role.grantPermission(outside);
     assertEquals(List.of(1L), f.userService.roles(HEADER, 2L).getLockedRoleIds());

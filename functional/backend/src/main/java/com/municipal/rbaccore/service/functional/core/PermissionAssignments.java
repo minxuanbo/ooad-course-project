@@ -25,11 +25,6 @@ public final class PermissionAssignments {
   /** 关联授权和当前应用状态只通过这些值参与判断。 */
   public record Permission(Long id, String application, boolean enabled, boolean applicationEnabled) {}
 
-  /** 已授权的其他系统关系保留人工核查机会。 */
-  public static boolean registered(Collection<String> existingApplications, Set<String> applications) {
-    return applications.containsAll(existingApplications);
-  }
-
   /** 空计划表示拒绝，计划内的空集合表示合法清空。不能用数量相等替代编号核对。 */
   public static Optional<Set<Long>> replacement(
       List<Long> requested, List<Permission> selected, Set<String> applications) {
