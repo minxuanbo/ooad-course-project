@@ -59,10 +59,11 @@ await classes('inheritance', 'role', 'FunctionalRoleHierarchyService', 'RoleHier
   ])
 await classes('permissions', 'role', 'FunctionalRoleService', 'RoleUseCase',
   'replacePermissions() : RolePermissionsResult', [
-    access, roles, [-1, -1, 'ManagedApplications', '+ codes() : Set<String>', 'applications', 'interface'],
+    access, [1, 0, 'RoleJpaRepository', '+ findById(id)|+ saveAndFlush(role)', 'roles', 'interface'],
+    [-1, -1, 'ManagedApplications', '+ codes() : Set<String>', 'applications', 'interface'],
     [1, -1, 'PermissionJpaRepository', '+ findAllById(ids)', 'permissions', 'interface'],
     [-1, 1, 'FunctionalEffectivePermissionService', '*+ permissionFacts(permission)'],
-    [0, 1, 'PermissionAssignments', '*+ registered(existing, apps) : boolean|*+ replacement(...) : Optional<Set<Long>>'],
+    [0, 1, 'PermissionAssignments', '*+ replacement(...) : Optional<Set<Long>>'],
     [1, 1, 'RoleEntity', '+ replacePermissions(selected)'],
   ])
 
@@ -117,13 +118,11 @@ await classes('permissions', 'role', 'FunctionalRoleService', 'RoleUseCase',
     'replacePermissions(header, id, cmd)', ['applications: ManagedApplications',
       ': PermissionAssignments', 'permissions: PermissionJpaRepository',
       ': FunctionalEffectivePermissionService', 'role: RoleEntity', 'roles: RoleJpaRepository'])
-  await draw('sequence-permissions', '锁内节选 · 先核对原授权的应用，再按选中权限的值验证整个集合。',
-    '核心核对具体编号、权限启停及登记应用。合法空集合表示清空，未返回计划表示拒绝。', () => {
+  await draw('sequence-permissions', '锁内节选 · 服务读取应用目录和候选权限，核心校验整个候选集合。',
+    '核心核对权限编号、启停及所属应用的登记状态。合法空集合表示清空，未返回计划表示拒绝。', () => {
       call(1, 1, 'role = role(id)')
       call(1, 1, 'requireDefinition(actor, role)')
       call(1, 2, 'apps = codes()')
-      call(1, 3, 'ok = registered(existing, apps)')
-      fragment('opt', '原授权包含未登记应用', 0, 1, () => exception(1, 0, 'BusinessException (400)'))
       call(1, 4, 'selected = findAllById(ids)')
       fragment('loop', '每项选中权限', 1, 5, () => call(1, 5, 'fact = permissionFacts(permission)'))
       call(1, 3, 'plan = replacement(ids, facts, apps)')

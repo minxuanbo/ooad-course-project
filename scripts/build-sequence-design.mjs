@@ -159,7 +159,7 @@ async function permissionSelection(strategy) {
   const { call, fragment, exception, draw } = sequence(prefix + 'RoleService',
     'replacePermissions(h, id, cmd)', participants)
   const notes = {
-    Structured: '服务检查现有权限的应用归属和候选权限状态。校验通过后直接替换托管实体的权限集合。',
+    Structured: '服务按提交的编号查询候选权限，核对数量、启用状态和应用范围后，替换角色的直接权限。',
     DDD: '校验通过后构造新角色，原角色的权限集合保持不变。应用服务把返回的新对象传给仓储。',
     FullPower: '角色复制传入集合并替换自身的 permissions 字段，返回 this。服务将同一角色实例交给仓储。',
   }
@@ -180,8 +180,6 @@ async function permissionSelection(strategy) {
           call(1, 7, full ? 'saved = save(same)' : 'saved = save(next)')
         }))
       } else {
-        call(1, 4, 'existing = getPermissions()')
-        fragment('opt', '已有权限所属应用未登记', 0, 1, () => exception(1, 0, 'BusinessException (400)'))
         call(1, 2, 'selected = findAllById(ids)')
         fragment('loop', '数量匹配后逐项检查', 1, 3, () => {
           call(1, 3, 'enabled = isEnabled()')

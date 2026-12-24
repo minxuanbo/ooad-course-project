@@ -682,7 +682,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 #### 9.3.3 角色权限整体替换
 
-`PUT /api/roles/{id}/permissions` 替换角色的直接权限。假设所选权限中有一项已停用，整个请求应返回 400，原有关系保持不变。选权不改变继承边。
+`PUT /api/roles/{id}/permissions` 替换角色的直接权限。假设所选权限中有一项已停用，整个请求应返回 400，原有关系保持不变。提交空集合可清空直接权限，继承边保持不变。权限通过非空外键 `permissions.system_id` 关联应用，三套实现只对本次选中的权限校验应用归属。
 
 ##### 9.3.3.1 Structured
 
@@ -694,7 +694,7 @@ DDD 和 FullPower 使用相同的聚合边界。蓝色 `«Aggregate Root»` 表�
 
 ###### 9.3.3.1.2 顺序图
 
-服务先查已有授权的应用归属，再检查候选数量、启用状态和应用范围。全部通过后修改托管实体。
+服务按提交的编号查询候选权限，核对数量、启用状态和所属应用。全部通过后，服务用候选集合替换托管实体的直接权限。
 
 [![Structured 角色权限整体替换顺序图](design/sequence-permissions-structured.png)](design/sequence-permissions-structured.svg)
 
