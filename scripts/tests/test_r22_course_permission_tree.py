@@ -1,5 +1,4 @@
 """R22 覆盖课程首次发布的独立登录资格、业务分组和旧回执。"""
-import json
 import os
 import re
 from pathlib import Path
@@ -21,10 +20,7 @@ class R22CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
     def setUp(self):
         """读取仓库的真实课程目录，只使用测试夹具人员和来源。"""
         super().setUp()
-        directory = Path(__file__).resolve().parents[2] / 'integrations/course'
-        self.configuration = json.loads((directory / 'initialization.json').read_text(encoding='utf-8'))
-        self.catalog = json.loads((directory / 'catalog.json').read_text(encoding='utf-8'))
-        self.protection = PersonnelProtection('fixture', bytes(32), bytes([1]) * 32)
+        self.load_course_catalog()
 
     def test_tc_r22_course_initialization_organizes_existing_permissions_without_new_grants(self):
         """新目录的登录、菜单和操作关系与当前课程导航一致。"""
@@ -54,7 +50,6 @@ class R22CoursePermissionTreeTest(CourseInitializationFixture, unittest.TestCase
                     self.assertIn('AND parent.code=' + sql_text(parent)
                                   + ' SET child.parent_id=parent.id WHERE child.system_id=@course_system'
                                   + ' AND child.code=' + sql_text(child), sql)
-        self.assertEqual(1, sql.count('VALUES(@course_teacher,@course_permission),(@course_student,@course_permission)'))
         route_count = len({tuple(route) for entries in self.catalog['routes'].values() for route in entries})
         self.assertEqual(route_count, sql.count('INSERT INTO api_resources('))
         self.assertEqual(sum(map(len, self.catalog['routes'].values())), sql.count('INSERT INTO permission_apis'))

@@ -25,8 +25,7 @@ class R30CourseIntegrationFixtureTest(unittest.TestCase):
             permission = re.search(r"INSERT INTO permissions VALUES\((\d+),2,NULL,'" + code + "'", sql).group(1)
             for role in (1, 51):
                 self.assertIn(f'INSERT INTO role_permissions VALUES({role},{permission});', sql)
-            for role in (50, 52):
-                self.assertNotIn(f'INSERT INTO role_permissions VALUES({role},{permission});', sql)
+            self.assertNotIn(f'INSERT INTO role_permissions VALUES(50,{permission});', sql)
 
 
 if __name__ == '__main__':

@@ -213,7 +213,7 @@ async function verifyBaseline() {
   await localPage.getByRole('button',{name:'查询',exact:true}).click()
   await localPage.getByRole('row').filter({hasText:'ui-user-09'}).getByRole('button',{name:'调整角色'}).click()
   const localDialog = localPage.getByRole('dialog')
-  const lockedChip = localDialog.locator('.selection-chip').filter({hasText:'课程学生资格'})
+  const lockedChip = localDialog.locator('.selection-chip').filter({hasText:'课程系统用户'})
   await expect(lockedChip).toContainText('锁定，保留现有授权')
   await expect(lockedChip.getByRole('button')).toHaveCount(0)
   const ordinaryChip = localDialog.locator('.selection-chip').filter({hasText:'普通员工'})

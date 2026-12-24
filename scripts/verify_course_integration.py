@@ -75,7 +75,7 @@ class Verification:
         try: yield original
         finally: q('恢复角色完整集合',r,'/api/roles/51/permissions',200,'PUT',admin,{'ids':original})
 
-    def run(self):
+    def run(self, gateway):
         """覆盖三类身份、角色授撤权、目录与映射隔离及主要教学完整链。"""
         q,r,c=self.request,self.rbac,self.course
         admin=q('RBAC管理员登录',r,'/api/auth/login',200,'POST',body={'account':'ui-admin','password':self.password})['data']['token']
@@ -91,6 +91,8 @@ class Verification:
         student = login('ui-user-09', 'studentId', 9)
         second = login('ui-user-10', 'studentId', 10)
         q('普通员工不能登录RBAC',r,'/api/auth/login',403,'POST',body={'account':'ui-user-09','password':self.password})
+        q('仅有教师档案的课程管理员不能用学生入口',c,'/login',404,'POST',
+          body={'account':'ui-user-08','role':'student','password':self.password},expected_code='LOGIN_ACCOUNT_NOT_FOUND')
         q('课程本地教师无RBAC资格拒绝',c,'/login',403,'POST',body={'account':'ui-user-07','role':'teacher','password':self.password})
         q('课程本地学生无RBAC资格拒绝',c,'/login',403,'POST',body={'account':'ui-user-11','role':'student','password':self.password})
         q('匿名请求拒绝',c,'/me',401)
@@ -106,12 +108,12 @@ class Verification:
         q('教师读取任课课程',c,'/teacher/courses',200,token=teacher)
         q('教师没有全局课程权限',c,'/admin/courses',403,token=teacher)
         q('课程管理员查看全部课程',c,'/admin/courses',200,token=manager)
-        q('课程管理员团队页面读取教学班',c,'/courses/2/classes',200,token=manager)
+        q('未任课且不是课程组长的管理员不能读取教学班',c,'/courses/2/classes',403,token=manager)
         q('学生不能访问教师名册',c,'/classes/1/students',403,token=student)
         for path in ('/terms','/teachers','/courses/1','/courses/2','/courses/1/classes','/courses/2/classes'):
             q('管理目录 '+path,c,path,200,token=manager if path in ('/teachers',) else teacher)
         q('课程管理员日志可用',c,'/audit-logs?page=1&pageSize=20',200,token=manager)
-        q('普通教师不能直读全局外部日志','http://127.0.0.1:8085','/auth/audit-logs',403,token=teacher)
+        q('普通教师不能直读全局外部日志',gateway,'/auth/audit-logs',403,token=teacher)
         tree=q('RBAC读取课程登记权限',r,'/api/permissions/tree?systemId=2',200,token=admin)['data']
         ids={}
         def collect(items):
@@ -129,10 +131,10 @@ class Verification:
         try:
             q('撤回附有课程登录资格的角色',r,'/api/users/9/roles',200,'PUT',admin,{'ids':[4]})
             q('原学生令牌立即失去准入',c,'/me/courses',403,token=student)
-        finally:q('恢复学生角色',r,'/api/users/9/roles',200,'PUT',admin,{'ids':saved})
+        finally:q('恢复学生账号的原有角色',r,'/api/users/9/roles',200,'PUT',admin,{'ids':saved})
         q('原学生令牌恢复准入',c,'/me/courses',200,token=student)
         try:
-            q('为未选课虚构学生授登录资格',r,'/api/users/11/roles',200,'PUT',admin,{'ids':[4,52]})
+            q('为未选课虚构学生授登录资格',r,'/api/users/11/roles',200,'PUT',admin,{'ids':[4,50]})
             unenrolled = login('ui-user-11', 'studentId', 11)
             q('本地学生未选课不能读里程碑',c,'/courses/1/milestones',403,token=unenrolled)
         finally:q('恢复未选课虚构学生无资格状态',r,'/api/users/11/roles',200,'PUT',admin,{'ids':[4]})
@@ -145,14 +147,14 @@ class Verification:
         finally:q('恢复TC映射',r,f"/api/permissions/{ids['TC']}/apis",200,'PUT',admin,{'ids':mapping})
         dept=q('部门经理登录',r,'/api/auth/login',200,'POST',body={'account':'ui-manager','password':self.password})['data']['token']
         locked=q('局部管理员读取锁定角色',r,'/api/users/9/roles',200,token=dept)['data']['lockedRoleIds']
-        assert 52 in locked
+        assert 50 in locked
         try:
-            q('保留自定义角色时调整普通角色',r,'/api/users/9/roles',200,'PUT',dept,{'ids':[52]})
+            q('保留自定义角色时调整普通角色',r,'/api/users/9/roles',200,'PUT',dept,{'ids':[50]})
             q('局部管理员不能删除自定义关联',r,'/api/users/9/roles',403,'PUT',dept,{'ids':[]})
             q('业务角色不冻结范围内调动',r,'/api/users/9/department',200,'PUT',dept,{'departmentId':3})
         finally:
             q('恢复虚构学生原部门',r,'/api/users/9/department',200,'PUT',dept,{'departmentId':2})
-            q('恢复普通角色并保留锁定项',r,'/api/users/9/roles',200,'PUT',dept,{'ids':[4,52]})
+            q('恢复普通角色并保留锁定项',r,'/api/users/9/roles',200,'PUT',dept,{'ids':[4,50]})
         tcm=q('读取多路由权限映射',r,f"/api/permissions/{ids['TCM']}/apis",200,token=admin)['data']
         try:
             keep=[item['id'] for item in tcm['items'] if item['method']=='PUT']
@@ -170,7 +172,7 @@ class Verification:
         q('取消当前学期',c,'/current-term',204,'DELETE',manager)
         q('恢复基准当前学期',c,'/current-term',204,'PUT',manager,{'termId':1})
         q('删除空学期',c,f'/terms/{term}',204,'DELETE',manager)
-        lookup=q('教师前置身份查询',c,'/auth/users/12',200,token=manager);assert lookup['no']=='ui-user-12'
+        lookup=q('教师前置身份查询',gateway,'/auth/users/12',200,token=manager);assert lookup['no']=='ui-user-12'
         newteacher=None
         for identifier in range(12,33):
             created=q('新增未使用的虚构教师',c,'/teachers',(201,409),'POST',manager,{'userId':str(identifier),'title':'讲师','dept':'联调测试'})
@@ -254,17 +256,16 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fixture',action='store_true',required=True)
     parser.add_argument('--rbac',default='http://127.0.0.1:8081');parser.add_argument('--course',default='http://127.0.0.1:8080')
+    parser.add_argument('--gateway', default='http://127.0.0.1:8085', help='完整联调使用的本机身份网关地址')
     parser.add_argument('--r32-only', action='store_true', help='只执行 R32 登录和绑定检查，使用新生成的 --r32 夹具')
     parser.add_argument('--report',required=True,type=Path);args=parser.parse_args()
-    origins = [urlparse(value) for value in (args.rbac, args.course)]
+    origins = [urlparse(value) for value in (args.rbac, args.course, args.gateway)]
     if any(origin.hostname not in {'127.0.0.1', 'localhost'} for origin in origins):
         parser.error('只允许本机隔离联调')
-    open_request = urlopen
-    if args.r32_only:
-        if any(origin.scheme != 'http' or origin.username is not None or origin.path not in ('', '/')
-               or origin.params or origin.query or origin.fragment for origin in origins):
-            parser.error('R32 必须使用无凭据的本机 HTTP 源地址')
-        open_request = build_opener(ProxyHandler({}), NoFixtureRedirects()).open
+    if any(origin.scheme != 'http' or origin.username is not None or origin.path not in ('', '/')
+           or origin.params or origin.query or origin.fragment for origin in origins):
+        parser.error('联调必须使用无凭据的本机 HTTP 源地址')
+    open_request = build_opener(ProxyHandler({}), NoFixtureRedirects()).open
     if not args.report.resolve().is_relative_to((Path(__file__).resolve().parents[1]/'.local').resolve()):raise ValueError('报告只允许.local目录')
     args.report.parent.mkdir(parents=True, exist_ok=True)
     verification = Verification(args.rbac.rstrip('/'), args.course.rstrip('/'),
@@ -273,7 +274,7 @@ def main():
         if args.r32_only:
             CourseLoginProbe(verification).run()
         else:
-            verification.run()
+            verification.run(args.gateway.rstrip('/'))
     except Exception as error:
         if args.r32_only:
             verification.evidence.append({'step': 'R32 验证未通过', 'errorType': type(error).__name__, 'pass': False})

@@ -1003,7 +1003,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 | 用例 | 数据与操作 | 可核对结果 |
 | --- | --- | --- |
 | TC-R31-A | 预览本部直属、本部职能部门和项目、分公司直属及下属员工；加入姓名相同但编号不同的员工。在预览前后比较两库。 | 预览均以来源编号和归属分类。本部员工为教师，分公司子树员工为学生，同名不合并。两库的身份、授权和回执不发生变更。 |
-| TC-R31-B | 准备启用、可信根直属、具有效五级管理资格的管理员，以及级别或组织归属不满足的对照账号，执行首次接入。 | 合格账号获得 `teacher` 和 `course-admin`，课程库的教师档案绑定同一个 RBAC `user_id`。对照账号按普通来源分类，不能获得课程管理员角色。 |
+| TC-R31-B | 准备启用、可信根直属、具有效五级管理资格的管理员，以及级别或组织归属不满足的对照账号，执行首次接入。 | 合格账号在两个接入角色中只获得 `course-admin`，该角色含 LOGIN 和全部课程业务权限。其教师档案绑定同一 RBAC `user_id`。其余接入人员无论档案类型都只获得 `course-user`，该角色仅含 LOGIN。 |
 | TC-R31-C | 分别使用未绑定、已有匹配绑定、同一 `user_id` 冲突或已有教师删除标记的夹具执行接入。 | 合法新绑定只写一次，已有匹配绑定保留原资料。冲突及已删除教师报 `COURSE_BINDING_CONFLICT`，不改写旧身份。 |
 | TC-R31-D | 完成首次接入后修改角色关联及课程档案，再用原来源重跑。另以来源摘要变化的夹具尝试重跑。 | 匹配回执时跳过，角色和课程档案保留人工修改。来源变化时报告回执冲突，原回执和人工修改保留。 |
 | TC-R31-E | 模拟课程库已成功提交而 RBAC 发布失败。解除故障后用原来源重试。 | 失败时课程绑定已存在，RBAC 尚无本次完整发布回执。重试沿用原绑定，RBAC 事务提交后只存在一份目录和回执。 |
@@ -1011,7 +1011,7 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 <details>
 <summary>TC-R31 对应源码与断言</summary>
 
-- **TC-R31-A/B，分类与合格管理员。** 首次接入走 `initialize_course_integration.py` 的预览和 `--apply`。规划用例 `headquarters_leader_and_ordinary_employee_are_teachers` 与 `branch_leader_is_student_and_same_admin_manages_both` 比较教师、学生和管理员的精确 ID 集合，验证分公司领导仍归学生，管理员与教师使用同一主体。来源缺失、组织不一致、初始管理员降级分别报 `SOURCE_MAPPING_INCOMPLETE`、`SOURCE_ORGANIZATION_MISMATCH`、`INITIAL_ADMIN_INVALID`。 [课程首次接入源码](../scripts/initialize_course_integration.py) · [Python 规划测试](../scripts/tests/test_r31_course_initialization.py)
+- **TC-R31-A/B，分类与合格管理员。** 首次接入走 `initialize_course_integration.py` 的预览和 `--apply`。规划用例 `headquarters_leader_and_ordinary_employee_are_teachers` 与 `branch_leader_is_student_and_same_admin_manages_both` 比较教师、学生和管理员的精确 ID 集合，验证分公司领导仍归学生，管理员与教师使用同一主体。生成的 SQL 须为每人分配一个接入角色，并将 LOGIN 分别授予这两个角色。核对档案时保留样例库的额外演示对象，拒绝没有对应员工的数字账号绑定。来源缺失、组织不一致、初始管理员降级分别报 `SOURCE_MAPPING_INCOMPLETE`、`SOURCE_ORGANIZATION_MISMATCH`、`INITIAL_ADMIN_INVALID`。 [课程首次接入源码](../scripts/initialize_course_integration.py) · [Python 规划测试](../scripts/tests/test_r31_course_initialization.py)
 - **TC-R31-C/D/E，绑定冲突、回执和中断重试。** `existing_matching_course_binding_is_preserved` 断言生成 SQL 无插入和更新，异类冲突及教师墓碑均拒绝，`receipt_does_not_reset_runtime_role_or_display_changes` 与 `source_change_invalidates_receipt` 分别断言回执摘要稳定和变化。部署首发另比较工号旧绑定原位转换、冲突和不重写。同名异编号的两库预览前后对照，以及课程库先提交后 RBAC 发布失败的真实故障恢复，需要专门的双库运行证据。脚本为离线入口，HTTP 不适用。 [本机规划与绑定测试](../scripts/tests/test_r31_course_initialization.py) · [部署绑定测试](../scripts/tests/test_r31_deployment_bindings.py)
 
 - 脚本补充用例　[test_r31_course_integration_cleanup](../scripts/tests/test_r31_course_integration_cleanup.py)
@@ -1026,10 +1026,10 @@ HTTP 与前端渲染覆盖见[有效权限 HTTP](../backend/src/test/java/com/mu
 
 | 编号 | 前置和操作 | 可观察结果 |
 | --- | --- | --- |
-| TC-R32-A | 18 号员工只通过父角色获得 LOGIN，以工号选教师。 | 登录 200，teacherId 为 18，studentId 为空。能读取本人任课课程，读全部课程返回 403。 |
+| TC-R32-A | 5 号教师和 9 号学生共用 course-user。8 号教师仅持有 course-admin 这一课程角色。18 号员工只通过父角色获得 LOGIN，以工号选教师。 | 5、9 号分别进入对应工作区，均仅有 LOGIN。8 号从教师端登录成功，具有全局课程查询权限 CV。改选学生端返回 404（LOGIN_ACCOUNT_NOT_FOUND）。若既非课程组长也未任课，读取该课程教学班返回 403。18 号登录 200，teacherId 为 18，studentId 为空。能读取本人任课课程，读全部课程返回 403。 |
 | TC-R32-B | 19 号员工通过同一角色获得 LOGIN，以学号选学生。 | 登录 200，studentId 为 19，teacherId 为空。本人选课只有课程 1，教师里程碑入口返回 403。 |
 | TC-R32-C | 分别给有效教师传错误密码、给入口传 admin。 | 分别返回 401、400，均无 accessToken。 |
-| TC-R32-D | 教师 7、学生 11 有本地档案且无有效 LOGIN。 | 两入口均拒绝，返回 403。另用 14 号教师、16 号学生的不同主体绑定，网关返回 403，原绑定不变。 |
+| TC-R32-D | 教师 7、学生 11 有本地档案，只有学期菜单而无 LOGIN。 | 两入口均拒绝，返回 403。另用 14 号教师、16 号学生的不同主体绑定，网关返回 403，原绑定不变。 |
 | TC-R32-E | 33 号员工直接获授 LOGIN 且无档案。先向 RBAC 登录，再分别请求课程两入口。 | RBAC 签发应用令牌，后端授权数组为空。两次课程登录均为 404 LOGIN_ACCOUNT_NOT_FOUND。 |
 | TC-R32-F | 31 号员工分别选择教师和学生。 | 两次均成功，分别返回教师档案 31、学生档案 33，统一主体均为 31。 |
 | TC-R32-G | 教师 18 选学生、学生 19 选教师。 | 均为 404 LOGIN_ACCOUNT_NOT_FOUND，不能通过选择入口取得另一种身份。 |

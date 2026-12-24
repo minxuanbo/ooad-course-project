@@ -13,13 +13,16 @@ from course_integration_fixture import rbac_sql, teacher_sql
 
 class R32CourseIntegrationFixtureTest(unittest.TestCase):
     def test_tc_r32_generated_sql_keeps_two_systems_and_explicit_admission(self):
-        """实际生成的SQL包含课程API和显式教师角色，不扩散至全部员工。"""
+        """实际生成的SQL包含课程 API 和统一登录角色，不扩散至全部员工。"""
         with patch.dict(os.environ, {'UI_FIXTURE_PASSWORD': 'synthetic-fixture-only'}):
             sql = rbac_sql(protection=PersonnelProtection('fixture', bytes(32), bytes([1])*32))
         self.assertIn("'course-project-management'", sql)
+        self.assertIn("(50,'course-user','课程系统用户'", sql)
+        self.assertIn("INSERT INTO role_permissions VALUES(51,1000);", sql)
+        self.assertNotIn("(52,'student'", sql)
         self.assertIn("'GET','/auth/users/{userId}'", sql)
         self.assertNotIn('/identity/users/', sql)
-        self.assertIn('INSERT INTO user_roles VALUES(5,50),(6,50),(8,50),(8,51),(9,52),(10,52);', sql)
+        self.assertIn('INSERT INTO user_roles VALUES(5,50),(6,50),(8,51),(9,50),(10,50);', sql)
         apis = re.findall(r"INSERT INTO api_resources VALUES\(\d+,2,'([^']+)','([^']+)'", sql)
         self.assertEqual(24, len(apis))
         self.assertEqual(24, len(set(apis)))
@@ -29,6 +32,9 @@ class R32CourseIntegrationFixtureTest(unittest.TestCase):
         with patch.dict(os.environ, {'UI_FIXTURE_PASSWORD': 'synthetic-fixture-only'}):
             rbac = rbac_sql(r32=True, protection=PersonnelProtection('fixture', bytes(32), bytes([1])*32))
         course = teacher_sql(r32=True)
+        self.assertIn("(58,'r32-menu-only'", rbac)
+        self.assertIn('(7,58),(11,58)', rbac)
+        self.assertNotIn('(58,1000)', rbac)
         self.assertIn("(53,'course-login-only'", rbac)
         self.assertIn("(56,'r32-login-source'", rbac)
         self.assertIn('VALUES(56,1000)', rbac)
@@ -38,7 +44,7 @@ class R32CourseIntegrationFixtureTest(unittest.TestCase):
         self.assertNotIn('VALUES(53,1000)', rbac)
         self.assertIn('INSERT INTO role_inheritance(role_id,parent_role_id) VALUES(53,56);', rbac)
         self.assertNotRegex(rbac, r'INSERT INTO user_roles VALUES[^;]*\(\d+,56\)')
-        self.assertIn('(20,52),(21,50)', rbac)
+        self.assertIn('(20,50),(21,50)', rbac)
         self.assertIn('(23,51),(23,53)', rbac)
         self.assertIn("(54,'course-teacher-label','课程教师资格'", rbac)
         self.assertIn("(55,'course-student-label','课程学生资格'", rbac)
