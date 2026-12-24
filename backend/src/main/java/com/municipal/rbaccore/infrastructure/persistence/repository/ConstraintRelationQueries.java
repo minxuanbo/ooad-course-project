@@ -3,7 +3,6 @@ package com.municipal.rbaccore.infrastructure.persistence.repository;
 import com.municipal.rbaccore.infrastructure.persistence.entity.RoleEntity;
 import com.municipal.rbaccore.infrastructure.persistence.entity.UserEntity;
 import com.municipal.rbaccore.infrastructure.persistence.protection.PersonnelProtection;
-import com.municipal.rbaccore.service.port.error.BusinessException;
 import com.municipal.rbaccore.service.port.role.ConstraintMembershipGateway;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Definition;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase.Relation;
@@ -77,14 +76,11 @@ public class ConstraintRelationQueries implements ConstraintMembershipGateway {
     return Map.copyOf(result);
   }
 
-  /** 范围编号按主体类型分别查库，拒绝过期选择或已被删除的部门。 */
+  /** 根据主体类型统计实际存在的对象，已删除部门不计入。 */
   @Override
-  public void requireScopeTargets(Definition rule, String previousScope) {
-    if (previousScope != null && !rule.scopeSpecified() && !Scope.ALL.name().equals(previousScope)) {
-      throw BusinessException.bad("INVALID_ARGUMENT", "该规则限定了适用范围，请刷新后重新选择范围");
-    }
+  public boolean scopeTargetsExist(Definition rule) {
     if (rule.scope() == Scope.ALL) {
-      return;
+      return true;
     }
     String query = rule.scope() == Scope.DEPARTMENT
         ? "select count(d) from DepartmentEntity d where d.deleted=false and d.id in :ids"
@@ -93,26 +89,24 @@ public class ConstraintRelationQueries implements ConstraintMembershipGateway {
             : "select count(r) from RoleEntity r where r.id in :ids";
     long found = entityManager.createQuery(query, Long.class)
         .setParameter("ids", rule.scopeIds()).getSingleResult();
-    if (found != rule.scopeIds().size()) {
-      throw BusinessException.bad("INVALID_ARGUMENT", "适用范围包含不存在的对象，请刷新后重新选择");
-    }
+    return found == rule.scopeIds().size();
   }
 
-  /** 调动和约束校验共享同一事务，按最新任职关系判断。 */
+  /** 只在存在部门规则时加载人员，通过实体回调核验签名后再取事务内最新任职关系。 */
   @Override
   public Map<Long, Long> userDepartments() {
-    return departmentLinks("select u.id, u.department.id from UserEntity u");
+    Map<Long, Long> result = new LinkedHashMap<>();
+    for (UserEntity user : entityManager.createQuery("select u from UserEntity u", UserEntity.class)
+        .getResultList()) {
+      result.put(user.getId(), user.getDepartment().getId());
+    }
+    return result;
   }
 
   /** 只投影实际组织节点，根节点的上级以 0 表示。 */
   @Override
   public Map<Long, Long> departmentParents() {
-    return departmentLinks("select d.id, coalesce(d.parent.id, 0L) from DepartmentEntity d"
-        + " where d.deleted=false");
-  }
-
-  /** 分别投影人员任职与部门父子关系，不装载姓名或联系方式。 */
-  private Map<Long, Long> departmentLinks(String query) {
+    String query = "select d.id, coalesce(d.parent.id, 0L) from DepartmentEntity d where d.deleted=false";
     Map<Long, Long> result = new LinkedHashMap<>();
     for (Object[] row : entityManager.createQuery(query, Object[].class).getResultList()) {
       result.put((Long) row[0], (Long) row[1]);

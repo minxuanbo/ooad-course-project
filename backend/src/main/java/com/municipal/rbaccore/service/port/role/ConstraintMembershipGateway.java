@@ -16,8 +16,8 @@ public interface ConstraintMembershipGateway {
   /** 两类编号空间相互独立，人员姓名仅用于已授权的人员操作。 */
   record Names(Map<Long, String> roles, Map<Long, String> permissions, String employee) {}
 
-  /** 在写锁内检查适用对象存在，旧表单不得覆盖已有的限定范围。 */
-  void requireScopeTargets(Definition rule, String previousScope);
+  /** 在写锁内核对全部适用对象是否存在。 */
+  boolean scopeTargetsExist(Definition rule);
 
   /** 当前任职部门，包含停用账号。 */
   Map<Long, Long> userDepartments();

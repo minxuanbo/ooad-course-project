@@ -25,7 +25,7 @@ public interface RoleJpaRepository
       SELECT s.subject_id FROM role_constraint_scopes s
       JOIN role_constraints c ON c.id=s.constraint_id WHERE c.scope_kind='DEPARTMENT'
       """, nativeQuery = true)
-  java.util.Set<Long> ownerDepartmentIds();
+  java.util.Set<Long> deletionBlockedDepartmentIds();
 
   /** 仅读取父关系编号，授权按当前员工有可能到达的编号装载相应角色。 */
   @org.springframework.data.jpa.repository.Query(

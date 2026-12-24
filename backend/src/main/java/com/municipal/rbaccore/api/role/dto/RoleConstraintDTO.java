@@ -2,6 +2,8 @@ package com.municipal.rbaccore.api.role.dto;
 
 import cn.edu.xmu.clonefactory.CopyTo;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.municipal.rbaccore.api.shared.ApiLimits;
 import com.municipal.rbaccore.service.port.role.RoleConstraintUseCase;
 import jakarta.validation.constraints.AssertTrue;
@@ -57,8 +59,10 @@ public class RoleConstraintDTO {
   @Max(64)
   private Integer maximum;
 
+  @JsonSetter(nulls = Nulls.FAIL)
   private RoleConstraintUseCase.Scope scope;
 
+  @JsonSetter(nulls = Nulls.FAIL)
   @Size(max = 64)
   private List<
       @NotNull

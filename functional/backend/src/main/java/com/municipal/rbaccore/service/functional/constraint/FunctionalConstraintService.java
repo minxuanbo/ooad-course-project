@@ -59,7 +59,12 @@ class FunctionalConstraintService implements RoleConstraintUseCase {
       requireLevel(authority.level(actor));
       RoleConstraintEntity row = id == null ? new RoleConstraintEntity() : existing(id);
       validator.validateDefinition(definition);
-      directory.requireScopeTargets(definition, id == null ? null : row.getScope());
+      if (id != null && !ConstraintRules.acceptsReplacement(row.getScope(), definition)) {
+        throw BusinessException.bad("INVALID_ARGUMENT", "该规则限定了适用范围，请刷新后重新选择范围");
+      }
+      if (!directory.scopeTargetsExist(definition)) {
+        throw BusinessException.bad("INVALID_ARGUMENT", "适用范围包含不存在的对象，请刷新后重新选择");
+      }
       Map<Long, Boolean> members = ConstraintRules.members(definition);
       boolean roleMembers = definition.relation() == Relation.USER_ROLE;
       int found = roleMembers

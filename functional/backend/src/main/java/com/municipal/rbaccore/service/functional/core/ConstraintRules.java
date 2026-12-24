@@ -18,6 +18,11 @@ import java.util.stream.Stream;
 public final class ConstraintRules {
   private ConstraintRules() {}
 
+  /** 旧表单未表达范围意图时，只能替换原本就覆盖全部主体的规则。 */
+  public static boolean acceptsReplacement(String previousScope, Definition next) {
+    return Scope.ALL.name().equals(previousScope) || next.scopeSpecified();
+  }
+
   /** 已按存储顺序装入的规则及其纯判定函数。 */
   public record Check(Definition definition, BiPredicate<Definition, Set<Long>> permits) {}
 

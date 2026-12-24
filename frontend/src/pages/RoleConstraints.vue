@@ -86,7 +86,11 @@ function rangeNames(rule: Rule) {
   const { relation, scope, scopeIds } = rule.definition
   const subject = scope === 'DEPARTMENT' ? '部门' : relation === 'USER_ROLE' ? '员工' : '角色'
   const names = relation === 'ROLE_PERMISSION' ? rule.scopeLabels : directoryNames(rule.definition)
-  return scopeIds?.map(id => names?.[id] || subject + ' #' + id).join('、')
+  return scopeIds?.map(id => {
+    const label = names?.[id]
+    if (label && relation === 'ROLE_PERMISSION') return label + ' #' + id
+    return label || subject + ' #' + id
+  }).join('、')
 }
 
 const candidates = ref<Candidate[]>([])

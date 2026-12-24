@@ -197,7 +197,7 @@ CONSTRAINT uk_department_sibling_name UNIQUE (parent_id, active_name)
 
 先确定规则检查的员工或角色。规则表的 `scope_kind` 取 `ALL` 时不需要范围行。`INCLUDE` 和 `EXCLUDE` 通过 `role_constraint_scopes` 保存指定或排除的员工、角色编号。`DEPARTMENT` 只适用于员工，保存部门编号，校验时从当前组织树展开所选节点及其全部下级。多个子树重叠只检查一次。员工调动后，按新部门与保留的角色重新判断。
 
-适用范围与规则成员分别存储。排除系统管理员角色后，它持有的两项互斥权限可以共存。若范围内的子角色继承这两项权限，仍会触发冲突。权限互斥按单个角色判断，不会将员工所有角色的权限合并后再判定。
+适用范围与规则成员分别存储。存在部门规则时，先核验员工资料签名，再按事务内的任职部门判断范围。排除系统管理员角色后，它持有的两项互斥权限可以共存。若范围内的子角色继承这两项权限，仍会触发冲突。权限互斥按单个角色判断，不会将员工所有角色的权限合并后再判定。
 
 以“持有 A 时必须同时持有 B”为例，`role_constraints` 保存关系类型与 `COREQUISITE`。若 A、B 是角色，成员写入 `role_constraint_roles`。若它们是权限，成员写入 `role_constraint_permissions`。两种关系均把 A 标为触发项（`required_member=0`），B 标为必需项（`required_member=1`）。
 

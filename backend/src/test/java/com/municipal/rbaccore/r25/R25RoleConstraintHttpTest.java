@@ -46,6 +46,8 @@ import org.springframework.test.context.ActiveProfiles;
 @Import({RoleManagementHttpFixture.LockFixtures.class, ConstraintExtensionFixture.class})
 class R25RoleConstraintHttpTest extends RoleManagementHttpFixture {
   private static final String PARENTS = ROLES + "/%d/parents";
+  private static final String DEPARTMENT = "/api/departments/%d";
+  private static final String TRANSFER = USERS + "/%d/department";
   private static final String CONSTRAINTS = "/api/role-constraints";
 
   @PersistenceContext
@@ -149,15 +151,19 @@ class R25RoleConstraintHttpTest extends RoleManagementHttpFixture {
         "name", "部门兼岗", "type", "CARDINALITY", "relation", "USER_ROLE",
         "memberIds", List.of(a, b), "maximum", 1, "scope", "DEPARTMENT",
         "scopeIds", List.of(childId)));
+    jdbc.update("UPDATE users SET department_id=? WHERE id=?", childId, uid);
+    assertError(request("POST", CONSTRAINTS, admin, input), 500, "PERSONNEL_DATA_INVALID");
+    assertEquals(0, count(admin));
+    jdbc.update("UPDATE users SET department_id=? WHERE id=?", rootId, uid);
     JsonNode item = success(request("POST", CONSTRAINTS, admin, input), 201);
     String path = CONSTRAINTS + "/" + item.path("id").asLong();
-    assertError(request("DELETE", "/api/departments/" + childId, admin, null),
+    assertError(request("DELETE", DEPARTMENT.formatted(childId), admin, null),
         409, "CONSTRAINT_SCOPE_IN_USE");
-    assertError(request("PUT", USERS + "/" + uid + "/department", admin, Map.of("departmentId", childId)),
+    assertError(request("PUT", TRANSFER.formatted(uid), admin, Map.of("departmentId", childId)),
         409, "RBAC_CONSTRAINT_VIOLATION");
     assertEquals(rootId, jdbc.queryForObject("SELECT department_id FROM users WHERE id=?", Long.class, uid));
     assignments(admin, uid, List.of(a));
-    success(request("PUT", USERS + "/" + uid + "/department", admin, Map.of("departmentId", childId)), 200);
+    success(request("PUT", TRANSFER.formatted(uid), admin, Map.of("departmentId", childId)), 200);
     for (List<Long> targets : List.of(List.of(rootId), List.of(rootId, childId))) {
       input.put("scopeIds", targets);
       success(request("PUT", path, admin, input), 200);
@@ -176,6 +182,8 @@ class R25RoleConstraintHttpTest extends RoleManagementHttpFixture {
     Map<String, Object> input = new LinkedHashMap<>(Map.of(
         "name", "误选保护", "type", "MUTEX", "relation", "ROLE_PERMISSION",
         "memberIds", List.of(permissionIds.get("rbac.users.read"), permissionIds.get("rbac.login"))));
+    input.put("scope", null);
+    assertError(request("POST", CONSTRAINTS, admin, input), 400, "INVALID_ARGUMENT");
     input.put("scopeIds", List.of(role));
     for (String scope : List.of("DEPARTMENT", "ALL", "UNKNOWN")) {
       input.put("scope", scope);
@@ -198,6 +206,12 @@ class R25RoleConstraintHttpTest extends RoleManagementHttpFixture {
     JsonNode saved = success(request("POST", CONSTRAINTS, admin, input), 201);
     assertEquals(64, saved.at("/definition/scopeIds").size());
     assertEquals(64, saved.path("scopeLabels").size());
+    input.put("scope", "ALL");
+    input.put("scopeIds", null);
+    String path = CONSTRAINTS + "/" + saved.path("id").asLong();
+    assertError(request("PUT", path, admin, input), 400, "INVALID_ARGUMENT");
+    assertEquals(64, success(request("GET", CONSTRAINTS, admin, null), 200)
+        .at("/items/0/definition/scopeIds").size());
     assertError(request("DELETE", ROLES + "/" + role, admin, null), 409, "ROLE_IN_USE");
     removeRules(admin);
     assertEquals(204, request("DELETE", ROLES + "/" + role, admin, null).getStatusCode().value());

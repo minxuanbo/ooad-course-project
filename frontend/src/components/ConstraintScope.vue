@@ -55,6 +55,7 @@ watch([ids, names], () => {
 /** 姓名、工号和部门路径仅取自有权读取的目录。未读到的已选项保留原编号。 */
 function display(id: number) {
   const label = (readable.value && names.value.get(id)) || props.labels?.[id]
+  if (label && props.relation === 'ROLE_PERMISSION') return label + ' #' + id
   return label || subject.value + ' #' + id
 }
 

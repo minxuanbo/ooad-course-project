@@ -310,7 +310,7 @@ test('TC-R25-UI 排除管理员后保存互斥权限，编辑时可改为仅指�
   await form.getByRole('button', { name: '保存约束' }).click()
   const row = page.getByRole('row').filter({ hasText: '人员录入互斥' })
   await expect(row).toContainText('排除')
-  await expect(row).toContainText('系统管理员')
+  await expect(row).toContainText('系统管理员 #7')
   expect(updates[0]).toMatchObject({ scope: 'EXCLUDE', scopeIds: [7], memberIds: [7, 8] })
   await row.getByRole('button', { name: '编辑' }).click()
   const edit = page.getByRole('dialog')
